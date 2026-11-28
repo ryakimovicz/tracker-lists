@@ -8,6 +8,7 @@ import { StarRatingDisplay } from './ItemDetailsModal';
 import { renderFormattedContentWithMentions, AuthorUsername } from './MentionTag';
 import { ActivityModal } from './ActivityModal';
 import { ConfirmModal } from './ConfirmModal';
+import { getProfileTheme } from '../utils/profileThemes';
 
 export interface ActivityCardData {
   id: number;
@@ -19,6 +20,7 @@ export interface ActivityCardData {
   item_type?: string | null;
   external_id?: string | null;
   list_id?: number | null;
+  guide_accent_color?: string | null;
   image_url?: string | null;
   details?: string | null;
   metadata_json?: string | null;
@@ -216,12 +218,13 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
   };
 
   const isGuideActivity = activity.item_type === 'guide' || activity.activity_type.startsWith('guide_');
+  const resolvedGuideId = activity.list_id || (isGuideActivity && activity.external_id && /^\d+$/.test(String(activity.external_id)) ? Number(activity.external_id) : null);
 
   const handleClickCard = async (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     executeDelayedCardAction(async () => {
-      if (isGuideActivity && activity.list_id) {
-        navigate(`/guide/${activity.list_id}`);
+      if (isGuideActivity && resolvedGuideId) {
+        navigate(`/guide/${resolvedGuideId}`);
         return;
       }
 
@@ -617,7 +620,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
   const [isLikeHovered, setIsLikeHovered] = useState(false);
 
   const isClickable = Boolean(
-    (isGuideActivity && activity.list_id) ||
+    (isGuideActivity && resolvedGuideId) ||
     (onOpenItem && (activity.external_id || activity.list_id || activity.item_title))
   );
 
@@ -629,9 +632,14 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
     const leadText = lastSpaceIdx !== -1 ? trimmed.slice(0, lastSpaceIdx + 1) : '';
     const lastWord = lastSpaceIdx !== -1 ? trimmed.slice(lastSpaceIdx + 1) : trimmed;
 
+    const isLightTheme = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light';
+    const guideAccentHex = isGuideActivity && activity.guide_accent_color
+      ? getProfileTheme(activity.guide_accent_color, isLightTheme).accent
+      : null;
+
     const titleColor = isCardHovered
-      ? (categoryMeta?.themeColor || 'var(--accent-primary)')
-      : (isGuideActivity ? 'var(--accent-primary)' : 'var(--text-primary)');
+      ? (guideAccentHex || categoryMeta?.themeColor || 'var(--accent-primary)')
+      : 'var(--text-primary)';
 
     return (
       <>

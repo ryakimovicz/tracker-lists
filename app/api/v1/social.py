@@ -778,6 +778,20 @@ def _format_activity_item(r: UserActivityLog, db: Session, current_user_id: Opti
             if lib_by_title and lib_by_title.image_url:
                 final_image_url = lib_by_title.image_url
 
+    is_guide_act = (r.item_type == 'guide' or (r.activity_type or '').startswith('guide_'))
+    resolved_list_id = r.list_id
+    if not resolved_list_id and is_guide_act and r.external_id and str(r.external_id).isdigit():
+        resolved_list_id = int(r.external_id)
+
+    guide_accent_color = None
+    if resolved_list_id and is_guide_act:
+        rl = db.query(ReadingList).filter(ReadingList.id == resolved_list_id).first()
+        if rl:
+            from app.api.v1.users import check_user_is_pro
+            if rl.creator and check_user_is_pro(rl.creator):
+                sec_desc = rl.section_descriptions if isinstance(rl.section_descriptions, dict) else {}
+                guide_accent_color = sec_desc.get("accent_color") or None
+
     return ActivityFeedItemResponse(
         id=r.id,
         user_id=r.user_id,
@@ -787,7 +801,8 @@ def _format_activity_item(r: UserActivityLog, db: Session, current_user_id: Opti
         item_title=final_title,
         item_type=r.item_type,
         external_id=r.external_id,
-        list_id=r.list_id,
+        list_id=resolved_list_id,
+        guide_accent_color=guide_accent_color,
         image_url=final_image_url,
         details=r.details,
         metadata_json=r.metadata_json,

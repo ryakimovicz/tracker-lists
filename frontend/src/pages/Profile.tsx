@@ -8095,6 +8095,7 @@ const ProfileActivityCardItem: React.FC<ProfileActivityCardItemProps> = ({
   libraryItems,
   setSelectedItem
 }) => {
+  const navigate = useNavigate();
   const [isHovered, setIsHovered] = useState(false);
   const [imgError, setImgError] = useState(false);
   const isEs = language === 'es';
@@ -8198,7 +8199,8 @@ const ProfileActivityCardItem: React.FC<ProfileActivityCardItemProps> = ({
     }
   };
 
-  const isGuideActivity = act.activity_type.startsWith('guide_');
+  const isGuideActivity = act.item_type === 'guide' || act.activity_type.startsWith('guide_');
+  const resolvedGuideId = act.list_id || (isGuideActivity && act.external_id && /^\d+$/.test(String(act.external_id)) ? Number(act.external_id) : null);
   const catMeta = isGuideActivity ? getCategoryMeta('guide') : getCategoryMeta(act.item_type || meta.item_type || (act.external_id?.startsWith('artist:') ? 'music' : 'series'));
 
   // Render title with hover color and Lucide category icon badge on the right
@@ -8210,9 +8212,14 @@ const ProfileActivityCardItem: React.FC<ProfileActivityCardItemProps> = ({
     const leadText = lastSpaceIdx !== -1 ? trimmed.slice(0, lastSpaceIdx + 1) : '';
     const lastWord = lastSpaceIdx !== -1 ? trimmed.slice(lastSpaceIdx + 1) : trimmed;
 
+    const isLightTheme = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light';
+    const guideAccentHex = isGuideActivity && act.guide_accent_color
+      ? getProfileTheme(act.guide_accent_color, isLightTheme).accent
+      : null;
+
     const titleColor = isHovered
-      ? (catMeta?.themeColor || 'var(--accent-primary)')
-      : (isGuideActivity ? 'var(--accent-primary)' : 'var(--text-primary)');
+      ? (guideAccentHex || catMeta?.themeColor || 'var(--accent-primary)')
+      : 'var(--text-primary)';
 
     return (
       <span style={{ display: 'inline' }}>
@@ -8708,6 +8715,10 @@ const ProfileActivityCardItem: React.FC<ProfileActivityCardItemProps> = ({
   }
 
   const handleClickCard = async () => {
+    if (isGuideActivity && resolvedGuideId) {
+      navigate(`/guide/${resolvedGuideId}`);
+      return;
+    }
     if (!canOpenModal || !act.activity_type.startsWith('item_')) return;
 
     let effectiveItemType = (meta.series_item_type || act.item_type || meta.item_type || 'series').toLowerCase();

@@ -1445,8 +1445,14 @@ def get_my_activity(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    from app.api.v1.social import _SOCIAL_BASE_EXCLUDED_TYPES, _social_completion_filter
+    excluded_types = _SOCIAL_BASE_EXCLUDED_TYPES + ["user_followed"]
+
     activities = db.query(UserActivityLog).filter(
-        UserActivityLog.user_id == current_user.id
+        UserActivityLog.user_id == current_user.id,
+        UserActivityLog.is_hidden == False,
+        ~UserActivityLog.activity_type.in_(excluded_types),
+        _social_completion_filter()
     ).order_by(UserActivityLog.created_at.desc()).limit(limit).all()
     
     # Pre-collect external_ids and titles missing images to bulk query
@@ -1494,8 +1500,38 @@ def get_my_activity(
                 if norm_t in missing_titles and norm_t not in lib_by_title:
                     lib_by_title[norm_t] = img_url
 
+    def _resolve_guide_list_id(a: UserActivityLog) -> Optional[int]:
+        if a.list_id:
+            return a.list_id
+        if (a.item_type == 'guide' or (a.activity_type or '').startswith('guide_')) and a.external_id and str(a.external_id).isdigit():
+            return int(a.external_id)
+        return None
+
+    guide_list_ids = {
+        lid for act in activities
+        if (act.item_type == 'guide' or (act.activity_type or '').startswith('guide_'))
+        for lid in [_resolve_guide_list_id(act)] if lid
+    }
+    guide_accent_by_list: Dict[int, Optional[str]] = {}
+    if guide_list_ids:
+        rls = db.query(ReadingList).filter(ReadingList.id.in_(guide_list_ids)).all()
+        for rl in rls:
+            if rl.creator and check_user_is_pro(rl.creator):
+                sec_desc = rl.section_descriptions if isinstance(rl.section_descriptions, dict) else {}
+                guide_accent_by_list[rl.id] = sec_desc.get("accent_color") or None
+
     res = []
     for act in activities:
+        if (act.details or '').lower() == 'dropped':
+            continue
+        if act.metadata_json:
+            try:
+                m = json.loads(act.metadata_json) if isinstance(act.metadata_json, str) else act.metadata_json
+                if isinstance(m, dict) and (m.get('status') or '').lower() == 'dropped':
+                    continue
+            except Exception:
+                pass
+
         final_title = act.item_title
         img = act.image_url
 
@@ -1523,7 +1559,8 @@ def get_my_activity(
             "item_title": final_title,
             "item_type": act.item_type,
             "external_id": act.external_id,
-            "list_id": act.list_id,
+            "list_id": _resolve_guide_list_id(act),
+            "guide_accent_color": guide_accent_by_list.get(_resolve_guide_list_id(act)) if _resolve_guide_list_id(act) else None,
             "image_url": img,
             "details": act.details,
             "entity_id": act.entity_id,
@@ -1756,8 +1793,14 @@ def get_user_activity(
     client_lang = parts[0].lower() if parts else "es"
     client_country = parts[1].upper() if len(parts) > 1 else ("ES" if client_lang == "es" and "es-es" in accept_lang.lower() else "AR")
 
+    from app.api.v1.social import _SOCIAL_BASE_EXCLUDED_TYPES, _social_completion_filter
+    excluded_types = _SOCIAL_BASE_EXCLUDED_TYPES + ["user_followed"]
+
     activities = db.query(UserActivityLog).filter(
-        UserActivityLog.user_id == user_id
+        UserActivityLog.user_id == user_id,
+        UserActivityLog.is_hidden == False,
+        ~UserActivityLog.activity_type.in_(excluded_types),
+        _social_completion_filter()
     ).order_by(UserActivityLog.created_at.desc()).limit(limit).all()
     
     # Pre-collect external_ids and titles missing images to bulk query
@@ -1805,8 +1848,38 @@ def get_user_activity(
                 if norm_t in missing_titles and norm_t not in lib_by_title:
                     lib_by_title[norm_t] = img_url
 
+    def _resolve_guide_list_id(a: UserActivityLog) -> Optional[int]:
+        if a.list_id:
+            return a.list_id
+        if (a.item_type == 'guide' or (a.activity_type or '').startswith('guide_')) and a.external_id and str(a.external_id).isdigit():
+            return int(a.external_id)
+        return None
+
+    guide_list_ids = {
+        lid for act in activities
+        if (act.item_type == 'guide' or (act.activity_type or '').startswith('guide_'))
+        for lid in [_resolve_guide_list_id(act)] if lid
+    }
+    guide_accent_by_list: Dict[int, Optional[str]] = {}
+    if guide_list_ids:
+        rls = db.query(ReadingList).filter(ReadingList.id.in_(guide_list_ids)).all()
+        for rl in rls:
+            if rl.creator and check_user_is_pro(rl.creator):
+                sec_desc = rl.section_descriptions if isinstance(rl.section_descriptions, dict) else {}
+                guide_accent_by_list[rl.id] = sec_desc.get("accent_color") or None
+
     res = []
     for act in activities:
+        if (act.details or '').lower() == 'dropped':
+            continue
+        if act.metadata_json:
+            try:
+                m = json.loads(act.metadata_json) if isinstance(act.metadata_json, str) else act.metadata_json
+                if isinstance(m, dict) and (m.get('status') or '').lower() == 'dropped':
+                    continue
+            except Exception:
+                pass
+
         final_title = act.item_title
         img = act.image_url
 
@@ -1841,7 +1914,8 @@ def get_user_activity(
             "item_title": final_title,
             "item_type": act.item_type,
             "external_id": act.external_id,
-            "list_id": act.list_id,
+            "list_id": _resolve_guide_list_id(act),
+            "guide_accent_color": guide_accent_by_list.get(_resolve_guide_list_id(act)) if _resolve_guide_list_id(act) else None,
             "image_url": img,
             "details": act.details,
             "entity_id": act.entity_id,
