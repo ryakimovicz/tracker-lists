@@ -838,20 +838,23 @@ export const RootReviewEditor: React.FC<{
             type="button"
             onClick={onDelete}
             disabled={isSaving}
+            title={language === 'es' ? 'Eliminar reseña' : 'Delete review'}
+            aria-label={language === 'es' ? 'Eliminar reseña' : 'Delete review'}
             style={{
               background: 'transparent',
               border: 'none',
               color: '#ef4444',
-              fontSize: '0.82rem',
-              cursor: 'pointer',
-              padding: '0.2rem 0.4rem',
+              cursor: isSaving ? 'wait' : 'pointer',
+              opacity: isSaving ? 0.5 : 1,
+              padding: '0.3rem',
+              borderRadius: '6px',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '0.3rem'
+              justifyContent: 'center',
+              flexShrink: 0,
             }}
           >
-            <Trash2 size={13} />
-            <span>{isSaving ? (language === 'es' ? 'Eliminando...' : 'Deleting...') : (language === 'es' ? 'Eliminar reseña' : 'Delete review')}</span>
+            <Trash2 size={15} />
           </button>
         </div>
 

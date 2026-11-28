@@ -29,7 +29,8 @@ import {
   Reply,
   Pencil,
   Lock,
-  Flag
+  Flag,
+  X
 } from 'lucide-react';
 import { ItemDetailsModal, RootReviewEditor } from '../components/ItemDetailsModal';
 import { ReplaceSavedGuideModal } from '../components/ReplaceSavedGuideModal';
@@ -71,6 +72,13 @@ export const ViewGuide: React.FC = () => {
   const [isSaved, setIsSaved] = useState(false);
   const [isTogglingSave, setIsTogglingSave] = useState(false);
   const [isMarkingConsumed, setIsMarkingConsumed] = useState(false);
+  const [dismissedSyncBanner, setDismissedSyncBanner] = useState<boolean>(() => {
+    try {
+      return Boolean(id && sessionStorage.getItem(`pathd_dismiss_sync_guide_${id}`) === '1');
+    } catch {
+      return false;
+    }
+  });
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [zoomedImage, setZoomedImage] = useState<string | null>(null);
@@ -79,7 +87,61 @@ export const ViewGuide: React.FC = () => {
 
   // Ratings & Reviews state
   const [guideReviews, setGuideReviews] = useState<any[]>([]);
-  const [communityTab, setCommunityTab] = useState<'guide' | 'reviews' | 'comments'>('guide');
+  const [communityTab, setCommunityTab] = useState<'guide' | 'reviews' | 'comments'>(() => {
+    const tParam = new URLSearchParams(window.location.search).get('tab');
+    if (tParam === 'reviews' || tParam === 'comments') return tParam;
+    return 'guide';
+  });
+  const tabStackRef = useRef<Array<'guide' | 'reviews' | 'comments'>>([communityTab]);
+
+  const handleSelectCommunityTab = useCallback((nextTab: 'guide' | 'reviews' | 'comments') => {
+    if (nextTab === communityTab) return;
+
+    const stack = tabStackRef.current;
+    const existingIdx = stack.indexOf(nextTab);
+
+    if (existingIdx !== -1) {
+      // Tab is already earlier in the stack -> unwind history back to it so Back never loops forward
+      const delta = existingIdx - (stack.length - 1);
+      tabStackRef.current = stack.slice(0, existingIdx + 1);
+      setCommunityTab(nextTab);
+      if (delta < 0) {
+        window.history.go(delta);
+      }
+      return;
+    }
+
+    // New tab -> push onto stack and browser history
+    const params = new URLSearchParams(window.location.search);
+    if (nextTab === 'guide') {
+      params.delete('tab');
+    } else {
+      params.set('tab', nextTab);
+    }
+    const search = params.toString();
+    const nextUrl = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
+
+    tabStackRef.current = [...stack, nextTab];
+    window.history.pushState(window.history.state, '', nextUrl);
+    setCommunityTab(nextTab);
+  }, [communityTab]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const tParam = new URLSearchParams(window.location.search).get('tab');
+      const resolvedTab: 'guide' | 'reviews' | 'comments' =
+        tParam === 'reviews' || tParam === 'comments' ? tParam : 'guide';
+      const idx = tabStackRef.current.indexOf(resolvedTab);
+      if (idx !== -1) {
+        tabStackRef.current = tabStackRef.current.slice(0, idx + 1);
+      } else {
+        tabStackRef.current = [resolvedTab];
+      }
+      setCommunityTab(resolvedTab);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
   const communityTabRefs = useRef<Record<'guide' | 'reviews' | 'comments', HTMLButtonElement | null>>({
     guide: null,
     reviews: null,
@@ -1043,7 +1105,7 @@ export const ViewGuide: React.FC = () => {
     : undefined;
 
   return (
-    <div className="container" style={{ padding: '2rem 1rem', maxWidth: '1200px', margin: '0 auto', ...(guideAccentCssVars || {}) }}>
+    <div className="container view-guide-page" style={{ ...(guideAccentCssVars || {}) }}>
       {canShowGuideImages && guide.section_descriptions?.background_url && createPortal(
         <div
           style={{
@@ -1060,16 +1122,16 @@ export const ViewGuide: React.FC = () => {
         document.body
       )}
 
-      <div className="glass-card view-guide-card" style={{ padding: '2.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem', textAlign: 'left', position: 'relative', zIndex: 1, backdropFilter: 'none', WebkitBackdropFilter: 'none', transform: 'none' }}>
+      <div className="glass-card view-guide-card" style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', position: 'relative', zIndex: 1, backdropFilter: 'none', WebkitBackdropFilter: 'none', transform: 'none' }}>
         {canShowGuideImages && guide.section_descriptions?.banner_url && (
           <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
             <img src={guide.section_descriptions.banner_url} alt={guide.title} decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           </div>
         )}
-        <div style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '1.25rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem' }}>
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+        <div className="view-guide-header">
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <h1 style={{ margin: 0, fontSize: '2rem', fontWeight: 800 }}>{tGuide(guide.title)}</h1>
+            <h1 className="view-guide-title" style={{ margin: 0, fontWeight: 800 }}>{tGuide(guide.title)}</h1>
             {currentUser && (() => {
               const sampleText = [
                 guide.title,
@@ -1173,7 +1235,7 @@ export const ViewGuide: React.FC = () => {
               </div>
               </div>
               <div
-                onClick={() => setCommunityTab('reviews')}
+                onClick={() => handleSelectCommunityTab('reviews')}
                 title={language === 'es' ? 'Ver reseñas' : 'View reviews'}
                 style={{
                   display: 'inline-flex',
@@ -1197,7 +1259,7 @@ export const ViewGuide: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <div className="view-guide-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
             {currentUser && guide && (currentUser.id === guide.creator_id || currentUser.is_admin) && (
               <button
                 type="button"
@@ -1302,7 +1364,7 @@ export const ViewGuide: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '1.5rem', background: 'var(--bg-secondary)', padding: '1.25rem', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+        <div className="view-guide-stats-grid">
           <div style={{ minWidth: 0 }}>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Progreso Completado:' : 'Completed Progress:'}</span>
             <h4 style={{ margin: '0.25rem 0 0 0', fontSize: '1.35rem', fontWeight: 700 }}>
@@ -1313,47 +1375,8 @@ export const ViewGuide: React.FC = () => {
                 {guide.skipped_count} {guide.skipped_count === 1 ? (language === 'es' ? 'salteado' : 'skipped') : (language === 'es' ? 'salteados' : 'skipped')}
               </span>
             )}
-            {currentUser && (() => {
-              const unmarkedConsumedCount = itemsList.filter((i: any) => i.already_consumed && !i.is_completed).length;
-              if (unmarkedConsumedCount <= 0) return null;
-              return (
-                <button
-                  type="button"
-                  onClick={handleMarkAlreadyConsumed}
-                  disabled={isMarkingConsumed}
-                  title={
-                    language === 'es'
-                      ? 'Tilda en esta guía las obras que ya consumiste antes sin sumar al contador'
-                      : 'Check items you have already consumed without incrementing your consumption count'
-                  }
-                  style={{
-                    marginTop: '0.65rem',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.4rem',
-                    padding: '0.35rem 0.7rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 600,
-                    borderRadius: '6px',
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--bg-primary)',
-                    color: 'var(--text-primary)',
-                    cursor: isMarkingConsumed ? 'wait' : 'pointer',
-                    opacity: isMarkingConsumed ? 0.65 : 1,
-                    transition: 'border-color 0.2s ease, background 0.2s ease'
-                  }}
-                >
-                  <CheckCheck size={15} color="var(--accent-primary)" />
-                  {isMarkingConsumed
-                    ? (language === 'es' ? 'Marcando...' : 'Marking...')
-                    : (language === 'es'
-                        ? `Marcar ya consumidos (${unmarkedConsumedCount})`
-                        : `Mark already consumed (${unmarkedConsumedCount})`)}
-                </button>
-              );
-            })()}
           </div>
-          <div>
+          <div className="view-guide-review-box" style={{ minWidth: 0 }}>
             {/* Interactive Half-Star Rating & Review Box (matches media items) */}
             {currentUser && (
               <div style={{ minWidth: 0, width: '100%' }}>
@@ -1377,13 +1400,15 @@ export const ViewGuide: React.FC = () => {
 
         {/* Main Guide / Reviews / Comments Tabs */}
         <div
+          className="view-guide-tabs"
           onMouseLeave={() => moveCommunityTabIndicator(communityTab)}
-          style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '1.5rem', borderBottom: '1px solid var(--border-color)', marginTop: '0.25rem' }}
+          style={{ position: 'relative', display: 'flex', alignItems: 'center', borderBottom: '1px solid var(--border-color)', marginTop: '0.25rem' }}
         >
           <button
             ref={(el) => { communityTabRefs.current.guide = el; }}
             type="button"
-            onClick={() => setCommunityTab('guide')}
+            className="view-guide-tab-btn"
+            onClick={() => handleSelectCommunityTab('guide')}
             onMouseEnter={() => moveCommunityTabIndicator('guide')}
             style={{
               background: 'transparent',
@@ -1391,21 +1416,22 @@ export const ViewGuide: React.FC = () => {
               padding: '0 0 0.75rem 0',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '0.45rem',
+              gap: '0.4rem',
               cursor: 'pointer',
               color: communityTab === 'guide' ? 'var(--accent-primary)' : 'var(--text-secondary)',
-              fontSize: '1.05rem',
               fontWeight: 700,
+              whiteSpace: 'nowrap',
               transition: 'color 0.15s ease'
             }}
           >
             <BookOpen size={17} color={communityTab === 'guide' ? 'var(--accent-primary)' : 'var(--text-secondary)'} />
-            {language === 'es' ? 'Guía' : 'Guide'}
+            <span>{language === 'es' ? 'Guía' : 'Guide'}</span>
           </button>
           <button
             ref={(el) => { communityTabRefs.current.reviews = el; }}
             type="button"
-            onClick={() => setCommunityTab('reviews')}
+            className="view-guide-tab-btn"
+            onClick={() => handleSelectCommunityTab('reviews')}
             onMouseEnter={() => moveCommunityTabIndicator('reviews')}
             style={{
               background: 'transparent',
@@ -1413,21 +1439,22 @@ export const ViewGuide: React.FC = () => {
               padding: '0 0 0.75rem 0',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '0.45rem',
+              gap: '0.4rem',
               cursor: 'pointer',
               color: communityTab === 'reviews' ? 'var(--accent-primary)' : 'var(--text-secondary)',
-              fontSize: '1.05rem',
               fontWeight: 700,
+              whiteSpace: 'nowrap',
               transition: 'color 0.15s ease'
             }}
           >
             <Star size={17} color={communityTab === 'reviews' ? 'var(--accent-primary)' : 'var(--text-secondary)'} fill={communityTab === 'reviews' ? 'var(--accent-primary)' : 'none'} />
-            {language === 'es' ? 'Reseñas' : 'Reviews'} ({guideReviews.length})
+            <span>{language === 'es' ? 'Reseñas' : 'Reviews'} ({guideReviews.length})</span>
           </button>
           <button
             ref={(el) => { communityTabRefs.current.comments = el; }}
             type="button"
-            onClick={() => setCommunityTab('comments')}
+            className="view-guide-tab-btn"
+            onClick={() => handleSelectCommunityTab('comments')}
             onMouseEnter={() => moveCommunityTabIndicator('comments')}
             style={{
               background: 'transparent',
@@ -1435,16 +1462,16 @@ export const ViewGuide: React.FC = () => {
               padding: '0 0 0.75rem 0',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '0.45rem',
+              gap: '0.4rem',
               cursor: 'pointer',
               color: communityTab === 'comments' ? 'var(--accent-primary)' : 'var(--text-secondary)',
-              fontSize: '1.05rem',
               fontWeight: 700,
+              whiteSpace: 'nowrap',
               transition: 'color 0.15s ease'
             }}
           >
             <MessageSquare size={17} color={communityTab === 'comments' ? 'var(--accent-primary)' : 'var(--text-secondary)'} />
-            {language === 'es' ? 'Comentarios' : 'Comments'} ({comments.length})
+            <span>{language === 'es' ? 'Comentarios' : 'Comments'} ({comments.length})</span>
           </button>
           <div
             ref={communityTabIndicatorRef}
@@ -1466,8 +1493,8 @@ export const ViewGuide: React.FC = () => {
         {communityTab === 'guide' ? (
         <>
         {/* Importance Filters & Next Pending Shortcut */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+        <div className="view-guide-filters-row">
+          <div className="view-guide-filters-pills">
             {[
               { value: null, label: language === 'es' ? 'Todos' : 'All' },
               { value: 5, label: language === 'es' ? 'Esencial' : 'Essential' },
@@ -1580,7 +1607,93 @@ export const ViewGuide: React.FC = () => {
           )}
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem', marginTop: '1rem' }}>
+        {/* Dismissible Sync Already-Consumed Banner */}
+        {currentUser && !dismissedSyncBanner && (() => {
+          const unmarkedConsumedCount = itemsList.filter((i: any) => i.already_consumed && !i.is_completed).length;
+          if (unmarkedConsumedCount <= 0) return null;
+          return (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                flexWrap: 'wrap',
+                padding: '0.65rem 0.9rem',
+                borderRadius: '10px',
+                background: 'color-mix(in srgb, var(--accent-primary) 10%, var(--bg-secondary))',
+                border: '1px solid color-mix(in srgb, var(--accent-primary) 30%, var(--border-color))',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: '1 1 200px', minWidth: 0 }}>
+                <CheckCheck size={16} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
+                <span style={{ fontSize: '0.84rem', color: 'var(--text-primary)', lineHeight: 1.35 }}>
+                  {language === 'es'
+                    ? (unmarkedConsumedCount === 1
+                        ? 'Ya consumiste 1 obra de esta guía.'
+                        : `Ya consumiste ${unmarkedConsumedCount} obras de esta guía.`)
+                    : (unmarkedConsumedCount === 1
+                        ? 'You already consumed 1 item from this guide.'
+                        : `You already consumed ${unmarkedConsumedCount} items from this guide.`)}
+                </span>
+              </div>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+                <button
+                  type="button"
+                  onClick={handleMarkAlreadyConsumed}
+                  disabled={isMarkingConsumed}
+                  title={
+                    language === 'es'
+                      ? 'Tilda en esta guía las obras que ya consumiste antes sin sumar al contador'
+                      : 'Check items you have already consumed without incrementing your consumption count'
+                  }
+                  style={{
+                    padding: '0.32rem 0.75rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: 'var(--accent-primary)',
+                    color: 'var(--accent-text, #0f172a)',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    cursor: isMarkingConsumed ? 'wait' : 'pointer',
+                    opacity: isMarkingConsumed ? 0.65 : 1,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {isMarkingConsumed
+                    ? (language === 'es' ? 'Sincronizando...' : 'Syncing...')
+                    : (language === 'es' ? 'Sincronizar' : 'Sync')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDismissedSyncBanner(true);
+                    try {
+                      if (id) sessionStorage.setItem(`pathd_dismiss_sync_guide_${id}`, '1');
+                    } catch {}
+                  }}
+                  aria-label={language === 'es' ? 'Descartar aviso' : 'Dismiss notice'}
+                  title={language === 'es' ? 'Descartar' : 'Dismiss'}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--text-secondary)',
+                    cursor: 'pointer',
+                    padding: '0.25rem',
+                    borderRadius: '6px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem', marginTop: '0.5rem' }}>
           {(() => {
             if (docFlowList.length === 0) {
               return (
@@ -1702,7 +1815,7 @@ export const ViewGuide: React.FC = () => {
                 const priorityLabel = getPriorityLabel(el.importance_rank, language);
 
                 return (
-                  <div id={el.id} key={el.id} style={{ paddingLeft: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', transition: 'background-color 2.5s ease-out', borderRadius: '8px' }}>
+                  <div id={el.id} key={el.id} className="view-guide-block" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', transition: 'background-color 2.5s ease-out', borderRadius: '8px' }}>
                     <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
                       <button
                         onClick={() => toggleNodeCollapse(el.id)}
@@ -1737,7 +1850,7 @@ export const ViewGuide: React.FC = () => {
 
                     {!isCollapsed && (
                       <>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', paddingLeft: '1.5rem' }}>
+                        <div className="view-guide-block-items" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                           {blockItems.map((item: any) => {
                             const flowItem = (el.items || []).find((i: any) => i.id === item.id);
                             const blockImportance = el.importance_rank ?? 3;
@@ -1834,7 +1947,7 @@ export const ViewGuide: React.FC = () => {
                           const subPriorityLabel = showSubPriority ? getPriorityLabel(sub.importance_rank, language) : null;
 
                           return (
-                            <div id={sub.id} key={sub.id} style={{ marginLeft: '1.5rem', paddingLeft: '0.75rem', borderLeft: '2px dashed var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.5rem', transition: 'background-color 2.5s ease-out', borderRadius: '8px' }}>
+                            <div id={sub.id} key={sub.id} className="view-guide-subblock" style={{ borderLeft: '2px dashed var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.5rem', transition: 'background-color 2.5s ease-out', borderRadius: '8px' }}>
                               <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                                 <button
                                   onClick={() => toggleNodeCollapse(sub.id)}
@@ -1868,7 +1981,7 @@ export const ViewGuide: React.FC = () => {
                               </div>
 
                               {!isSubCollapsed && (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', paddingLeft: '1.25rem' }}>
+                                <div className="view-guide-subblock-items" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                   {subItems.map((item: any) => {
                                     const flowItem = (sub.items || []).find((i: any) => i.id === item.id);
                                     const subImportance = sub.importance_rank ?? blockImportance;
@@ -1967,7 +2080,7 @@ export const ViewGuide: React.FC = () => {
                 return (
                   <div key={rev.id} style={{ padding: '1rem 1.25rem', borderRadius: '10px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                      <div className="view-guide-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
                         {rev.user_photo_url ? (
                           <img src={rev.user_photo_url} alt={rev.username} loading="lazy" decoding="async" style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
                         ) : (
@@ -2309,7 +2422,7 @@ export const ViewGuide: React.FC = () => {
                     >
                       {/* Header */}
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                        <div className="view-guide-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
                           {node.is_deleted ? (
                             <div style={{
                               width: '32px',

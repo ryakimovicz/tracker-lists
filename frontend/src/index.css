@@ -1426,6 +1426,89 @@ h1, h2, h3, h4, h5, h6 {
   background: rgba(248, 250, 252, 0.62) !important;
 }
 
+/* ============================================================================
+   VIEW GUIDE PAGE (Desktop & Mobile Responsive UX)
+   ============================================================================ */
+.view-guide-page {
+  padding: 2rem 1rem;
+  max-width: 1200px;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.view-guide-card {
+  padding: 2.5rem;
+  gap: 1.5rem;
+  box-sizing: border-box;
+}
+
+.view-guide-header {
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 1.25rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.view-guide-title {
+  font-size: 2rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.view-guide-stats-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  background: var(--bg-secondary);
+  padding: 1.25rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  box-sizing: border-box;
+}
+
+.view-guide-tabs {
+  gap: 1.5rem;
+}
+
+.view-guide-tab-btn {
+  font-size: 1.05rem;
+}
+
+.view-guide-filters-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.view-guide-filters-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.view-guide-block {
+  padding-left: 0.5rem;
+}
+
+.view-guide-block-items {
+  padding-left: 1.5rem;
+}
+
+.view-guide-subblock {
+  margin-left: 1.5rem;
+  padding-left: 0.75rem;
+}
+
+.view-guide-subblock-items {
+  padding-left: 1.25rem;
+}
+
 .create-guide-visibility-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2156,6 +2239,104 @@ h1, h2, h3, h4, h5, h6 {
     max-height: 100dvh !important;
     border-radius: 0 !important;
     padding: 0.9rem !important;
+  }
+
+  /* View Guide Mobile Responsive UX */
+  .view-guide-page {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .view-guide-card {
+    padding: 1rem !important;
+    gap: 1.1rem !important;
+    border-radius: 12px !important;
+    overflow-x: clip;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .view-guide-header {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.85rem !important;
+    padding-bottom: 1rem !important;
+  }
+
+  .view-guide-title {
+    font-size: 1.4rem !important;
+    line-height: 1.22 !important;
+  }
+
+  .view-guide-header-actions {
+    justify-content: flex-end !important;
+  }
+
+  .view-guide-stats-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 1rem !important;
+    padding: 0.95rem !important;
+  }
+
+  .view-guide-review-box {
+    border-top: 1px solid var(--border-color);
+    padding-top: 0.95rem;
+  }
+
+  .view-guide-tabs {
+    gap: 0.35rem !important;
+    justify-content: space-between !important;
+  }
+
+  .view-guide-tab-btn {
+    font-size: 0.85rem !important;
+    padding: 0 0 0.65rem 0 !important;
+    flex: 1;
+    justify-content: center;
+  }
+
+  .view-guide-tab-btn svg {
+    width: 15px !important;
+    height: 15px !important;
+    flex-shrink: 0;
+  }
+
+  .view-guide-filters-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.6rem !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .view-guide-filters-pills {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    gap: 0.4rem !important;
+  }
+
+  .view-guide-block {
+    padding-left: 0 !important;
+  }
+
+  .view-guide-block-items {
+    padding-left: 0.35rem !important;
+  }
+
+  .view-guide-subblock {
+    margin-left: 0.45rem !important;
+    padding-left: 0.6rem !important;
+  }
+
+  .view-guide-subblock-items {
+    padding-left: 0.25rem !important;
   }
 
   [data-theme="light"] .mobile-bottom-nav {
