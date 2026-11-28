@@ -238,7 +238,9 @@ export const BackgroundSelectorModal: React.FC<BackgroundSelectorModalProps> = (
             </div>
             <div>
               <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                {isEs ? 'Fondo de Pantalla del Perfil' : 'Profile Background Wallpaper'}
+                {mode === 'guide'
+                  ? (isEs ? 'Fondo de Guía' : 'Guide Background')
+                  : (isEs ? 'Fondo de Pantalla del Perfil' : 'Profile Background Wallpaper')}
                 <span
                   style={{
                     fontSize: '0.7rem',
@@ -254,9 +256,13 @@ export const BackgroundSelectorModal: React.FC<BackgroundSelectorModalProps> = (
                 </span>
               </h2>
               <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                {isEs
-                  ? 'Fondo inmersivo en 1080p y 4K para toda tu página de perfil.'
-                  : 'Immersive 1080p and 4K wallpaper covering your entire profile page.'}
+                {mode === 'guide'
+                  ? (isEs
+                    ? 'Fondo inmersivo en 1080p y 4K para la página de tu guía.'
+                    : 'Immersive 1080p and 4K wallpaper covering your guide page.')
+                  : (isEs
+                    ? 'Fondo inmersivo en 1080p y 4K para toda tu página de perfil.'
+                    : 'Immersive 1080p and 4K wallpaper covering your entire profile page.')}
               </p>
             </div>
           </div>

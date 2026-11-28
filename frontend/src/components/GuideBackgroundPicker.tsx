@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
-import { Monitor, Star, X } from 'lucide-react';
+import { Monitor, Star, Trash2, X } from 'lucide-react';
 import { BackgroundSelectorModal } from './BackgroundSelectorModal';
 
 interface GuideBackgroundPickerProps {
@@ -10,13 +10,15 @@ interface GuideBackgroundPickerProps {
   currentUser: any;
   language: string;
   compact?: boolean;
+  variant?: 'default' | 'card';
 }
 
 export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
   backgroundUrl,
   onChange,
   language,
-  compact = false
+  compact = false,
+  variant = 'default',
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [isOpen, setIsOpen] = useState(() => searchParams.get('bg') === '1');
@@ -40,6 +42,17 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
     }
   }, [searchParams]);
 
+  const modalPortal = createPortal(
+    <BackgroundSelectorModal
+      isOpen={isOpen}
+      onClose={() => setIsOpen(false)}
+      currentBackgroundUrl={backgroundUrl}
+      onBackgroundUpdated={(newUrl) => onChange(newUrl)}
+      mode="guide"
+    />,
+    document.body
+  );
+
   if (compact) {
     return (
       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
@@ -59,7 +72,7 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
             fontSize: '0.82rem'
           }}
         >
-          <Monitor size={15} />
+          <Monitor size={15} color="#10b981" />
           <span>{language === 'es' ? 'Fondo' : 'Background'}</span>
           <span style={{ fontSize: '0.62rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.1rem 0.3rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
             <Star size={9} fill="#f59e0b" />
@@ -84,25 +97,96 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
             <X size={15} />
           </button>
         )}
-
-        {createPortal(
-          <BackgroundSelectorModal
-            isOpen={isOpen}
-            onClose={() => setIsOpen(false)}
-            currentBackgroundUrl={backgroundUrl}
-            onBackgroundUpdated={(newUrl) => onChange(newUrl)}
-            mode="guide"
-          />,
-          document.body
-        )}
+        {modalPortal}
       </div>
+    );
+  }
+
+  if (variant === 'card') {
+    return (
+      <>
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setIsOpen(true)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setIsOpen(true); }}
+          className="create-guide-picker-card create-guide-picker-card-bg"
+          style={{
+            position: 'relative',
+            overflow: 'hidden',
+          }}
+        >
+          {backgroundUrl && (
+            <>
+              <img
+                src={backgroundUrl}
+                alt=""
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  opacity: 0.22,
+                  pointerEvents: 'none',
+                }}
+              />
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChange(null);
+                }}
+                title={language === 'es' ? 'Quitar fondo' : 'Remove background'}
+                aria-label={language === 'es' ? 'Quitar fondo' : 'Remove background'}
+                style={{
+                  position: 'absolute',
+                  top: '0.5rem',
+                  right: '0.5rem',
+                  zIndex: 2,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  background: 'rgba(15, 23, 42, 0.72)',
+                  color: '#ef4444',
+                  cursor: 'pointer',
+                  padding: 0,
+                }}
+              >
+                <Trash2 size={13} />
+              </button>
+            </>
+          )}
+          <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <Monitor size={17} color="#10b981" />
+              <span style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                {language === 'es' ? 'Fondo' : 'Background'}
+              </span>
+              <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.12rem 0.35rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
+                <Star size={10} fill="#f59e0b" />
+              </span>
+            </div>
+            <span style={{ fontSize: '0.8rem', color: backgroundUrl ? '#10b981' : 'var(--text-muted)', fontWeight: backgroundUrl ? 600 : 400 }}>
+              {backgroundUrl
+                ? (language === 'es' ? 'Fondo elegido · Cambiar' : 'Selected · Change')
+                : (language === 'es' ? '(Opcional)' : '(Optional)')}
+            </span>
+          </div>
+        </div>
+        {modalPortal}
+      </>
     );
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', alignItems: 'flex-start' }}>
       <label style={{ fontSize: '0.9rem', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-        <Monitor size={15} /> {language === 'es' ? 'Fondo' : 'Background'}
+        <Monitor size={15} color="#10b981" /> {language === 'es' ? 'Fondo' : 'Background'}
         <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.15rem 0.35rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
           <Star size={10} fill="#f59e0b" />
         </span>
@@ -116,7 +200,7 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
           style={{ fontSize: '0.82rem', padding: '0.35rem 0.85rem' }}
         >
           {backgroundUrl
-            ? (language === 'es' ? 'Cambiar fondo' : 'Change background')
+            ? (language === 'es' ? 'Cambiar' : 'Change')
             : (language === 'es' ? 'Elegir fondo' : 'Choose background')}
         </button>
         {backgroundUrl && (
@@ -124,23 +208,25 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
             type="button"
             onClick={() => onChange(null)}
             className="btn-secondary"
-            style={{ fontSize: '0.82rem', padding: '0.35rem 0.75rem', color: '#ef4444' }}
+            title={language === 'es' ? 'Quitar fondo' : 'Remove background'}
+            aria-label={language === 'es' ? 'Quitar fondo' : 'Remove background'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '32px',
+              height: '32px',
+              padding: 0,
+              color: '#ef4444',
+              borderColor: 'rgba(239, 68, 68, 0.3)',
+            }}
           >
-            {language === 'es' ? 'Quitar' : 'Remove'}
+            <Trash2 size={15} />
           </button>
         )}
       </div>
 
-      {createPortal(
-        <BackgroundSelectorModal
-          isOpen={isOpen}
-          onClose={() => setIsOpen(false)}
-          currentBackgroundUrl={backgroundUrl}
-          onBackgroundUpdated={(newUrl) => onChange(newUrl)}
-          mode="guide"
-        />,
-        document.body
-      )}
+      {modalPortal}
     </div>
   );
 };

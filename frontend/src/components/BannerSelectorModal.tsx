@@ -230,8 +230,8 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
                 display: 'inline-flex',
                 padding: '0.5rem',
                 borderRadius: '10px',
-                background: 'rgba(245, 158, 11, 0.15)',
-                color: '#f59e0b',
+                background: 'rgba(139, 92, 246, 0.15)',
+                color: '#8b5cf6',
               }}
             >
               <ImageIcon size={22} />
@@ -836,9 +836,9 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.4rem',
-                background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                border: 'none',
-                color: '#fff',
+                background: '#8b5cf6',
+                borderColor: '#8b5cf6',
+                color: '#ffffff',
               }}
             >
               <Check size={16} />

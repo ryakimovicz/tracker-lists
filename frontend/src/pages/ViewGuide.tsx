@@ -1053,14 +1053,14 @@ export const ViewGuide: React.FC = () => {
             backgroundImage: `url(${guide.section_descriptions.background_url})`,
             backgroundSize: 'cover',
             backgroundPosition: 'center',
-            opacity: 0.14,
+            opacity: isLight ? 0.24 : 0.14,
             pointerEvents: 'none'
           }}
         />,
         document.body
       )}
 
-      <div className="glass-card" style={{ padding: '2.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem', textAlign: 'left', position: 'relative', zIndex: 1, backdropFilter: 'none', WebkitBackdropFilter: 'none', transform: 'none' }}>
+      <div className="glass-card view-guide-card" style={{ padding: '2.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem', textAlign: 'left', position: 'relative', zIndex: 1, backdropFilter: 'none', WebkitBackdropFilter: 'none', transform: 'none' }}>
         {canShowGuideImages && guide.section_descriptions?.banner_url && (
           <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
             <img src={guide.section_descriptions.banner_url} alt={guide.title} decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />

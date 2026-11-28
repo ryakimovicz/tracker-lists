@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Palette, Star, Check } from 'lucide-react';
+import { Palette, Star, Check, X } from 'lucide-react';
 import { PROFILE_THEME_COLORS, findProfileThemeColor } from '../utils/profileThemes';
 import { canCustomizeColor } from '../utils/planPermissions';
 import { useTheme } from '../context/ThemeContext';
@@ -11,6 +11,7 @@ interface GuideAccentColorPickerProps {
   currentUser: any;
   language: string;
   compact?: boolean;
+  variant?: 'default' | 'card';
   onRequirePro?: () => void;
 }
 
@@ -20,6 +21,7 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
   currentUser,
   language,
   compact = false,
+  variant = 'default',
   onRequirePro
 }) => {
   const { theme } = useTheme();
@@ -28,6 +30,43 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
   const [popoverPos, setPopoverPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const pushedHistoryRef = useRef<boolean>(false);
+
+  const closePicker = () => {
+    setIsOpen(false);
+    if (pushedHistoryRef.current) {
+      pushedHistoryRef.current = false;
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('modal') === 'guide-color') {
+        window.history.back();
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('modal') !== 'guide-color') {
+      params.set('modal', 'guide-color');
+      const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
+      window.history.pushState(window.history.state, '', nextUrl);
+      pushedHistoryRef.current = true;
+    }
+
+    const handlePopState = () => {
+      const currentParams = new URLSearchParams(window.location.search);
+      if (currentParams.get('modal') !== 'guide-color') {
+        pushedHistoryRef.current = false;
+        setIsOpen(false);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [isOpen]);
 
   const isPro = canCustomizeColor(currentUser);
   const effectiveColorId = accentColor || 'amber';
@@ -59,10 +98,10 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
       ) {
         return;
       }
-      setIsOpen(false);
+      closePicker();
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsOpen(false);
+      if (e.key === 'Escape') closePicker();
     };
     const handleReposition = () => updatePopoverPosition();
 
@@ -80,16 +119,113 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
 
   const handlePickColor = (colorId: string | null) => {
     if (!isPro) {
+      pushedHistoryRef.current = false;
       setIsOpen(false);
       onRequirePro?.();
       return;
     }
     onChange(colorId);
-    setIsOpen(false);
+    closePicker();
   };
 
   const renderPopover = () => {
     if (!isOpen) return null;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+
+    const swatchesGrid = (
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: isMobile ? '0.65rem' : '0.45rem', justifyItems: 'center' }}>
+        {PROFILE_THEME_COLORS.map((c) => {
+          const swatch = isLight ? c.light.accent : c.dark.accent;
+          const isSelected = effectiveColorId === c.id;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              title={language === 'es' ? c.name.es : c.name.en}
+              onClick={() => handlePickColor(c.id)}
+              style={{
+                width: isMobile ? '38px' : '32px',
+                height: isMobile ? '38px' : '32px',
+                borderRadius: '50%',
+                background: swatch,
+                border: isSelected ? '2.5px solid var(--text-primary)' : '1px solid rgba(255,255,255,0.2)',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 0,
+                boxShadow: isSelected ? `0 0 10px ${swatch}` : 'none',
+                transition: 'transform 0.15s ease'
+              }}
+            >
+              {isSelected && <Check size={isMobile ? 16 : 14} color={isLight ? '#fff' : '#0f172a'} strokeWidth={3} />}
+            </button>
+          );
+        })}
+      </div>
+    );
+
+    if (isMobile) {
+      return createPortal(
+        <div
+          onClick={closePicker}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 3500,
+            background: 'rgba(0, 0, 0, 0.6)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+          }}
+        >
+          <div
+            ref={popoverRef}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '340px',
+              padding: '1.1rem',
+              borderRadius: '16px',
+              background: isLight ? '#ffffff' : '#121826',
+              border: '1px solid var(--border-color)',
+              boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.9rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+              <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                <Palette size={16} />
+                {language === 'es' ? 'Color de guía' : 'Guide color'}
+              </span>
+              <button
+                type="button"
+                onClick={closePicker}
+                aria-label={language === 'es' ? 'Cerrar' : 'Close'}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  padding: '0.25rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {swatchesGrid}
+          </div>
+        </div>,
+        document.body
+      );
+    }
+
     return createPortal(
       <div
         ref={popoverRef}
@@ -97,7 +233,7 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
           position: 'fixed',
           top: `${popoverPos.top}px`,
           left: `${popoverPos.left}px`,
-          zIndex: 9999,
+          zIndex: 3500,
           width: '272px',
           padding: '0.85rem',
           borderRadius: '12px',
@@ -114,41 +250,9 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
             <Palette size={14} />
             {language === 'es' ? 'Color de guía' : 'Guide color'}
           </span>
-          <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.12rem 0.4rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
-            <Star size={9} fill="#f59e0b" /> PREMIUM
-          </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.45rem' }}>
-          {PROFILE_THEME_COLORS.map((c) => {
-            const swatch = isLight ? c.light.accent : c.dark.accent;
-            const isSelected = effectiveColorId === c.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                title={language === 'es' ? c.name.es : c.name.en}
-                onClick={() => handlePickColor(c.id)}
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '50%',
-                  background: swatch,
-                  border: isSelected ? '2.5px solid var(--text-primary)' : '1px solid rgba(255,255,255,0.2)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: 0,
-                  boxShadow: isSelected ? `0 0 10px ${swatch}` : 'none',
-                  transition: 'transform 0.15s ease'
-                }}
-              >
-                {isSelected && <Check size={14} color={isLight ? '#fff' : '#0f172a'} strokeWidth={3} />}
-              </button>
-            );
-          })}
-        </div>
+        {swatchesGrid}
       </div>,
       document.body
     );
@@ -160,7 +264,7 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
         <button
           ref={triggerRef}
           type="button"
-          onClick={() => setIsOpen((prev) => !prev)}
+          onClick={() => (isOpen ? closePicker() : setIsOpen(true))}
           className="btn-secondary"
           title={language === 'es' ? 'Color de guía' : 'Guide color'}
           style={{
@@ -196,12 +300,57 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
     );
   }
 
+  if (variant === 'card') {
+    return (
+      <>
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => (isOpen ? closePicker() : setIsOpen(true))}
+          className="create-guide-picker-card create-guide-picker-card-color"
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+            <Palette size={17} style={{ color: selectedHex || 'var(--accent-primary)' }} />
+            <span style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+              {language === 'es' ? 'Color' : 'Color'}
+            </span>
+            <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.12rem 0.4rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+              <Star size={10} fill="#f59e0b" />
+              PREMIUM
+            </span>
+          </div>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+            {selectedHex && (
+              <span
+                style={{
+                  width: '13px',
+                  height: '13px',
+                  borderRadius: '50%',
+                  background: selectedHex,
+                  border: '1px solid rgba(255,255,255,0.35)',
+                  flexShrink: 0,
+                }}
+              />
+            )}
+            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+              {selectedTheme
+                ? (language === 'es' ? selectedTheme.name.es : selectedTheme.name.en)
+                : (language === 'es' ? 'Ámbar Solar' : 'Solar Amber')}
+            </span>
+          </div>
+        </button>
+        {renderPopover()}
+      </>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', alignItems: 'flex-start' }}>
       <label style={{ fontSize: '0.9rem', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
         <Palette size={15} /> {language === 'es' ? 'Color' : 'Color'}
-        <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.15rem 0.35rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
+        <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
           <Star size={10} fill="#f59e0b" />
+          PREMIUM
         </span>
       </label>
 
@@ -209,7 +358,7 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
         <button
           ref={triggerRef}
           type="button"
-          onClick={() => setIsOpen((prev) => !prev)}
+          onClick={() => (isOpen ? closePicker() : setIsOpen(true))}
           className="btn-secondary"
           style={{
             fontSize: '0.82rem',
