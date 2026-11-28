@@ -1,6 +1,7 @@
 import datetime
 import json
 import logging
+import math
 import re
 import threading
 import time
@@ -390,7 +391,8 @@ class AnilistService:
 
     @classmethod
     def get_new_manga(cls) -> List[SearchResultItem]:
-        today_int = int(datetime.date.today().strftime("%Y%m%d"))
+        # AniList startDate_lesser is strictly '<', so use tomorrow to include today's releases
+        tomorrow_int = int((datetime.date.today() + datetime.timedelta(days=1)).strftime("%Y%m%d"))
 
         graphql_query = """
         query ($end: FuzzyDateInt) {
@@ -413,6 +415,7 @@ class AnilistService:
               startDate { year month day }
               seasonYear
               averageScore
+              popularity
               genres
               isAdult
               volumes
@@ -422,7 +425,7 @@ class AnilistService:
         }
         """
         try:
-            data = cls._graphql_request(graphql_query, {"end": today_int}, timeout=6)
+            data = cls._graphql_request(graphql_query, {"end": tomorrow_int}, timeout=6)
             if not data or not isinstance(data, dict):
                 return []
 
@@ -464,10 +467,11 @@ class AnilistService:
                     item_type="manga",
                     creator=author_name,
                     release_date=release_date or None,
-                    popularity=float(item.get("averageScore") or 0),
+                    popularity=float(item.get("popularity") or item.get("averageScore") or 0),
                     volumes=item.get("volumes"),
                     chapters=item.get("chapters")
                 ))
+            results.sort(key=lambda x: (str(x.release_date or ""), float(x.popularity or 0)), reverse=True)
             return results
         except Exception as e:
             logger.warning(f"Error fetching new manga from AniList: {e}")
@@ -582,6 +586,12 @@ class AnilistService:
 
                 studio_name = cls._extract_anime_studio(media.get("studios"))
 
+                al_pop = media.get("popularity") or 0
+                if al_pop > 0:
+                    norm_pop = min(100.0, round(math.log10(al_pop + 1) * 18.0, 2))
+                else:
+                    norm_pop = round(float(media.get("averageScore") or 0) * 0.5, 2)
+
                 results.append(SearchResultItem(
                     external_id=f"anime_{media_id}",
                     title=base_title,
@@ -592,8 +602,9 @@ class AnilistService:
                     release_date=airdate,
                     latest_season=season_num,
                     latest_episode=ep_num,
-                    popularity=float(media.get("averageScore") or 0)
+                    popularity=norm_pop
                 ))
+            results.sort(key=lambda x: (str(x.release_date or ""), float(x.popularity or 0)), reverse=True)
             return results
         except Exception as e:
             logger.warning(f"Error fetching new anime from AniList: {e}")
@@ -620,6 +631,7 @@ class AnilistService:
               startDate { year month day }
               seasonYear
               averageScore
+              popularity
               genres
               isAdult
             }

@@ -692,6 +692,13 @@ class IGDBService:
                             dev_name = c["name"]
                             break
 
+            pop_score = round(
+                float(item.get("total_rating_count") or 0) * 2.0
+                + float(item.get("hypes") or 0) * 5.0
+                + float(item.get("total_rating") or 0) * 0.1,
+                2
+            )
+
             results.append(
                 SearchResultItem(
                     external_id=str(item.get("id")),
@@ -701,6 +708,7 @@ class IGDBService:
                     item_type="game",
                     creator=dev_name,
                     release_date=release_date,
+                    popularity=pop_score,
                     badge=badge
                 )
             )
@@ -711,12 +719,15 @@ class IGDBService:
         now = int(time.time())
         body = (
             f"fields id, name, category, game_type, parent_game, version_parent, cover.image_id, "
-            f"first_release_date, summary, involved_companies.developer, involved_companies.publisher, involved_companies.company.name; "
+            f"first_release_date, summary, hypes, total_rating_count, total_rating, "
+            f"involved_companies.developer, involved_companies.publisher, involved_companies.company.name; "
             f"where first_release_date < {now} & cover != null & "
             f"(game_type = (0, 2, 3, 4, 8, 9, 10) | category = (0, 2, 3, 4, 8, 9, 10)); "
             f"sort first_release_date desc; limit 100;"
         )
-        return cls._execute_query(body, use_cache=True, cache_ttl=1800)
+        items = cls._execute_query(body, use_cache=True, cache_ttl=1800)
+        items.sort(key=lambda x: (str(x.release_date or ""), float(x.popularity or 0)), reverse=True)
+        return items
 
     @classmethod
     def get_trending_games(cls) -> List[SearchResultItem]:

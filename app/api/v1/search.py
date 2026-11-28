@@ -1114,7 +1114,7 @@ def get_explore_tabs(
         return True
 
     # 2. Nuevo (Global shared cache: RAM <-> DB -> Stale-While-Revalidate background refresh)
-    cache_key_nuevo = "explore_nuevo_global_v18"
+    cache_key_nuevo = "explore_nuevo_global_v24"
     nuevo_entry = _load_explore_cache_from_db(cache_key_nuevo, _EXPLORE_NUEVO_CACHE)
 
     # 3. Tendencias (Global shared cache: RAM <-> DB -> Stale-While-Revalidate background refresh)

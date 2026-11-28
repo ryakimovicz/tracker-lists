@@ -829,8 +829,104 @@ class MetronService:
         return issue_result
 
     @classmethod
+    def _get_series_wiki_popularity(cls, series_name: str, start_str: str, end_str: str) -> float:
+        """Estimate real-world comic series popularity via 7-day en.wikipedia pageviews (cached 24h)."""
+        clean_name = re.sub(r"\s*\(\d{4}\)\s*$", "", series_name or "").strip()
+        if not clean_name:
+            return 0.0
+
+        norm_key = re.sub(r"[^a-z0-9]+", "_", clean_name.lower()).strip("_")
+        if not norm_key:
+            return 0.0
+
+        cache_key = f"comic_wiki_pop_v1_{norm_key}"
+        cached = _get_persistent_cache(cache_key, 86400)  # 24h TTL
+        if cached is not None:
+            try:
+                return float(cached)
+            except (TypeError, ValueError):
+                pass
+
+        def _norm(s: str) -> str:
+            return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+
+        # Build candidate queries: exact series first, then parent franchise fallbacks (discounted)
+        candidates: List[Tuple[str, float]] = [(clean_name, 1.0)]
+        seen_q = {_norm(clean_name)}
+
+        def _add_fallback(part: str, weight: float) -> None:
+            p = part.strip()
+            np = _norm(p)
+            if len(p) >= 3 and np and np not in seen_q:
+                seen_q.add(np)
+                candidates.append((p, weight))
+
+        if ":" in clean_name:
+            _add_fallback(clean_name.split(":")[0], 0.35)
+        if re.search(r"\b20\d{2}\s+Annual\b", clean_name, re.I):
+            _add_fallback(re.sub(r"\s*20\d{2}\s+Annual.*$", "", clean_name, flags=re.I), 0.35)
+        if " / " in clean_name:
+            for part in clean_name.split(" / "):
+                _add_fallback(part.split(":")[0], 0.35)
+        if re.search(r"\bvs\.?\b", clean_name, re.I):
+            for part in re.split(r"\bvs\.?\b", clean_name, flags=re.I):
+                _add_fallback(part.split(":")[0], 0.35)
+
+        best_score = 0.0
+        for query_name, weight in candidates:
+            q = urllib.parse.quote(f'"{query_name}" comics')
+            search_url = f"https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={q}&srlimit=3&format=json"
+            art = None
+            try:
+                req = urllib.request.Request(search_url, headers={"User-Agent": USER_AGENT})
+                with urllib.request.urlopen(req, timeout=3.5) as res:
+                    if res.status == 200:
+                        data = json.loads(res.read().decode())
+                        hits = data.get("query", {}).get("search", [])
+                        n_query = _norm(query_name)
+                        for h in hits:
+                            ht = h.get("title", "")
+                            ht_clean = re.sub(r"\s*\([^)]*\)\s*$", "", ht).strip()
+                            n_ht = _norm(ht_clean)
+                            if n_ht == n_query or (n_query in n_ht and any(k in ht.lower() for k in ("comic", "marvel", "dc"))):
+                                snip = (h.get("snippet") or "").lower()
+                                if "(" in ht and not any(k in ht.lower() for k in ("comic", "graphic novel", "character", "magazine", "strip")):
+                                    continue
+                                if n_ht == n_query and not any(k in snip for k in ("comic", "dc", "marvel", "image", "issue", "superhero", "magazine", "series", "character", "publisher", "archie")):
+                                    continue
+                                art = ht.replace(" ", "_")
+                                break
+            except Exception:
+                pass
+
+            if art:
+                views = 0
+                try:
+                    pv_url = (
+                        f"https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/"
+                        f"en.wikipedia/all-access/all-agents/{urllib.parse.quote(art, safe='')}/daily/{start_str}/{end_str}"
+                    )
+                    req_p = urllib.request.Request(pv_url, headers={"User-Agent": USER_AGENT})
+                    with urllib.request.urlopen(req_p, timeout=3.5) as res_p:
+                        if res_p.status == 200:
+                            pd = json.loads(res_p.read().decode())
+                            views = sum(x.get("views", 0) for x in pd.get("items", []))
+                except Exception:
+                    pass
+
+                score = round(views * weight, 2)
+                if score > best_score:
+                    best_score = score
+                # Direct exact match found — no need to check parent franchise fallbacks
+                if weight == 1.0 and views > 0:
+                    break
+
+        _set_persistent_cache(cache_key, best_score)
+        return best_score
+
+    @classmethod
     def get_new_comics(cls) -> List[SearchResultItem]:
-        cache_key = "metron_new_comics_v3"
+        cache_key = "metron_new_comics_v5"
         now_ts = time.time()
         if cache_key in _NEW_COMICS_CACHE:
             ts, data = _NEW_COMICS_CACHE[cache_key]
@@ -839,70 +935,113 @@ class MetronService:
 
         today = datetime.date.today()
         today_str = today.isoformat()
-        date_cutoff = (today - datetime.timedelta(days=45)).isoformat()
 
-        # Query issues published strictly up to today (never in the future)
-        res = _metron_request("issue/", {
-            "store_date_range_after": date_cutoff,
-            "store_date_range_before": today_str,
-            "limit": 60
-        })
+        # 1. Discover the latest publication day (today, or the most recent store_date <= today)
+        latest_date: Optional[str] = None
+        for lookback_days in (14, 45):
+            cutoff = (today - datetime.timedelta(days=lookback_days)).isoformat()
+            probe = _metron_request("issue/", {
+                "store_date_range_after": cutoff,
+                "store_date_range_before": today_str,
+            })
+            if probe and probe.get("results"):
+                valid_dates = [
+                    iss.get("store_date")
+                    for iss in probe.get("results", [])
+                    if iss.get("store_date") and iss.get("store_date") <= today_str
+                ]
+                if valid_dates:
+                    latest_date = max(valid_dates)
+                    break
 
-        raw_results: List[Tuple[SearchResultItem, str]] = []
+        if not latest_date:
+            return []
+
+        # 2. Fetch ALL issues published on that latest publication day (all pages)
+        all_issues: List[dict] = []
+        for page_num in range(1, 6):
+            res = _metron_request("issue/", {
+                "store_date": latest_date,
+                "page": page_num
+            })
+            if not res or not res.get("results"):
+                break
+            all_issues.extend(res.get("results", []))
+            if not res.get("next"):
+                break
+
+        entries: List[Tuple[SearchResultItem, str, str]] = []
         seen_ids = set()
 
-        if res and res.get("results"):
-            for iss in res.get("results", []):
-                iss_id = iss.get("id")
-                img_url = iss.get("image")
-                if not iss_id or not img_url or iss_id in seen_ids:
-                    continue
-                seen_ids.add(iss_id)
+        for iss in all_issues:
+            iss_id = iss.get("id")
+            img_url = iss.get("image")
+            if not iss_id or not img_url or iss_id in seen_ids:
+                continue
+            seen_ids.add(iss_id)
 
-                store_date = iss.get("store_date") or iss.get("cover_date")
-                # Strict check: never allow issues from the future!
-                if not store_date or store_date > today_str:
-                    continue
+            store_date = iss.get("store_date") or iss.get("cover_date") or latest_date
+            if store_date > today_str:
+                continue
 
-                s_info = iss.get("series") or {}
-                s_name = s_info.get("name") or iss.get("issue", "").split("#")[0].strip()
-                s_year = s_info.get("year_began")
-                clean_title = f"{s_name} ({s_year})" if (s_year and f"({s_year})" not in s_name) else s_name
-                if not clean_title:
-                    clean_title = re.sub(r"\s*#\d+\s*$", "", iss.get("issue") or "")
+            s_info = iss.get("series") or {}
+            s_name = s_info.get("name") or iss.get("issue", "").split("#")[0].strip()
+            s_year = s_info.get("year_began")
+            clean_title = f"{s_name} ({s_year})" if (s_year and f"({s_year})" not in s_name) else s_name
+            if not clean_title:
+                clean_title = re.sub(r"\s*#\d+\s*$", "", iss.get("issue") or "")
 
-                desc = f"Published: {store_date}."
-                if not is_safe_media_item(clean_title, desc):
-                    continue
+            desc = f"Published: {store_date}."
+            if not is_safe_media_item(clean_title, desc):
+                continue
 
-                cv_id = iss.get("cv_id")
-                ext_id = f"cv_issue_{cv_id}" if cv_id else f"metron_issue_{iss_id}"
+            cv_id = iss.get("cv_id")
+            ext_id = f"cv_issue_{cv_id}" if cv_id else f"metron_issue_{iss_id}"
 
-                # Show issue number as badge (e.g. #15, #6), never the generic word "issue"
-                iss_num = iss.get("number")
-                badge_val = f"#{iss_num}" if iss_num else "Número"
-                s_id = s_info.get("id")
+            # Show issue number as badge (e.g. #15, #6), never the generic word "issue"
+            iss_num = iss.get("number")
+            badge_val = f"#{iss_num}" if iss_num else "Número"
+            s_id = s_info.get("id")
 
-                item = SearchResultItem(
-                    external_id=ext_id,
-                    title=clean_title,
-                    image_url=img_url,
-                    description=desc,
-                    item_type="comic",
-                    badge=badge_val,
-                    metron_id=str(s_id) if s_id else None,
-                    release_date=store_date
-                )
-                raw_results.append((item, store_date))
+            item = SearchResultItem(
+                external_id=ext_id,
+                title=clean_title,
+                image_url=img_url,
+                description=desc,
+                item_type="comic",
+                badge=badge_val,
+                metron_id=str(s_id) if s_id else None,
+                release_date=store_date
+            )
+            entries.append((item, store_date, s_name or clean_title))
 
-        # Sort descending by store_date so the freshest releases come first!
-        raw_results.sort(key=lambda x: x[1], reverse=True)
-        top_candidates = raw_results[:24]
+        # 3. Rank all issues from that publication day by 7-day Wikimedia pageviews popularity
+        today_utc = datetime.datetime.now(datetime.timezone.utc)
+        end_dt = today_utc - datetime.timedelta(days=2)
+        start_dt = end_dt - datetime.timedelta(days=7)
+        start_str = start_dt.strftime("%Y%m%d")
+        end_str = end_dt.strftime("%Y%m%d")
 
-        # Resolve publisher for the top 24 releases using persistent cache (or max 3 on-demand fetches)
+        unique_names = list(dict.fromkeys(e[2] for e in entries))
+        pop_map: Dict[str, float] = {}
+        if unique_names:
+            with ThreadPoolExecutor(max_workers=10) as ex:
+                scores = list(ex.map(lambda n: cls._get_series_wiki_popularity(n, start_str, end_str), unique_names))
+            pop_map = dict(zip(unique_names, scores))
+
+        scored_entries: List[Tuple[SearchResultItem, str, float]] = []
+        for item, store_date, raw_series_name in entries:
+            pop = float(pop_map.get(raw_series_name, 0.0))
+            item.popularity = pop
+            scored_entries.append((item, store_date, pop))
+
+        # Sort descending by popularity, with title ascending as clean deterministic tiebreaker
+        scored_entries.sort(key=lambda x: (-x[2], (x[0].title or "").lower()))
+
+        # Resolve publisher using persistent cache (plus max 3 on-demand fetches) — return ALL issues from that day
         results: List[SearchResultItem] = []
         fetched_count = 0
-        for item, store_date in top_candidates:
+        for item, store_date, _pop in scored_entries:
             s_id = item.metron_id
             pub_val = None
             if s_id:

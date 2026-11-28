@@ -745,9 +745,10 @@ export const Search: React.FC = () => {
       }
 
       c.items.sort((a, b) => {
-        if (!a.release_date) return 1;
-        if (!b.release_date) return -1;
-        return new Date(b.release_date).getTime() - new Date(a.release_date).getTime();
+        const aTs = a.release_date ? (Date.parse(a.release_date) || 0) : 0;
+        const bTs = b.release_date ? (Date.parse(b.release_date) || 0) : 0;
+        if (bTs !== aTs) return bTs - aTs;
+        return (Number(b.popularity) || 0) - (Number(a.popularity) || 0);
       });
 
       // At least 40 items floor, but if there are more items sharing the date of the 40th item, include all of them

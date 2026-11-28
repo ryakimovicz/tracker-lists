@@ -853,16 +853,123 @@ class BookSearchService:
 
         return results
 
+    @staticmethod
+    def _parse_ol_publish_date(raw_dates: Any, fallback_year: int, today: datetime.date) -> Optional[str]:
+        """Parse Open Library publish_date strings into YYYY-MM-DD (preferring exact dates <= today)."""
+        if not raw_dates:
+            return str(fallback_year)
+        if isinstance(raw_dates, str):
+            raw_dates = [raw_dates]
+
+        month_map = {
+            "jan": 1, "january": 1, "enero": 1, "janeiro": 1,
+            "feb": 2, "february": 2, "febrero": 2, "fevereiro": 2,
+            "mar": 3, "march": 3, "marzo": 3, "março": 3,
+            "apr": 4, "april": 4, "abril": 4,
+            "may": 5, "mayo": 5, "maio": 5,
+            "jun": 6, "june": 6, "junio": 6, "junho": 6,
+            "jul": 7, "july": 7, "julio": 7, "julho": 7,
+            "aug": 8, "august": 8, "agosto": 8,
+            "sep": 9, "sept": 9, "september": 9, "septiembre": 9, "setembro": 9,
+            "oct": 10, "october": 10, "octubre": 10, "outubro": 10,
+            "nov": 11, "november": 11, "noviembre": 11, "novembro": 11,
+            "dec": 12, "december": 12, "diciembre": 12, "dezembro": 12,
+        }
+
+        exact_dates: List[datetime.date] = []
+        month_dates: List[datetime.date] = []
+
+        for raw in raw_dates:
+            s = str(raw or "").strip()
+            if not s:
+                continue
+
+            # YYYY-MM-DD
+            m_iso = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})$", s)
+            if m_iso:
+                try:
+                    dt = datetime.date(int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3)))
+                    if dt.year == fallback_year:
+                        exact_dates.append(dt)
+                    continue
+                except ValueError:
+                    pass
+
+            # DD/MM/YYYY or MM/DD/YYYY
+            m_slash = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", s)
+            if m_slash:
+                a, b, y = int(m_slash.group(1)), int(m_slash.group(2)), int(m_slash.group(3))
+                if y == fallback_year:
+                    for (mo, da) in ((b, a), (a, b)):
+                        try:
+                            exact_dates.append(datetime.date(y, mo, da))
+                            break
+                        except ValueError:
+                            continue
+                continue
+
+            # "Month DD, YYYY" or "Month DD YYYY"
+            m_mdy = re.match(r"^([A-Za-zÀ-ÿ]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$", s)
+            if m_mdy:
+                mo = month_map.get(m_mdy.group(1).lower())
+                da, y = int(m_mdy.group(2)), int(m_mdy.group(3))
+                if mo and y == fallback_year:
+                    try:
+                        exact_dates.append(datetime.date(y, mo, da))
+                    except ValueError:
+                        pass
+                continue
+
+            # "DD Month YYYY"
+            m_dmy = re.match(r"^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-zÀ-ÿ]+)\.?,?\s+(\d{4})$", s)
+            if m_dmy:
+                da, y = int(m_dmy.group(1)), int(m_dmy.group(3))
+                mo = month_map.get(m_dmy.group(2).lower())
+                if mo and y == fallback_year:
+                    try:
+                        exact_dates.append(datetime.date(y, mo, da))
+                    except ValueError:
+                        pass
+                continue
+
+            # "Month YYYY"
+            m_my = re.match(r"^([A-Za-zÀ-ÿ]+)\.?\s+(?:de\s+)?(\d{4})$", s)
+            if m_my:
+                mo = month_map.get(m_my.group(1).lower())
+                y = int(m_my.group(2))
+                if mo and y == fallback_year:
+                    try:
+                        month_dates.append(datetime.date(y, mo, 1))
+                    except ValueError:
+                        pass
+                continue
+
+        # Exclude unreleased future dates if all known dates are strictly in the future
+        past_exact = [d for d in exact_dates if d <= today]
+        if past_exact:
+            return max(past_exact).isoformat()
+
+        past_month = [d for d in month_dates if d <= today]
+        if past_month:
+            return max(past_month).strftime("%Y-%m")
+
+        # If we parsed date(s) and ALL of them are in the future, skip this unreleased book
+        if exact_dates or month_dates:
+            return None
+
+        return str(fallback_year)
+
     @classmethod
     def get_new_books(cls) -> List[SearchResultItem]:
-        cache_key = "ol_new_books_releases_v5"
+        cache_key = "ol_new_books_releases_v8"
         now_ts = time.time()
         if cache_key in cls._new_books_cache:
             ts, data = cls._new_books_cache[cache_key]
-            if now_ts - ts < 14400: # 4 hours cache
+            if now_ts - ts < 14400:  # 4 hours cache
                 return data
 
-        current_year = datetime.datetime.now().year
+        today = datetime.date.today()
+        current_year = today.year
         results: List[SearchResultItem] = []
         seen_keys: Set[str] = set()
         seen_titles: Set[str] = set()
@@ -872,164 +979,99 @@ class BookSearchService:
             blocked_terms = [
                 "question bank", "class 10", "class 11", "class 12", "class 9",
                 "exam", "ncert", "cbse", "curriculum", "textbook", "sample paper",
-                "test bank", "anthropic test", "study guide for", "hackquire"
+                "test bank", "anthropic test", "study guide for", "hackquire",
+                "workbook", "educart", "oswaal"
             ]
             return not any(b in t for b in blocked_terms)
 
-        try:
-            # Query current year (e.g. 2026) first releases sorted by reader anticipation / demand
+        def _collect_from_year(target_year: int, limit_docs: int, target_count: int) -> None:
             params = urllib.parse.urlencode({
-                "q": f"first_publish_year:{current_year}",
+                "q": f"first_publish_year:{target_year}",
                 "sort": "want_to_read",
-                "fields": "key,title,author_name,first_publish_year,cover_i",
-                "limit": 45
+                "fields": "key,title,author_name,first_publish_year,publish_date,cover_i,want_to_read_count,readinglog_count,ratings_count",
+                "limit": limit_docs
             })
             url = f"https://openlibrary.org/search.json?{params}"
-            data = cls._ol_request(url, timeout=8)
-            if data and isinstance(data, dict):
-                for doc in data.get("docs", []):
-                    title = doc.get("title") or "Untitled Book"
-                    pub_year = doc.get("first_publish_year")
-                    cover_i = doc.get("cover_i")
+            data = cls._ol_request(url, timeout=10)
+            if not data or not isinstance(data, dict):
+                return
 
-                    # Must have valid cover artwork and match current year
-                    if not cover_i or not pub_year:
+            for idx, doc in enumerate(data.get("docs", [])):
+                title = (doc.get("title") or "").strip()
+                pub_year = doc.get("first_publish_year")
+                cover_i = doc.get("cover_i")
+
+                if not title or not cover_i or not pub_year:
+                    continue
+                try:
+                    if int(pub_year) != target_year:
                         continue
-                    try:
-                        if int(pub_year) != current_year:
-                            continue
-                    except (ValueError, TypeError):
-                        continue
+                except (ValueError, TypeError):
+                    continue
 
-                    if not is_suitable_book_release(title):
-                        continue
+                if not is_suitable_book_release(title):
+                    continue
 
-                    key_raw = str(doc.get("key", "")).replace("/works/", "").strip()
-                    if not key_raw:
-                        continue
-                    ext_id = f"openlibrary-{key_raw}"
+                parsed_date = cls._parse_ol_publish_date(doc.get("publish_date"), target_year, today)
+                if not parsed_date:
+                    # Strictly in the future (unreleased)
+                    continue
 
-                    norm = normalize_title(title)
-                    if ext_id in seen_keys or (norm and norm in seen_titles):
-                        continue
+                key_raw = str(doc.get("key", "")).replace("/works/", "").strip()
+                if not key_raw:
+                    continue
+                ext_id = f"openlibrary-{key_raw}"
 
-                    authors = doc.get("author_name") or []
-                    author_val = str(authors[0]).strip() if authors else None
-                    author_str = f"Author: {author_val}." if author_val else ""
-                    pub_str = f" First published: {pub_year}."
-                    desc = f"{author_str}{pub_str}".strip()
+                norm = normalize_title(title)
+                if ext_id in seen_keys or (norm and norm in seen_titles):
+                    continue
 
-                    if not is_safe_media_item(title, desc):
-                        continue
+                authors = doc.get("author_name") or []
+                author_val = str(authors[0]).strip() if authors else None
+                author_str = f"Author: {author_val}." if author_val else ""
+                pub_str = f" Published: {parsed_date}."
+                desc = f"{author_str}{pub_str}".strip()
 
-                    seen_keys.add(ext_id)
-                    if norm:
-                        seen_titles.add(norm)
+                if not is_safe_media_item(title, desc):
+                    continue
 
-                    image_url = f"https://covers.openlibrary.org/b/id/{cover_i}-L.jpg"
+                seen_keys.add(ext_id)
+                if norm:
+                    seen_titles.add(norm)
 
-                    results.append(SearchResultItem(
-                        external_id=ext_id,
-                        title=title,
-                        image_url=image_url,
-                        description=desc,
-                        item_type="book",
-                        release_date=str(pub_year),
-                        creator=author_val
-                    ))
+                image_url = f"https://covers.openlibrary.org/b/id/{cover_i}-L.jpg"
+                wtr = int(doc.get("want_to_read_count") or 0)
+                rlc = int(doc.get("readinglog_count") or 0)
+                rtc = int(doc.get("ratings_count") or 0)
+                pop_score = float(wtr * 2 + rlc + rtc) if (wtr or rlc or rtc) else float(max(1, limit_docs - idx))
 
-                    if len(results) >= 24:
-                        break
+                results.append(SearchResultItem(
+                    external_id=ext_id,
+                    title=title,
+                    image_url=image_url,
+                    description=desc,
+                    item_type="book",
+                    release_date=parsed_date,
+                    popularity=pop_score,
+                    creator=author_val
+                ))
+
+                if len(results) >= target_count:
+                    break
+
+        try:
+            _collect_from_year(current_year, limit_docs=100, target_count=60)
         except Exception as e:
             logger.warning(f"Open Library new books error: {e}")
 
-        # If current year has fewer than 16 items (e.g. at the beginning of the year), backfill with prior year
-        if len(results) < 16:
+        # If current year has fewer than 24 items (e.g. early January), backfill with prior year
+        if len(results) < 24:
             try:
-                params = urllib.parse.urlencode({
-                    "q": f"first_publish_year:{current_year - 1}",
-                    "sort": "want_to_read",
-                    "fields": "key,title,author_name,first_publish_year,cover_i",
-                    "limit": 25
-                })
-                url = f"https://openlibrary.org/search.json?{params}"
-                data = cls._ol_request(url, timeout=7)
-                if data and isinstance(data, dict):
-                    for doc in data.get("docs", []):
-                            title = doc.get("title") or "Untitled Book"
-                            pub_year = doc.get("first_publish_year")
-                            cover_i = doc.get("cover_i")
-
-                            if not cover_i or not pub_year or not is_suitable_book_release(title):
-                                continue
-
-                            key_raw = str(doc.get("key", "")).replace("/works/", "").strip()
-                            if not key_raw:
-                                continue
-                            ext_id = f"openlibrary-{key_raw}"
-
-                            norm = normalize_title(title)
-                            if ext_id in seen_keys or (norm and norm in seen_titles):
-                                continue
-
-                            authors = doc.get("author_name") or []
-                            author_val = str(authors[0]).strip() if authors else None
-                            author_str = f"Author: {author_val}." if author_val else ""
-                            pub_str = f" First published: {pub_year}."
-                            desc = f"{author_str}{pub_str}".strip()
-
-                            if not is_safe_media_item(title, desc):
-                                continue
-
-                            seen_keys.add(ext_id)
-                            if norm:
-                                seen_titles.add(norm)
-
-                            image_url = f"https://covers.openlibrary.org/b/id/{cover_i}-L.jpg"
-
-                            results.append(SearchResultItem(
-                                external_id=ext_id,
-                                title=title,
-                                image_url=image_url,
-                                description=desc,
-                                item_type="book",
-                                release_date=str(pub_year),
-                                creator=author_val
-                            ))
-
-                            if len(results) >= 24:
-                                break
+                _collect_from_year(current_year - 1, limit_docs=40, target_count=40)
             except Exception as e:
                 logger.warning(f"Open Library new books backfill error: {e}")
 
-        # Curated recent bestsellers (current year 2026) fallback to ensure high quality in case of complete API outage
-        if len(results) < 8:
-            curated_recent = [
-                ("openlibrary-OL42393185W", "King of Gluttony", "15207442", "Author: Ana Huang. First published: 2026.", "2026", "Ana Huang"),
-                ("openlibrary-OL43158021W", "Tempting Venom", "15248444", "Author: Rina Kent. First published: 2026.", "2026", "Rina Kent"),
-                ("openlibrary-OL43591244W", "Dear Debbie", "15163694", "Author: Freida McFadden. First published: 2026.", "2026", "Freida McFadden"),
-                ("openlibrary-OL43280192W", "Threshing Day", "15260919", "Author: Rebecca Yarros. First published: 2026.", "2026", "Rebecca Yarros"),
-                ("openlibrary-OL43178201W", "My Husband's Wife", "15248921", "Author: Alice Feeney. First published: 2026.", "2026", "Alice Feeney"),
-                ("openlibrary-OL43160293W", "Starside", "15248355", "Author: Alex Aster. First published: 2026.", "2026", "Alex Aster"),
-                ("openlibrary-OL43589210W", "Half His Age", "15166163", "Author: Jennette McCurdy. First published: 2026.", "2026", "Jennette McCurdy"),
-                ("openlibrary-OL43019284W", "When I Kill You", "15125665", "Author: B.A. Paris. First published: 2026.", "2026", "B.A. Paris"),
-                ("openlibrary-OL43581290W", "Woman Down", "15162122", "Author: Colleen Hoover. First published: 2026.", "2026", "Colleen Hoover"),
-                ("openlibrary-OL43201948W", "Love Song", "15210477", "Author: Elle Kennedy. First published: 2026.", "2026", "Elle Kennedy"),
-                ("openlibrary-OL43192048W", "Game On", "15235861", "Author: Navessa Allen. First published: 2026.", "2026", "Navessa Allen"),
-                ("openlibrary-OL43519284W", "Cuando vi a la muerte prestar su sombrero", "15152509", "Author: Rodrigo Unda. First published: 2026.", "2026", "Rodrigo Unda"),
-            ]
-            for ext_id, title, cov, desc, pub_year, aut_name in curated_recent:
-                if ext_id not in seen_keys:
-                    seen_keys.add(ext_id)
-                    results.append(SearchResultItem(
-                        external_id=ext_id,
-                        title=title,
-                        image_url=f"https://covers.openlibrary.org/b/id/{cov}-L.jpg",
-                        description=desc,
-                        item_type="book",
-                        release_date=pub_year,
-                        creator=aut_name
-                    ))
+        results.sort(key=lambda x: (str(x.release_date or ""), float(x.popularity or 0)), reverse=True)
 
         if results:
             cls._new_books_cache[cache_key] = (now_ts, results)

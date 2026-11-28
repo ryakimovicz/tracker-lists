@@ -421,7 +421,7 @@ class TVMazeService:
         import json, urllib.request, datetime, time
         import concurrent.futures
         
-        cache_key = "tvmaze_new_shows_v2"
+        cache_key = "tvmaze_new_shows_v3"
         now_ts = time.time()
         if cache_key in TVMazeService._schedule_cache:
             ts, data = TVMazeService._schedule_cache[cache_key]
@@ -517,7 +517,7 @@ class TVMazeService:
         import json, urllib.request, datetime, time
         import concurrent.futures
 
-        cache_key = "tvmaze_new_anime_v2"
+        cache_key = "tvmaze_new_anime_v3"
         now_ts = time.time()
         if cache_key in TVMazeService._schedule_cache:
             ts, data = TVMazeService._schedule_cache[cache_key]
@@ -619,6 +619,9 @@ class TVMazeService:
                         break
             except Exception as e:
                 print(f"Notice completing anime with AniList: {e}")
+
+        # Sort combined results by release date descending, then popularity descending within each day
+        results.sort(key=lambda x: (str(x.release_date or ""), float(x.popularity or 0)), reverse=True)
 
         TVMazeService._schedule_cache[cache_key] = (now_ts, results)
         return results

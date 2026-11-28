@@ -598,7 +598,7 @@ class TraktService:
         min_date = (today - timedelta(days=14)).strftime("%Y-%m-%d")
         max_date = (today + timedelta(days=14)).strftime("%Y-%m-%d")
 
-        cache_key = f"_trakt_new_movies_window_{min_date}_{max_date}"
+        cache_key = f"_trakt_new_movies_window_v2_{min_date}_{max_date}"
         now_ts = time.time()
         if cache_key in cls._search_cache:
             ts, data = cls._search_cache[cache_key]
@@ -664,8 +664,8 @@ class TraktService:
                     seen_ids.add(item.external_id)
                     results.append(item)
 
-        # Sort descending by release date (upcoming films in next 14 days, followed by current & last week)
-        results.sort(key=lambda x: str(x.release_date or ""), reverse=True)
+        # Sort descending by release date, then by popularity within each day
+        results.sort(key=lambda x: (str(x.release_date or ""), float(x.popularity or 0)), reverse=True)
 
         # Preload up to 3 missing directors safely without burning rate limit
         fetched = 0
