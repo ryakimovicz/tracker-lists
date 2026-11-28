@@ -1092,6 +1092,17 @@ def save_list_to_library(
 
     # Record activity log
     from app.services.activity_service import ActivityService
+    from app.api.v1.users import check_user_is_pro
+    sec_desc = reading_list.section_descriptions if isinstance(reading_list.section_descriptions, dict) else {}
+    guide_img = (sec_desc.get("banner_url") if (reading_list.creator and check_user_is_pro(reading_list.creator)) else None) or reading_list.cover_image
+    if not guide_img:
+        first_li = db.query(ListItem.image_url).filter(
+            ListItem.list_id == reading_list.id,
+            ListItem.image_url.isnot(None)
+        ).order_by(ListItem.order_index.asc()).first()
+        if first_li and first_li[0]:
+            guide_img = first_li[0]
+
     ActivityService.record_activity(
         db=db,
         user_id=current_user.id,
@@ -1099,6 +1110,7 @@ def save_list_to_library(
         item_title=reading_list.title,
         item_type="guide",
         list_id=reading_list.id,
+        image_url=guide_img,
         details="followed"
     )
 

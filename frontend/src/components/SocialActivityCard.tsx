@@ -311,8 +311,12 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
       case 'guide_created':
       case 'guide_published':
         return isEs ? 'Creó la guía' : 'Created the guide';
+      case 'guide_followed':
+        return isEs ? 'Comenzó a seguir la guía' : 'Started following the guide';
       case 'guide_rated':
         return isEs ? 'Calificó la guía' : 'Rated the guide';
+      case 'guide_reviewed':
+        return isEs ? 'Escribió una reseña de la guía' : 'Reviewed the guide';
       case 'guide_commented':
         return isEs ? 'Comentó en la guía' : 'Commented on the guide';
       case 'user_followed':
@@ -1256,6 +1260,15 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
                 return (
                   <>
                     <span style={{ marginRight: '0.35rem' }}>{isEs ? 'Creó la guía' : 'Created the guide'}</span>
+                    {titleNode}
+                  </>
+                );
+              }
+
+              if (activity.activity_type === 'guide_followed') {
+                return (
+                  <>
+                    <span style={{ marginRight: '0.35rem' }}>{isEs ? 'Comenzó a seguir la guía' : 'Started following the guide'}</span>
                     {titleNode}
                   </>
                 );

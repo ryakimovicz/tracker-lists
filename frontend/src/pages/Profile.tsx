@@ -8585,6 +8585,7 @@ const ProfileActivityCardItem: React.FC<ProfileActivityCardItemProps> = ({
     }
 
     case 'guide_created':
+    case 'guide_published':
       msg = isEs ? <>Se creó la guía {renderTitle(rawTitle)}.</> : <>Created guide {renderTitle(rawTitle)}.</>;
       break;
 

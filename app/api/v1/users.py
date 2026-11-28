@@ -1513,12 +1513,24 @@ def get_my_activity(
         for lid in [_resolve_guide_list_id(act)] if lid
     }
     guide_accent_by_list: Dict[int, Optional[str]] = {}
+    guide_image_by_list: Dict[int, Optional[str]] = {}
     if guide_list_ids:
         rls = db.query(ReadingList).filter(ReadingList.id.in_(guide_list_ids)).all()
         for rl in rls:
-            if rl.creator and check_user_is_pro(rl.creator):
-                sec_desc = rl.section_descriptions if isinstance(rl.section_descriptions, dict) else {}
+            sec_desc = rl.section_descriptions if isinstance(rl.section_descriptions, dict) else {}
+            is_creator_pro = bool(rl.creator and check_user_is_pro(rl.creator))
+            if is_creator_pro:
                 guide_accent_by_list[rl.id] = sec_desc.get("accent_color") or None
+            g_img = (sec_desc.get("banner_url") if is_creator_pro else None) or rl.cover_image
+            if not g_img:
+                first_li = db.query(ListItem.image_url).filter(
+                    ListItem.list_id == rl.id,
+                    ListItem.image_url.isnot(None)
+                ).order_by(ListItem.order_index.asc()).first()
+                if first_li and first_li[0]:
+                    g_img = first_li[0]
+            if g_img:
+                guide_image_by_list[rl.id] = g_img
 
     res = []
     for act in activities:
@@ -1561,7 +1573,7 @@ def get_my_activity(
             "external_id": act.external_id,
             "list_id": _resolve_guide_list_id(act),
             "guide_accent_color": guide_accent_by_list.get(_resolve_guide_list_id(act)) if _resolve_guide_list_id(act) else None,
-            "image_url": img,
+            "image_url": img or (guide_image_by_list.get(_resolve_guide_list_id(act)) if _resolve_guide_list_id(act) else None),
             "details": act.details,
             "entity_id": act.entity_id,
             "metadata_json": act.metadata_json,
@@ -1861,12 +1873,24 @@ def get_user_activity(
         for lid in [_resolve_guide_list_id(act)] if lid
     }
     guide_accent_by_list: Dict[int, Optional[str]] = {}
+    guide_image_by_list: Dict[int, Optional[str]] = {}
     if guide_list_ids:
         rls = db.query(ReadingList).filter(ReadingList.id.in_(guide_list_ids)).all()
         for rl in rls:
-            if rl.creator and check_user_is_pro(rl.creator):
-                sec_desc = rl.section_descriptions if isinstance(rl.section_descriptions, dict) else {}
+            sec_desc = rl.section_descriptions if isinstance(rl.section_descriptions, dict) else {}
+            is_creator_pro = bool(rl.creator and check_user_is_pro(rl.creator))
+            if is_creator_pro:
                 guide_accent_by_list[rl.id] = sec_desc.get("accent_color") or None
+            g_img = (sec_desc.get("banner_url") if is_creator_pro else None) or rl.cover_image
+            if not g_img:
+                first_li = db.query(ListItem.image_url).filter(
+                    ListItem.list_id == rl.id,
+                    ListItem.image_url.isnot(None)
+                ).order_by(ListItem.order_index.asc()).first()
+                if first_li and first_li[0]:
+                    g_img = first_li[0]
+            if g_img:
+                guide_image_by_list[rl.id] = g_img
 
     res = []
     for act in activities:
@@ -1916,7 +1940,7 @@ def get_user_activity(
             "external_id": act.external_id,
             "list_id": _resolve_guide_list_id(act),
             "guide_accent_color": guide_accent_by_list.get(_resolve_guide_list_id(act)) if _resolve_guide_list_id(act) else None,
-            "image_url": img,
+            "image_url": img or (guide_image_by_list.get(_resolve_guide_list_id(act)) if _resolve_guide_list_id(act) else None),
             "details": act.details,
             "entity_id": act.entity_id,
             "metadata_json": act.metadata_json,

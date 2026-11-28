@@ -788,9 +788,22 @@ def _format_activity_item(r: UserActivityLog, db: Session, current_user_id: Opti
         rl = db.query(ReadingList).filter(ReadingList.id == resolved_list_id).first()
         if rl:
             from app.api.v1.users import check_user_is_pro
-            if rl.creator and check_user_is_pro(rl.creator):
-                sec_desc = rl.section_descriptions if isinstance(rl.section_descriptions, dict) else {}
+            sec_desc = rl.section_descriptions if isinstance(rl.section_descriptions, dict) else {}
+            is_creator_pro = bool(rl.creator and check_user_is_pro(rl.creator))
+            if is_creator_pro:
                 guide_accent_color = sec_desc.get("accent_color") or None
+            if not final_image_url:
+                if is_creator_pro and sec_desc.get("banner_url"):
+                    final_image_url = sec_desc.get("banner_url")
+                elif rl.cover_image:
+                    final_image_url = rl.cover_image
+                else:
+                    first_li = db.query(ListItem.image_url).filter(
+                        ListItem.list_id == rl.id,
+                        ListItem.image_url.isnot(None)
+                    ).order_by(ListItem.order_index.asc()).first()
+                    if first_li and first_li[0]:
+                        final_image_url = first_li[0]
 
     return ActivityFeedItemResponse(
         id=r.id,
