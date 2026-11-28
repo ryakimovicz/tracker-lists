@@ -1118,7 +1118,7 @@ def get_explore_tabs(
     nuevo_entry = _load_explore_cache_from_db(cache_key_nuevo, _EXPLORE_NUEVO_CACHE)
 
     # 3. Tendencias (Global shared cache: RAM <-> DB -> Stale-While-Revalidate background refresh)
-    cache_key_trend = "explore_tendencias_global_v16"
+    cache_key_trend = "explore_tendencias_global_v21"
     trend_entry = _load_explore_cache_from_db(cache_key_trend, _EXPLORE_TENDENCIAS_CACHE)
 
     # If completely empty (first ever boot on an empty DB), acquire lock so only 1 request populates it

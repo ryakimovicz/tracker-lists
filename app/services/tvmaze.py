@@ -795,140 +795,34 @@ class TVMazeService:
 
     @classmethod
     def get_trending_anime(cls) -> List[SearchResultItem]:
-        cache_key = "tvmaze_trending_anime_anilist_v4"
+        cache_key = "tvmaze_trending_anime_anilist_v5"
         now_ts = time.time()
         if cache_key in TVMazeService._schedule_cache:
             ts, data = TVMazeService._schedule_cache[cache_key]
             if now_ts - ts < 14400:  # 4 hours
                 return data
 
-        import json, urllib.request, datetime, re
-
         results: List[SearchResultItem] = []
-        seen_ids = set()
-        seen_titles = set()
 
-        # 1. Fetch current trending anime from AniList (pure community trending algorithm + animation studio)
-        anilist_norms = []
-        anilist_studio_by_norm = {}
+        # 1. Use AniList's genuine real-time TRENDING_DESC directly (includes both airing and classic/older anime spiking today)
         try:
             from app.services.anilist import AnilistService
-            graphql_query = """
-            query {
-              Page(page: 1, perPage: 35) {
-                media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {
-                  id
-                  title { romaji english }
-                  synonyms
-                  studios(isMain: true) {
-                    edges {
-                      isMain
-                      node {
-                        name
-                      }
-                    }
-                  }
-                }
-              }
-            }
-            """
-            al_data = AnilistService._graphql_request(graphql_query, timeout=5)
-            if al_data and isinstance(al_data, dict):
-                al_media = al_data.get("data", {}).get("Page", {}).get("media", [])
-                for item in al_media:
-                    t_obj = item.get("title") or {}
-                    syns = item.get("synonyms") or []
-                    studio_name = AnilistService._extract_anime_studio(item.get("studios"))
-                    for raw_t in [t_obj.get("english"), t_obj.get("romaji")] + syns:
-                        if raw_t:
-                            norm = re.sub(r'[^a-z0-9]', '', raw_t.lower())
-                            if len(norm) >= 4:
-                                if norm not in anilist_norms:
-                                    anilist_norms.append(norm)
-                                if studio_name and norm not in anilist_studio_by_norm:
-                                    anilist_studio_by_norm[norm] = studio_name
+            al_trending = AnilistService.get_trending_anime()
+            if al_trending:
+                results = al_trending[:24]
         except Exception as e:
             print(f"Error fetching AniList trending anime: {e}")
 
-        def resolve_anime_creator(show: dict) -> Optional[str]:
-            name_norm = re.sub(r'[^a-z0-9]', '', (show.get("name") or "").lower())
-            if name_norm in anilist_studio_by_norm:
-                return anilist_studio_by_norm[name_norm]
-            for an, st in anilist_studio_by_norm.items():
-                if len(an) >= 5 and (name_norm in an or an in name_norm):
-                    return st
-            return extract_network_or_platform(show)
-
-        # 2. Fetch TVMaze anime airing this week (live daily releases)
-        today = datetime.date.today()
-        anime_map = {}
-        for days_ago in [0, 1, 2, 3]:
-            d = (today - datetime.timedelta(days=days_ago)).strftime("%Y-%m-%d")
-            urls = [
-                f"https://api.tvmaze.com/schedule?country=JP&date={d}",
-                f"https://api.tvmaze.com/schedule/web?date={d}"
-            ]
-            for u in urls:
-                try:
-                    sdata = cls._tvmaze_request(u, timeout=4)
-                    if sdata and isinstance(sdata, list):
-                        for item in sdata:
-                            show = item.get("_embedded", {}).get("show") if "_embedded" in item else item.get("show") or item
-                            if not show or not isinstance(show, dict) or not show.get("id"):
-                                continue
-                            network = show.get("network") or {}
-                            web_channel = show.get("webChannel") or {}
-                            country_code = network.get("country", {}).get("code") or web_channel.get("country", {}).get("code")
-                            genres = show.get("genres") or []
-                            is_anime = (country_code == "JP" and show.get("type") == "Animation") or "Anime" in genres
-                            if is_anime:
-                                sid = show.get("id")
-                                if sid not in anime_map or show.get("weight", 0) > anime_map[sid].get("weight", 0):
-                                    anime_map[sid] = show
-                except Exception:
-                    continue
-
-        # Sort: first priority is matching AniList trending anime, then by TVMaze live weight/rating
-        def anime_sort_key(show):
-            name_norm = re.sub(r'[^a-z0-9]', '', (show.get("name") or "").lower())
-            is_trending = 1 if any(name_norm in an or an in name_norm for an in anilist_norms if len(an) >= 5) else 0
-            weight = show.get("weight", 0)
-            avg_rating = (show.get("rating") or {}).get("average") or 0
-            return (is_trending, weight, avg_rating)
-
-        sorted_anime = sorted(anime_map.values(), key=anime_sort_key, reverse=True)
-
-        for show in sorted_anime:
-            image_data = show.get("image")
-            image_url = image_data.get("original") or image_data.get("medium") if image_data else None
-            if not image_url:
-                continue
-
-            sid = f"tvm_{show.get('id')}"
-            norm = (show.get("name") or "").lower().strip()
-            if sid not in seen_ids and norm not in seen_titles:
-                seen_ids.add(sid)
-                seen_titles.add(norm)
-                results.append(SearchResultItem(
-                    external_id=sid,
-                    title=show.get("name"),
-                    image_url=image_url,
-                    description=show.get("summary", ""),
-                    item_type="anime",
-                    creator=resolve_anime_creator(show),
-                    release_date=show.get("premiered"),
-                    popularity=show.get("weight", 0)
-                ))
-            if len(results) >= 24:
-                break
-
-        # Fallback if too few
-        if len(results) < 12:
+        # 2. Fallback to TVMaze only if AniList is unavailable
+        if not results:
+            seen_ids = set()
+            seen_titles = set()
             try:
                 url_fb = "https://api.tvmaze.com/shows"
                 fb_shows = cls._tvmaze_request(url_fb, timeout=5)
                 if fb_shows and isinstance(fb_shows, list):
-                    for show in sorted(fb_shows, key=anime_sort_key, reverse=True):
+                    fb_shows.sort(key=lambda s: (s.get("weight", 0), (s.get("rating") or {}).get("average") or 0), reverse=True)
+                    for show in fb_shows:
                         network = show.get("network") or {}
                         web_channel = show.get("webChannel") or {}
                         country_code = network.get("country", {}).get("code") or web_channel.get("country", {}).get("code")
@@ -948,7 +842,7 @@ class TVMazeService:
                                     image_url=image_url,
                                     description=show.get("summary", ""),
                                     item_type="anime",
-                                    creator=resolve_anime_creator(show),
+                                    creator=extract_network_or_platform(show),
                                     release_date=show.get("premiered"),
                                     popularity=show.get("weight", 0)
                                 ))

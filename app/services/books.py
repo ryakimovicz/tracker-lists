@@ -785,68 +785,83 @@ class BookSearchService:
 
     @classmethod
     def get_trending_books(cls) -> List[SearchResultItem]:
-        cache_key = "ol_trending_books_daily_v2"
+        cache_key = "ol_trending_books_now_v3"
         now_ts = time.time()
         if cache_key in cls._trending_cache:
             ts, data = cls._trending_cache[cache_key]
-            if now_ts - ts < 14400: # 4 hours cache
+            if now_ts - ts < 14400:  # 4 hours cache
                 return data
 
         results: List[SearchResultItem] = []
         seen_keys: Set[str] = set()
         seen_titles: Set[str] = set()
 
+        def _append_works(works: List[dict], require_author: bool = True) -> None:
+            for work in works:
+                title = (work.get("title") or "").strip()
+                if not title:
+                    continue
+                norm = normalize_title(title)
+                if not norm or norm in seen_titles:
+                    continue
+
+                authors_raw = work.get("author_name") or [a.get("name") for a in work.get("authors", []) if isinstance(a, dict) and a.get("name")]
+                author_val = str(authors_raw[0]).strip() if authors_raw else None
+                if require_author and not author_val:
+                    continue
+
+                cover_i = work.get("cover_i") or work.get("cover_id")
+                cover_edition_key = work.get("cover_edition_key")
+                image_url = None
+                if cover_i:
+                    image_url = f"https://covers.openlibrary.org/b/id/{cover_i}-L.jpg"
+                elif cover_edition_key:
+                    image_url = f"https://covers.openlibrary.org/b/olid/{cover_edition_key}-L.jpg"
+                if not image_url:
+                    continue
+
+                author_str = f"Author: {author_val}." if author_val else ""
+                first_pub = work.get("first_publish_year")
+                pub_str = f" First published: {first_pub}." if first_pub else ""
+                desc = f"{author_str}{pub_str}".strip()
+
+                if not is_safe_media_item(title, desc):
+                    continue
+
+                key_raw = str(work.get("key", "")).replace("/works/", "").strip()
+                if not key_raw:
+                    continue
+                ext_id = f"openlibrary-{key_raw}"
+
+                if ext_id not in seen_keys:
+                    seen_keys.add(ext_id)
+                    seen_titles.add(norm)
+                    results.append(SearchResultItem(
+                        external_id=ext_id,
+                        title=title,
+                        image_url=image_url,
+                        description=desc,
+                        item_type="book",
+                        release_date=str(first_pub) if first_pub else None,
+                        creator=author_val
+                    ))
+
+                if len(results) >= 24:
+                    break
+
         try:
-            url = "https://openlibrary.org/trending/daily.json?limit=35"
-            data = cls._ol_request(url, timeout=14)
-            if not data:
-                # Fallback to weekly trending if daily endpoint timed out
-                data = cls._ol_request("https://openlibrary.org/trending/weekly.json?limit=35", timeout=14)
-            if data and isinstance(data, dict):
-                for work in data.get("works", []):
-                    title = work.get("title") or "Untitled Book"
-                    norm = normalize_title(title)
-                    if norm in seen_titles:
-                        continue
+            # 1. Real-time hourly reading spikes on Open Library (dynamic trends, not evergreen self-help staples)
+            now_data = cls._ol_request("https://openlibrary.org/trending/now.json?limit=45", timeout=12)
+            if now_data and isinstance(now_data, dict):
+                _append_works(now_data.get("works", []), require_author=True)
 
-                    authors_raw = work.get("author_name") or [a.get("name") for a in work.get("authors", []) if a.get("name")]
-                    author_val = str(authors_raw[0]).strip() if authors_raw else None
-                    author_str = f"Author: {author_val}." if author_val else ""
-                    first_pub = work.get("first_publish_year")
-                    pub_str = f" First published: {first_pub}." if first_pub else ""
-                    desc = f"{author_str}{pub_str}"
-
-                    if not is_safe_media_item(title, desc):
-                        continue
-
-                    cover_i = work.get("cover_i") or work.get("cover_id")
-                    cover_edition_key = work.get("cover_edition_key")
-                    image_url = None
-                    if cover_i:
-                        image_url = f"https://covers.openlibrary.org/b/id/{cover_i}-L.jpg"
-                    elif cover_edition_key:
-                        image_url = f"https://covers.openlibrary.org/b/olid/{cover_edition_key}-L.jpg"
-
-                    key_raw = str(work.get("key", "")).replace("/works/", "")
-                    ext_id = f"openlibrary-{key_raw}"
-
-                    if ext_id not in seen_keys:
-                        seen_keys.add(ext_id)
-                        seen_titles.add(norm)
-                        results.append(SearchResultItem(
-                            external_id=ext_id,
-                            title=title,
-                            image_url=image_url,
-                            description=desc,
-                            item_type="book",
-                            release_date=str(first_pub) if first_pub else None,
-                            creator=author_val
-                        ))
-
-                    if len(results) >= 24:
-                        break
+            # 2. Backfill remaining slots with daily trending if needed
+            if len(results) < 20:
+                daily_data = cls._ol_request("https://openlibrary.org/trending/daily.json?limit=35", timeout=12)
+                if daily_data and isinstance(daily_data, dict):
+                    _append_works(daily_data.get("works", []), require_author=True)
         except Exception as e:
-            logger.warning(f"Open Library trending daily error: {e}")
+            logger.warning(f"Open Library trending books error: {e}")
 
         if results:
             cls._trending_cache[cache_key] = (now_ts, results)

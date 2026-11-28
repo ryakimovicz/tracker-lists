@@ -614,7 +614,7 @@ class AnilistService:
     def get_trending_anime(cls) -> List[SearchResultItem]:
         graphql_query = """
         query {
-          Page(page: 1, perPage: 15) {
+          Page(page: 1, perPage: 30) {
             media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {
               id
               title { romaji english }

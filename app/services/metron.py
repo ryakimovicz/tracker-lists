@@ -1067,101 +1067,215 @@ class MetronService:
         return results
 
     @classmethod
+    def _get_series_wiki_trend(cls, series_name: str, start_14_str: str, end_str: str) -> float:
+        """Compute 7-day Wikimedia readership trend velocity (recent 7d views boosted by week-over-week growth)."""
+        clean_name = re.sub(r"\s*\(\d{4}\)\s*$", "", series_name or "").strip()
+        if not clean_name:
+            return 0.0
+
+        norm_key = re.sub(r"[^a-z0-9]+", "_", clean_name.lower()).strip("_")
+        if not norm_key:
+            return 0.0
+
+        cache_key = f"comic_wiki_trend_v1_{norm_key}"
+        cached = _get_persistent_cache(cache_key, 86400)  # 24h TTL
+        if cached is not None:
+            try:
+                return float(cached)
+            except (TypeError, ValueError):
+                pass
+
+        def _norm(s: str) -> str:
+            return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+
+        candidates: List[Tuple[str, float]] = [(clean_name, 1.0)]
+        seen_q = {_norm(clean_name)}
+
+        def _add_fallback(part: str, weight: float) -> None:
+            p = part.strip()
+            np = _norm(p)
+            if len(p) >= 3 and np and np not in seen_q:
+                seen_q.add(np)
+                candidates.append((p, weight))
+
+        if ":" in clean_name:
+            _add_fallback(clean_name.split(":")[0], 0.35)
+        if re.search(r"\b20\d{2}\s+Annual\b", clean_name, re.I):
+            _add_fallback(re.sub(r"\s*20\d{2}\s+Annual.*$", "", clean_name, flags=re.I), 0.35)
+        if " / " in clean_name:
+            for part in clean_name.split(" / "):
+                _add_fallback(part.split(":")[0], 0.35)
+        if re.search(r"\bvs\.?\b", clean_name, re.I):
+            for part in re.split(r"\bvs\.?\b", clean_name, flags=re.I):
+                _add_fallback(part.split(":")[0], 0.35)
+
+        best_trend = 0.0
+        for query_name, weight in candidates:
+            q = urllib.parse.quote(f'"{query_name}" comics')
+            search_url = f"https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={q}&srlimit=3&format=json"
+            art = None
+            try:
+                req = urllib.request.Request(search_url, headers={"User-Agent": USER_AGENT})
+                with urllib.request.urlopen(req, timeout=3.5) as res:
+                    if res.status == 200:
+                        data = json.loads(res.read().decode())
+                        hits = data.get("query", {}).get("search", [])
+                        n_query = _norm(query_name)
+                        for h in hits:
+                            ht = h.get("title", "")
+                            ht_clean = re.sub(r"\s*\([^)]*\)\s*$", "", ht).strip()
+                            n_ht = _norm(ht_clean)
+                            if n_ht == n_query or (n_query in n_ht and any(k in ht.lower() for k in ("comic", "marvel", "dc"))):
+                                snip = (h.get("snippet") or "").lower()
+                                if "(" in ht and not any(k in ht.lower() for k in ("comic", "graphic novel", "character", "magazine", "strip")):
+                                    continue
+                                if n_ht == n_query and not any(k in snip for k in ("comic", "dc", "marvel", "image", "issue", "superhero", "magazine", "series", "character", "publisher", "archie")):
+                                    continue
+                                art = ht.replace(" ", "_")
+                                break
+            except Exception:
+                pass
+
+            if art:
+                daily_views: List[int] = []
+                try:
+                    pv_url = (
+                        f"https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/"
+                        f"en.wikipedia/all-access/all-agents/{urllib.parse.quote(art, safe='')}/daily/{start_14_str}/{end_str}"
+                    )
+                    req_p = urllib.request.Request(pv_url, headers={"User-Agent": USER_AGENT})
+                    with urllib.request.urlopen(req_p, timeout=3.5) as res_p:
+                        if res_p.status == 200:
+                            pd = json.loads(res_p.read().decode())
+                            daily_views = [int(x.get("views", 0)) for x in pd.get("items", [])]
+                except Exception:
+                    pass
+
+                if daily_views:
+                    mid = max(1, len(daily_views) // 2)
+                    prev_7 = sum(daily_views[:mid])
+                    recent_7 = sum(daily_views[mid:])
+                    # Velocity multiplier rewards comics spiking this week vs the prior week
+                    growth = (recent_7 - prev_7) / max(prev_7, 100)
+                    velocity = 1.0 + max(-0.4, min(2.5, growth))
+                    score = round(recent_7 * velocity * weight, 2)
+                    if score > best_trend:
+                        best_trend = score
+                    if weight == 1.0 and recent_7 > 0:
+                        break
+
+        _set_persistent_cache(cache_key, best_trend)
+        return best_trend
+
+    @classmethod
     def get_trending_comics(cls) -> List[SearchResultItem]:
-        cache_key = "metron_trending_comics_wiki_v3"
+        cache_key = "metron_trending_comics_dynamic_v4"
         now_ts = time.time()
         if cache_key in _TRENDING_COMICS_CACHE:
             ts, data = _TRENDING_COMICS_CACHE[cache_key]
             if now_ts - ts < _CACHE_TTL_EXPLORE:
                 return data
 
-        # Wikimedia pageviews across diverse, iconic, and modern comics from all eras
+        # 100% dynamic: pull active comic series from the last 30 days on Metron (no hardcoded titles)
+        today = datetime.date.today()
+        today_str = today.isoformat()
+        cutoff_30 = (today - datetime.timedelta(days=30)).isoformat()
+
+        all_issues: List[dict] = []
+        for page_num in range(1, 4):
+            res = _metron_request("issue/", {
+                "store_date_range_after": cutoff_30,
+                "store_date_range_before": today_str,
+                "page": page_num
+            })
+            if not res or not res.get("results"):
+                break
+            all_issues.extend(res.get("results", []))
+            if not res.get("next"):
+                break
+
+        # Deduplicate into unique series (using the newest issue cover for each series)
+        series_map: Dict[str, Dict[str, Any]] = {}
+        for iss in all_issues:
+            img_url = iss.get("image")
+            store_date = iss.get("store_date") or iss.get("cover_date")
+            if not img_url or not store_date or store_date > today_str:
+                continue
+
+            s_info = iss.get("series") or {}
+            s_id = s_info.get("id")
+            s_name = (s_info.get("name") or iss.get("issue", "").split("#")[0]).strip()
+            s_year = s_info.get("year_began")
+            if not s_id or not s_name:
+                continue
+
+            clean_title = f"{s_name} ({s_year})" if (s_year and f"({s_year})" not in s_name) else s_name
+            desc = f"Active comic series ({s_year}). Latest release: {store_date}." if s_year else f"Latest release: {store_date}."
+            if not is_safe_media_item(clean_title, desc):
+                continue
+
+            key = str(s_id)
+            if key not in series_map or store_date > series_map[key]["store_date"]:
+                series_map[key] = {
+                    "s_id": key,
+                    "raw_name": s_name,
+                    "title": clean_title,
+                    "image_url": img_url,
+                    "description": desc,
+                    "year": str(s_year) if s_year else store_date[:4],
+                    "store_date": store_date,
+                }
+
+        # Score active series by 14-day Wikimedia readership momentum (recent 7d vs prior 7d)
         today_utc = datetime.datetime.now(datetime.timezone.utc)
         end_dt = today_utc - datetime.timedelta(days=2)
-        start_dt = end_dt - datetime.timedelta(days=7)
-        start_str = start_dt.strftime("%Y%m%d")
+        start_14_dt = end_dt - datetime.timedelta(days=13)
+        start_14_str = start_14_dt.strftime("%Y%m%d")
         end_str = end_dt.strftime("%Y%m%d")
 
-        candidates = [
-            {"title": "Absolute Batman (2024)", "wiki": "Absolute_Batman", "year": "2024", "publisher": "DC Comics", "desc": "DC's Absolute Universe reimagining of Batman by Scott Snyder and Nick Dragotta.", "ext_id": "metron_series_8477"},
-            {"title": "Absolute Superman (2025)", "wiki": "Absolute_Superman", "year": "2025", "publisher": "DC Comics", "desc": "The Man of Steel reimagined in DC's new Absolute Universe by Jason Aaron.", "ext_id": "metron_series_8746"},
-            {"title": "Watchmen (1986)", "wiki": "Watchmen", "year": "1986", "publisher": "DC Comics", "desc": "Alan Moore and Dave Gibbons' groundbreaking graphic novel masterpiece.", "ext_id": "metron_series_537"},
-            {"title": "The Dark Knight Returns (1986)", "wiki": "The_Dark_Knight_Returns", "year": "1986", "publisher": "DC Comics", "desc": "Frank Miller, Klaus Janson and Lynn Varley's defining Batman classic.", "ext_id": "metron_series_6891"},
-            {"title": "The Boys (2006)", "wiki": "The_Boys_(comics)", "year": "2006", "publisher": "Dynamite Entertainment", "desc": "Garth Ennis and Darick Robertson's subversive superhero satire.", "ext_id": "metron_series_3607"},
-            {"title": "Maus (1986)", "wiki": "Maus", "year": "1986", "publisher": "Pantheon Books", "desc": "Art Spiegelman's Pulitzer Prize-winning graphic novel.", "ext_id": "metron_series_15420"},
-            {"title": "The Sandman (1989)", "wiki": "The_Sandman_(comic_book)", "year": "1989", "publisher": "Vertigo", "desc": "Neil Gaiman's legendary dark fantasy masterpiece from Vertigo/DC.", "ext_id": "metron_series_3315"},
-            {"title": "Teenage Mutant Ninja Turtles (2024)", "wiki": "Teenage_Mutant_Ninja_Turtles_(comic_book)", "year": "2024", "publisher": "IDW Publishing", "desc": "The legendary Ninja Turtles in their acclaimed modern comic run.", "ext_id": "metron_series_7881"},
-            {"title": "V for Vendetta (1988)", "wiki": "V_for_Vendetta", "year": "1988", "publisher": "DC Comics", "desc": "Alan Moore and David Lloyd's dystopian graphic novel masterpiece.", "ext_id": "metron_series_5676"},
-            {"title": "Invincible (2003)", "wiki": "Invincible_(comics)", "year": "2003", "publisher": "Image Comics", "desc": "Robert Kirkman, Cory Walker and Ryan Ottley's celebrated superhero saga.", "ext_id": "metron_series_2186"},
-            {"title": "The Walking Dead (2003)", "wiki": "The_Walking_Dead_(comic_book)", "year": "2003", "publisher": "Image Comics", "desc": "Robert Kirkman and Charlie Adlard's landmark zombie survival epic.", "ext_id": "metron_series_376"},
-            {"title": "Batman: The Killing Joke (1988)", "wiki": "Batman:_The_Killing_Joke", "year": "1988", "publisher": "DC Comics", "desc": "Alan Moore and Brian Bolland's definitive Joker story.", "ext_id": "metron_series_761"},
-            {"title": "Batman: The Long Halloween (1996)", "wiki": "Batman:_The_Long_Halloween", "year": "1996", "publisher": "DC Comics", "desc": "Jeph Loeb and Tim Sale's iconic Gotham mystery noir.", "ext_id": "metron_series_1029"},
-            {"title": "Batman: Year One (1987)", "wiki": "Batman:_Year_One", "year": "1987", "publisher": "DC Comics", "desc": "Frank Miller and David Mazzucchelli's canonical Batman origin.", "ext_id": "metron_series_17378"},
-            {"title": "All-Star Superman (2005)", "wiki": "All-Star_Superman", "year": "2005", "publisher": "DC Comics", "desc": "Grant Morrison and Frank Quitely's acclaimed Superman classic.", "ext_id": "metron_series_3988"},
-            {"title": "Saga (2012)", "wiki": "Saga_(comics)", "year": "2012", "publisher": "Image Comics", "desc": "Brian K. Vaughan and Fiona Staples' acclaimed sci-fi fantasy space opera.", "ext_id": "metron_series_916"},
-            {"title": "Spawn (1992)", "wiki": "Spawn_(comics)", "year": "1992", "publisher": "Image Comics", "desc": "Todd McFarlane's record-breaking independent superhero series.", "ext_id": "metron_series_4210"},
-            {"title": "Something Is Killing the Children (2019)", "wiki": "Something_Is_Killing_the_Children", "year": "2019", "publisher": "BOOM! Studios", "desc": "James Tynion IV and Werther Dell'Edera's hit horror series.", "ext_id": "metron_series_614"},
-            {"title": "Hellboy: Seed of Destruction (1994)", "wiki": "Hellboy", "year": "1994", "publisher": "Dark Horse Comics", "desc": "Mike Mignola's legendary paranormal dark fantasy comic.", "ext_id": "metron_series_52"},
-            {"title": "Preacher (1995)", "wiki": "Preacher_(comics)", "year": "1995", "publisher": "Vertigo", "desc": "Garth Ennis and Steve Dillon's subversive Vertigo classic.", "ext_id": "metron_series_4970"},
-            {"title": "The Amazing Spider-Man (1963)", "wiki": "The_Amazing_Spider-Man", "year": "1963", "publisher": "Marvel Comics", "desc": "Stan Lee and Steve Ditko's legendary flagship superhero series.", "ext_id": "metron_series_835"},
-            {"title": "Ultimate Spider-Man (2000)", "wiki": "Ultimate_Spider-Man", "year": "2000", "publisher": "Marvel Comics", "desc": "Brian Michael Bendis and Mark Bagley's landmark Marvel reboot.", "ext_id": "metron_series_5537"},
-            {"title": "Monstress (2015)", "wiki": "Monstress_(comics)", "year": "2015", "publisher": "Image Comics", "desc": "Marjorie Liu and Sana Takeda's award-winning dark fantasy saga.", "ext_id": "metron_series_4733"},
-            {"title": "Sin City (1991)", "wiki": "Sin_City", "year": "1991", "publisher": "Dark Horse Comics", "desc": "Frank Miller's definitive neo-noir crime comic masterpiece.", "ext_id": "metron_series_6128"},
-            {"title": "Y: The Last Man (2002)", "wiki": "Y:_The_Last_Man", "year": "2002", "publisher": "Vertigo", "desc": "Brian K. Vaughan and Pia Guerra's post-apocalyptic Vertigo epic.", "ext_id": "metron_series_4935"},
-            {"title": "Civil War (2006)", "wiki": "Civil_War_(comics)", "year": "2006", "publisher": "Marvel Comics", "desc": "Mark Millar and Steve McNiven's Marvel crossover blockbuster.", "ext_id": "metron_series_402"},
-            {"title": "The Infinity Gauntlet (1991)", "wiki": "The_Infinity_Gauntlet", "year": "1991", "publisher": "Marvel Comics", "desc": "Jim Starlin, George Pérez and Ron Lim's cosmic Marvel epic.", "ext_id": "metron_series_3047"},
-            {"title": "Paper Girls (2015)", "wiki": "Paper_Girls", "year": "2015", "publisher": "Image Comics", "desc": "Brian K. Vaughan and Cliff Chiang's sci-fi mystery series.", "ext_id": "metron_series_70"},
-            {"title": "Bone (1991)", "wiki": "Bone_(comics)", "year": "1991", "publisher": "Cartoon Books", "desc": "Jeff Smith's legendary high fantasy epic.", "ext_id": "metron_series_119"},
-            {"title": "Persepolis (2000)", "wiki": "Persepolis_(comics)", "year": "2000", "publisher": "Pantheon Books", "desc": "Marjane Satrapi's autobiographical graphic novel masterpiece.", "ext_id": "metron_series_12614"}
-        ]
+        entries = list(series_map.values())
+        unique_names = list(dict.fromkeys(e["raw_name"] for e in entries))
+        trend_map: Dict[str, float] = {}
+        if unique_names:
+            with ThreadPoolExecutor(max_workers=10) as ex:
+                scores = list(ex.map(lambda n: cls._get_series_wiki_trend(n, start_14_str, end_str), unique_names))
+            trend_map = dict(zip(unique_names, scores))
 
-        def _fetch_candidate_data(item: dict) -> Tuple[dict, int]:
-            art = item["wiki"]
-            img = None
-            try:
-                s_url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{art}"
-                req_s = urllib.request.Request(s_url, headers={"User-Agent": USER_AGENT})
-                with urllib.request.urlopen(req_s, timeout=4) as res_s:
-                    if res_s.status == 200:
-                        sd = json.loads(res_s.read().decode())
-                        img = sd.get("thumbnail", {}).get("source")
-            except Exception:
-                pass
+        scored = []
+        for e in entries:
+            t_score = float(trend_map.get(e["raw_name"], 0.0))
+            scored.append((e, t_score))
 
-            views = 0
-            try:
-                pv_url = f"https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/all-agents/{art}/daily/{start_str}/{end_str}"
-                req_p = urllib.request.Request(pv_url, headers={"User-Agent": USER_AGENT})
-                with urllib.request.urlopen(req_p, timeout=4) as res_p:
-                    if res_p.status == 200:
-                        pd = json.loads(res_p.read().decode())
-                        views = sum(x.get("views", 0) for x in pd.get("items", []))
-            except Exception:
-                pass
-
-            item_copy = dict(item)
-            item_copy["img"] = img
-            return (item_copy, views)
-
-        with ThreadPoolExecutor(max_workers=10) as ex:
-            ranked = list(ex.map(_fetch_candidate_data, candidates))
-
-        # Filter strictly to candidates with verified, working covers (eliminates placeholder cards)
-        valid_items = [x for x in ranked if x[0].get("img")]
-        # Sort dynamically by real-world readership momentum (highest 7-day Wikipedia pageviews first)
-        valid_items.sort(key=lambda x: x[1], reverse=True)
+        # Sort by trend velocity score descending, with most recent release date as tiebreaker
+        scored.sort(key=lambda x: (x[1], x[0]["store_date"]), reverse=True)
 
         results: List[SearchResultItem] = []
-        for it, views in valid_items[:24]:
+        fetched_pubs = 0
+        for e, t_score in scored[:24]:
+            s_id = e["s_id"]
+            pub_val = _get_persistent_cache(f"series_pub_{s_id}", _CACHE_TTL_SERIES)
+            if not pub_val and fetched_pubs < 3:
+                try:
+                    s_data = _metron_request(f"series/{s_id}/")
+                    fetched_pubs += 1
+                    if s_data and s_data.get("publisher"):
+                        p_info = s_data["publisher"]
+                        pub_val = p_info.get("name") if isinstance(p_info, dict) else str(p_info)
+                        if pub_val:
+                            _set_persistent_cache(f"series_pub_{s_id}", pub_val)
+                except Exception:
+                    pass
+
             results.append(SearchResultItem(
-                external_id=it["ext_id"],
-                title=it["title"],
-                image_url=it["img"],
-                description=it["desc"],
+                external_id=f"metron_series_{s_id}",
+                title=e["title"],
+                image_url=e["image_url"],
+                description=e["description"],
                 item_type="comic",
-                badge=None,  # Do not display issue counts in trending
-                creator=it.get("publisher"),
-                release_date=it["year"]
+                badge=None,
+                creator=pub_val,
+                release_date=e["year"],
+                popularity=t_score
             ))
 
         if results:

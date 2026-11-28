@@ -737,23 +737,36 @@ class IGDBService:
             return []
 
         try:
-            lists = []
-            # 3: Playing (IGDB all platforms), 2: Want to Play (IGDB all platforms),
-            # 1: Visits (IGDB all platforms), 9: Top Sellers
-            for pop_type in [3, 2, 1, 9]:
-                body = f"fields game_id, value; where popularity_type = {pop_type}; sort value desc; limit 15;"
+            # Reciprocal Rank Fusion (RRF) across heterogeneous trend signals:
+            # Immune to skew (e.g. GTA VI 9x larger than #2 in Visits) and flat curves (Twitch/Sellers),
+            # while capping Steam (Sellers + Peak) to a single platform budget so PC doesn't double-count.
+            k = 5.0
+            composite_scores: Dict[str, float] = {}
+            steam_scores: Dict[str, float] = {}
+
+            for pop_type in (1, 34, 9, 5):
+                body = f"fields game_id, value; where popularity_type = {pop_type}; sort value desc; limit 25;"
                 data = cls.apicalypse_request("popularity_primitives", body, timeout=5.0, use_cache=True, cache_ttl=1800) or []
-                lists.append([str(p["game_id"]) for p in data if "game_id" in p])
+                for rank_idx, p in enumerate(data, start=1):
+                    if "game_id" not in p:
+                        continue
+                    gid = str(p["game_id"])
+                    base = 1.0 / (k + rank_idx)
+                    if pop_type == 1:  # IGDB Visits (all platforms: console/PC/mobile)
+                        composite_scores[gid] = composite_scores.get(gid, 0.0) + base * 1.25
+                    elif pop_type == 34:  # Twitch 24hr Hours Watched (all platforms)
+                        composite_scores[gid] = composite_scores.get(gid, 0.0) + base * 0.90
+                    else:  # Steam (9: Global Top Sellers, 5: 24hr Peak Players) — single platform cap
+                        prev_s = steam_scores.get(gid, 0.0)
+                        steam_scores[gid] = max(prev_s, base) + min(prev_s, base) * 0.25
 
-            # Interleave round-robin to balance sales surges, streams, and active players
-            gids = []
-            for i in range(15):
-                for l in lists:
-                    if i < len(l) and l[i] not in gids:
-                        gids.append(l[i])
+            for gid, s_val in steam_scores.items():
+                composite_scores[gid] = composite_scores.get(gid, 0.0) + s_val
 
-            if gids:
-                joined_gids = ",".join(gids[:35])
+            ranked_gids = [gid for gid, _ in sorted(composite_scores.items(), key=lambda x: x[1], reverse=True)]
+
+            if ranked_gids:
+                joined_gids = ",".join(ranked_gids[:35])
                 body_games = (
                     f"fields id, name, category, game_type, parent_game, version_parent, cover.image_id, "
                     f"first_release_date, summary, total_rating, involved_companies.developer, involved_companies.publisher, involved_companies.company.name; "
@@ -761,7 +774,12 @@ class IGDBService:
                 )
                 items = cls._execute_query(body_games, use_cache=True, cache_ttl=1800)
                 id_to_item = {str(item.external_id): item for item in items}
-                ordered_results = [id_to_item[gid] for gid in gids if gid in id_to_item]
+                ordered_results = []
+                for gid in ranked_gids:
+                    if gid in id_to_item:
+                        it = id_to_item[gid]
+                        it.popularity = round(composite_scores.get(gid, 0.0) * 100.0, 2)
+                        ordered_results.append(it)
                 if ordered_results:
                     return ordered_results[:24]
         except Exception as e:
