@@ -210,18 +210,18 @@ const ShelfCardItem = React.memo<ShelfCardItemProps>(({
     <div
       className="glass-card"
       style={{
-        minWidth: '185px',
-        maxWidth: '185px',
+        width: '100%',
+        minWidth: 0,
         padding: '0.85rem',
         display: 'flex',
         flexDirection: 'column',
         gap: '0.65rem',
-        flexShrink: 0,
         backdropFilter: 'none',
-        WebkitBackdropFilter: 'none'
+        WebkitBackdropFilter: 'none',
+        boxSizing: 'border-box'
       }}
     >
-      <div style={{ position: 'relative', cursor: 'pointer', width: '100%', height: '230px', borderRadius: '8px', overflow: 'hidden' }} onClick={() => onOpenDetails(item)}>
+      <div style={{ position: 'relative', cursor: 'pointer', width: '100%', aspectRatio: '2 / 3', borderRadius: '8px', overflow: 'hidden' }} onClick={() => onOpenDetails(item)}>
         <MediaPoster
           src={item.image_url}
           title={item.title}
@@ -711,7 +711,7 @@ export const Profile: React.FC = () => {
     libraryItemsRef.current = libraryItems;
   }, [libraryItems]);
 
-  const validProfileTabs = ['shelf', 'guides', 'favorites', 'music'] as const;
+  const validProfileTabs = ['shelf', 'guides', 'favorites', 'activity', 'music'] as const;
   type ProfileTab = typeof validProfileTabs[number];
 
   const profileTabParam = effectiveSearchParams?.get('tab');
@@ -918,6 +918,25 @@ export const Profile: React.FC = () => {
 
   // Shelf expansion & pagination states
   const [isShelfExpanded, setIsShelfExpanded] = useState(false);
+  const [shelfVisibleRows, setShelfVisibleRows] = useState(4);
+  const profileStickySentinelRef = useRef<HTMLDivElement>(null);
+  const profileStickyHeaderRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const sentinel = profileStickySentinelRef.current;
+    const header = profileStickyHeaderRef.current;
+    if (!sentinel || !header || typeof IntersectionObserver === 'undefined') return;
+    const topOffset = window.innerWidth <= 768 ? 56 : 0;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const stuck = !entry.isIntersecting && entry.boundingClientRect.top <= topOffset + 2;
+        header.classList.toggle('is-stuck', stuck);
+      },
+      { threshold: [0], rootMargin: `-${topOffset}px 0px 0px 0px` }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [profile?.id]);
   const [isCreatedGuidesExpanded, setIsCreatedGuidesExpanded] = useState(false);
   const [isSavedGuidesExpanded, setIsSavedGuidesExpanded] = useState(false);
   const [createdGuidesPage, setCreatedGuidesPage] = useState(1);
@@ -986,8 +1005,10 @@ export const Profile: React.FC = () => {
         return 3;
       }
       if (activeProfileTab === 'favorites') return 6;
+      if (activeProfileTab === 'activity') return 7;
     } else {
       if (activeProfileTab === 'favorites') return 3;
+      if (activeProfileTab === 'activity') return 4;
     }
     return 0;
   }, [activeProfileTab, activeGuidesSubTab, hasMusic, musicType]);
@@ -1057,6 +1078,12 @@ export const Profile: React.FC = () => {
       newParams.delete('subtab');
       newParams.delete('type');
       newParams.delete('period');
+    } else if ((hasMusic && step === 7) || (!hasMusic && step === 4)) {
+      nextTab = 'activity';
+      newParams.set('tab', 'activity');
+      newParams.delete('subtab');
+      newParams.delete('type');
+      newParams.delete('period');
     }
 
     setActiveProfileTab(nextTab);
@@ -1073,20 +1100,24 @@ export const Profile: React.FC = () => {
           indColor = `color-mix(in srgb, var(--color-guide, #2DD4BF) ${Math.round(mainProg * 100)}%, var(--accent-primary))`;
         } else if (mainProg <= 2) {
           indColor = `color-mix(in srgb, var(--color-music, #1DB954) ${Math.round((mainProg - 1) * 100)}%, var(--color-guide, #2DD4BF))`;
-        } else {
+        } else if (mainProg <= 3) {
           indColor = `color-mix(in srgb, #F472B6 ${Math.round((mainProg - 2) * 100)}%, var(--color-music, #1DB954))`;
+        } else {
+          indColor = `color-mix(in srgb, var(--accent-primary) ${Math.round((mainProg - 3) * 100)}%, #F472B6)`;
         }
       } else {
         if (mainProg <= 1) {
           indColor = `color-mix(in srgb, var(--color-guide, #2DD4BF) ${Math.round(mainProg * 100)}%, var(--accent-primary))`;
-        } else {
+        } else if (mainProg <= 2) {
           indColor = `color-mix(in srgb, #F472B6 ${Math.round((mainProg - 1) * 100)}%, var(--color-guide, #2DD4BF))`;
+        } else {
+          indColor = `color-mix(in srgb, var(--accent-primary) ${Math.round((mainProg - 2) * 100)}%, #F472B6)`;
         }
       }
       profileTabsNavRef.current.style.setProperty('--profile-indicator-color', indColor);
     }
 
-    const mainTabCount = hasMusic ? 4 : 3;
+    const mainTabCount = hasMusic ? 5 : 4;
     for (let i = 0; i < mainTabCount; i++) {
       const el = profileTabBtnRefs.current[i];
       if (!el) continue;
@@ -1125,7 +1156,7 @@ export const Profile: React.FC = () => {
   }, [goToProfileStep]);
 
   const handleScrollProgress = useCallback((progress: number) => {
-    const totalSlidesCount = hasMusic ? 7 : 4;
+    const totalSlidesCount = hasMusic ? 8 : 5;
     const clamped = Math.min(totalSlidesCount - 1, Math.max(0, progress));
 
     const mainProg = computeMainProgress(clamped, hasMusic);
@@ -1138,20 +1169,24 @@ export const Profile: React.FC = () => {
           indColor = `color-mix(in srgb, var(--color-guide, #2DD4BF) ${Math.round(mainProg * 100)}%, var(--accent-primary))`;
         } else if (mainProg <= 2) {
           indColor = `color-mix(in srgb, var(--color-music, #1DB954) ${Math.round((mainProg - 1) * 100)}%, var(--color-guide, #2DD4BF))`;
-        } else {
+        } else if (mainProg <= 3) {
           indColor = `color-mix(in srgb, #F472B6 ${Math.round((mainProg - 2) * 100)}%, var(--color-music, #1DB954))`;
+        } else {
+          indColor = `color-mix(in srgb, var(--accent-primary) ${Math.round((mainProg - 3) * 100)}%, #F472B6)`;
         }
       } else {
         if (mainProg <= 1) {
           indColor = `color-mix(in srgb, var(--color-guide, #2DD4BF) ${Math.round(mainProg * 100)}%, var(--accent-primary))`;
-        } else {
+        } else if (mainProg <= 2) {
           indColor = `color-mix(in srgb, #F472B6 ${Math.round((mainProg - 1) * 100)}%, var(--color-guide, #2DD4BF))`;
+        } else {
+          indColor = `color-mix(in srgb, var(--accent-primary) ${Math.round((mainProg - 2) * 100)}%, #F472B6)`;
         }
       }
       profileTabsNavRef.current.style.setProperty('--profile-indicator-color', indColor);
     }
 
-    const mainTabCount = hasMusic ? 4 : 3;
+    const mainTabCount = hasMusic ? 5 : 4;
     for (let i = 0; i < mainTabCount; i++) {
       const el = profileTabBtnRefs.current[i];
       if (!el) continue;
@@ -1190,7 +1225,7 @@ export const Profile: React.FC = () => {
   }, [hasMusic, computeMainProgress]);
 
   const mainTabs = useMemo(() => {
-    const tabs: { id: 'shelf' | 'guides' | 'music' | 'favorites'; label: string; color: string; step: number }[] = [
+    const tabs: { id: 'shelf' | 'guides' | 'music' | 'favorites' | 'activity'; label: string; color: string; step: number }[] = [
       { id: 'shelf', label: language === 'es' ? 'Estantería' : 'My Shelf', color: 'var(--accent-primary)', step: 0 },
       { id: 'guides', label: language === 'es' ? 'Guías' : 'Guides', color: 'var(--color-guide, #2DD4BF)', step: 1 },
     ];
@@ -1198,6 +1233,7 @@ export const Profile: React.FC = () => {
       tabs.push({ id: 'music', label: language === 'es' ? 'Música' : 'Music', color: 'var(--color-music, #1DB954)', step: 3 });
     }
     tabs.push({ id: 'favorites', label: language === 'es' ? 'Destacados' : 'Favorites', color: '#F472B6', step: hasMusic ? 6 : 3 });
+    tabs.push({ id: 'activity', label: language === 'es' ? 'Actividad' : 'Activity', color: 'var(--accent-primary)', step: hasMusic ? 7 : 4 });
     return tabs;
   }, [language, hasMusic]);
 
@@ -1230,8 +1266,7 @@ export const Profile: React.FC = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, [activeProfileTab, mainTabs, profile, moveDesktopProfileIndicator]);
 
-  const isCarouselFilter = (currentProfileStep === 0 && mediaFilter === 'all') ||
-    ((hasMusic ? currentProfileStep === 6 : currentProfileStep === 3) && favoritesMediaFilter === 'all');
+  const isCarouselFilter = ((hasMusic ? currentProfileStep === 6 : currentProfileStep === 3) && favoritesMediaFilter === 'all');
 
   const [favoritesPage, setFavoritesPage] = useState(1);
   const [shelfViewMode, setShelfViewMode] = useState<'grid' | 'list'>(() => {
@@ -1248,6 +1283,10 @@ export const Profile: React.FC = () => {
   });
   const [currentPage, setCurrentPage] = useState(1);
   const [shelfSearchQuery, setShelfSearchQuery] = useState('');
+
+  useEffect(() => {
+    setShelfVisibleRows(4);
+  }, [mediaFilter, shelfStatusFilter, shelfSearchQuery, shelfViewMode]);
   const shelfContainerRef = useRef<HTMLDivElement>(null);
   const shelfScrollRef = useRef<HTMLDivElement>(null);
   const shelfListScrollRef = useRef<HTMLDivElement>(null);
@@ -1341,47 +1380,19 @@ export const Profile: React.FC = () => {
   const updateShelfListScrollState = useCallback(() => {
     const el = shelfListScrollRef.current;
     if (!el) return;
-    const { scrollTop, scrollHeight, clientHeight } = el;
-    // Immediate threshold: exactly 1px from edge
-    const canTop = scrollTop > 1;
-    const canBottom = scrollTop < scrollHeight - clientHeight - 1;
-
-    // Direct synchronous DOM update for zero delay during touch scrolling
-    const mask = (canTop && canBottom)
-      ? 'linear-gradient(to bottom, transparent 0px, black 32px, black calc(100% - 38px), transparent 100%)'
-      : canTop
-      ? 'linear-gradient(to bottom, transparent 0px, black 32px, black 100%)'
-      : canBottom
-      ? 'linear-gradient(to bottom, black 0px, black calc(100% - 38px), transparent 100%)'
-      : 'none';
-
-    (el.style as any).webkitMaskImage = mask;
-    el.style.maskImage = mask;
-
-    setCanShelfListScrollTop(prev => (prev !== canTop ? canTop : prev));
-    setCanShelfListScrollBottom(prev => (prev !== canBottom ? canBottom : prev));
+    (el.style as any).webkitMaskImage = 'none';
+    el.style.maskImage = 'none';
+    setCanShelfListScrollTop(false);
+    setCanShelfListScrollBottom(false);
   }, []);
 
   const updateFavoritesListScrollState = useCallback(() => {
     const el = favoritesListScrollRef.current;
     if (!el) return;
-    const { scrollTop, scrollHeight, clientHeight } = el;
-    const canTop = scrollTop > 1;
-    const canBottom = scrollTop < scrollHeight - clientHeight - 1;
-
-    const mask = (canTop && canBottom)
-      ? 'linear-gradient(to bottom, transparent 0px, black 32px, black calc(100% - 38px), transparent 100%)'
-      : canTop
-      ? 'linear-gradient(to bottom, transparent 0px, black 32px, black 100%)'
-      : canBottom
-      ? 'linear-gradient(to bottom, black 0px, black calc(100% - 38px), transparent 100%)'
-      : 'none';
-
-    (el.style as any).webkitMaskImage = mask;
-    el.style.maskImage = mask;
-
-    setCanFavoritesListScrollTop(prev => (prev !== canTop ? canTop : prev));
-    setCanFavoritesListScrollBottom(prev => (prev !== canBottom ? canBottom : prev));
+    (el.style as any).webkitMaskImage = 'none';
+    el.style.maskImage = 'none';
+    setCanFavoritesListScrollTop(false);
+    setCanFavoritesListScrollBottom(false);
   }, []);
 
   const updateCreatedGuidesScrollState = useCallback(() => {
@@ -5495,6 +5506,11 @@ export const Profile: React.FC = () => {
         </div>
       ) : (
         <>
+          {/* Sentinel to detect when the sticky header becomes stuck */}
+          <div ref={profileStickySentinelRef} style={{ height: '1px', width: '100%', pointerEvents: 'none' }} />
+
+          {/* Sticky Header: Tabs + Active Tab Filters & Search (Desktop & Mobile) */}
+          <div ref={profileStickyHeaderRef} className="profile-sticky-header-wrapper">
           {/* Tab Navigation */}
           <div
             ref={profileTabsNavRef}
@@ -5509,11 +5525,12 @@ export const Profile: React.FC = () => {
               gap: '1.5rem',
               position: 'relative',
               '--tab-progress': String(computeMainProgress(currentProfileStep, hasMusic)),
-              '--profile-tab-count': hasMusic ? '4' : '3',
+              '--profile-tab-count': hasMusic ? '5' : '4',
               '--profile-indicator-color': (
                 activeProfileTab === 'shelf' ? 'var(--accent-primary)' :
                 activeProfileTab === 'guides' ? 'var(--color-guide, #2DD4BF)' :
                 activeProfileTab === 'music' ? 'var(--color-music, #1DB954)' :
+                activeProfileTab === 'activity' ? 'var(--accent-primary)' :
                 '#F472B6'
               )
             } as React.CSSProperties}
@@ -5574,6 +5591,8 @@ export const Profile: React.FC = () => {
                         <circle cx="6" cy="18" r="3" fill={isActive ? 'currentColor' : 'none'} />
                         <circle cx="18" cy="16" r="3" fill={isActive ? 'currentColor' : 'none'} />
                       </svg>
+                    ) : tab.id === 'activity' ? (
+                      <History size={18} strokeWidth={isActive ? 2.2 : 1.8} />
                     ) : (
                       <Heart size={18} fill={isActive ? 'currentColor' : 'none'} strokeWidth={isActive ? 2 : 1.8} />
                     )}
@@ -5718,99 +5737,88 @@ export const Profile: React.FC = () => {
             </div>
           )}
 
-      {/* Tab Contents with SwipeViewPager */}
-      <SwipeViewPager
-        currentIndex={currentProfileStep}
-        totalSlides={hasMusic ? 7 : 4}
-        onSlideChange={goToProfileStep}
-        onScrollProgress={handleScrollProgress}
-        className="profile-swipe-pager"
-        ignoreSelector={isCarouselFilter ? '.profile-scroll-carousel, .home-scroll-carousel, .scroll-fade-zone, .scroll-nav-arrow, .horizontal-scroll-content, .horizontal-scroll-container' : undefined}
-      >
-        {/* Slide 0: Shelf */}
-        <div key="shelf" style={{ width: '100%', flex: 1 }}>
-          <div className="profile-shelf-slide" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-          {/* Media Filter Selectors & Search Bar */}
-          <div ref={shelfControlsWrapperRef} className="profile-shelf-controls-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'flex-start' }}>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              {(() => {
-                const orderedMedia = getOrderedCategories(profile?.category_order || currentUser?.category_order);
-                const baseTypes = ['all', ...orderedMedia] as const;
-                const allowedTypes = baseTypes.filter(type => {
-                  if (type === 'all') return true;
-                  if (type === 'music') return false;
-                  if (type === 'series') return libraryItems.some(item => item.item_type === 'series' || item.item_type === 'episode' || item.item_type === 'season' || item.external_id?.startsWith('tvm-ep-'));
-                  if (type === 'anime') return libraryItems.some(item => item.item_type === 'anime');
-                  return libraryItems.some(item => item.item_type === type);
-                });
-                return allowedTypes.map(type => {
-                  const typeColor = type === 'all' ? 'var(--accent-primary)' : `var(--color-${type})`;
-                  const typeTextColor = type === 'all' ? 'var(--accent-text, #0f172a)' : `var(--color-text-${type})`;
-                  const isSelected = mediaFilter === type;
+          {/* Sticky Shelf Controls (Category Filters, Status Subfilters, Search & View Toggle) */}
+          {activeProfileTab === 'shelf' && (
+            <div ref={shelfControlsWrapperRef} className="profile-shelf-controls-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'flex-start' }}>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {(() => {
+                  const orderedMedia = getOrderedCategories(profile?.category_order || currentUser?.category_order);
+                  const baseTypes = ['all', ...orderedMedia] as const;
+                  const allowedTypes = baseTypes.filter(type => {
+                    if (type === 'all') return true;
+                    if (type === 'music') return false;
+                    if (type === 'series') return libraryItems.some(item => item.item_type === 'series' || item.item_type === 'episode' || item.item_type === 'season' || item.external_id?.startsWith('tvm-ep-'));
+                    if (type === 'anime') return libraryItems.some(item => item.item_type === 'anime');
+                    return libraryItems.some(item => item.item_type === type);
+                  });
+                  return allowedTypes.map(type => {
+                    const typeColor = type === 'all' ? 'var(--accent-primary)' : `var(--color-${type})`;
+                    const typeTextColor = type === 'all' ? 'var(--accent-text, #0f172a)' : `var(--color-text-${type})`;
+                    const isSelected = mediaFilter === type;
 
-                  const typeCount = categoryItemCounts[type] || 0;
+                    const typeCount = categoryItemCounts[type] || 0;
 
-                  return (
-                    <button
-                      key={type}
-                      onClick={() => {
-                        setMediaFilter(type as any);
-                        setShelfStatusFilter('all');
-                        setCurrentPage(1);
-                      }}
-                      className={`profile-category-tab ${isSelected ? 'selected' : ''}`}
-                      title={type === 'all' ? (language === 'es' ? 'Todo' : 'All') :
-                             type === 'movie' ? (language === 'es' ? 'Películas' : 'Movies') :
-                             type === 'series' ? (language === 'es' ? 'Series' : 'TV Shows') :
-                             type === 'anime' ? 'Anime' :
-                             type === 'book' ? (language === 'es' ? 'Libros' : 'Books') :
-                             type === 'comic' ? (language === 'es' ? 'Cómics' : 'Comics') :
-                             type === 'manga' ? 'Mangas' :
-                             type === 'game' ? (language === 'es' ? 'Juegos' : 'Games') : type}
-                      style={{
-                        padding: '0.35rem 0.85rem',
-                        fontSize: '0.85rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.4rem',
-                        textTransform: 'capitalize',
-                        '--tab-color': typeColor,
-                        '--tab-text': typeTextColor
-                      } as React.CSSProperties}
-                    >
-                      <span className="profile-category-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
-                        {getCategoryIcon(type, { size: 14, color: isSelected ? typeTextColor : typeColor })}
-                      </span>
-                      <span className="profile-category-label">
-                        {type === 'all' ? (language === 'es' ? 'Todo' : 'All') :
-                         type === 'movie' ? (language === 'es' ? 'Películas' : 'Movies') :
-                         type === 'series' ? (language === 'es' ? 'Series' : 'TV Shows') :
-                         type === 'anime' ? 'Anime' :
-                         type === 'book' ? (language === 'es' ? 'Libros' : 'Books') :
-                         type === 'comic' ? (language === 'es' ? 'Cómics' : 'Comics') :
-                         type === 'manga' ? 'Mangas' :
-                         type === 'game' ? (language === 'es' ? 'Juegos' : 'Games') : type}
-                      </span>
-                      <span
-                        className="profile-category-count"
-                        style={{
-                          fontSize: '0.78rem',
-                          opacity: isSelected ? 0.85 : 0.6,
-                          fontWeight: isSelected ? 600 : 500,
-                          lineHeight: 'inherit'
+                    return (
+                      <button
+                        key={type}
+                        onClick={() => {
+                          setMediaFilter(type as any);
+                          setShelfStatusFilter('all');
+                          setCurrentPage(1);
                         }}
+                        className={`profile-category-tab ${isSelected ? 'selected' : ''}`}
+                        title={type === 'all' ? (language === 'es' ? 'Todo' : 'All') :
+                               type === 'movie' ? (language === 'es' ? 'Películas' : 'Movies') :
+                               type === 'series' ? (language === 'es' ? 'Series' : 'TV Shows') :
+                               type === 'anime' ? 'Anime' :
+                               type === 'book' ? (language === 'es' ? 'Libros' : 'Books') :
+                               type === 'comic' ? (language === 'es' ? 'Cómics' : 'Comics') :
+                               type === 'manga' ? 'Mangas' :
+                               type === 'game' ? (language === 'es' ? 'Juegos' : 'Games') : type}
+                        style={{
+                          padding: '0.35rem 0.85rem',
+                          fontSize: '0.85rem',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.4rem',
+                          textTransform: 'capitalize',
+                          '--tab-color': typeColor,
+                          '--tab-text': typeTextColor
+                        } as React.CSSProperties}
                       >
-                        ({typeCount})
-                      </span>
-                    </button>
-                  );
-                });
-              })()}
-            </div>
+                        <span className="profile-category-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                          {getCategoryIcon(type, { size: 14, color: isSelected ? typeTextColor : typeColor })}
+                        </span>
+                        <span className="profile-category-label">
+                          {type === 'all' ? (language === 'es' ? 'Todo' : 'All') :
+                           type === 'movie' ? (language === 'es' ? 'Películas' : 'Movies') :
+                           type === 'series' ? (language === 'es' ? 'Series' : 'TV Shows') :
+                           type === 'anime' ? 'Anime' :
+                           type === 'book' ? (language === 'es' ? 'Libros' : 'Books') :
+                           type === 'comic' ? (language === 'es' ? 'Cómics' : 'Comics') :
+                           type === 'manga' ? 'Mangas' :
+                           type === 'game' ? (language === 'es' ? 'Juegos' : 'Games') : type}
+                        </span>
+                        <span
+                          className="profile-category-count"
+                          style={{
+                            fontSize: '0.78rem',
+                            opacity: isSelected ? 0.85 : 0.6,
+                            fontWeight: isSelected ? 600 : 500,
+                            lineHeight: 'inherit'
+                          }}
+                        >
+                          ({typeCount})
+                        </span>
+                      </button>
+                    );
+                  });
+                })()}
+              </div>
 
-            {/* Subcategories (Status Filters) */}
-            {mediaFilter !== 'all' && visibleSubcategories.length > 1 && (
-              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              {/* Subcategories (Status Filters) */}
+              {mediaFilter !== 'all' && visibleSubcategories.length > 1 && (
+                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
                   {visibleSubcategories.map((sub: any) => {
                     const isSelected = shelfStatusFilter === sub.id;
                     const catColor = `var(--color-${mediaFilter})`;
@@ -5850,34 +5858,26 @@ export const Profile: React.FC = () => {
                     );
                   })}
                 </div>
-            )}
-            
-            {/* Search Input Bar & Shelf Controls Row */}
-            <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
-              <div style={{ width: '100%', maxWidth: '400px' }}>
-                <input
-                  type="text"
-                  className="input-field"
-                  value={shelfSearchQuery}
-                  onChange={(e) => {
-                    setShelfSearchQuery(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  placeholder={language === 'es' ? 'Buscar en mi estantería...' : 'Search my shelf...'}
-                  style={{ width: '100%', padding: '0.5rem 1rem', fontSize: '0.9rem' }}
-                />
-              </div>
+              )}
 
-              {filteredItems.length > 0 && (() => {
-                const isMobileScreen = typeof window !== 'undefined' && window.innerWidth <= 768;
-                const isGrid = !isMobileScreen && shelfViewMode === 'grid';
-                const availableWidth = Math.max(0, shelfContainerWidth - 90);
-                const maxVisibleInOneRow = Math.max(1, Math.floor((availableWidth + 16) / 196));
-                const canExpandMore = isGrid ? (filteredItems.length > maxVisibleInOneRow) : (filteredItems.length > 4);
+              {/* Search Input Bar & Shelf Controls Row */}
+              <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+                <div style={{ width: '100%', maxWidth: '400px' }}>
+                  <input
+                    type="text"
+                    className="input-field"
+                    value={shelfSearchQuery}
+                    onChange={(e) => {
+                      setShelfSearchQuery(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    placeholder={language === 'es' ? 'Buscar en mi estantería...' : 'Search my shelf...'}
+                    style={{ width: '100%', padding: '0.5rem 1rem', fontSize: '0.9rem' }}
+                  />
+                </div>
 
-                return (
+                {filteredItems.length > 0 && (
                   <div className="home-desktop-only" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.6rem' }}>
-                    {/* View Mode Toggle Buttons (Desktop only) */}
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', background: 'var(--bg-secondary)', padding: '0.2rem', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
                       <button
                         type="button"
@@ -5900,31 +5900,77 @@ export const Profile: React.FC = () => {
                         <List size={16} />
                       </button>
                     </div>
-
-                    {/* Expand / Collapse Control - Shown if items exceed compact view limit (Desktop only) */}
-                    {canExpandMore && (
-                      <button
-                        type="button"
-                        onClick={handleToggleShelfExpanded}
-                        className="shelf-view-toggle-btn"
-                        title={isShelfExpanded
-                          ? (language === 'es' ? 'Contraer' : 'Collapse')
-                          : (language === 'es' ? 'Expandir' : 'Expand')
-                        }
-                        aria-label={isShelfExpanded
-                          ? (language === 'es' ? 'Contraer' : 'Collapse')
-                          : (language === 'es' ? 'Expandir' : 'Expand')
-                        }
-                        style={{ padding: '0.3rem 0.55rem', borderRadius: '6px' }}
-                      >
-                        {isShelfExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                      </button>
-                    )}
                   </div>
-                );
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Sticky Favorites Category Filter Selectors */}
+          {activeProfileTab === 'favorites' && displayedFavorites.length > 0 && (
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              {(() => {
+                const orderedMedia = getOrderedCategories(profile?.category_order || currentUser?.category_order);
+                const baseTypes = ['all', ...orderedMedia] as const;
+                const allowedTypes = baseTypes.filter(type => {
+                  if (type === 'all') return true;
+                  if (type === 'series') return displayedFavorites.some(item => item.item_type === 'series' || item.item_type === 'episode' || item.item_type === 'season' || item.external_id?.startsWith('tvm-ep-'));
+                  if (type === 'anime') return displayedFavorites.some(item => item.item_type === 'anime');
+                  return displayedFavorites.some(item => item.item_type === type);
+                });
+                return allowedTypes.map(type => {
+                  const typeColor = type === 'all' ? 'var(--color-user, #F472B6)' : `var(--color-${type})`;
+                  const typeTextColor = type === 'all' ? '#ffffff' : `var(--color-text-${type})`;
+                  const isSelected = favoritesMediaFilter === type;
+
+                  return (
+                    <button
+                      key={type}
+                      onClick={() => setFavoritesMediaFilter(type as any)}
+                      className={`profile-category-tab ${isSelected ? 'selected' : ''}`}
+                      style={{
+                        padding: '0.35rem 0.85rem',
+                        fontSize: '0.85rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        textTransform: 'capitalize',
+                        '--tab-color': typeColor,
+                        '--tab-text': typeTextColor
+                      } as React.CSSProperties}
+                    >
+                      {getCategoryIcon(type, { size: 14, color: isSelected ? typeTextColor : typeColor })}
+                      <span>
+                        {type === 'all' ? (language === 'es' ? 'Todo' : 'All') :
+                         type === 'movie' ? (language === 'es' ? 'Películas' : 'Movies') :
+                         type === 'series' ? (language === 'es' ? 'Series' : 'TV Shows') :
+                         type === 'anime' ? 'Anime' :
+                         type === 'book' ? (language === 'es' ? 'Libros' : 'Books') :
+                         type === 'comic' ? (language === 'es' ? 'Cómics' : 'Comics') :
+                         type === 'manga' ? 'Mangas' :
+                         type === 'game' ? (language === 'es' ? 'Juegos' : 'Games') :
+                         type === 'music' ? (language === 'es' ? 'Música' : 'Music') : type}
+                      </span>
+                    </button>
+                  );
+                });
               })()}
             </div>
+          )}
           </div>
+
+      {/* Tab Contents with SwipeViewPager */}
+      <SwipeViewPager
+        currentIndex={currentProfileStep}
+        totalSlides={hasMusic ? 8 : 5}
+        onSlideChange={goToProfileStep}
+        onScrollProgress={handleScrollProgress}
+        className="profile-swipe-pager"
+        ignoreSelector={isCarouselFilter ? '.profile-scroll-carousel, .home-scroll-carousel, .scroll-fade-zone, .scroll-nav-arrow, .horizontal-scroll-content, .horizontal-scroll-container' : undefined}
+      >
+        {/* Slide 0: Shelf */}
+        <div key="shelf" style={{ width: '100%', flex: 1 }}>
+          <div className="profile-shelf-slide" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
 
           {filteredItems.length === 0 ? (
             <div className="glass-card" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
@@ -5936,81 +5982,17 @@ export const Profile: React.FC = () => {
               {(() => {
                 const isMobileScreen = typeof window !== 'undefined' && window.innerWidth <= 768;
                 const isGrid = !isMobileScreen && shelfViewMode === 'grid';
-                // Available width accounting for 45px padding on each side (90px total)
-                // Each shelf card is ~180px wide with a 16px (1rem) gap
-                const availableWidth = Math.max(0, shelfContainerWidth - 90);
-                const maxVisibleInOneRow = Math.max(1, Math.floor((availableWidth + 16) / 196));
-                const canExpandMore = isGrid ? (filteredItems.length > maxVisibleInOneRow) : (filteredItems.length > 4);
-
-                const isTwoRows = isGrid && isShelfExpanded;
-                const isTwoRowsByColumn = isTwoRows && filteredItems.length > 2 * maxVisibleInOneRow;
-                const isTwoRowsByRow = isTwoRows && filteredItems.length <= 2 * maxVisibleInOneRow;
-
-                const getMaskImage = () => {
-                  if (canShelfScrollLeft && canShelfScrollRight) {
-                    return 'linear-gradient(to right, transparent 0px, transparent 45px, black 95px, black calc(100% - 95px), transparent calc(100% - 45px), transparent 100%)';
-                  } else if (canShelfScrollLeft) {
-                    return 'linear-gradient(to right, transparent 0px, transparent 45px, black 95px, black 100%)';
-                  } else if (canShelfScrollRight) {
-                    return 'linear-gradient(to right, black 0px, black calc(100% - 95px), transparent calc(100% - 45px), transparent 100%)';
-                  }
-                  return 'none';
-                };
-
-                const getShelfListMaskImage = () => {
-                  if (!isMobileScreen) return undefined;
-                  if (canShelfListScrollTop && canShelfListScrollBottom) {
-                    return 'linear-gradient(to bottom, transparent 0px, black 32px, black calc(100% - 38px), transparent 100%)';
-                  } else if (canShelfListScrollTop) {
-                    return 'linear-gradient(to bottom, transparent 0px, black 32px, black 100%)';
-                  } else if (canShelfListScrollBottom) {
-                    return 'linear-gradient(to bottom, black 0px, black calc(100% - 38px), transparent 100%)';
-                  }
-                  return undefined;
-                };
+                // Compute how many ~180px cards fit across the container width so rows always stay full & balanced
+                const measuredWidth = shelfContainerWidth > 0 ? shelfContainerWidth : (typeof window !== 'undefined' ? Math.min(1200, window.innerWidth - 64) : 1000);
+                const shelfCols = Math.max(2, Math.floor((measuredWidth + 16) / 196));
+                const visibleLimit = isGrid ? (shelfCols * shelfVisibleRows) : (shelfVisibleRows * 4);
+                const visibleShelfItems = filteredItems.slice(0, visibleLimit);
+                const remainingShelfCount = Math.max(0, filteredItems.length - visibleShelfItems.length);
 
                 return (
                   <>
-
                     {/* Items Container */}
                     {(() => {
-                const buttonBaseStyle: React.CSSProperties = {
-                  position: 'absolute',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  zIndex: 10,
-                  background: 'var(--bg-tertiary)',
-                  border: '1.5px solid var(--border-color)',
-                  borderRadius: '50%',
-                  width: '40px',
-                  height: '40px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 6px rgba(0,0,0,0.3)',
-                  color: 'var(--text-primary)',
-                  transition: 'border-color 0.15s ease, background 0.1s ease, color 0.1s ease, transform 0.1s ease, opacity 0.2s ease, visibility 0.2s ease'
-                };
-
-                const handleMouseEnterBtn = (e: React.MouseEvent<HTMLButtonElement>) => {
-                  e.currentTarget.style.borderColor = 'var(--accent-primary)';
-                };
-                const handleMouseLeaveBtn = (e: React.MouseEvent<HTMLButtonElement>) => {
-                  e.currentTarget.style.borderColor = 'var(--border-color)';
-                  e.currentTarget.style.background = 'var(--bg-tertiary)';
-                  e.currentTarget.style.color = 'var(--text-primary)';
-                };
-                const handleMouseDownBtn = (e: React.MouseEvent<HTMLButtonElement>) => {
-                  e.currentTarget.style.background = 'var(--accent-primary)';
-                  e.currentTarget.style.borderColor = 'var(--accent-primary)';
-                  e.currentTarget.style.color = 'var(--bg-primary)';
-                };
-                const handleMouseUpBtn = (e: React.MouseEvent<HTMLButtonElement>) => {
-                  e.currentTarget.style.background = 'var(--bg-tertiary)';
-                  e.currentTarget.style.borderColor = 'var(--accent-primary)';
-                  e.currentTarget.style.color = 'var(--text-primary)';
-                };
 
                 // Helper to render media badges for Grid / List items
                 const renderBadges = (item: LibraryItem) => {
@@ -6224,188 +6206,52 @@ export const Profile: React.FC = () => {
 
                 return (
                   <div style={{ position: 'relative', width: '100%' }}>
-                    {/* Grid Mode with Horizontal Smooth Scrolling, Gradient Masks & Click Blocking Zones */}
+                    {/* Responsive Multi-Row Grid Mode */}
                     {isGrid ? (
-                      <div style={{ position: 'relative' }}>
-                        {/* Left fade click-blocking zone */}
-                        {canShelfScrollLeft && (
-                          <div
-                            style={{
-                              position: 'absolute',
-                              left: 0,
-                              top: 0,
-                              bottom: 0,
-                              width: '70px',
-                              zIndex: 8,
-                              pointerEvents: 'auto',
-                              cursor: 'default'
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                          />
-                        )}
-
-                        {/* Left Arrow Button */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            shelfContinuousScroll.handleClick('left', isShelfExpanded ? 360 : 300);
-                          }}
-                          onMouseEnter={handleMouseEnterBtn}
-                          onMouseLeave={(e) => {
-                            handleMouseLeaveBtn(e);
-                            shelfContinuousScroll.stopScrolling();
-                          }}
-                          onMouseDown={(e) => {
-                            handleMouseDownBtn(e);
-                            shelfRightScrollGraceRef.current = 0;
-                            shelfContinuousScroll.startScrolling('left');
-                          }}
-                          onMouseUp={(e) => {
-                            handleMouseUpBtn(e);
-                            shelfContinuousScroll.stopScrolling();
-                          }}
-                          onTouchStart={() => {
-                            shelfRightScrollGraceRef.current = 0;
-                            shelfContinuousScroll.startScrolling('left');
-                          }}
-                          onTouchEnd={shelfContinuousScroll.stopScrolling}
-                          onTouchCancel={shelfContinuousScroll.stopScrolling}
-                          style={{
-                            ...buttonBaseStyle,
-                            left: '0px',
-                            opacity: canShelfScrollLeft ? 1 : 0,
-                            visibility: canShelfScrollLeft ? 'visible' : 'hidden',
-                            pointerEvents: canShelfScrollLeft ? 'auto' : 'none'
-                          }}
-                          aria-label={language === 'es' ? 'Desplazar a la izquierda' : 'Scroll left'}
-                        >
-                          <ChevronLeft size={20} color="currentColor" />
-                        </button>
-
-                        <div
-                          ref={shelfScrollRef}
-                          className="profile-scroll-carousel home-scroll-carousel"
-                          onScroll={updateShelfScrollState}
-                          style={{
-                            display: isTwoRows ? 'grid' : 'flex',
-                            gridTemplateColumns: isTwoRowsByRow ? `repeat(${maxVisibleInOneRow}, max-content)` : undefined,
-                            gridTemplateRows: isTwoRows ? 'repeat(2, auto)' : undefined,
-                            gridAutoFlow: isTwoRows ? (isTwoRowsByColumn ? 'column' : 'row') : undefined,
-                            gridAutoColumns: isTwoRowsByColumn ? 'max-content' : undefined,
-                            justifyContent: 'start',
-                            alignContent: 'start',
-                            gap: '1rem',
-                            overflowX: 'auto',
-                            scrollbarWidth: 'none',
-                            msOverflowStyle: 'none',
-                            paddingTop: '8px',
-                            paddingBottom: '1rem',
-                            paddingLeft: '45px',
-                            paddingRight: '45px',
-                            WebkitMaskImage: getMaskImage(),
-                            maskImage: getMaskImage()
-                          }}
-                        >
-                          {filteredItems.map((item, idx) => {
-                            const isEffectiveFav = displayedFavorites.some(df => df.id === item.id);
-                            return (
-                              <ShelfCardItem
-                                key={item.id ? `shelf_${item.id}` : `shelf_${item.item_type}_${item.external_id || idx}`}
-                                item={item}
-                                mediaFilter={mediaFilter}
-                                isEffectiveFav={isEffectiveFav}
-                                language={language}
-                                t={t}
-                                renderBadges={renderBadges}
-                                onOpenDetails={handleOpenItemDetails}
-                                onToggleFavorite={handleToggleFavorite}
-                                formatDate={formatDate}
-                              />
-                            );
-                          })}
-                        </div>
-
-                        {/* Right Arrow Button */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            shelfRightScrollGraceRef.current = Date.now() + 500;
-                            setCanShelfScrollLeft(true);
-                            shelfContinuousScroll.handleClick('right', isShelfExpanded ? 360 : 300);
-                          }}
-                          onMouseEnter={handleMouseEnterBtn}
-                          onMouseLeave={(e) => {
-                            handleMouseLeaveBtn(e);
-                            shelfContinuousScroll.stopScrolling();
-                          }}
-                          onMouseDown={(e) => {
-                            handleMouseDownBtn(e);
-                            shelfRightScrollGraceRef.current = Date.now() + 500;
-                            setCanShelfScrollLeft(true);
-                            shelfContinuousScroll.startScrolling('right');
-                          }}
-                          onMouseUp={(e) => {
-                            handleMouseUpBtn(e);
-                            shelfContinuousScroll.stopScrolling();
-                          }}
-                          onTouchStart={() => {
-                            shelfRightScrollGraceRef.current = Date.now() + 500;
-                            setCanShelfScrollLeft(true);
-                            shelfContinuousScroll.startScrolling('right');
-                          }}
-                          onTouchEnd={shelfContinuousScroll.stopScrolling}
-                          onTouchCancel={shelfContinuousScroll.stopScrolling}
-                          style={{
-                            ...buttonBaseStyle,
-                            right: '0px',
-                            opacity: canShelfScrollRight ? 1 : 0,
-                            visibility: canShelfScrollRight ? 'visible' : 'hidden',
-                            pointerEvents: canShelfScrollRight ? 'auto' : 'none'
-                          }}
-                          aria-label={language === 'es' ? 'Desplazar a la derecha' : 'Scroll right'}
-                        >
-                          <ChevronRight size={20} color="currentColor" />
-                        </button>
-
-                        {/* Right fade click-blocking zone */}
-                        {canShelfScrollRight && (
-                          <div
-                            style={{
-                              position: 'absolute',
-                              right: 0,
-                              top: 0,
-                              bottom: 0,
-                              width: '70px',
-                              zIndex: 8,
-                              pointerEvents: 'auto',
-                              cursor: 'default'
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                          />
-                        )}
+                      <div
+                        ref={shelfScrollRef}
+                        className="profile-shelf-responsive-grid"
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: `repeat(${shelfCols}, minmax(0, 1fr))`,
+                          gap: '1rem',
+                          paddingTop: '4px',
+                          paddingBottom: '0.5rem',
+                          width: '100%',
+                          boxSizing: 'border-box'
+                        }}
+                      >
+                        {visibleShelfItems.map((item, idx) => {
+                          const isEffectiveFav = displayedFavorites.some(df => df.id === item.id);
+                          return (
+                            <ShelfCardItem
+                              key={item.id ? `shelf_${item.id}` : `shelf_${item.item_type}_${item.external_id || idx}`}
+                              item={item}
+                              mediaFilter={mediaFilter}
+                              isEffectiveFav={isEffectiveFav}
+                              language={language}
+                              t={t}
+                              renderBadges={renderBadges}
+                              onOpenDetails={handleOpenItemDetails}
+                              onToggleFavorite={handleToggleFavorite}
+                              formatDate={formatDate}
+                            />
+                          );
+                        })}
                       </div>
                     ) : (
-                      /* List Mode: Scrollable container without horizontal side arrow buttons */
+                      /* List Mode: Natural full-height flow without internal scroll box */
                       <div
                         ref={shelfListScrollRef}
-                        onScroll={updateShelfListScrollState}
                         className="profile-shelf-list-container"
                         style={{
                           display: 'flex',
                           flexDirection: 'column',
                           gap: '0.65rem',
-                          height: isMobileScreen ? 'auto' : (isShelfExpanded ? '774px' : '398px'),
-                          maxHeight: isMobileScreen 
-                            ? (mobileShelfMaxHeight ? `${mobileShelfMaxHeight}px` : undefined)
-                            : (isShelfExpanded ? '774px' : '398px'),
-                          '--mobile-shelf-max-height': mobileShelfMaxHeight ? `${mobileShelfMaxHeight}px` : undefined,
-                          overflowY: 'auto',
-                          paddingRight: '0.35rem',
-                          WebkitMaskImage: getShelfListMaskImage(),
-                          maskImage: getShelfListMaskImage()
-                        } as React.CSSProperties}
+                          width: '100%'
+                        }}
                       >
-                        {filteredItems.map((item, idx) => {
+                        {visibleShelfItems.map((item, idx) => {
                           const isEffectiveFav = displayedFavorites.some(df => df.id === item.id);
                           return (
                             <ShelfListItemRow
@@ -6421,6 +6267,34 @@ export const Profile: React.FC = () => {
                             />
                           );
                         })}
+                      </div>
+                    )}
+
+                    {/* Show More button (always completes full rows in Grid mode) */}
+                    {remainingShelfCount > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.25rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => setShelfVisibleRows(prev => prev + 4)}
+                          className="btn-secondary"
+                          style={{
+                            padding: '0.6rem 1.4rem',
+                            borderRadius: '10px',
+                            fontSize: '0.88rem',
+                            fontWeight: 600,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.45rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <span>
+                            {language === 'es'
+                              ? `Mostrar más (${remainingShelfCount} restantes)`
+                              : `Show more (${remainingShelfCount} left)`}
+                          </span>
+                          <ChevronDown size={16} />
+                        </button>
                       </div>
                     )}
                   </div>
@@ -6465,58 +6339,6 @@ export const Profile: React.FC = () => {
         {/* Slide 6 (or 3 if !hasMusic): Favorites */}
         <div key="favorites" style={{ width: '100%', flex: 1 }}>
         <div ref={favoritesContainerRef} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', textAlign: 'left' }}>
-          {/* Favorites Category Filter Selectors - Top row */}
-          {displayedFavorites.length > 0 && (
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              {(() => {
-                const orderedMedia = getOrderedCategories(profile?.category_order || currentUser?.category_order);
-                const baseTypes = ['all', ...orderedMedia] as const;
-                const allowedTypes = baseTypes.filter(type => {
-                  if (type === 'all') return true;
-                  if (type === 'series') return displayedFavorites.some(item => item.item_type === 'series' || item.item_type === 'episode' || item.item_type === 'season' || item.external_id?.startsWith('tvm-ep-'));
-                  if (type === 'anime') return displayedFavorites.some(item => item.item_type === 'anime');
-                  return displayedFavorites.some(item => item.item_type === type);
-                });
-                return allowedTypes.map(type => {
-                  const typeColor = type === 'all' ? 'var(--color-user, #F472B6)' : `var(--color-${type})`;
-                  const typeTextColor = type === 'all' ? '#ffffff' : `var(--color-text-${type})`;
-                  const isSelected = favoritesMediaFilter === type;
-
-                  return (
-                    <button
-                      key={type}
-                      onClick={() => setFavoritesMediaFilter(type as any)}
-                      className={`profile-category-tab ${isSelected ? 'selected' : ''}`}
-                      style={{
-                        padding: '0.35rem 0.85rem',
-                        fontSize: '0.85rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.4rem',
-                        textTransform: 'capitalize',
-                        '--tab-color': typeColor,
-                        '--tab-text': typeTextColor
-                      } as React.CSSProperties}
-                    >
-                      {getCategoryIcon(type, { size: 14, color: isSelected ? typeTextColor : typeColor })}
-                      <span>
-                        {type === 'all' ? (language === 'es' ? 'Todo' : 'All') :
-                         type === 'movie' ? (language === 'es' ? 'Películas' : 'Movies') :
-                         type === 'series' ? (language === 'es' ? 'Series' : 'TV Shows') :
-                         type === 'anime' ? 'Anime' :
-                         type === 'book' ? (language === 'es' ? 'Libros' : 'Books') :
-                         type === 'comic' ? (language === 'es' ? 'Cómics' : 'Comics') :
-                         type === 'manga' ? 'Mangas' :
-                         type === 'game' ? (language === 'es' ? 'Juegos' : 'Games') :
-                         type === 'music' ? (language === 'es' ? 'Música' : 'Music') : type}
-                      </span>
-                    </button>
-                  );
-                });
-              })()}
-            </div>
-          )}
-
           {(() => {
             const filteredFavorites = displayedFavorites.filter(item => {
               if (favoritesMediaFilter === 'all') return true;
@@ -7207,8 +7029,8 @@ export const Profile: React.FC = () => {
                       '--mobile-shelf-max-height': mobileShelfMaxHeight ? `${mobileShelfMaxHeight}px` : undefined,
                       overflowY: 'auto',
                       paddingRight: '0.35rem',
-                      WebkitMaskImage: getFavoritesListMaskImage(),
-                      maskImage: getFavoritesListMaskImage()
+                      WebkitMaskImage: 'none',
+                      maskImage: 'none'
                     } as React.CSSProperties}
                   >
                     {filteredFavorites.map((item, idx) => {
@@ -7478,100 +7300,100 @@ export const Profile: React.FC = () => {
           )}
         </div>
         </div>
-      </SwipeViewPager>
-      {/* AdBanner placed directly above Activity History */}
-      <AdBanner style={{ margin: '1.5rem auto 2.5rem auto' }} />
 
-      {/* History log in footer */}
-      <div className="profile-activity-history-section" style={{ borderTop: '1px solid var(--border-color)', paddingTop: '2rem', textAlign: 'left' }}>
-        <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-          <History size={20} /> {language === 'es' ? 'Historial de Actividad' : 'Activity History'}
-        </h3>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          {activities.length === 0 ? (
-            <div className="glass-card" style={{ padding: '1rem', display: 'flex', gap: '1rem', alignItems: 'center', fontSize: '0.9rem' }}>
-              <CheckCircle size={16} color="#10b981" />
-              <div>
-                <span>{language === 'es' ? 'Se creó la cuenta de Pathd.' : 'Pathd account created.'}</span>
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginLeft: '1rem' }}>
-                  {profile ? formatDate(new Date(profile.created_at)) : formatDate(new Date())}
-                </span>
-              </div>
+        {/* Slide 4 (or 7 with music): Activity History */}
+        <div key="activity" style={{ width: '100%', flex: 1 }}>
+          <div className="profile-activity-history-section" style={{ textAlign: 'left', paddingTop: '0.25rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {activities.length === 0 ? (
+                <div className="glass-card" style={{ padding: '1rem', display: 'flex', gap: '1rem', alignItems: 'center', fontSize: '0.9rem' }}>
+                  <CheckCircle size={16} color="#10b981" />
+                  <div>
+                    <span>{language === 'es' ? 'Se creó la cuenta de Pathd.' : 'Pathd account created.'}</span>
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginLeft: '1rem' }}>
+                      {profile ? formatDate(new Date(profile.created_at)) : formatDate(new Date())}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                (() => {
+                  // Consolidate legacy dual activities (item_rated + item_reviewed for the same work)
+                  const consolidated: any[] = [];
+                  const seenEntity = new Map<string, number>();
+
+                  for (const act of activities) {
+                    // Deduplicate redundant item_favorited / shelf_favorite activities for the same item
+                    const isFavorite = act.activity_type === 'item_favorited' || act.activity_type === 'shelf_favorite';
+                    if (isFavorite) {
+                      const actExt = (act.external_id || '').trim().toLowerCase();
+                      const actTitle = (act.item_title || '').trim().toLowerCase();
+                      const isDuplicate = consolidated.some(c =>
+                        c.user_id === act.user_id &&
+                        (c.activity_type === 'item_favorited' || c.activity_type === 'shelf_favorite') &&
+                        ((actExt && c.external_id && (c.external_id || '').trim().toLowerCase() === actExt) ||
+                         (actTitle && c.item_title && (c.item_title || '').trim().toLowerCase() === actTitle))
+                      );
+                      if (isDuplicate) {
+                        continue;
+                      }
+                    }
+
+                    const isReview = act.activity_type === 'item_reviewed';
+                    const isRating = act.activity_type === 'item_rated';
+                    const key = (isReview || isRating) && (act.external_id || act.item_title)
+                      ? `${act.user_id}_${act.external_id || act.item_title}`
+                      : null;
+
+                    if (key && seenEntity.has(key)) {
+                      const idx = seenEntity.get(key)!;
+                      const existing = consolidated[idx];
+                      if (existing.activity_type === 'item_reviewed' && isRating) {
+                        try {
+                          const meta = existing.metadata_json ? (typeof existing.metadata_json === 'string' ? JSON.parse(existing.metadata_json) : existing.metadata_json) : {};
+                          if (!meta.rating && act.details) {
+                            meta.rating = Number(act.details);
+                            existing.metadata_json = JSON.stringify(meta);
+                          }
+                        } catch (_) {}
+                        continue;
+                      } else if (existing.activity_type === 'item_rated' && isReview) {
+                        try {
+                          const meta = act.metadata_json ? (typeof act.metadata_json === 'string' ? JSON.parse(act.metadata_json) : act.metadata_json) : {};
+                          if (!meta.rating && existing.details) {
+                            meta.rating = Number(existing.details);
+                            act.metadata_json = JSON.stringify(meta);
+                          }
+                        } catch (_) {}
+                        consolidated[idx] = act;
+                        continue;
+                      }
+                    }
+
+                    if (key) {
+                      seenEntity.set(key, consolidated.length);
+                    }
+                    consolidated.push(act);
+                  }
+
+                  return consolidated.map((act) => (
+                    <ProfileActivityCardItem
+                      key={act.id}
+                      act={act}
+                      language={language}
+                      formatDate={formatDate}
+                      libraryItems={libraryItems}
+                      setSelectedItem={handleOpenItem}
+                    />
+                  ));
+                })()
+              )}
             </div>
-          ) : (
-            (() => {
-              // Consolidate legacy dual activities (item_rated + item_reviewed for the same work)
-              const consolidated: any[] = [];
-              const seenEntity = new Map<string, number>();
-
-              for (const act of activities) {
-                // Deduplicate redundant item_favorited / shelf_favorite activities for the same item
-                const isFavorite = act.activity_type === 'item_favorited' || act.activity_type === 'shelf_favorite';
-                if (isFavorite) {
-                  const actExt = (act.external_id || '').trim().toLowerCase();
-                  const actTitle = (act.item_title || '').trim().toLowerCase();
-                  const isDuplicate = consolidated.some(c =>
-                    c.user_id === act.user_id &&
-                    (c.activity_type === 'item_favorited' || c.activity_type === 'shelf_favorite') &&
-                    ((actExt && c.external_id && (c.external_id || '').trim().toLowerCase() === actExt) ||
-                     (actTitle && c.item_title && (c.item_title || '').trim().toLowerCase() === actTitle))
-                  );
-                  if (isDuplicate) {
-                    continue;
-                  }
-                }
-
-                const isReview = act.activity_type === 'item_reviewed';
-                const isRating = act.activity_type === 'item_rated';
-                const key = (isReview || isRating) && (act.external_id || act.item_title)
-                  ? `${act.user_id}_${act.external_id || act.item_title}`
-                  : null;
-
-                if (key && seenEntity.has(key)) {
-                  const idx = seenEntity.get(key)!;
-                  const existing = consolidated[idx];
-                  if (existing.activity_type === 'item_reviewed' && isRating) {
-                    try {
-                      const meta = existing.metadata_json ? (typeof existing.metadata_json === 'string' ? JSON.parse(existing.metadata_json) : existing.metadata_json) : {};
-                      if (!meta.rating && act.details) {
-                        meta.rating = Number(act.details);
-                        existing.metadata_json = JSON.stringify(meta);
-                      }
-                    } catch (_) {}
-                    continue;
-                  } else if (existing.activity_type === 'item_rated' && isReview) {
-                    try {
-                      const meta = act.metadata_json ? (typeof act.metadata_json === 'string' ? JSON.parse(act.metadata_json) : act.metadata_json) : {};
-                      if (!meta.rating && existing.details) {
-                        meta.rating = Number(existing.details);
-                        act.metadata_json = JSON.stringify(meta);
-                      }
-                    } catch (_) {}
-                    consolidated[idx] = act;
-                    continue;
-                  }
-                }
-
-                if (key) {
-                  seenEntity.set(key, consolidated.length);
-                }
-                consolidated.push(act);
-              }
-
-              return consolidated.map((act) => (
-                <ProfileActivityCardItem
-                  key={act.id}
-                  act={act}
-                  language={language}
-                  formatDate={formatDate}
-                  libraryItems={libraryItems}
-                  setSelectedItem={handleOpenItem}
-                />
-              ));
-            })()
-          )}
+          </div>
         </div>
-      </div>
+      </SwipeViewPager>
+
+      {/* AdBanner placed cleanly below Profile tabs */}
+      <AdBanner style={{ margin: '2rem auto 2.5rem auto' }} />
 
       {/* Standalone Item Details Modal (at the top) */}
       {selectedItem && (

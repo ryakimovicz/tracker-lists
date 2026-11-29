@@ -569,6 +569,14 @@ export const Guides: React.FC = () => {
     };
   }, [fetchUserGuides, fetchExploreGuides]);
 
+  // Refresh user guides whenever navigating back to /guides (keeps keep-alive view fresh)
+  useEffect(() => {
+    if (location.pathname === '/guides' && Date.now() - lastFetchRef.current > 2000) {
+      fetchUserGuides();
+      lastFetchRef.current = Date.now();
+    }
+  }, [location.pathname, fetchUserGuides]);
+
   // Tab indicator & SwipeViewPager (0: followed, 1: created, 2: popular, 3: new)
   const currentStep =
     activeTab === 'created' ? 1 :

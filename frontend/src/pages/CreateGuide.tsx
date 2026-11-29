@@ -662,6 +662,8 @@ export const CreateGuide: React.FC = () => {
       };
       setGuide(createdGuide);
       setDocFlow(initialFlow);
+      try { sessionStorage.removeItem('pathd_me_cache'); } catch (_) {}
+      window.dispatchEvent(new CustomEvent('guides-updated'));
       setSuccessMsg(language === 'es' ? '¡Guía creada con éxito en modo Borrador!' : 'Guide created successfully as Draft!');
       setTimeout(() => setSuccessMsg(''), 4000);
     } catch (err: any) {

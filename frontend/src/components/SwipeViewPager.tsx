@@ -335,6 +335,7 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
     <div
       ref={containerRef}
       className={`swipe-pager-container ${directTransition ? 'is-direct-transitioning' : ''} ${className}`}
+      style={{ alignItems: 'flex-start' }}
       onScroll={handleScroll}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -414,7 +415,8 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
         const isCurrent = idx === currentIndex;
         const isTarget = idx === targetIndex;
         const isNear = Math.abs(idx - currentIndex) <= 1 || Math.abs(idx - targetIndex) <= 1;
-        const shouldBeFullHeight = isCurrent || isTarget || isAnimating || ((isDragging || isScrolling || swipeScrollY > 0) && isNear);
+        const isActivelyMoving = isDragging || isScrolling || isAnimating || swipeScrollY > 0;
+        const shouldBeFullHeight = isCurrent || (isActivelyMoving && (isTarget || isNear));
 
         return (
           <div
@@ -422,7 +424,8 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
             className="swipe-pager-slide"
             style={{
               height: shouldBeFullHeight ? 'auto' : 0,
-              minHeight: shouldBeFullHeight ? 'calc(100dvh - 160px)' : 0,
+              maxHeight: shouldBeFullHeight ? undefined : 0,
+              minHeight: 0,
               overflow: shouldBeFullHeight ? 'visible' : 'hidden',
               visibility: shouldBeFullHeight ? 'visible' : 'hidden',
               transform: idx !== currentIndex && swipeScrollY > 0 ? `translateY(${swipeScrollY}px)` : undefined

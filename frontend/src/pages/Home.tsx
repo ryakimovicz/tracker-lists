@@ -5073,6 +5073,7 @@ export const Home: React.FC = () => {
         totalSlides={7}
         onSlideChange={goToHomeStep}
         onScrollProgress={handleScrollProgress}
+        className="home-swipe-pager"
         ignoreSelector={homeCategoryFilter === 'all' ? '.home-scroll-carousel, .scroll-fade-zone, .scroll-nav-arrow' : undefined}
       >
         <div style={{ width: "100%", flex: 1 }}>{renderMediaSection("watching")}</div>

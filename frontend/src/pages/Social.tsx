@@ -937,6 +937,7 @@ export const Social: React.FC = () => {
         totalSlides={4}
         onSlideChange={goToSocialStep}
         onScrollProgress={handleScrollProgress}
+        className="social-swipe-pager"
       >
         <div style={{ width: "100%", flex: 1 }}>{renderSocialFeed('following')}</div>
         <div style={{ width: "100%", flex: 1 }}>{renderSocialFeed('discover')}</div>
