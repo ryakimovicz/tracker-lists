@@ -217,6 +217,18 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
     }
   };
 
+  const normalizeTraktPoster = (u?: string | null) => {
+    if (!u || !u.includes('media.trakt.tv/images/movies/')) return u;
+    const m = u.match(/media\.trakt\.tv\/images\/movies\/(\d+)\/(\d+)\/(\d+)\/posters\//);
+    if (m) {
+      const numId = parseInt(`${m[1]}${m[2]}${m[3]}`, 10);
+      if (!Number.isNaN(numId)) {
+        return `https://media.trakt.tv/movies/${numId}/medium/poster.webp`;
+      }
+    }
+    return u;
+  };
+
   const isGuideActivity = activity.item_type === 'guide' || activity.activity_type.startsWith('guide_');
   const resolvedGuideId = activity.list_id || (isGuideActivity && activity.external_id && /^\d+$/.test(String(activity.external_id)) ? Number(activity.external_id) : null);
 
@@ -844,8 +856,9 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
               }}
             >
               <img
-                src={activity.image_url}
+                src={normalizeTraktPoster(activity.image_url) || activity.image_url}
                 alt={activity.item_title || 'Cover'}
+                referrerPolicy="no-referrer"
                 style={{
                   width: '100%',
                   height: '100%',

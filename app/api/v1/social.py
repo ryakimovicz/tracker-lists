@@ -1,4 +1,5 @@
 import json
+import re
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
 from sqlalchemy.orm import Session
@@ -804,6 +805,12 @@ def _format_activity_item(r: UserActivityLog, db: Session, current_user_id: Opti
                     ).order_by(ListItem.order_index.asc()).first()
                     if first_li and first_li[0]:
                         final_image_url = first_li[0]
+
+    if final_image_url and "media.trakt.tv/images/movies/" in final_image_url:
+        m_trakt = re.search(r"media\.trakt\.tv/images/movies/(\d+)/(\d+)/(\d+)/posters/", final_image_url)
+        if m_trakt:
+            trakt_num = int(f"{m_trakt.group(1)}{m_trakt.group(2)}{m_trakt.group(3)}")
+            final_image_url = f"https://media.trakt.tv/movies/{trakt_num}/medium/poster.webp"
 
     return ActivityFeedItemResponse(
         id=r.id,

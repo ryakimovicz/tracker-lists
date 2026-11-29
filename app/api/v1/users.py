@@ -1,3 +1,4 @@
+import re
 import time
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel
@@ -1565,6 +1566,13 @@ def get_my_activity(
             if not img and final_title:
                 img = lib_by_title.get(final_title.strip().lower())
 
+        final_img = img or (guide_image_by_list.get(_resolve_guide_list_id(act)) if _resolve_guide_list_id(act) else None)
+        if final_img and "media.trakt.tv/images/movies/" in final_img:
+            m_trakt = re.search(r"media\.trakt\.tv/images/movies/(\d+)/(\d+)/(\d+)/posters/", final_img)
+            if m_trakt:
+                trakt_num = int(f"{m_trakt.group(1)}{m_trakt.group(2)}{m_trakt.group(3)}")
+                final_img = f"https://media.trakt.tv/movies/{trakt_num}/medium/poster.webp"
+
         res.append({
             "id": act.id,
             "activity_type": act.activity_type,
@@ -1573,7 +1581,7 @@ def get_my_activity(
             "external_id": act.external_id,
             "list_id": _resolve_guide_list_id(act),
             "guide_accent_color": guide_accent_by_list.get(_resolve_guide_list_id(act)) if _resolve_guide_list_id(act) else None,
-            "image_url": img or (guide_image_by_list.get(_resolve_guide_list_id(act)) if _resolve_guide_list_id(act) else None),
+            "image_url": final_img,
             "details": act.details,
             "entity_id": act.entity_id,
             "metadata_json": act.metadata_json,
@@ -1932,6 +1940,13 @@ def get_user_activity(
             if not img and final_title:
                 img = lib_by_title.get(final_title.strip().lower())
 
+        final_img = img or (guide_image_by_list.get(_resolve_guide_list_id(act)) if _resolve_guide_list_id(act) else None)
+        if final_img and "media.trakt.tv/images/movies/" in final_img:
+            m_trakt = re.search(r"media\.trakt\.tv/images/movies/(\d+)/(\d+)/(\d+)/posters/", final_img)
+            if m_trakt:
+                trakt_num = int(f"{m_trakt.group(1)}{m_trakt.group(2)}{m_trakt.group(3)}")
+                final_img = f"https://media.trakt.tv/movies/{trakt_num}/medium/poster.webp"
+
         res.append({
             "id": act.id,
             "activity_type": act.activity_type,
@@ -1940,7 +1955,7 @@ def get_user_activity(
             "external_id": act.external_id,
             "list_id": _resolve_guide_list_id(act),
             "guide_accent_color": guide_accent_by_list.get(_resolve_guide_list_id(act)) if _resolve_guide_list_id(act) else None,
-            "image_url": img or (guide_image_by_list.get(_resolve_guide_list_id(act)) if _resolve_guide_list_id(act) else None),
+            "image_url": final_img,
             "details": act.details,
             "entity_id": act.entity_id,
             "metadata_json": act.metadata_json,

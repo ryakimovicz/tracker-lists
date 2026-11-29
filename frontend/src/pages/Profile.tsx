@@ -8715,6 +8715,16 @@ const ProfileActivityCardItem: React.FC<ProfileActivityCardItemProps> = ({
     }
   }
 
+  if (targetPoster && typeof targetPoster === 'string' && targetPoster.includes('media.trakt.tv/images/movies/')) {
+    const mTrakt = targetPoster.match(/media\.trakt\.tv\/images\/movies\/(\d+)\/(\d+)\/(\d+)\/posters\//);
+    if (mTrakt) {
+      const numId = parseInt(`${mTrakt[1]}${mTrakt[2]}${mTrakt[3]}`, 10);
+      if (!Number.isNaN(numId)) {
+        targetPoster = `https://media.trakt.tv/movies/${numId}/medium/poster.webp`;
+      }
+    }
+  }
+
   const handleClickCard = async () => {
     if (isGuideActivity && resolvedGuideId) {
       navigate(`/guide/${resolvedGuideId}`);

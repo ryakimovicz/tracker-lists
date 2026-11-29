@@ -28,9 +28,21 @@ export const MediaPoster: React.FC<MediaPosterProps> = ({
 }) => {
   const [imgError, setImgError] = useState(false);
 
+  const normalizedSrc = React.useMemo(() => {
+    if (!src) return src;
+    const m = src.match(/media\.trakt\.tv\/images\/movies\/(\d+)\/(\d+)\/(\d+)\/posters\//);
+    if (m) {
+      const numId = parseInt(`${m[1]}${m[2]}${m[3]}`, 10);
+      if (!Number.isNaN(numId)) {
+        return `https://media.trakt.tv/movies/${numId}/medium/poster.webp`;
+      }
+    }
+    return src;
+  }, [src]);
+
   React.useEffect(() => {
     setImgError(false);
-  }, [src]);
+  }, [normalizedSrc]);
 
   // Normalize item type for icons & category colors
   const normType = (itemType || '').toLowerCase();
@@ -143,12 +155,12 @@ export const MediaPoster: React.FC<MediaPosterProps> = ({
     )
   );
 
-  const hasValidImage = Boolean(src && !imgError && !isGenericImage);
+  const hasValidImage = Boolean(normalizedSrc && !imgError && !isGenericImage);
 
   if (hasValidImage) {
     return (
       <img
-        src={src!}
+        src={normalizedSrc!}
         alt={title}
         loading="lazy"
         decoding="async"
