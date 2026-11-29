@@ -726,22 +726,53 @@ export const Social: React.FC = () => {
           <h3 style={{ fontSize: '1.4rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
             {tab === 'following'
               ? (isEs ? 'Tu muro está en silencio' : 'Your feed is quiet')
+              : tab === 'discover'
+              ? (isEs ? 'Todavía no hay actividad en la comunidad' : 'No community activity yet')
+              : tab === 'reviews'
+              ? (isEs ? 'Todavía no hay reseñas' : 'No reviews yet')
               : (isEs ? 'No hay actividad disponible' : 'No activity available')}
           </h3>
           <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.95rem', maxWidth: '460px', margin: '0 auto 1.5rem auto' }}>
             {tab === 'following'
               ? (isEs ? 'Los usuarios que sigues no han registrado actividad recientemente. ¡Explora la pestaña Descubrir para conectar con más personas!' : 'Users you follow have not recorded activity recently. Explore Discover to find new people!')
-              : tab === 'me'
-              ? (isEs ? 'Todavía no has registrado actividad pública. Completa obras o califícalas para ver tu progreso aquí.' : 'You have not logged public activity yet. Complete items or rate them to see your progress.')
-              : (isEs ? 'No se encontraron publicaciones con los criterios actuales.' : 'No entries found with the current criteria.')}
+              : tab === 'discover'
+              ? (isEs ? 'Cuando los usuarios completen obras, publiquen guías o compartan su progreso, los verás aquí.' : 'When users complete works, publish guides, or share their progress, you will see them here.')
+              : tab === 'reviews'
+              ? (isEs ? 'Cuando la comunidad comparta opiniones y calificaciones sobre obras y guías, aparecerán aquí.' : 'When the community shares thoughts and ratings on works and guides, they will appear here.')
+              : (isEs ? 'Todavía no has registrado actividad pública. Completa obras o califícalas para ver tu progreso aquí.' : 'You have not logged public activity yet. Complete items or rate them to see your progress.')}
           </p>
           {tab === 'following' && (
             <button
               onClick={() => goToSocialStep(1)}
               className="btn-primary"
-              style={{ padding: '0.7rem 1.75rem', borderRadius: '25px', fontWeight: 600 }}
+              style={{
+                padding: '0.7rem 1.75rem',
+                borderRadius: '25px',
+                fontWeight: 600,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+              }}
             >
-              {isEs ? 'Ir a Descubrir' : 'Go to Discover'}
+              <Compass size={16} />
+              <span>{isEs ? 'Ir a Descubrir' : 'Go to Discover'}</span>
+            </button>
+          )}
+          {tab === 'me' && (
+            <button
+              onClick={() => navigate('/search')}
+              className="btn-primary"
+              style={{
+                padding: '0.7rem 1.75rem',
+                borderRadius: '25px',
+                fontWeight: 600,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+              }}
+            >
+              <Compass size={16} />
+              <span>{isEs ? 'Explorar' : 'Explore'}</span>
             </button>
           )}
         </div>
