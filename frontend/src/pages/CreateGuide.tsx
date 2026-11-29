@@ -3118,7 +3118,7 @@ export const CreateGuide: React.FC = () => {
                     if (owningSectionId && collapsedIds.has(owningSectionId) && !pointerDrag && !clipboard) {
                       return null;
                     }
-                    const isBlockCollapsed = collapsedIds.has(element.id);
+                    const isBlockCollapsed = collapsedIds.has(element.id) || pointerDrag?.dragType === 'block';
                     const blockTotalWorks = (element.items || []).length + (element.subblocks || []).reduce((acc, s) => acc + (s.items || []).length, 0);
                     return (
                       <React.Fragment key={element.id}>
@@ -3590,7 +3590,7 @@ export const CreateGuide: React.FC = () => {
 
                           {(() => {
                             const isSubblockCut = clipboard && clipboard.action === 'cut' && clipboard.type === 'subblock' && clipboard.items.some((i: any) => i.sourceId === sub.id || i.id === sub.id || i.data?.id === sub.id);
-                            const isSubCollapsed = collapsedIds.has(sub.id);
+                            const isSubCollapsed = collapsedIds.has(sub.id) || pointerDrag?.dragType === 'subblock';
                             const subItemsCount = (sub.items || []).length;
 
                             return (
@@ -4320,7 +4320,7 @@ export const CreateGuide: React.FC = () => {
           left: ghostLeft,
           top: ghostTop,
           pointerEvents: 'none',
-          zIndex: 9999,
+          zIndex: 9998,
           background: 'var(--bg-primary)',
           border: '1px solid var(--accent-primary)',
           boxShadow: '0 14px 32px rgba(0,0,0,0.6)',
