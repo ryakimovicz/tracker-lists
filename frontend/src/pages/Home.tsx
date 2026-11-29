@@ -14,7 +14,7 @@ import { AdBanner } from '../components/AdBanner';
 import { ReplaceFavoriteModal } from '../components/ReplaceFavoriteModal';
 import { ProModal } from '../components/ProModal';
 import { PathdLoader } from '../components/PathdLoader';
-import { ChevronLeft, ChevronRight, ChevronDown, ChevronsDown, Check, Play, BookOpen, Bookmark, CheckCircle, XCircle, Calendar, Sparkles, Eye, SkipForward } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, ChevronsDown, Check, Play, BookOpen, Bookmark, CheckCircle, XCircle, Calendar, Sparkles, Eye, SkipForward, Compass } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getOrderedCategories, getCategoryLabel, getCategoryIcon, sortFilterTabs } from '../utils/categoryOrder';
 import { getMaxFavoritesForCategory, canUseAntiSpoiler } from '../utils/planPermissions';
@@ -3689,6 +3689,56 @@ export const Home: React.FC = () => {
     return dateStr;
   };
 
+  const renderEmptyStateCard = (
+    icon: React.ReactNode,
+    title: string,
+    description: string,
+    cta?: { label: string; icon?: React.ReactNode; onClick: () => void }
+  ) => (
+    <div
+      style={{
+        textAlign: "center",
+        color: "var(--text-secondary)",
+        padding: "2.75rem 1.5rem",
+        background: "var(--bg-secondary)",
+        border: "1px solid var(--border-color)",
+        borderRadius: "14px",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: "0.75rem",
+        marginTop: "0.5rem",
+      }}
+    >
+      {icon}
+      <div style={{ fontSize: "1.05rem", fontWeight: 600, color: "var(--text-primary)" }}>
+        {title}
+      </div>
+      <p style={{ margin: 0, maxWidth: "440px", fontSize: "0.9rem", lineHeight: 1.5 }}>
+        {description}
+      </p>
+      {cta && (
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={cta.onClick}
+          style={{
+            marginTop: "0.35rem",
+            padding: "0.6rem 1.35rem",
+            borderRadius: "10px",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "0.45rem",
+            fontWeight: 600,
+          }}
+        >
+          {cta.icon}
+          <span>{cta.label}</span>
+        </button>
+      )}
+    </div>
+  );
+
   const renderUpcomingSection = (subMode?: "calendar" | "tba") => {
     const activeSubMode = subMode || upcomingFilter;
     return (
@@ -3937,24 +3987,31 @@ export const Home: React.FC = () => {
                   </div>
                 )}
               </div>
-            ) : (
+            ) : isSyncingEpisodes ? (
               <div style={{ color: "var(--text-secondary)", padding: "1rem 0", display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                {isSyncingEpisodes ? (
-                  <>
-                    <div style={{
-                      width: '14px',
-                      height: '14px',
-                      border: '2px solid var(--border-color)',
-                      borderTopColor: 'var(--accent-primary, #6366f1)',
-                      borderRadius: '50%',
-                      animation: 'spin 0.8s linear infinite'
-                    }} />
-                    <span>{language === 'es' ? 'Cargando próximos episodios...' : 'Loading upcoming episodes...'}</span>
-                  </>
-                ) : (
-                  <span>{language === 'es' ? 'No hay estrenos o episodios próximos en el calendario.' : 'No upcoming releases or episodes in the calendar.'}</span>
-                )}
+                <div style={{
+                  width: '14px',
+                  height: '14px',
+                  border: '2px solid var(--border-color)',
+                  borderTopColor: 'var(--accent-primary, #6366f1)',
+                  borderRadius: '50%',
+                  animation: 'spin 0.8s linear infinite'
+                }} />
+                <span>{language === 'es' ? 'Cargando próximos episodios...' : 'Loading upcoming episodes...'}</span>
               </div>
+            ) : (
+              renderEmptyStateCard(
+                <Calendar size={36} style={{ opacity: 0.55, color: "var(--accent-primary)" }} />,
+                language === 'es' ? 'No hay estrenos próximos en tu calendario' : 'No upcoming releases in your calendar',
+                language === 'es'
+                  ? 'Agrega series, anime, películas, juegos o lanzamientos pendientes y sus próximos estrenos y episodios aparecerán aquí automáticamente.'
+                  : 'Add series, anime, movies, games, or upcoming releases and their future air dates and launches will appear here automatically.',
+                {
+                  label: language === 'es' ? 'Explorar' : 'Explore',
+                  icon: <Compass size={16} />,
+                  onClick: () => navigate('/search')
+                }
+              )
             )
           ) : (
             filteredTbaAllItems.length > 0 ? (
@@ -4024,9 +4081,13 @@ export const Home: React.FC = () => {
                 })}
               </div>
             ) : (
-              <div style={{ color: "var(--text-secondary)", padding: "1rem 0" }}>
-                {language === 'es' ? 'No hay obras agregadas con fecha por confirmar.' : 'No works added with release date to be announced.'}
-              </div>
+              renderEmptyStateCard(
+                <Calendar size={36} style={{ opacity: 0.5, color: "var(--text-secondary)" }} />,
+                language === 'es' ? 'No hay obras con fecha por confirmar' : 'No works with TBA release dates',
+                language === 'es'
+                  ? 'Las obras anunciadas que agregues a tu biblioteca y aún no tengan fecha exacta de estreno se mostrarán aquí.'
+                  : 'Announced works you add to your library without a confirmed release date yet will show up here.'
+              )
             )
           )}
         </div>
@@ -4219,9 +4280,18 @@ export const Home: React.FC = () => {
             </div>
           </>
         ) : (
-          <div style={{ color: "var(--text-secondary)", padding: "1rem 0" }}>
-            {language === 'es' ? 'No hay guías seguidas.' : 'No followed guides.'}
-          </div>
+          renderEmptyStateCard(
+            <BookOpen size={36} style={{ opacity: 0.55, color: "var(--color-guide, #2DD4BF)" }} />,
+            language === 'es' ? 'Todavía no sigues ninguna guía' : "You aren't following any guides yet",
+            language === 'es'
+              ? 'Sigue guías de la comunidad para llevar el orden de tus sagas, universos y listas paso a paso.'
+              : 'Follow community guides to track your sagas, universes, and lists step by step.',
+            {
+              label: language === 'es' ? 'Explorar guías' : 'Explore guides',
+              icon: <BookOpen size={16} />,
+              onClick: () => navigate('/guides')
+            }
+          )
         )}
 
         {/* Activity Feed */}
@@ -4569,12 +4639,111 @@ export const Home: React.FC = () => {
     return (
       <div style={{ width: "100%" }}>
         {tabItems.length === 0 ? (
-          <div style={{ color: "var(--text-secondary)", padding: "1rem 0" }}>
-            {targetTab === "watching" ? (language === "es" ? "No hay elementos en progreso." : "No items in progress.") :
-             targetTab === "plan_to_watch" ? (language === "es" ? "No hay elementos pendientes." : "No plan-to-watch items.") :
-             targetTab === "completed" ? (language === "es" ? "No hay elementos completados." : "No completed items.") :
-             (language === "es" ? "No hay elementos abandonados." : "No dropped items.")}
-          </div>
+          targetTab === "watching" ? (
+            <div
+              style={{
+                textAlign: "center",
+                color: "var(--text-secondary)",
+                padding: "3rem 1.5rem",
+                background: "var(--bg-secondary)",
+                border: "1px solid var(--border-color)",
+                borderRadius: "14px",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: "0.85rem",
+                marginTop: "0.5rem",
+              }}
+            >
+              <Play size={36} style={{ opacity: 0.55, color: "var(--accent-primary)" }} />
+              <div style={{ fontSize: "1.05rem", fontWeight: 600, color: "var(--text-primary)" }}>
+                {language === "es" ? "Todavía no tienes obras en progreso" : "No items in progress yet"}
+              </div>
+              <p style={{ margin: 0, maxWidth: "460px", fontSize: "0.9rem", lineHeight: 1.5 }}>
+                {language === "es"
+                  ? "Busca obras y marca tu progreso para continuar desde aquí."
+                  : "Search and track your progress to continue right from here."}
+              </p>
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  justifyContent: "center",
+                  gap: "0.45rem",
+                  maxWidth: "520px",
+                  marginTop: "0.1rem",
+                }}
+              >
+                {(
+                  [
+                    { key: "movie", es: "Películas", en: "Movies" },
+                    { key: "series", es: "Series", en: "TV Shows" },
+                    { key: "anime", es: "Anime", en: "Anime" },
+                    { key: "book", es: "Libros", en: "Books" },
+                    { key: "comic", es: "Cómics", en: "Comics" },
+                    { key: "manga", es: "Mangas", en: "Manga" },
+                    { key: "game", es: "Juegos", en: "Games" },
+                  ] as const
+                ).map((cat) => (
+                  <span
+                    key={cat.key}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.35rem",
+                      padding: "0.28rem 0.65rem",
+                      borderRadius: "999px",
+                      fontSize: "0.82rem",
+                      fontWeight: 600,
+                      color: `var(--color-${cat.key})`,
+                      background: `color-mix(in srgb, var(--color-${cat.key}) 12%, transparent)`,
+                      border: `1px solid color-mix(in srgb, var(--color-${cat.key}) 30%, transparent)`,
+                    }}
+                  >
+                    {getCategoryIcon(cat.key, { size: 14 })}
+                    <span>{language === "es" ? cat.es : cat.en}</span>
+                  </span>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn-primary home-empty-explore-btn"
+                onClick={() => navigate("/search")}
+              >
+                <Compass size={20} />
+                <span>{language === "es" ? "Explorar" : "Explore"}</span>
+              </button>
+            </div>
+          ) : targetTab === "plan_to_watch" ? (
+            renderEmptyStateCard(
+              <Bookmark size={36} style={{ opacity: 0.55, color: "var(--accent-primary)" }} />,
+              language === "es" ? "Tu lista de pendientes está vacía" : "Your watchlist is empty",
+              language === "es"
+                ? "Guarda obras que quieras ver, leer o jugar más adelante para tenerlas siempre a mano."
+                : "Save works you want to watch, read, or play later so they are always at hand.",
+              {
+                label: language === "es" ? "Explorar" : "Explore",
+                icon: <Compass size={16} />,
+                onClick: () => navigate("/search"),
+              }
+            )
+          ) : targetTab === "completed" ? (
+            renderEmptyStateCard(
+              <CheckCircle size={36} style={{ opacity: 0.55, color: "var(--color-movie, #4ade80)" }} />,
+              language === "es" ? "Todavía no completaste ninguna obra" : "No completed works yet",
+              language === "es"
+                ? "Cada película, serie, anime, libro, cómic, manga o juego que termines aparecerá aquí junto a tu historial."
+                : "Every movie, series, anime, book, comic, manga, or game you finish will appear here in your history."
+            )
+          ) : (
+            renderEmptyStateCard(
+              <XCircle size={36} style={{ opacity: 0.5, color: "var(--text-muted)" }} />,
+              language === "es" ? "No tienes obras abandonadas" : "No dropped works",
+              language === "es"
+                ? "Si en algún momento decides dejar una obra a medias, quedará guardada aquí por si quieres retomarla después."
+                : "If you ever decide to stop a work partway through, it will be kept here in case you want to pick it up later."
+            )
+          )
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
             {(() => {
@@ -4930,7 +5099,14 @@ export const Home: React.FC = () => {
         {/* Category Filters Bar (Todos + 7 Categorías) - Positioned right below tabs */}
         <div 
           ref={homeCategoryFiltersRef}
-          className={`home-category-filters-container ${activeHomeTab === 'guides' ? 'guides-hidden' : (showFiltersOnScroll ? 'show' : 'hide')}`}
+          className={`home-category-filters-container ${(activeHomeTab === 'guides' || !(
+            getItemsForTab('watching').length > 0 ||
+            getItemsForTab('plan_to_watch').length > 0 ||
+            getItemsForTab('completed').length > 0 ||
+            getItemsForTab('dropped').length > 0 ||
+            upcomingAllItems.length > 0 ||
+            tbaAllItems.length > 0
+          )) ? 'guides-hidden' : (showFiltersOnScroll ? 'show' : 'hide')}`}
         >
           <div className="home-category-filters-container-inner">
             {sortFilterTabs([

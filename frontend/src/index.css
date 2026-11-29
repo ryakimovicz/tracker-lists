@@ -5282,5 +5282,15 @@ h1, h2, h3, h4, h5, h6 {
   }
 }
 
+.btn-primary.home-empty-explore-btn {
+  margin-top: 0.85rem;
+  padding: 0.9rem 2.6rem !important;
+  min-width: 210px;
+  border-radius: 14px;
+  font-size: 1.05rem !important;
+  font-weight: 700;
+  gap: 0.6rem;
+}
+
 
 
