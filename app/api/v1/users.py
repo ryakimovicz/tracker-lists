@@ -151,12 +151,16 @@ def _enrich_reading_list_response(
     rl: ReadingList,
     can_edit: bool = True,
     user_progress_pct: Optional[float] = None,
-    avg_rating_override: Optional[float] = None
+    avg_rating_override: Optional[float] = None,
+    user_completed_count: Optional[int] = None,
+    user_effective_total: Optional[int] = None
 ) -> ReadingListResponse:
     from app.api.v1.lists import _get_guide_visible_items
     rl_data = ReadingListResponse.model_validate(rl)
     rl_data.can_edit = can_edit
     rl_data.user_progress_percentage = user_progress_pct
+    rl_data.user_completed_count = user_completed_count
+    rl_data.user_effective_total = user_effective_total
     items = _get_guide_visible_items(rl)
     rl_data.items_count = len(items)
     covers = []
@@ -231,18 +235,21 @@ async def get_user_dashboard(
         SavedList.user_id == current_user.id
     ).order_by(SavedList.saved_at.asc()).all()
 
-    from app.api.v1.lists import _compute_user_guide_progress_map, _compute_guide_ratings_map
+    from app.api.v1.lists import _compute_user_guide_progress_details_map, _compute_guide_ratings_map
     all_dashboard_rls = list(raw_created_lists) + [se.reading_list for se in saved_entries if se.reading_list]
-    user_progress_map = _compute_user_guide_progress_map(db, current_user.id, all_dashboard_rls)
+    user_progress_details_map = _compute_user_guide_progress_details_map(db, current_user.id, all_dashboard_rls)
     ratings_map = _compute_guide_ratings_map(db, all_dashboard_rls)
 
     created_lists = []
     for idx, rl in enumerate(raw_created_lists):
+        p_det = user_progress_details_map.get(rl.id)
         created_lists.append(_enrich_reading_list_response(
             rl,
             can_edit=(is_pro or idx < 2),
-            user_progress_pct=user_progress_map.get(rl.id),
-            avg_rating_override=ratings_map.get(rl.id, (None, 0))[0]
+            user_progress_pct=p_det[0] if p_det else None,
+            avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
+            user_completed_count=p_det[1] if p_det else None,
+            user_effective_total=p_det[2] if p_det else None
         ))
 
     saved_lists = []
@@ -252,12 +259,15 @@ async def get_user_dashboard(
         if not rl:
             continue
         is_own = (rl.creator_id == current_user.id)
+        p_det = user_progress_details_map.get(rl.id)
         if is_pro or is_own:
             saved_lists.append(_enrich_reading_list_response(
                 rl,
                 can_edit=is_own,
-                user_progress_pct=user_progress_map.get(rl.id),
-                avg_rating_override=ratings_map.get(rl.id, (None, 0))[0]
+                user_progress_pct=p_det[0] if p_det else None,
+                avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
+                user_completed_count=p_det[1] if p_det else None,
+                user_effective_total=p_det[2] if p_det else None
             ))
         else:
             # Free user: include up to 3 followed guides of other users
@@ -265,8 +275,10 @@ async def get_user_dashboard(
                 saved_lists.append(_enrich_reading_list_response(
                     rl,
                     can_edit=False,
-                    user_progress_pct=user_progress_map.get(rl.id),
-                    avg_rating_override=ratings_map.get(rl.id, (None, 0))[0]
+                    user_progress_pct=p_det[0] if p_det else None,
+                    avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
+                    user_completed_count=p_det[1] if p_det else None,
+                    user_effective_total=p_det[2] if p_det else None
                 ))
                 other_saved_count += 1
 
@@ -1325,19 +1337,22 @@ def get_any_user_profile(
         ReadingList.visibility == VisibilityEnum.PUBLIC
     ).order_by(SavedList.saved_at.asc()).all()
 
-    from app.api.v1.lists import _compute_user_guide_progress_map, _compute_guide_ratings_map
+    from app.api.v1.lists import _compute_user_guide_progress_details_map, _compute_guide_ratings_map
     viewer_id = current_user.id if current_user else None
     all_profile_rls = list(raw_created_lists) + [se.reading_list for se in saved_entries if se.reading_list]
-    viewer_progress_map = _compute_user_guide_progress_map(db, viewer_id, all_profile_rls)
+    viewer_progress_details_map = _compute_user_guide_progress_details_map(db, viewer_id, all_profile_rls)
     ratings_map = _compute_guide_ratings_map(db, all_profile_rls)
 
     created_lists = []
     for idx, rl in enumerate(raw_created_lists):
+        p_det = viewer_progress_details_map.get(rl.id)
         created_lists.append(_enrich_reading_list_response(
             rl,
             can_edit=(is_pro or idx < 2),
-            user_progress_pct=viewer_progress_map.get(rl.id),
-            avg_rating_override=ratings_map.get(rl.id, (None, 0))[0]
+            user_progress_pct=p_det[0] if p_det else None,
+            avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
+            user_completed_count=p_det[1] if p_det else None,
+            user_effective_total=p_det[2] if p_det else None
         ))
 
     saved_lists = []
@@ -1347,20 +1362,25 @@ def get_any_user_profile(
         if not rl:
             continue
         is_own = (rl.creator_id == user.id)
+        p_det = viewer_progress_details_map.get(rl.id)
         if is_pro or is_own:
             saved_lists.append(_enrich_reading_list_response(
                 rl,
                 can_edit=is_own,
-                user_progress_pct=viewer_progress_map.get(rl.id),
-                avg_rating_override=ratings_map.get(rl.id, (None, 0))[0]
+                user_progress_pct=p_det[0] if p_det else None,
+                avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
+                user_completed_count=p_det[1] if p_det else None,
+                user_effective_total=p_det[2] if p_det else None
             ))
         else:
             if other_saved_count < 3:
                 saved_lists.append(_enrich_reading_list_response(
                     rl,
                     can_edit=False,
-                    user_progress_pct=viewer_progress_map.get(rl.id),
-                    avg_rating_override=ratings_map.get(rl.id, (None, 0))[0]
+                    user_progress_pct=p_det[0] if p_det else None,
+                    avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
+                    user_completed_count=p_det[1] if p_det else None,
+                    user_effective_total=p_det[2] if p_det else None
                 ))
                 other_saved_count += 1
 

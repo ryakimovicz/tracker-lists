@@ -81,8 +81,8 @@ def _get_guide_visible_items(rl: ReadingList) -> list:
     return all_items
 
 
-def _compute_user_guide_progress_map(db: Session, user_id: Optional[int], reading_lists: list) -> dict:
-    """Return {list_id: progress_percentage} only for guides the user follows (SavedList)."""
+def _compute_user_guide_progress_details_map(db: Session, user_id: Optional[int], reading_lists: list) -> dict:
+    """Return {list_id: (progress_percentage, completed_count, effective_total)} for guides the user follows (SavedList)."""
     if not user_id or not reading_lists:
         return {}
     list_ids = [rl.id for rl in reading_lists if rl and rl.id is not None]
@@ -129,10 +129,16 @@ def _compute_user_guide_progress_map(db: Session, user_id: Optional[int], readin
                 completed += 1
             elif is_skip:
                 skipped += 1
-        effective_total = len(vis) - skipped
+        effective_total = max(0, len(vis) - skipped)
         pct = round((completed / effective_total) * 100) if effective_total > 0 else 0
-        result[lid] = float(pct)
+        result[lid] = (float(pct), completed, effective_total)
     return result
+
+
+def _compute_user_guide_progress_map(db: Session, user_id: Optional[int], reading_lists: list) -> dict:
+    """Return {list_id: progress_percentage} only for guides the user follows (SavedList)."""
+    details = _compute_user_guide_progress_details_map(db, user_id, reading_lists)
+    return {lid: vals[0] for lid, vals in details.items()}
 
 
 def _compute_guide_ratings_map(db: Session, reading_lists: list) -> dict:
@@ -190,7 +196,7 @@ def get_explore_guides(
         ReadingList.visibility == VisibilityEnum.PUBLIC
     ).all()
 
-    user_progress_map = _compute_user_guide_progress_map(
+    user_progress_details_map = _compute_user_guide_progress_details_map(
         db, current_user.id if current_user else None, lists
     )
     ratings_map = _compute_guide_ratings_map(db, lists)
@@ -228,6 +234,7 @@ def get_explore_guides(
         guide_accent = sec_desc.get("accent_color") if creator_is_pro else None
         guide_banner = sec_desc.get("banner_url") if creator_is_pro else None
 
+        prog_det = user_progress_details_map.get(l.id)
         guide_item = ExploreGuideItem(
             id=l.id,
             title=l.title,
@@ -245,7 +252,9 @@ def get_explore_guides(
             media_type_counts=media_type_counts,
             accent_color=guide_accent,
             banner_url=guide_banner,
-            user_progress_percentage=user_progress_map.get(l.id)
+            user_progress_percentage=prog_det[0] if prog_det else None,
+            user_completed_count=prog_det[1] if prog_det else None,
+            user_effective_total=prog_det[2] if prog_det else None
         )
         guide_items.append((guide_item, pop_score, avg_rating or 0, saves_count, l.created_at))
 

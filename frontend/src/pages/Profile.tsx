@@ -3894,33 +3894,40 @@ export const Profile: React.FC = () => {
             </span>
           )}
 
-          {list.user_progress_percentage != null && (
-            <span
-              title={language === 'es'
-                ? `Tu progreso: ${Math.round(list.user_progress_percentage)}%`
-                : `Your progress: ${Math.round(list.user_progress_percentage)}%`}
-              style={{
-                position: 'absolute',
-                bottom: '6px',
-                right: '6px',
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                padding: '2px 7px',
-                borderRadius: '6px',
-                background: Math.round(list.user_progress_percentage) >= 100
-                  ? guideAccent
-                  : 'rgba(15, 23, 42, 0.84)',
-                color: Math.round(list.user_progress_percentage) >= 100
-                  ? guideAccentText
-                  : '#ffffff',
-                border: `1px solid ${guideAccent}`,
-                backdropFilter: 'blur(4px)',
-                zIndex: 2
-              }}
-            >
-              {Math.round(list.user_progress_percentage)}%
-            </span>
-          )}
+          {(() => {
+            const completed = list.user_completed_count ?? 0;
+            const total = list.user_effective_total ?? guideItemsCount;
+            const pctRounded = list.user_progress_percentage != null ? Math.round(list.user_progress_percentage) : 0;
+            const badgeText = `${completed}/${total} - ${pctRounded}%`;
+            return (
+              <span
+                title={language === 'es'
+                  ? `Tu progreso: ${badgeText}`
+                  : `Your progress: ${badgeText}`}
+                style={{
+                  position: 'absolute',
+                  bottom: '6px',
+                  right: '6px',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  padding: '2px 7px',
+                  borderRadius: '6px',
+                  background: pctRounded >= 100
+                    ? guideAccent
+                    : 'rgba(15, 23, 42, 0.84)',
+                  color: pctRounded >= 100
+                    ? guideAccentText
+                    : '#ffffff',
+                  border: `1px solid ${guideAccent}`,
+                  backdropFilter: 'blur(4px)',
+                  zIndex: 2,
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {badgeText}
+              </span>
+            );
+          })()}
         </div>
 
         <GuideMediaTypeBar mediaTypeCounts={list.media_type_counts} language={language} />
@@ -3967,12 +3974,8 @@ export const Profile: React.FC = () => {
             </div>
           )}
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', fontSize: '0.82rem', color: 'var(--text-secondary)', flex: 1, minWidth: 0 }}>
-              <span style={{ fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{guideItemsCount} {t('guidesWorksCount')}</span>
-            </div>
-
-            {!isSaved && isOwnProfile && (
+          {!isSaved && isOwnProfile && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.5rem' }}>
               <div
                 className="card-actions-wrap profile-guide-actions"
                 onClick={(e) => e.stopPropagation()}
@@ -4028,8 +4031,8 @@ export const Profile: React.FC = () => {
                   <Trash2 size={15} />
                 </button>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
     );

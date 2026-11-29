@@ -268,37 +268,44 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
           </span>
         )}
 
-        {guide.user_progress_percentage != null && (
-          <span
-            title={
-              language === 'es'
-                ? `Tu progreso: ${Math.round(guide.user_progress_percentage)}%`
-                : `Your progress: ${Math.round(guide.user_progress_percentage)}%`
-            }
-            style={{
-              position: 'absolute',
-              bottom: '6px',
-              right: '6px',
-              fontSize: '0.72rem',
-              fontWeight: 700,
-              padding: '2px 7px',
-              borderRadius: '6px',
-              background:
-                Math.round(guide.user_progress_percentage) >= 100
-                  ? guideAccent
-                  : 'rgba(15, 23, 42, 0.84)',
-              color:
-                Math.round(guide.user_progress_percentage) >= 100
-                  ? guideAccentText
-                  : '#ffffff',
-              border: `1px solid ${guideAccent}`,
-              backdropFilter: 'blur(4px)',
-              zIndex: 2,
-            }}
-          >
-            {Math.round(guide.user_progress_percentage)}%
-          </span>
-        )}
+        {(() => {
+          const completed = guide.user_completed_count ?? 0;
+          const total = guide.user_effective_total ?? itemsCount;
+          const pctRounded = guide.user_progress_percentage != null ? Math.round(guide.user_progress_percentage) : 0;
+          const badgeText = `${completed}/${total} - ${pctRounded}%`;
+          return (
+            <span
+              title={
+                language === 'es'
+                  ? `Tu progreso: ${badgeText}`
+                  : `Your progress: ${badgeText}`
+              }
+              style={{
+                position: 'absolute',
+                bottom: '6px',
+                right: '6px',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                padding: '2px 7px',
+                borderRadius: '6px',
+                background:
+                  pctRounded >= 100
+                    ? guideAccent
+                    : 'rgba(15, 23, 42, 0.84)',
+                color:
+                  pctRounded >= 100
+                    ? guideAccentText
+                    : '#ffffff',
+                border: `1px solid ${guideAccent}`,
+                backdropFilter: 'blur(4px)',
+                zIndex: 2,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {badgeText}
+            </span>
+          );
+        })()}
       </div>
 
       <GuideMediaTypeBar mediaTypeCounts={guide.media_type_counts} language={language} />
@@ -354,38 +361,27 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
           </div>
         )}
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, flexWrap: 'wrap' }}>
-            <span
-              style={{
-                fontSize: '0.82rem',
-                color: 'var(--text-secondary)',
-                fontWeight: 500,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              {itemsCount} {t('guidesWorksCount')}
-            </span>
-            {showVisibility && (
-              <span
-                className="home-mobile-only"
-                style={{
-                  fontSize: '0.66rem',
-                  padding: '0.1rem 0.4rem',
-                  borderRadius: '4px',
-                  background: visibilityBg,
-                  color: visibilityColor,
-                  fontWeight: 700,
-                  lineHeight: 1.2,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {visibilityLabel}
-              </span>
-            )}
-          </div>
+        {(showVisibility || showOwnerActions) && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, flexWrap: 'wrap' }}>
+              {showVisibility && (
+                <span
+                  className="home-mobile-only"
+                  style={{
+                    fontSize: '0.66rem',
+                    padding: '0.1rem 0.4rem',
+                    borderRadius: '4px',
+                    background: visibilityBg,
+                    color: visibilityColor,
+                    fontWeight: 700,
+                    lineHeight: 1.2,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {visibilityLabel}
+                </span>
+              )}
+            </div>
 
           {showOwnerActions && (
             <div
@@ -432,7 +428,8 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
               </button>
             </div>
           )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
