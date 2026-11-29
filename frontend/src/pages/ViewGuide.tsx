@@ -1719,6 +1719,11 @@ export const ViewGuide: React.FC = () => {
                           )}
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <h5 style={{ margin: 0, fontSize: '0.95rem' }}>{item.title}</h5>
+                            {item.metadata_label && (
+                              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.12rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.metadata_label}>
+                                {item.metadata_label}
+                              </span>
+                            )}
                           </div>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
                             {renderSkipIconButton(
@@ -1903,6 +1908,11 @@ export const ViewGuide: React.FC = () => {
                                         </div>
                                       );
                                     })()}
+                                    {item.metadata_label && (
+                                      <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.12rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.metadata_label}>
+                                        {item.metadata_label}
+                                      </span>
+                                    )}
                                   </div>
                                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
                                     {renderSkipIconButton(
@@ -2034,6 +2044,11 @@ export const ViewGuide: React.FC = () => {
                                                 </div>
                                               );
                                             })()}
+                                            {item.metadata_label && (
+                                              <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.1rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.metadata_label}>
+                                                {item.metadata_label}
+                                              </span>
+                                            )}
                                           </div>
                                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
                                             {renderSkipIconButton(

@@ -13,6 +13,7 @@ class ListItemBase(BaseModel):
     custom_notes: Optional[str] = None
     section: Optional[str] = None
     importance_rank: Optional[int] = Field(None, ge=1, le=5)
+    metadata_label: Optional[str] = Field(None, max_length=250)
 
 class ListItemCreate(ListItemBase):
     pass
@@ -23,6 +24,7 @@ class ListItemUpdate(BaseModel):
     section: Optional[str] = None
     order_index: Optional[int] = None
     importance_rank: Optional[int] = Field(None, ge=1, le=5)
+    metadata_label: Optional[str] = Field(None, max_length=250)
 
 class ListItemResponse(ListItemBase):
     id: int

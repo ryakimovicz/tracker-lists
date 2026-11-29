@@ -187,6 +187,7 @@ def auto_migrate_schema():
             item_cols_to_add = [
                 ("section", "VARCHAR(100)"),
                 ("importance_rank", "INTEGER"),
+                ("metadata_label", "VARCHAR(250)"),
             ]
             for col_name, col_type in item_cols_to_add:
                 if col_name not in existing_item_cols:

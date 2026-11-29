@@ -646,6 +646,7 @@ def get_list_details(
                         custom_notes=item.custom_notes,
                         section=item.section,
                         importance_rank=item.importance_rank,
+                        metadata_label=item.metadata_label,
                         is_completed=is_comp,
                         is_skipped=is_skip,
                         is_addition=True,
@@ -711,6 +712,7 @@ def get_list_details(
                 custom_notes=item.custom_notes,
                 section=item.section,
                 importance_rank=item.importance_rank,
+                metadata_label=item.metadata_label,
                 is_completed=is_comp,
                 is_skipped=is_skip,
                 is_addition=False,
@@ -971,7 +973,8 @@ def add_item_to_list(
         image_url=item_in.image_url,
         custom_notes=item_in.custom_notes,
         section=item_in.section,
-        importance_rank=item_in.importance_rank
+        importance_rank=item_in.importance_rank,
+        metadata_label=item_in.metadata_label
     )
     db.add(new_item)
     db.commit()

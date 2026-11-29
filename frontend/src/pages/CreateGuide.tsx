@@ -2010,6 +2010,13 @@ export const CreateGuide: React.FC = () => {
         targetImportance = targetSub?.importance_rank ?? targetImportance;
       }
 
+      const creatorPart = typeof media.creator === 'string' ? media.creator.trim() : '';
+      const rawDate = media.release_date != null ? String(media.release_date).trim() : '';
+      const yearMatch = rawDate.match(/\b(19|20)\d{2}\b/);
+      const yearPart = yearMatch ? yearMatch[0] : '';
+      const metadataParts = [creatorPart, yearPart].filter(Boolean);
+      const metadataLabel = metadataParts.length > 0 ? metadataParts.join(' · ').slice(0, 240) : null;
+
       // Create ListItem in backend database
       const response = await apiClient.post(`/lists/${guide.id}/items`, {
         item_type: media.item_type,
@@ -2019,10 +2026,11 @@ export const CreateGuide: React.FC = () => {
         custom_notes: media.description,
         section: null,
         importance_rank: targetImportance,
+        metadata_label: metadataLabel,
         order_index: 0
       });
 
-      const newItem = { ...response.data, importance_rank: targetImportance };
+      const newItem = { ...response.data, importance_rank: targetImportance, metadata_label: response.data.metadata_label ?? metadataLabel };
 
       // Insert item into the correct block/subblock in docFlow state
       setDocFlow(prev => prev.map(el => {
@@ -3493,6 +3501,11 @@ export const CreateGuide: React.FC = () => {
                                       }
                                       return <h5 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.title}</h5>;
                                     })()}
+                                    {item.metadata_label && (
+                                      <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.12rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.metadata_label}>
+                                        {item.metadata_label}
+                                      </span>
+                                    )}
                                     <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', textTransform: 'capitalize', display: 'block', marginTop: '0.15rem' }}>{item.item_type}</span>
                                   </div>
                                 </div>
@@ -3900,6 +3913,11 @@ export const CreateGuide: React.FC = () => {
                                           }
                                           return <h6 style={{ margin: 0, fontSize: '0.85rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.title}</h6>;
                                         })()}
+                                        {item.metadata_label && (
+                                          <span style={{ fontSize: '0.71rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.1rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.metadata_label}>
+                                            {item.metadata_label}
+                                          </span>
+                                        )}
                                         <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', textTransform: 'capitalize', display: 'block', marginTop: '0.1rem' }}>{item.item_type}</span>
                                       </div>
                                     </div>
