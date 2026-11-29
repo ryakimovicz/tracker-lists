@@ -778,11 +778,13 @@ export const Search: React.FC = () => {
     return cats;
   }, [exploreData, language, user?.category_order]);
 
+  const isExploreShowingAll = activeTab === 'all' || activeTab === 'user' || activeTab === 'guide';
+
   const filteredExploreCategories = React.useMemo(() => {
     const targetCats = activeExploreSubTab === 'trending' ? exploreTrendingCategories : exploreNewCategories;
-    if (activeTab === 'all') return targetCats;
+    if (isExploreShowingAll) return targetCats;
     return targetCats.filter(cat => cat.type === activeTab);
-  }, [activeExploreSubTab, exploreTrendingCategories, exploreNewCategories, activeTab]);
+  }, [activeExploreSubTab, exploreTrendingCategories, exploreNewCategories, activeTab, isExploreShowingAll]);
 
   const getCategoryLabel = (cat: string) => {
     switch (cat) {
@@ -1787,19 +1789,19 @@ export const Search: React.FC = () => {
           totalSlides={2}
           onSlideChange={goToExploreStep}
           onScrollProgress={handleScrollProgress}
-          ignoreSelector={activeTab === 'all' ? '.horizontal-scroll-container, .horizontal-scroll-content, .scroll-fade-zone, .scroll-nav-arrow, .home-scroll-carousel' : undefined}
+          ignoreSelector={isExploreShowingAll ? '.horizontal-scroll-container, .horizontal-scroll-content, .scroll-fade-zone, .scroll-nav-arrow, .home-scroll-carousel' : undefined}
         >
           {/* Slide 0: Novedades */}
           <div style={{ width: "100%", flex: 1, marginTop: '1rem' }}>
             <ExploreSection
               subTab="new"
               loading={loadingExplore}
-              categories={exploreNewCategories.filter(cat => activeTab === 'all' || cat.type === activeTab)}
+              categories={exploreNewCategories.filter(cat => isExploreShowingAll || cat.type === activeTab)}
               language={language}
               currentUser={currentUser}
               onOpenItem={handleOpenItemDetails}
               getTagClass={getTagClass}
-              isFiltered={activeTab !== 'all'}
+              isFiltered={!isExploreShowingAll}
             />
           </div>
 
@@ -1808,12 +1810,12 @@ export const Search: React.FC = () => {
             <ExploreSection
               subTab="trending"
               loading={loadingExplore}
-              categories={exploreTrendingCategories.filter(cat => activeTab === 'all' || cat.type === activeTab)}
+              categories={exploreTrendingCategories.filter(cat => isExploreShowingAll || cat.type === activeTab)}
               language={language}
               currentUser={currentUser}
               onOpenItem={handleOpenItemDetails}
               getTagClass={getTagClass}
-              isFiltered={activeTab !== 'all'}
+              isFiltered={!isExploreShowingAll}
             />
           </div>
         </SwipeViewPager>
