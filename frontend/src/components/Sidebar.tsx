@@ -63,7 +63,7 @@ const NavItem: React.FC<NavItemProps> = ({ to, icon: Icon, label, currentPath, c
 };
 
 export const Sidebar: React.FC = () => {
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, isLoading, logout } = useAuth();
   const { language, setLanguage, t } = useTranslation();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
@@ -72,6 +72,7 @@ export const Sidebar: React.FC = () => {
   const [unreadCount, setUnreadCount] = useState(0);
   const notifBtnRef = useRef<HTMLButtonElement>(null);
   const isUserLoggedIn = Boolean(user && isAuthenticated);
+  const showAuthNav = isUserLoggedIn || (isLoading && Boolean(localStorage.getItem('access_token')));
 
   // Poll or check unread notification count
   useEffect(() => {
@@ -143,7 +144,7 @@ export const Sidebar: React.FC = () => {
       {/* Main Navigation */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', flexShrink: 0 }}>
         <NavItem to="/" icon={Home} label={t('navHome') || 'Inicio'} currentPath={location.pathname} currentSearch={location.search} currentUserId={user?.id} />
-        {isUserLoggedIn && (
+        {showAuthNav && (
           <>
             <NavItem to="/social" icon={Users} label={t('navSocial') || 'Social'} currentPath={location.pathname} currentSearch={location.search} currentUserId={user?.id} />
             <NavItem

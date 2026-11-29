@@ -101,14 +101,13 @@ export const PathdLoader: React.FC<PathdLoaderProps> = ({
     return (
       <div
         style={{
-          position: 'fixed',
-          inset: 0,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: 'var(--bg-primary, #090d16)',
-          zIndex: 9999,
-          backdropFilter: 'blur(10px)',
+          width: '100%',
+          minHeight: 'calc(100vh - 140px)',
+          padding: '2rem 1rem',
+          boxSizing: 'border-box',
         }}
       >
         {content}

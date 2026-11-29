@@ -8,7 +8,7 @@ import { NotificationFlyout } from './NotificationFlyout';
 import { apiClient } from '../api/client';
 
 export const MobileHeader: React.FC = () => {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
   const { language, t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -18,6 +18,7 @@ export const MobileHeader: React.FC = () => {
   const [unreadCount, setUnreadCount] = useState(0);
   const notifBtnRef = useRef<HTMLButtonElement>(null);
   const isUserLoggedIn = Boolean(user && isAuthenticated);
+  const showAuthControls = isUserLoggedIn || (isLoading && Boolean(localStorage.getItem('access_token')));
 
   // Poll unread notifications count
   useEffect(() => {
@@ -67,7 +68,7 @@ export const MobileHeader: React.FC = () => {
 
         {/* Right Slot: Premium, Notifications, Auth Actions & Settings */}
         <div className="mobile-header-right">
-          {!isUserLoggedIn && (
+          {!showAuthControls && (
             location.pathname === '/' ? (
               <Link
                 to="/login"

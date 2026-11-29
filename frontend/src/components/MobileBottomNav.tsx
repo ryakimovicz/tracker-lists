@@ -7,11 +7,12 @@ import { prefetchRoute } from '../utils/prefetch';
 import { GuideIcon } from './CreateGuideIcon';
 
 export const MobileBottomNav: React.FC = () => {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
   const { t } = useTranslation();
   const location = useLocation();
+  const hasStoredToken = Boolean(localStorage.getItem('access_token'));
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated && !(isLoading && hasStoredToken)) {
     return null;
   }
 
