@@ -4729,19 +4729,29 @@ export const Home: React.FC = () => {
             )
           ) : targetTab === "completed" ? (
             renderEmptyStateCard(
-              <CheckCircle size={36} style={{ opacity: 0.55, color: "var(--color-movie, #4ade80)" }} />,
+              <CheckCircle size={36} style={{ opacity: 0.55, color: "var(--accent-primary)" }} />,
               language === "es" ? "Todavía no completaste ninguna obra" : "No completed works yet",
               language === "es"
                 ? "Cada película, serie, anime, libro, cómic, manga o juego que termines aparecerá aquí junto a tu historial."
-                : "Every movie, series, anime, book, comic, manga, or game you finish will appear here in your history."
+                : "Every movie, series, anime, book, comic, manga, or game you finish will appear here in your history.",
+              {
+                label: language === "es" ? "Explorar" : "Explore",
+                icon: <Compass size={16} />,
+                onClick: () => navigate("/search"),
+              }
             )
           ) : (
             renderEmptyStateCard(
-              <XCircle size={36} style={{ opacity: 0.5, color: "var(--text-muted)" }} />,
+              <XCircle size={36} style={{ opacity: 0.55, color: "var(--accent-primary)" }} />,
               language === "es" ? "No tienes obras abandonadas" : "No dropped works",
               language === "es"
                 ? "Si en algún momento decides dejar una obra a medias, quedará guardada aquí por si quieres retomarla después."
-                : "If you ever decide to stop a work partway through, it will be kept here in case you want to pick it up later."
+                : "If you ever decide to stop a work partway through, it will be kept here in case you want to pick it up later.",
+              {
+                label: language === "es" ? "Explorar" : "Explore",
+                icon: <Compass size={16} />,
+                onClick: () => navigate("/search"),
+              }
             )
           )
         ) : (
