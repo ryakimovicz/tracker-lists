@@ -38,7 +38,8 @@ import {
   ChevronDown,
   ChevronRight,
   SlidersHorizontal,
-  Check
+  Check,
+  Undo2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ProModal } from '../components/ProModal';
@@ -648,6 +649,37 @@ export const CreateGuide: React.FC = () => {
   // Mobile Guide Settings bottom-sheet state (Fondo, Color, Visibilidad)
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
 
+  // Delete confirmation modal & quick Undo toast
+  const [pendingDelete, setPendingDelete] = useState<{
+    title: string;
+    description: string;
+    onConfirm: () => void;
+  } | null>(null);
+  const [undoToast, setUndoToast] = useState<{
+    message: string;
+    previousFlow: DocElement[];
+  } | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showUndoToast = (message: string, previousFlow: DocElement[]) => {
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoToast({ message, previousFlow });
+    undoTimerRef.current = setTimeout(() => {
+      setUndoToast(null);
+      undoTimerRef.current = null;
+    }, 6000);
+  };
+
+  const handleUndoDelete = () => {
+    if (!undoToast) return;
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setDocFlow(undoToast.previousFlow);
+    setUndoToast(null);
+  };
+
   // Mobile Importance bottom-sheet state (synced with ?imp=1 so Back button closes it)
   const [importanceSheet, setImportanceSheet] = useState<{
     title: string;
@@ -1147,7 +1179,15 @@ export const CreateGuide: React.FC = () => {
     }));
   };
 
-  const removeDocElement = (id: string, subblockId?: string) => {
+  const executeRemoveDocElement = (id: string, subblockId?: string, labelOverride?: string) => {
+    const snapshot = docFlow;
+    const targetEl = docFlow.find(el => el.id === id);
+    const defaultLabel = subblockId
+      ? (language === 'es' ? 'Subbloque eliminado' : 'Subblock deleted')
+      : targetEl?.type === 'section'
+        ? (language === 'es' ? 'Sección eliminada' : 'Section deleted')
+        : (language === 'es' ? 'Bloque eliminado' : 'Block deleted');
+
     setDocFlow(prev => {
       if (subblockId) {
         return prev.map(el => {
@@ -1163,6 +1203,80 @@ export const CreateGuide: React.FC = () => {
         return prev.filter(el => el.id !== id);
       }
     });
+    showUndoToast(labelOverride || defaultLabel, snapshot);
+  };
+
+  const removeDocElement = (id: string, subblockId?: string) => {
+    const targetEl = docFlow.find(el => el.id === id);
+    if (!targetEl) return;
+
+    if (subblockId) {
+      const sub = (targetEl.subblocks || []).find(s => s.id === subblockId);
+      const itemsCount = (sub?.items || []).length;
+      if (itemsCount > 0) {
+        const subName = sub?.title?.trim() || (language === 'es' ? 'este subbloque' : 'this subblock');
+        setPendingDelete({
+          title: language === 'es' ? `¿Eliminar "${subName}"?` : `Delete "${subName}"?`,
+          description: language === 'es'
+            ? `Este subbloque contiene ${itemsCount} ${itemsCount === 1 ? 'obra' : 'obras'}.`
+            : `This subblock contains ${itemsCount} ${itemsCount === 1 ? 'item' : 'items'}.`,
+          onConfirm: () => {
+            executeRemoveDocElement(id, subblockId);
+            setPendingDelete(null);
+          }
+        });
+        return;
+      }
+      executeRemoveDocElement(id, subblockId);
+      return;
+    }
+
+    if (targetEl.type === 'block') {
+      const directItems = (targetEl.items || []).length;
+      const subItems = (targetEl.subblocks || []).reduce((acc, s) => acc + (s.items || []).length, 0);
+      const totalWorks = directItems + subItems;
+      const subCount = (targetEl.subblocks || []).length;
+      if (totalWorks > 0 || subCount > 0) {
+        const blockName = targetEl.title?.trim() || (language === 'es' ? 'este bloque' : 'this block');
+        setPendingDelete({
+          title: language === 'es' ? `¿Eliminar "${blockName}"?` : `Delete "${blockName}"?`,
+          description: language === 'es'
+            ? `Este bloque contiene ${totalWorks} ${totalWorks === 1 ? 'obra' : 'obras'}${subCount > 0 ? ` y ${subCount} ${subCount === 1 ? 'subbloque' : 'subbloques'}` : ''}.`
+            : `This block contains ${totalWorks} ${totalWorks === 1 ? 'item' : 'items'}${subCount > 0 ? ` and ${subCount} ${subCount === 1 ? 'subblock' : 'subblocks'}` : ''}.`,
+          onConfirm: () => {
+            executeRemoveDocElement(id);
+            setPendingDelete(null);
+          }
+        });
+        return;
+      }
+    } else if (targetEl.type === 'section') {
+      const idx = docFlow.findIndex(el => el.id === id);
+      let blocksUnder = 0;
+      for (let i = idx + 1; i < docFlow.length && docFlow[i].type !== 'section'; i++) {
+        if (docFlow[i].type === 'block') blocksUnder++;
+      }
+      if (blocksUnder > 0 || targetEl.title?.trim() || targetEl.banner_url) {
+        const secName = targetEl.title?.trim() || (language === 'es' ? 'esta sección' : 'this section');
+        setPendingDelete({
+          title: language === 'es' ? `¿Eliminar sección "${secName}"?` : `Delete section "${secName}"?`,
+          description: blocksUnder > 0
+            ? (language === 'es'
+                ? `Se eliminará el encabezado de la sección. Los ${blocksUnder} ${blocksUnder === 1 ? 'bloque' : 'bloques'} debajo permanecerán en la guía.`
+                : `The section header will be removed. The ${blocksUnder} ${blocksUnder === 1 ? 'block' : 'blocks'} below will stay in the guide.`)
+            : (language === 'es'
+                ? 'Se eliminará esta sección de la guía.'
+                : 'This section will be removed from the guide.'),
+          onConfirm: () => {
+            executeRemoveDocElement(id);
+            setPendingDelete(null);
+          }
+        });
+        return;
+      }
+    }
+
+    executeRemoveDocElement(id);
   };
 
   const regenerateIds = (element: DocElement): DocElement => {
@@ -2070,6 +2184,7 @@ export const CreateGuide: React.FC = () => {
   };
 
   const removeMediaItem = (blockId: string, itemId: number, subblockId?: string) => {
+    const snapshot = docFlow;
     setDocFlow(prev => prev.map(el => {
       if (subblockId) {
         if (el.id === blockId && el.type === 'block') {
@@ -2096,6 +2211,7 @@ export const CreateGuide: React.FC = () => {
       }
       return el;
     }));
+    showUndoToast(language === 'es' ? 'Obra eliminada' : 'Item removed', snapshot);
   };
 
 
@@ -4599,6 +4715,149 @@ export const CreateGuide: React.FC = () => {
             })}
           </div>
         </MobileBottomSheet>
+      )}
+
+      {/* Undo Delete Toast */}
+      {undoToast && createPortal(
+        <div
+          className="create-guide-toast"
+          style={{
+            ...activeGuideAccentVars,
+            position: 'fixed',
+            bottom: '1.5rem',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 2600,
+            background: 'rgba(15, 23, 42, 0.96)',
+            border: '1px solid var(--border-color)',
+            color: '#f8fafc',
+            padding: '0.5rem 0.65rem 0.5rem 1.05rem',
+            borderRadius: '999px',
+            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.75rem',
+            fontSize: '0.86rem',
+            fontWeight: 500,
+            width: 'max-content',
+            maxWidth: 'calc(100vw - 2rem)',
+            boxSizing: 'border-box',
+          }}
+        >
+          <span>{undoToast.message}</span>
+          <button
+            type="button"
+            onClick={handleUndoDelete}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              padding: '0.32rem 0.75rem',
+              borderRadius: '999px',
+              border: 'none',
+              background: 'var(--accent-primary)',
+              color: 'var(--accent-text, #0f172a)',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <Undo2 size={14} />
+            <span>{language === 'es' ? 'Deshacer' : 'Undo'}</span>
+          </button>
+        </div>,
+        document.body
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {pendingDelete && createPortal(
+        <div
+          className="create-guide-sheet-backdrop"
+          onClick={() => setPendingDelete(null)}
+          style={{
+            ...activeGuideAccentVars,
+            position: 'fixed',
+            inset: 0,
+            zIndex: 3300,
+            background: 'rgba(0, 0, 0, 0.65)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1.25rem',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '390px',
+              background: 'var(--bg-card-solid, var(--bg-secondary))',
+              border: '1px solid var(--border-color)',
+              borderRadius: '16px',
+              padding: '1.25rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.85rem',
+              boxShadow: '0 16px 40px rgba(0, 0, 0, 0.5)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <div style={{
+                width: '36px',
+                height: '36px',
+                borderRadius: '10px',
+                background: 'rgba(239, 68, 68, 0.14)',
+                color: '#ef4444',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}>
+                <Trash2 size={18} />
+              </div>
+              <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3 }}>
+                {pendingDelete.title}
+              </h4>
+            </div>
+            <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+              {pendingDelete.description}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.55rem', marginTop: '0.25rem' }}>
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                className="btn-secondary"
+                style={{ padding: '0.5rem 1rem', borderRadius: '10px', fontSize: '0.86rem', fontWeight: 600 }}
+              >
+                {language === 'es' ? 'Cancelar' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={pendingDelete.onConfirm}
+                style={{
+                  padding: '0.5rem 1.05rem',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: '#ef4444',
+                  color: '#ffffff',
+                  fontSize: '0.86rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                }}
+              >
+                <Trash2 size={15} />
+                <span>{language === 'es' ? 'Eliminar' : 'Delete'}</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
 
       {/* Pro Modal */}
