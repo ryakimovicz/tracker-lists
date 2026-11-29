@@ -15,7 +15,7 @@ export const Login: React.FC = () => {
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/profile');
+      navigate('/');
     }
   }, [isAuthenticated, navigate]);
 
@@ -85,7 +85,7 @@ export const Login: React.FC = () => {
 
       const { access_token } = response.data;
       await login(access_token);
-      navigate('/profile');
+      navigate('/');
     } catch (err: any) {
       if (err.response?.status === 403 && err.response?.data?.detail === 'EMAIL_NOT_VERIFIED') {
         setIsUnverified(true);
@@ -122,7 +122,7 @@ export const Login: React.FC = () => {
 
       const { access_token } = response.data;
       await login(access_token);
-      navigate('/profile');
+      navigate('/');
     } catch (err: any) {
       console.error('Google login error:', err);
       setErrorMsg(err.response?.data?.detail || t('errLoginFailed'));
@@ -142,7 +142,7 @@ export const Login: React.FC = () => {
       const { access_token } = response.data;
       setShowGoogleModal(false);
       await login(access_token);
-      navigate('/profile');
+      navigate('/');
     } catch (err: any) {
       const detail = err.response?.data?.detail;
       if (detail === 'Username already registered') {

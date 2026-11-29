@@ -41,7 +41,7 @@ export const VerifyEmail: React.FC = () => {
 
         // Auto-redirect after 3 seconds
         setTimeout(() => {
-          navigate('/profile');
+          navigate('/');
         }, 3000);
       } catch (err: any) {
         setStatus('error');
@@ -105,7 +105,7 @@ export const VerifyEmail: React.FC = () => {
               : 'Your email has been verified. Redirecting you to your profile in a few seconds...'}
           </p>
           <button 
-            onClick={() => navigate('/profile')}
+            onClick={() => navigate('/')}
             className="btn-primary" 
             style={{ width: '100%', marginTop: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
           >
