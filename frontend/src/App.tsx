@@ -112,21 +112,16 @@ function AppContent() {
 
   useEffect(() => {
     const updateCentering = () => {
-      const windowTotalWidth = window.outerWidth || window.innerWidth;
-      const availableViewportWidth = window.innerWidth;
-      const contentWidth = 1200;
+      const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
       const sidebarWidth = 250;
+      const comfortContentWidth = 1100;
 
-      // Position in total browser window
-      const leftInWindow = (windowTotalWidth - contentWidth) / 2;
-      const rightInWindow = leftInWindow + contentWidth;
-
-      // Check if centered-in-window fits comfortably:
-      // Must not overlap left sidebar (left >= sidebarWidth)
-      // and must not collide with right browser/DevTools edge (right <= availableViewportWidth)
-      if (leftInWindow >= sidebarWidth && rightInWindow <= availableViewportWidth) {
-        const requiredMarginRight = (availableViewportWidth - sidebarWidth) - (contentWidth + 2 * (leftInWindow - sidebarWidth));
-        setContentMarginRight(Math.max(0, Math.round(requiredMarginRight)));
+      // On desktop (> 768px), mirror the 250px left sidebar with up to 250px right margin
+      // so page content is truly centered in the viewport whenever there is room.
+      if (viewportWidth > 768) {
+        const availableRightSpace = viewportWidth - sidebarWidth - comfortContentWidth;
+        const balancedMarginRight = Math.max(0, Math.min(sidebarWidth, Math.round(availableRightSpace)));
+        setContentMarginRight(balancedMarginRight);
       } else {
         setContentMarginRight(0);
       }

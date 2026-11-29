@@ -5765,6 +5765,21 @@ h1, h2, h3, h4, h5, h6 {
     padding: 0.75rem !important;
   }
 
+  .settings-page-container {
+    margin: 0.25rem auto !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .settings-page-container .glass-card {
+    padding: 1.15rem !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
   /* Toast centered & above mobile bottom bar */
   .create-guide-toast {
     left: 50% !important;

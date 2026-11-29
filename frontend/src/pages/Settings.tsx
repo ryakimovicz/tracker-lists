@@ -297,7 +297,7 @@ export const SettingsPage: React.FC = () => {
   };
 
   return (
-    <div style={{ maxWidth: '800px', margin: '2rem auto', padding: '1rem 1.5rem' }}>
+    <div className="settings-page-container" style={{ width: '100%', maxWidth: '800px', margin: '2rem auto', padding: '1rem 1.5rem', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
         {/* Section 0: Administration (Admins Only - Top of Page) */}
         {user?.is_admin && (
@@ -412,7 +412,7 @@ export const SettingsPage: React.FC = () => {
               : 'Select the primary language for the platform interface.'}
           </p>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.75rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(130px, 100%), 1fr))', gap: '0.75rem' }}>
             {[
               { id: 'es', label: 'Español' },
               { id: 'en', label: 'English' },
@@ -492,7 +492,7 @@ export const SettingsPage: React.FC = () => {
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '1rem' }}>
             {/* Public Option */}
             <div
               onClick={() => !privacyLoading && handleTogglePrivacy(false)}
@@ -626,7 +626,7 @@ export const SettingsPage: React.FC = () => {
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '1rem' }}>
             {/* Enabled Option */}
             <div
               onClick={() => !blurLoading && handleToggleBlurUnwatched(true)}
@@ -688,7 +688,7 @@ export const SettingsPage: React.FC = () => {
         {/* Section 5: Membership & Subscription Management */}
         <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem', marginBottom: '1rem' }}>
-            <div style={{ flex: 1, minWidth: '260px' }}>
+            <div style={{ flex: '1 1 220px', minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                 <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0, color: 'var(--text-primary)' }}>
                   <Star size={20} color="#f59e0b" fill="#f59e0b" />
@@ -999,7 +999,7 @@ export const SettingsPage: React.FC = () => {
               className="input-field"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              style={{ flex: 1, minWidth: '220px' }}
+              style={{ flex: '1 1 180px', minWidth: 0 }}
             />
             <button
               type="submit"
