@@ -94,6 +94,10 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
 
   const itemsCount = guide.items_count ?? (Array.isArray(guide.items) ? guide.items.length : 0);
   const creatorName = guide.creator_username || guide.creator || '';
+  const completedCount = guide.user_completed_count ?? 0;
+  const effectiveTotal = guide.user_effective_total ?? itemsCount;
+  const progressPct = guide.user_progress_percentage != null ? Math.round(guide.user_progress_percentage) : 0;
+  const progressBadgeText = `${completedCount}/${effectiveTotal} - ${progressPct}%`;
 
   return (
     <div
@@ -268,44 +272,37 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
           </span>
         )}
 
-        {(() => {
-          const completed = guide.user_completed_count ?? 0;
-          const total = guide.user_effective_total ?? itemsCount;
-          const pctRounded = guide.user_progress_percentage != null ? Math.round(guide.user_progress_percentage) : 0;
-          const badgeText = `${completed}/${total} - ${pctRounded}%`;
-          return (
-            <span
-              title={
-                language === 'es'
-                  ? `Tu progreso: ${badgeText}`
-                  : `Your progress: ${badgeText}`
-              }
-              style={{
-                position: 'absolute',
-                bottom: '6px',
-                right: '6px',
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                padding: '2px 7px',
-                borderRadius: '6px',
-                background:
-                  pctRounded >= 100
-                    ? guideAccent
-                    : 'rgba(15, 23, 42, 0.84)',
-                color:
-                  pctRounded >= 100
-                    ? guideAccentText
-                    : '#ffffff',
-                border: `1px solid ${guideAccent}`,
-                backdropFilter: 'blur(4px)',
-                zIndex: 2,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {badgeText}
-            </span>
-          );
-        })()}
+        <span
+          className="guide-progress-badge-desktop"
+          title={
+            language === 'es'
+              ? `Tu progreso: ${progressBadgeText}`
+              : `Your progress: ${progressBadgeText}`
+          }
+          style={{
+            position: 'absolute',
+            bottom: '6px',
+            right: '6px',
+            fontSize: '0.72rem',
+            fontWeight: 700,
+            padding: '2px 7px',
+            borderRadius: '6px',
+            background:
+              progressPct >= 100
+                ? guideAccent
+                : 'rgba(15, 23, 42, 0.84)',
+            color:
+              progressPct >= 100
+                ? guideAccentText
+                : '#ffffff',
+            border: `1px solid ${guideAccent}`,
+            backdropFilter: 'blur(4px)',
+            zIndex: 2,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {progressBadgeText}
+        </span>
       </div>
 
       <GuideMediaTypeBar mediaTypeCounts={guide.media_type_counts} language={language} />
@@ -361,27 +358,56 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
           </div>
         )}
 
-        {(showVisibility || showOwnerActions) && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, flexWrap: 'wrap' }}>
-              {showVisibility && (
-                <span
-                  className="home-mobile-only"
-                  style={{
-                    fontSize: '0.66rem',
-                    padding: '0.1rem 0.4rem',
-                    borderRadius: '4px',
-                    background: visibilityBg,
-                    color: visibilityColor,
-                    fontWeight: 700,
-                    lineHeight: 1.2,
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {visibilityLabel}
-                </span>
-              )}
-            </div>
+        <div
+          className={!showOwnerActions ? 'guide-mobile-badges-row' : undefined}
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, flexWrap: 'wrap' }}>
+            {showVisibility && (
+              <span
+                className="home-mobile-only"
+                style={{
+                  fontSize: '0.66rem',
+                  padding: '0.1rem 0.4rem',
+                  borderRadius: '4px',
+                  background: visibilityBg,
+                  color: visibilityColor,
+                  fontWeight: 700,
+                  lineHeight: 1.2,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {visibilityLabel}
+              </span>
+            )}
+            <span
+              className="guide-progress-badge-mobile"
+              title={
+                language === 'es'
+                  ? `Tu progreso: ${progressBadgeText}`
+                  : `Your progress: ${progressBadgeText}`
+              }
+              style={{
+                fontSize: '0.68rem',
+                fontWeight: 700,
+                padding: '0.1rem 0.45rem',
+                borderRadius: '5px',
+                background:
+                  progressPct >= 100
+                    ? guideAccent
+                    : 'rgba(15, 23, 42, 0.84)',
+                color:
+                  progressPct >= 100
+                    ? guideAccentText
+                    : '#ffffff',
+                border: `1px solid ${guideAccent}`,
+                lineHeight: 1.25,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {progressBadgeText}
+            </span>
+          </div>
 
           {showOwnerActions && (
             <div
@@ -428,8 +454,7 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
               </button>
             </div>
           )}
-          </div>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -953,8 +978,8 @@ export const Guides: React.FC = () => {
               </div>
               <p style={{ margin: 0, maxWidth: '420px', fontSize: '0.9rem' }}>
                 {language === 'es'
-                  ? 'Armá órdenes cronológicos, sagas o listas temáticas combinando películas, series, libros, cómics, anime y juegos.'
-                  : 'Build chronological orders, sagas, or themed lists combining movies, TV shows, books, comics, anime, and games.'}
+                  ? 'Armá órdenes cronológicos, sagas o listas temáticas combinando películas, series, anime, libros, cómics, mangas y juegos.'
+                  : 'Build chronological orders, sagas, or themed lists combining movies, TV shows, anime, books, comics, manga, and games.'}
               </p>
               <button
                 type="button"
@@ -1001,11 +1026,24 @@ export const Guides: React.FC = () => {
               {language === 'es' ? 'Cargando guías...' : 'Loading guides...'}
             </div>
           ) : popularGuides.length === 0 ? (
-            <div style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '3rem 1rem' }}>
-              <BookOpen size={40} style={{ opacity: 0.4, marginBottom: '0.75rem' }} />
-              <p style={{ margin: 0 }}>
+            <div
+              style={{
+                textAlign: 'center',
+                color: 'var(--text-secondary)',
+                padding: '3rem 1.5rem',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
+                borderRadius: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '0.85rem',
+              }}
+            >
+              <Trophy size={38} style={{ opacity: 0.5, color: 'var(--color-guide, #2DD4BF)' }} />
+              <div style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                 {language === 'es' ? 'Aún no hay guías públicas disponibles.' : 'No public guides available yet.'}
-              </p>
+              </div>
             </div>
           ) : (
             <div style={gridStyle}>
@@ -1031,11 +1069,24 @@ export const Guides: React.FC = () => {
               {language === 'es' ? 'Cargando guías...' : 'Loading guides...'}
             </div>
           ) : newGuides.length === 0 ? (
-            <div style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '3rem 1rem' }}>
-              <BookOpen size={40} style={{ opacity: 0.4, marginBottom: '0.75rem' }} />
-              <p style={{ margin: 0 }}>
+            <div
+              style={{
+                textAlign: 'center',
+                color: 'var(--text-secondary)',
+                padding: '3rem 1.5rem',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
+                borderRadius: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '0.85rem',
+              }}
+            >
+              <Clock size={38} style={{ opacity: 0.5, color: 'var(--color-guide, #2DD4BF)' }} />
+              <div style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                 {language === 'es' ? 'Aún no hay guías públicas disponibles.' : 'No public guides available yet.'}
-              </p>
+              </div>
             </div>
           ) : (
             <div style={gridStyle}>

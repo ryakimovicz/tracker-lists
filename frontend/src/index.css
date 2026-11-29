@@ -5292,5 +5292,25 @@ h1, h2, h3, h4, h5, h6 {
   gap: 0.6rem;
 }
 
+.guide-progress-badge-mobile,
+.guide-mobile-badges-row {
+  display: none !important;
+}
+
+@media (max-width: 768px) {
+  .guide-progress-badge-desktop {
+    display: none !important;
+  }
+
+  .guide-progress-badge-mobile {
+    display: inline-flex !important;
+    align-items: center;
+  }
+
+  .guide-mobile-badges-row {
+    display: flex !important;
+  }
+}
+
 
 

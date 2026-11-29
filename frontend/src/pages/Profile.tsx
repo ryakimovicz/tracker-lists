@@ -3901,6 +3901,7 @@ export const Profile: React.FC = () => {
             const badgeText = `${completed}/${total} - ${pctRounded}%`;
             return (
               <span
+                className="guide-progress-badge-desktop"
                 title={language === 'es'
                   ? `Tu progreso: ${badgeText}`
                   : `Your progress: ${badgeText}`}
@@ -3973,6 +3974,40 @@ export const Profile: React.FC = () => {
               </span>
             </div>
           )}
+
+          {(() => {
+            const completed = list.user_completed_count ?? 0;
+            const total = list.user_effective_total ?? guideItemsCount;
+            const pctRounded = list.user_progress_percentage != null ? Math.round(list.user_progress_percentage) : 0;
+            const badgeText = `${completed}/${total} - ${pctRounded}%`;
+            return (
+              <div className="guide-mobile-badges-row" style={{ alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <span
+                  className="guide-progress-badge-mobile"
+                  title={language === 'es'
+                    ? `Tu progreso: ${badgeText}`
+                    : `Your progress: ${badgeText}`}
+                  style={{
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    padding: '0.1rem 0.45rem',
+                    borderRadius: '5px',
+                    background: pctRounded >= 100
+                      ? guideAccent
+                      : 'rgba(15, 23, 42, 0.84)',
+                    color: pctRounded >= 100
+                      ? guideAccentText
+                      : '#ffffff',
+                    border: `1px solid ${guideAccent}`,
+                    lineHeight: 1.25,
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {badgeText}
+                </span>
+              </div>
+            );
+          })()}
 
           {!isSaved && isOwnProfile && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.5rem' }}>
