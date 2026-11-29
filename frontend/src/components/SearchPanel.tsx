@@ -116,7 +116,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   };
 
   return (
-    <div style={{
+    <div className="create-guide-search-panel" style={{
       display: 'flex', flexDirection: 'column',
       width: '100%', minWidth: '320px', maxWidth: '400px',
       height: '650px',
@@ -125,7 +125,8 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
       borderRadius: '8px',
       padding: '1rem',
       position: 'relative',
-      flexShrink: 0
+      flexShrink: 0,
+      boxSizing: 'border-box',
     }}>
       {canRemove && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.25rem' }}>
@@ -176,7 +177,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
           </form>
 
           {/* Category Tabs */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', borderBottom: '1px solid var(--border-color)', marginBottom: '0.5rem', paddingBottom: '0.5rem' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', borderBottom: '1px solid var(--border-color)', marginBottom: '0.6rem', paddingBottom: '0.6rem' }}>
               {sortFilterTabs([
                 { value: 'all', label: language === 'es' ? 'Todo' : 'All' },
                 { value: 'movie', label: language === 'es' ? 'Películas' : 'Movies' },
@@ -202,15 +203,15 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                       }
                     }}
                     style={{
-                      padding: '0.2rem 0.55rem', borderRadius: '15px', border: '1px solid',
+                      padding: '0.35rem 0.75rem', borderRadius: '999px', border: '1px solid',
                       borderColor: isSelected ? tabColor : 'var(--border-color)',
                       background: isSelected ? tabColor : 'transparent',
                       color: isSelected ? tabTextColor : 'var(--text-secondary)',
-                      cursor: 'pointer', fontWeight: 500, fontSize: '0.72rem', whiteSpace: 'nowrap',
-                      display: 'inline-flex', alignItems: 'center', gap: '0.35rem'
+                      cursor: 'pointer', fontWeight: 600, fontSize: '0.82rem', whiteSpace: 'nowrap',
+                      display: 'inline-flex', alignItems: 'center', gap: '0.4rem'
                     }}
                   >
-                    {getCategoryIcon(tab.value, { size: 12, color: isSelected ? tabTextColor : tabColor })}
+                    {getCategoryIcon(tab.value, { size: 14, color: isSelected ? tabTextColor : tabColor })}
                     <span>{tab.label}</span>
                   </button>
                 );

@@ -144,33 +144,69 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', alignItems: 'flex-start' }}>
-      <label style={{ fontSize: '0.9rem', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-        <ImageIcon size={15} color="#8b5cf6" /> {language === 'es' ? 'Portada' : 'Cover'}
-        <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.15rem 0.35rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
-          <Star size={10} fill="#f59e0b" />
-        </span>
-      </label>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+      <div
+        className="guide-bg-picker-group"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          height: '38px',
+          borderRadius: '10px',
+          border: '1px solid var(--border-color)',
+          background: 'var(--bg-tertiary)',
+          overflow: 'hidden',
+        }}
+      >
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="btn-secondary"
-          style={{ fontSize: '0.82rem', padding: '0.35rem 0.85rem' }}
-        >
-          {bannerUrl
+          className="guide-bg-picker-btn"
+          title={bannerUrl
             ? (language === 'es' ? 'Cambiar portada' : 'Change cover')
             : (language === 'es' ? 'Elegir portada' : 'Choose cover')}
+          aria-label={bannerUrl
+            ? (language === 'es' ? 'Cambiar portada' : 'Change cover')
+            : (language === 'es' ? 'Elegir portada' : 'Choose cover')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.4rem',
+            height: '100%',
+            padding: '0 0.75rem',
+            color: 'var(--text-primary)',
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+          }}
+        >
+          <ImageIcon size={17} color="#8b5cf6" />
+          <span style={{ fontSize: '0.62rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.1rem 0.3rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
+            <Star size={9} fill="#f59e0b" />
+          </span>
         </button>
         {bannerUrl && (
           <button
             type="button"
             onClick={() => onChange(null, null)}
-            className="btn-secondary"
-            style={{ fontSize: '0.82rem', padding: '0.35rem 0.75rem', color: '#ef4444' }}
+            className="guide-bg-picker-delete-btn"
+            title={language === 'es' ? 'Quitar portada' : 'Remove cover'}
+            aria-label={language === 'es' ? 'Quitar portada' : 'Remove cover'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '38px',
+              height: '100%',
+              padding: 0,
+              color: '#ef4444',
+              background: 'transparent',
+              border: 'none',
+              borderLeft: '1px solid var(--border-color)',
+              cursor: 'pointer',
+            }}
           >
-            {language === 'es' ? 'Quitar' : 'Remove'}
+            <Trash2 size={17} />
           </button>
         )}
       </div>

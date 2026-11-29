@@ -291,8 +291,9 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
             <Palette size={15} />
           )}
           <span>{language === 'es' ? 'Color' : 'Color'}</span>
-          <span style={{ fontSize: '0.62rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.1rem 0.3rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
+          <span style={{ fontSize: '0.62rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.1rem 0.35rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
             <Star size={9} fill="#f59e0b" />
+            Premium
           </span>
         </button>
         {renderPopover()}

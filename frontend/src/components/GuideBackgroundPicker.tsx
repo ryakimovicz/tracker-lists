@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
-import { Monitor, Star, Trash2, X } from 'lucide-react';
+import { Monitor, Star, Trash2 } from 'lucide-react';
 import { BackgroundSelectorModal } from './BackgroundSelectorModal';
 
 interface GuideBackgroundPickerProps {
@@ -55,11 +55,22 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
 
   if (compact) {
     return (
-      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+      <div
+        className="guide-bg-picker-group"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          height: '38px',
+          borderRadius: '10px',
+          border: '1px solid var(--border-color)',
+          background: 'var(--bg-tertiary)',
+          overflow: 'hidden',
+        }}
+      >
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="btn-secondary"
+          className="guide-bg-picker-btn"
           title={backgroundUrl
             ? (language === 'es' ? 'Cambiar fondo de la guía' : 'Change guide background')
             : (language === 'es' ? 'Elegir fondo de la guía' : 'Choose guide background')}
@@ -67,9 +78,14 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '0.45rem',
-            height: '38px',
-            padding: '0.4rem 0.85rem',
-            fontSize: '0.82rem'
+            height: '100%',
+            padding: '0 0.85rem',
+            fontSize: '0.82rem',
+            fontWeight: 600,
+            color: 'var(--text-primary)',
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
           }}
         >
           <Monitor size={15} color="#10b981" />
@@ -82,19 +98,24 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
           <button
             type="button"
             onClick={() => onChange(null)}
-            className="btn-secondary"
+            className="guide-bg-picker-delete-btn"
             title={language === 'es' ? 'Quitar fondo' : 'Remove background'}
+            aria-label={language === 'es' ? 'Quitar fondo' : 'Remove background'}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              height: '38px',
-              width: '34px',
+              height: '100%',
+              width: '36px',
               padding: 0,
-              color: '#ef4444'
+              color: '#ef4444',
+              background: 'transparent',
+              border: 'none',
+              borderLeft: '1px solid var(--border-color)',
+              cursor: 'pointer',
             }}
           >
-            <X size={15} />
+            <Trash2 size={15} />
           </button>
         )}
         {modalPortal}

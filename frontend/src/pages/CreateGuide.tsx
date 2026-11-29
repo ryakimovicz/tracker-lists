@@ -33,7 +33,12 @@ import {
   Sparkles,
   Compass,
   Image as ImageIcon,
-  Star
+  Star,
+  X,
+  ChevronDown,
+  ChevronRight,
+  SlidersHorizontal,
+  Check
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ProModal } from '../components/ProModal';
@@ -129,6 +134,190 @@ const AutoResizeTextarea: React.FC<AutoResizeTextareaProps> = ({
   );
 };
 
+const ElementActionBar: React.FC<{
+  checked: boolean;
+  checkboxDisabled: boolean;
+  onToggleSelect: () => void;
+  onCopy: () => void;
+  onCut: () => void;
+  onDelete: () => void;
+  selectTitle: string;
+  copyTitle: string;
+  cutTitle: string;
+  deleteTitle: string;
+}> = ({
+  checked,
+  checkboxDisabled,
+  onToggleSelect,
+  onCopy,
+  onCut,
+  onDelete,
+  selectTitle,
+  copyTitle,
+  cutTitle,
+  deleteTitle,
+}) => (
+  <div className="create-guide-action-bar">
+    <button
+      type="button"
+      disabled={checkboxDisabled}
+      onClick={onToggleSelect}
+      className={`create-guide-action-bar-btn create-guide-action-select ${checked ? 'is-checked' : ''}`}
+      title={selectTitle}
+      aria-label={selectTitle}
+      aria-pressed={checked}
+    >
+      <span className={`create-guide-custom-checkbox ${checked ? 'is-checked' : ''}`}>
+        {checked && <Check size={11} strokeWidth={3} />}
+      </span>
+    </button>
+    <button
+      type="button"
+      onClick={onCopy}
+      className="create-guide-action-bar-btn is-copy"
+      title={copyTitle}
+      aria-label={copyTitle}
+    >
+      <Copy size={14} />
+    </button>
+    <button
+      type="button"
+      onClick={onCut}
+      className="create-guide-action-bar-btn is-cut"
+      title={cutTitle}
+      aria-label={cutTitle}
+    >
+      <Scissors size={14} />
+    </button>
+    <button
+      type="button"
+      onClick={onDelete}
+      className="create-guide-action-bar-btn is-delete"
+      title={deleteTitle}
+      aria-label={deleteTitle}
+    >
+      <Trash2 size={14} />
+    </button>
+  </div>
+);
+
+const MobileBottomSheet: React.FC<{
+  onClose: () => void;
+  zIndex: number;
+  className?: string;
+  accentVars?: React.CSSProperties;
+  children: React.ReactNode;
+}> = ({ onClose, zIndex, className, accentVars, children }) => {
+  const [dragY, setDragY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const startYRef = useRef<number | null>(null);
+  const startTimeRef = useRef<number>(0);
+
+  const handleDragStart = (clientY: number) => {
+    startYRef.current = clientY;
+    startTimeRef.current = Date.now();
+    setIsDragging(true);
+  };
+
+  const handleDragMove = (clientY: number) => {
+    if (startYRef.current === null) return;
+    const delta = clientY - startYRef.current;
+    setDragY(delta > 0 ? delta : 0);
+  };
+
+  const handleDragEnd = () => {
+    if (startYRef.current === null) return;
+    const elapsed = Math.max(1, Date.now() - startTimeRef.current);
+    const velocity = dragY / elapsed; // px per ms
+    startYRef.current = null;
+    setIsDragging(false);
+    if (dragY > 85 || (dragY > 35 && velocity > 0.45)) {
+      onClose();
+    } else {
+      setDragY(0);
+    }
+  };
+
+  const backdropAlpha = Math.max(0.15, 0.58 * (1 - dragY / 360));
+
+  return createPortal(
+    <div
+      className="create-guide-sheet-backdrop"
+      onClick={onClose}
+      style={{
+        ...accentVars,
+        position: 'fixed',
+        inset: 0,
+        zIndex,
+        background: `rgba(0, 0, 0, ${backdropAlpha.toFixed(2)})`,
+        backdropFilter: 'blur(4px)',
+        WebkitBackdropFilter: 'blur(4px)',
+        display: 'flex',
+        alignItems: 'flex-end',
+        justifyContent: 'center',
+        transition: isDragging ? 'none' : 'background 0.2s ease',
+      }}
+    >
+      <div
+        className={className}
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: '100%',
+          maxWidth: '460px',
+          background: 'color-mix(in srgb, var(--bg-card-solid, var(--bg-primary)) 86%, transparent)',
+          backdropFilter: 'blur(18px)',
+          WebkitBackdropFilter: 'blur(18px)',
+          border: '1px solid var(--border-color)',
+          borderBottom: 'none',
+          borderRadius: '18px 18px 0 0',
+          padding: '0 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px)) 1rem',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.85rem',
+          boxShadow: '0 -12px 36px rgba(0, 0, 0, 0.5)',
+          transform: `translateY(${dragY}px)`,
+          transition: isDragging ? 'none' : 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
+          willChange: 'transform',
+        }}
+      >
+        {/* Drag Handle Zone */}
+        <div
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            handleDragStart(e.clientY);
+          }}
+          onPointerMove={(e) => {
+            if (isDragging) handleDragMove(e.clientY);
+          }}
+          onPointerUp={handleDragEnd}
+          onPointerCancel={handleDragEnd}
+          style={{
+            padding: '0.75rem 0 0.35rem 0',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            cursor: isDragging ? 'grabbing' : 'grab',
+            touchAction: 'none',
+            userSelect: 'none',
+          }}
+        >
+          <div
+            style={{
+              width: '44px',
+              height: '4.5px',
+              borderRadius: '999px',
+              background: 'color-mix(in srgb, var(--text-secondary) 45%, transparent)',
+            }}
+          />
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body
+  );
+};
+
 const PasteZone = ({ 
   targetId, 
   index, 
@@ -153,6 +342,7 @@ const PasteZone = ({
 
   return (
     <div 
+      className={`create-guide-paste-zone ${isHovered ? 'is-hovered' : ''} ${indent ? 'is-indented' : ''}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onClick={() => handlePaste(actionTargetType, targetId, index)}
@@ -172,7 +362,19 @@ const PasteZone = ({
         border: isHovered ? '1px dashed var(--accent-primary)' : '1px solid transparent'
       }}
     >
-      {isHovered && <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--accent-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}><ClipboardPaste size={14} /> {label}</span>}
+      <span
+        className="create-guide-paste-label"
+        style={{
+          fontSize: '0.8rem',
+          fontWeight: 600,
+          color: 'var(--accent-primary)',
+          display: isHovered ? 'flex' : 'none',
+          alignItems: 'center',
+          gap: '0.4rem'
+        }}
+      >
+        <ClipboardPaste size={14} /> {label}
+      </span>
     </div>
   );
 };
@@ -194,14 +396,14 @@ const InsertZone = ({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       style={{
-        height: isHovered ? '36px' : '18px',
+        height: isHovered ? '46px' : '22px',
         width: '100%',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         position: 'relative',
         transition: 'all 0.18s ease',
-        margin: '2px 0'
+        margin: '4px 0'
       }}
     >
       <div
@@ -255,21 +457,22 @@ const InsertZone = ({
             onMouseEnter={() => setHoveredBtn('section')}
             onMouseLeave={() => setHoveredBtn(null)}
             style={{
-              fontSize: '0.75rem',
-              padding: '0.2rem 0.6rem',
+              fontSize: '0.86rem',
+              fontWeight: 600,
+              padding: '0.45rem 1.05rem',
               display: 'flex',
               alignItems: 'center',
-              gap: '0.3rem',
+              gap: '0.38rem',
               borderRadius: '999px',
-              border: '1px solid var(--accent-primary)',
+              border: '1.5px solid var(--accent-primary)',
               boxShadow: hoveredBtn === 'section' ? '0 0 0 1px var(--accent-primary)' : 'none',
-              background: 'transparent',
+              background: 'color-mix(in srgb, var(--accent-primary) 10%, transparent)',
               color: 'var(--accent-primary)',
               cursor: 'pointer',
               transition: 'all 0.15s ease'
             }}
           >
-            <Plus size={12} /> {language === 'es' ? 'Sección' : 'Section'}
+            <Plus size={15} /> {language === 'es' ? 'Sección' : 'Section'}
           </button>
           <button
             type="button"
@@ -277,20 +480,21 @@ const InsertZone = ({
             onMouseEnter={() => setHoveredBtn('block')}
             onMouseLeave={() => setHoveredBtn(null)}
             style={{
-              fontSize: '0.75rem',
-              padding: '0.2rem 0.6rem',
+              fontSize: '0.86rem',
+              fontWeight: 600,
+              padding: '0.45rem 1.05rem',
               display: 'flex',
               alignItems: 'center',
-              gap: '0.3rem',
+              gap: '0.38rem',
               borderRadius: '999px',
-              border: `1px solid ${hoveredBtn === 'block' ? 'var(--text-primary)' : 'var(--border-color)'}`,
-              background: 'transparent',
+              border: `1.5px solid ${hoveredBtn === 'block' ? 'var(--text-primary)' : 'var(--border-color)'}`,
+              background: 'var(--bg-tertiary)',
               color: hoveredBtn === 'block' ? 'var(--text-primary)' : 'var(--text-secondary)',
               cursor: 'pointer',
               transition: 'all 0.15s ease'
             }}
           >
-            <Plus size={12} /> {language === 'es' ? 'Bloque' : 'Block'}
+            <Plus size={15} /> {language === 'es' ? 'Bloque' : 'Block'}
           </button>
         </div>
       )}
@@ -313,9 +517,9 @@ const SubblockInsertZone = ({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => { setIsHovered(false); setIsBtnHovered(false); }}
       style={{
-        height: isHovered ? '36px' : '18px',
+        height: isHovered ? '46px' : '22px',
         width: '100%',
-        marginTop: '0.35rem',
+        marginTop: '0.45rem',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -367,20 +571,21 @@ const SubblockInsertZone = ({
           style={{
             position: 'relative',
             zIndex: 1,
-            fontSize: '0.75rem',
-            padding: '0.2rem 0.6rem',
+            fontSize: '0.86rem',
+            fontWeight: 600,
+            padding: '0.45rem 1.05rem',
             display: 'flex',
             alignItems: 'center',
-            gap: '0.3rem',
+            gap: '0.38rem',
             borderRadius: '999px',
-            border: `1px solid ${isBtnHovered ? 'var(--text-primary)' : 'var(--border-color)'}`,
-            background: 'transparent',
+            border: `1.5px solid ${isBtnHovered ? 'var(--text-primary)' : 'var(--border-color)'}`,
+            background: 'var(--bg-tertiary)',
             color: isBtnHovered ? 'var(--text-primary)' : 'var(--text-secondary)',
             cursor: 'pointer',
             transition: 'all 0.15s ease'
           }}
         >
-          <Plus size={12} /> {language === 'es' ? 'Subbloque' : 'Subblock'}
+          <Plus size={15} /> {language === 'es' ? 'Subbloque' : 'Subblock'}
         </button>
       )}
     </div>
@@ -423,6 +628,45 @@ export const CreateGuide: React.FC = () => {
   // Real-time search modal states (inside editor)
   const [searchTarget, setSearchTarget] = useState<{ elementId: string; subblockId?: string } | null>(null);
   const [searchPanels, setSearchPanels] = useState<string[]>(['initial']); // array of panel IDs
+  const [activeSearchPanelId, setActiveSearchPanelId] = useState<string>('initial');
+
+  // Hide/show top toolbar on scroll down/up
+  const [toolbarVisible, setToolbarVisible] = useState(true);
+  const lastScrollYRef = useRef(0);
+
+  // Collapse/expand state for sections, blocks, and subblocks
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
+  const toggleCollapse = (id: string) => {
+    setCollapsedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  // Mobile Guide Settings bottom-sheet state (Fondo, Color, Visibilidad)
+  const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
+
+  // Mobile Importance bottom-sheet state (synced with ?imp=1 so Back button closes it)
+  const [importanceSheet, setImportanceSheet] = useState<{
+    title: string;
+    value: number | null;
+    allowNone: boolean;
+    onSelect: (val: number | null) => void;
+  } | null>(null);
+
+  const getImportanceOptionLabel = (rank: number | null | undefined, allowNone = false) => {
+    if (!rank) return allowNone ? (language === 'es' ? 'Sin importancia' : 'No importance') : `3 - ${language === 'es' ? 'Recomendado' : 'Recommended'}`;
+    switch (rank) {
+      case 1: return `1 - ${language === 'es' ? 'Extra' : 'Extra'}`;
+      case 2: return `2 - ${language === 'es' ? 'Opcional' : 'Optional'}`;
+      case 3: return `3 - ${language === 'es' ? 'Recomendado' : 'Recommended'}`;
+      case 4: return `4 - ${language === 'es' ? 'Importante' : 'Important'}`;
+      case 5: return `5 - ${language === 'es' ? 'Esencial' : 'Essential'}`;
+      default: return `${rank}`;
+    }
+  };
 
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null);
   const [selectedElements, setSelectedElements] = useState<SelectedElementsState>({ parentId: null, type: null, ids: [] });
@@ -467,8 +711,81 @@ export const CreateGuide: React.FC = () => {
     if (searchParams.get('addWork') !== '1' && searchTarget) {
       setSearchTarget(null);
       setSearchPanels(['initial']);
+      setActiveSearchPanelId('initial');
     }
   }, [searchParams]);
+
+  // Lock background page scroll while Add Work modal, Importance sheet, or Mobile Settings sheet is open
+  useEffect(() => {
+    if (!searchTarget && !importanceSheet && !mobileSettingsOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [searchTarget, importanceSheet, mobileSettingsOpen]);
+
+  // Sync ?guideOpts=1 query param with mobileSettingsOpen so Back button closes it
+  useEffect(() => {
+    const hasOpts = searchParams.get('guideOpts') === '1';
+    if (mobileSettingsOpen && !hasOpts) {
+      const next = new URLSearchParams(searchParams);
+      next.set('guideOpts', '1');
+      setSearchParams(next);
+    } else if (!mobileSettingsOpen && hasOpts) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('guideOpts');
+      setSearchParams(next, { replace: true });
+    }
+  }, [mobileSettingsOpen]);
+
+  useEffect(() => {
+    if (searchParams.get('guideOpts') !== '1' && mobileSettingsOpen) {
+      setMobileSettingsOpen(false);
+    }
+  }, [searchParams]);
+
+  // Sync ?imp=1 query param with importanceSheet so browser/device Back closes it
+  useEffect(() => {
+    const hasImp = searchParams.get('imp') === '1';
+    if (importanceSheet && !hasImp) {
+      const next = new URLSearchParams(searchParams);
+      next.set('imp', '1');
+      setSearchParams(next);
+    } else if (!importanceSheet && hasImp) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('imp');
+      setSearchParams(next, { replace: true });
+    }
+  }, [importanceSheet]);
+
+  useEffect(() => {
+    if (searchParams.get('imp') !== '1' && importanceSheet) {
+      setImportanceSheet(null);
+    }
+  }, [searchParams]);
+
+  // Auto-hide toolbar when scrolling down, show when scrolling up or near top
+  useEffect(() => {
+    lastScrollYRef.current = window.scrollY || 0;
+    const handleScroll = () => {
+      const currentY = window.scrollY || 0;
+      const delta = currentY - lastScrollYRef.current;
+      if (currentY <= 40) {
+        setToolbarVisible(true);
+      } else if (delta > 10 && currentY > 120) {
+        setToolbarVisible(false);
+      } else if (delta < -10) {
+        setToolbarVisible(true);
+      }
+      lastScrollYRef.current = currentY;
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   useEffect(() => {
     const secCover = searchParams.get('secCover');
@@ -1859,28 +2176,33 @@ export const CreateGuide: React.FC = () => {
 
       {successMsg && createPortal(
         <div
+          className="create-guide-toast"
           style={{
             position: 'fixed',
             bottom: '1.5rem',
             left: '50%',
             transform: 'translateX(-50%)',
-            zIndex: 2000,
-            background: 'rgba(15, 23, 42, 0.95)',
-            border: '1px solid rgba(16, 185, 129, 0.5)',
+            zIndex: 2500,
+            background: 'rgba(15, 23, 42, 0.96)',
+            border: '1px solid rgba(16, 185, 129, 0.55)',
             color: '#10b981',
             padding: '0.6rem 1.15rem',
             borderRadius: '999px',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
             display: 'flex',
             alignItems: 'center',
+            justifyContent: 'center',
             gap: '0.45rem',
             fontSize: '0.88rem',
             fontWeight: 600,
             pointerEvents: 'none',
-            whiteSpace: 'nowrap'
+            width: 'max-content',
+            maxWidth: 'calc(100vw - 2rem)',
+            boxSizing: 'border-box',
+            textAlign: 'center',
           }}
         >
-          <CheckCircle size={16} />
+          <CheckCircle size={16} style={{ flexShrink: 0 }} />
           <span>{successMsg}</span>
         </div>,
         document.body
@@ -2099,7 +2421,7 @@ export const CreateGuide: React.FC = () => {
 
           {/* Editor Header Tools */}
           <div
-            className="glass-card create-guide-toolbar"
+            className={`glass-card create-guide-toolbar ${!toolbarVisible && !pointerDrag ? 'is-toolbar-hidden' : ''}`}
             style={{
               opacity: (pointerDrag || guide?.can_edit === false) ? 0.75 : 1,
               pointerEvents: (pointerDrag || guide?.can_edit === false) ? 'none' : 'auto',
@@ -2107,7 +2429,87 @@ export const CreateGuide: React.FC = () => {
             }}
           >
 
-            {/* Top Row: Auto-save status & Main Actions (Appearance, Visibility, View Guide, Publish Changes) */}
+            {/* Mobile Compact 1-Row Bar */}
+            <div className="create-guide-toolbar-mobile-bar">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0, flex: 1 }}>
+                <button
+                  type="button"
+                  onClick={() => setMobileSettingsOpen(true)}
+                  className="btn-secondary"
+                  title={language === 'es' ? 'Ajustes de la guía' : 'Guide settings'}
+                  aria-label={language === 'es' ? 'Ajustes de la guía' : 'Guide settings'}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: '38px',
+                    height: '38px',
+                    padding: 0,
+                    borderRadius: '10px',
+                    flexShrink: 0,
+                  }}
+                >
+                  <SlidersHorizontal size={17} />
+                </button>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {isAutoSaving
+                    ? (language === 'es' ? 'Guardando...' : 'Saving...')
+                    : lastSavedTime
+                      ? (language === 'es' ? `Guardado ${lastSavedTime}` : `Saved ${lastSavedTime}`)
+                      : null}
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                {guide && (() => {
+                  const isPublished = guide.visibility !== 'draft';
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => isPublished && navigate(`/guide/${guide.id}`)}
+                      disabled={!isPublished}
+                      className="btn-secondary"
+                      title={isPublished ? (language === 'es' ? 'Ver guía' : 'View guide') : (language === 'es' ? 'La guía debe estar publicada para poder verla' : 'The guide must be published to view it')}
+                      aria-label={language === 'es' ? 'Ver guía' : 'View guide'}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '38px',
+                        height: '38px',
+                        padding: 0,
+                        borderRadius: '10px',
+                        opacity: isPublished ? 1 : 0.45,
+                        cursor: isPublished ? 'pointer' : 'not-allowed',
+                      }}
+                    >
+                      <Eye size={17} />
+                    </button>
+                  );
+                })()}
+                <button
+                  type="button"
+                  onClick={handlePublishGuide}
+                  disabled={isSubmitting}
+                  className="btn-primary create-guide-mobile-publish-btn"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.4rem',
+                    height: '38px',
+                    padding: '0 1rem',
+                    borderRadius: '10px',
+                    fontSize: '0.86rem',
+                    fontWeight: 600,
+                  }}
+                >
+                  <Save size={15} />
+                  <span>{isSubmitting ? '...' : language === 'es' ? 'Publicar' : 'Publish'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Top Row (Desktop): Auto-save status & Main Actions (Appearance, Visibility, View Guide, Publish Changes) */}
             <div className="create-guide-toolbar-row">
               {/* Left: Auto-save status indicator */}
               <div className="create-guide-toolbar-left">
@@ -2126,24 +2528,28 @@ export const CreateGuide: React.FC = () => {
 
               {/* Right: Target visibility selector, Guide Appearance, View Guide & Publish action */}
               <div className="create-guide-toolbar-actions">
-                <GuideBackgroundPicker
-                  backgroundUrl={backgroundUrl}
-                  onChange={(url) => setBackgroundUrl(url)}
-                  currentUser={currentUser}
-                  language={language}
-                  compact
-                />
-                <GuideAccentColorPicker
-                  accentColor={accentColor}
-                  onChange={(colorId) => {
-                    hasUserPickedAccentRef.current = true;
-                    setAccentColor(colorId);
-                  }}
-                  currentUser={currentUser}
-                  language={language}
-                  compact
-                  onRequirePro={() => setShowProModal(true)}
-                />
+                <div className="create-guide-toolbar-appearance">
+                  <GuideBackgroundPicker
+                    backgroundUrl={backgroundUrl}
+                    onChange={(url) => setBackgroundUrl(url)}
+                    currentUser={currentUser}
+                    language={language}
+                    compact
+                  />
+                  <GuideAccentColorPicker
+                    accentColor={accentColor}
+                    onChange={(colorId) => {
+                      hasUserPickedAccentRef.current = true;
+                      setAccentColor(colorId);
+                    }}
+                    currentUser={currentUser}
+                    language={language}
+                    compact
+                    onRequirePro={() => setShowProModal(true)}
+                  />
+                </div>
+
+                {/* Desktop compact visibility select */}
                 <select
                   className="input-field create-guide-visibility-select"
                   value={guide?.section_descriptions?.intended_visibility || 'public'}
@@ -2167,33 +2573,75 @@ export const CreateGuide: React.FC = () => {
                   <option value="private" disabled={!canCreatePrivateGuides(currentUser)}>{language === 'es' ? 'Privada' : 'Private'}</option>
                 </select>
 
-                {guide && (() => {
-                  const isPublished = guide.visibility !== 'draft';
-                  return (
-                    <button
-                      type="button"
-                      onClick={() => isPublished && navigate(`/guide/${guide.id}`)}
-                      disabled={!isPublished}
-                      className="btn-secondary create-guide-view-btn"
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.45rem',
-                        height: '38px',
-                        padding: '0.5rem 0.9rem',
-                        fontSize: '0.84rem',
-                        opacity: isPublished ? 1 : 0.45,
-                        cursor: isPublished ? 'pointer' : 'not-allowed'
-                      }}
-                      title={isPublished ? (language === 'es' ? 'Ver guía' : 'View guide') : (language === 'es' ? 'La guía debe estar publicada para poder verla' : 'The guide must be published to view it')}
-                    >
-                      <Eye size={16} /> <span>{language === 'es' ? 'Ver Guía' : 'View Guide'}</span>
-                    </button>
-                  );
-                })()}
-                <button onClick={handlePublishGuide} disabled={isSubmitting} className="btn-primary create-guide-publish-btn" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem', padding: '0.5rem 1.15rem', height: '38px', fontSize: '0.85rem' }}>
-                  <Save size={16} /> <span>{isSubmitting ? '...' : language === 'es' ? 'Publicar' : 'Publish'}</span>
-                </button>
+                {/* Mobile segmented visibility selector */}
+                <div className="create-guide-toolbar-visibility-mobile" role="radiogroup" aria-label={language === 'es' ? 'Visibilidad' : 'Visibility'}>
+                  {([
+                    { value: 'public', label: language === 'es' ? 'Pública' : 'Public', locked: false },
+                    { value: 'unlisted', label: language === 'es' ? 'No Listada' : 'Unlisted', locked: !canCreatePrivateGuides(currentUser) },
+                    { value: 'private', label: language === 'es' ? 'Privada' : 'Private', locked: !canCreatePrivateGuides(currentUser) },
+                  ] as const).map((opt) => {
+                    const currentVis = guide?.section_descriptions?.intended_visibility || 'public';
+                    const isActive = currentVis === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        className={`create-guide-visibility-option ${isActive ? 'active' : ''}`}
+                        onClick={() => {
+                          if (opt.locked) {
+                            setShowProModal(true);
+                            return;
+                          }
+                          setGuide((prev: any) => {
+                            if (!prev) return null;
+                            return {
+                              ...prev,
+                              section_descriptions: {
+                                ...prev.section_descriptions,
+                                intended_visibility: opt.value
+                              }
+                            };
+                          });
+                        }}
+                        style={{ opacity: opt.locked ? 0.65 : 1 }}
+                      >
+                        <span>{opt.label}</span>
+                        {opt.locked && <Lock size={11} style={{ marginLeft: '0.25rem', flexShrink: 0 }} />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="create-guide-toolbar-cta-row">
+                  {guide && (() => {
+                    const isPublished = guide.visibility !== 'draft';
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => isPublished && navigate(`/guide/${guide.id}`)}
+                        disabled={!isPublished}
+                        className="btn-secondary create-guide-view-btn"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '0.45rem',
+                          height: '38px',
+                          padding: '0.5rem 0.9rem',
+                          fontSize: '0.84rem',
+                          opacity: isPublished ? 1 : 0.45,
+                          cursor: isPublished ? 'pointer' : 'not-allowed'
+                        }}
+                        title={isPublished ? (language === 'es' ? 'Ver guía' : 'View guide') : (language === 'es' ? 'La guía debe estar publicada para poder verla' : 'The guide must be published to view it')}
+                      >
+                        <Eye size={16} /> <span>{language === 'es' ? 'Ver Guía' : 'View Guide'}</span>
+                      </button>
+                    );
+                  })()}
+                  <button onClick={handlePublishGuide} disabled={isSubmitting} className="btn-primary create-guide-publish-btn" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem', padding: '0.5rem 1.15rem', height: '38px', fontSize: '0.85rem' }}>
+                    <Save size={16} /> <span>{isSubmitting ? '...' : language === 'es' ? 'Publicar' : 'Publish'}</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -2353,6 +2801,11 @@ export const CreateGuide: React.FC = () => {
                   if (element.type === 'section') {
                     const isSectionCut = clipboard && clipboard.action === 'cut' && clipboard.type === 'section' && clipboard.items.some((i: any) => i.sourceId === element.id || i.id === element.id || i.data?.id === element.id || (i.sourceIds && i.sourceIds.includes(element.id)));
                     const isSectionCutActive = clipboard && clipboard.action === 'cut' && clipboard.type === 'section';
+                    const isSectionCollapsed = collapsedIds.has(element.id);
+                    let sectionBlockCount = 0;
+                    for (let bi = index + 1; bi < docFlow.length && docFlow[bi].type !== 'section'; bi++) {
+                      if (docFlow[bi].type === 'block') sectionBlockCount++;
+                    }
 
                     return (
                       <React.Fragment key={element.id}>
@@ -2418,91 +2871,126 @@ export const CreateGuide: React.FC = () => {
                         
                         {/* Top row: Left-aligned control actions */}
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: '0.5rem' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                            <input 
-                              type="checkbox" 
-                              disabled={selectedElements.ids.length > 0 && (selectedElements.type !== 'section' || selectedElements.parentId !== null)} 
-                              checked={selectedElements.type === 'section' && selectedElements.ids.includes(element.id)} 
-                              onChange={() => toggleSelection('section', element.id)} 
-                              style={{ transform: 'scale(1.15)', cursor: 'pointer', marginRight: '0.25rem' }} 
-                              title={language === 'es' ? 'Seleccionar sección' : 'Select section'}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                            <ElementActionBar
+                              checked={selectedElements.type === 'section' && selectedElements.ids.includes(element.id)}
+                              checkboxDisabled={selectedElements.ids.length > 0 && (selectedElements.type !== 'section' || selectedElements.parentId !== null)}
+                              onToggleSelect={() => toggleSelection('section', element.id)}
+                              onCopy={() => handleCopy('section', element)}
+                              onCut={() => handleCut('section', element, element.id)}
+                              onDelete={() => removeDocElement(element.id)}
+                              selectTitle={language === 'es' ? 'Seleccionar sección' : 'Select section'}
+                              copyTitle={language === 'es' ? 'Copiar sección' : 'Copy section'}
+                              cutTitle={language === 'es' ? 'Cortar sección' : 'Cut section'}
+                              deleteTitle={language === 'es' ? 'Eliminar sección' : 'Delete section'}
                             />
-                            <button 
-                              type="button" 
-                              onClick={() => handleCopy('section', element)} 
-                              className="btn-secondary" 
-                              style={{ padding: '0.2rem 0.35rem', border: 'none', background: 'transparent', color: 'var(--accent-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                              title={language === 'es' ? 'Copiar sección' : 'Copy section'}
-                            >
-                              <Copy size={15} />
-                            </button>
-                            <button 
-                              type="button" 
-                              onClick={() => handleCut('section', element, element.id)} 
-                              className="btn-secondary" 
-                              style={{ padding: '0.2rem 0.35rem', border: 'none', background: 'transparent', color: '#f59e0b', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                              title={language === 'es' ? 'Cortar sección' : 'Cut section'}
-                            >
-                              <Scissors size={15} />
-                            </button>
-                            <button 
-                              type="button" 
-                              onClick={() => removeDocElement(element.id)} 
-                              className="btn-secondary" 
-                              style={{ padding: '0.2rem 0.35rem', border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                              title={language === 'es' ? 'Eliminar sección' : 'Delete section'}
-                            >
-                              <Trash2 size={15} />
-                            </button>
                             {clipboard && (clipboard.type === 'block' || clipboard.type === 'subblock') && (
-                              <button onClick={() => handlePaste('section', element.id)} className="btn-primary" style={{ padding: '0.2rem 0.5rem', marginLeft: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.2rem', fontSize: '0.8rem' }}>
+                              <button onClick={() => handlePaste('section', element.id)} className="btn-primary" style={{ padding: '0.2rem 0.55rem', display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.8rem', height: '30px', borderRadius: '8px' }}>
                                 <ClipboardPaste size={13} /> {language === 'es' ? 'Pegar' : 'Paste'}
                               </button>
                             )}
                           </div>
                           
-                          {isSectionCutActive && !isSectionCut && (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                              <button 
-                                type="button" 
-                                onClick={() => handlePasteSection(element.id, 'before')} 
-                                className="btn-primary" 
-                                style={{ padding: '0.25rem 0.6rem', display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem' }}
-                              >
-                                <ClipboardPaste size={13} /> {language === 'es' ? 'Pegar antes' : 'Paste before'}
-                              </button>
-                              <button 
-                                type="button" 
-                                onClick={() => handlePasteSection(element.id, 'after')} 
-                                className="btn-primary" 
-                                style={{ padding: '0.25rem 0.6rem', display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem' }}
-                              >
-                                <ClipboardPaste size={13} /> {language === 'es' ? 'Pegar después' : 'Paste after'}
-                              </button>
-                            </div>
-                          )}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            {isSectionCutActive && !isSectionCut && (
+                              <>
+                                <button 
+                                  type="button" 
+                                  onClick={() => handlePasteSection(element.id, 'before')} 
+                                  className="btn-primary" 
+                                  style={{ padding: '0.25rem 0.6rem', display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem' }}
+                                >
+                                  <ClipboardPaste size={13} /> {language === 'es' ? 'Pegar antes' : 'Paste before'}
+                                </button>
+                                <button 
+                                  type="button" 
+                                  onClick={() => handlePasteSection(element.id, 'after')} 
+                                  className="btn-primary" 
+                                  style={{ padding: '0.25rem 0.6rem', display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem' }}
+                                >
+                                  <ClipboardPaste size={13} /> {language === 'es' ? 'Pegar después' : 'Paste after'}
+                                </button>
+                              </>
+                            )}
+                            {isSectionCollapsed && sectionBlockCount > 0 && (
+                              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '999px', padding: '0.12rem 0.5rem', whiteSpace: 'nowrap' }}>
+                                {sectionBlockCount} {sectionBlockCount === 1 ? (language === 'es' ? 'bloque' : 'block') : (language === 'es' ? 'bloques' : 'blocks')}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => toggleCollapse(element.id)}
+                              className="create-guide-collapse-btn"
+                              title={isSectionCollapsed ? (language === 'es' ? 'Expandir sección' : 'Expand section') : (language === 'es' ? 'Contraer sección' : 'Collapse section')}
+                              aria-label={isSectionCollapsed ? (language === 'es' ? 'Expandir sección' : 'Expand section') : (language === 'es' ? 'Contraer sección' : 'Collapse section')}
+                            >
+                              {isSectionCollapsed ? <ChevronRight size={17} /> : <ChevronDown size={17} />}
+                            </button>
+                          </div>
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        {!isSectionCollapsed && (
+                        <>
+                        <div
+                          className="guide-bg-picker-group"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            alignSelf: 'flex-start',
+                            height: '34px',
+                            borderRadius: '9px',
+                            border: '1px solid var(--border-color)',
+                            background: 'var(--bg-tertiary)',
+                            overflow: 'hidden',
+                          }}
+                        >
                           <button
                             type="button"
                             onClick={() => setSectionBannerTargetId(element.id)}
-                            className="btn-secondary"
-                            style={{ fontSize: '0.75rem', padding: '0.2rem 0.6rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-                          >
-                            <ImageIcon size={13} />
-                            {element.banner_url
-                              ? (language === 'es' ? 'Cambiar portada' : 'Change cover')
+                            className="guide-bg-picker-btn"
+                            title={element.banner_url
+                              ? (language === 'es' ? 'Cambiar portada de sección' : 'Change section cover')
                               : (language === 'es' ? 'Portada de sección' : 'Section cover')}
+                            aria-label={element.banner_url
+                              ? (language === 'es' ? 'Cambiar portada de sección' : 'Change section cover')
+                              : (language === 'es' ? 'Portada de sección' : 'Section cover')}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              width: '36px',
+                              height: '100%',
+                              padding: 0,
+                              color: '#8b5cf6',
+                              background: 'transparent',
+                              border: 'none',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <ImageIcon size={17} />
                           </button>
                           {element.banner_url && (
                             <button
                               type="button"
                               onClick={() => updateDocElement(element.id, { banner_url: null })}
-                              className="btn-secondary"
-                              style={{ fontSize: '0.75rem', padding: '0.2rem 0.6rem', color: '#ef4444' }}
+                              className="guide-bg-picker-delete-btn"
+                              title={language === 'es' ? 'Quitar portada' : 'Remove cover'}
+                              aria-label={language === 'es' ? 'Quitar portada' : 'Remove cover'}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                width: '36px',
+                                height: '100%',
+                                padding: 0,
+                                color: '#ef4444',
+                                background: 'transparent',
+                                border: 'none',
+                                borderLeft: '1px solid var(--border-color)',
+                                cursor: 'pointer',
+                              }}
                             >
-                              {language === 'es' ? 'Quitar' : 'Remove'}
+                              <Trash2 size={17} />
                             </button>
                           )}
                         </div>
@@ -2511,6 +2999,8 @@ export const CreateGuide: React.FC = () => {
                           <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
                             <img src={element.banner_url} alt={element.title || 'Section cover'} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                           </div>
+                        )}
+                        </>
                         )}
 
                         {/* Title Row with Drag Handle at Left */}
@@ -2559,14 +3049,16 @@ export const CreateGuide: React.FC = () => {
                         </div>
 
                         {/* Description Input */}
-                        <AutoResizeTextarea
-                          minRows={1}
-                          value={element.description}
-                          onChange={(e) => updateDocElement(element.id, { description: e.target.value })}
-                          className="create-guide-inline-textarea"
-                          style={{ fontSize: '0.94rem', color: 'var(--text-secondary)', fontStyle: 'italic', lineHeight: 1.5 }}
-                          placeholder={language === 'es' ? 'Escribe la descripción de esta sección...' : 'Write description for this section...'}
-                        />
+                        {!isSectionCollapsed && (
+                          <AutoResizeTextarea
+                            minRows={1}
+                            value={element.description}
+                            onChange={(e) => updateDocElement(element.id, { description: e.target.value })}
+                            className="create-guide-inline-textarea"
+                            style={{ fontSize: '0.94rem', color: 'var(--text-secondary)', fontStyle: 'italic', lineHeight: 1.5 }}
+                            placeholder={language === 'es' ? 'Escribe la descripción de esta sección...' : 'Write description for this section...'}
+                          />
+                        )}
                       </div>
 
                       {/* Animated Drop Slot after section (when dragging a section) */}
@@ -2607,6 +3099,19 @@ export const CreateGuide: React.FC = () => {
                     if (pointerDrag?.dragType === 'section' || isSectionCutting) {
                       return null;
                     }
+                    // Hide blocks belonging to a collapsed section (unless dragging/pasting a block)
+                    let owningSectionId: string | null = null;
+                    for (let si = index - 1; si >= 0; si--) {
+                      if (docFlow[si].type === 'section') {
+                        owningSectionId = docFlow[si].id;
+                        break;
+                      }
+                    }
+                    if (owningSectionId && collapsedIds.has(owningSectionId) && !pointerDrag && !clipboard) {
+                      return null;
+                    }
+                    const isBlockCollapsed = collapsedIds.has(element.id);
+                    const blockTotalWorks = (element.items || []).length + (element.subblocks || []).reduce((acc, s) => acc + (s.items || []).length, 0);
                     return (
                       <React.Fragment key={element.id}>
                         {rootPasteZone}
@@ -2657,55 +3162,48 @@ export const CreateGuide: React.FC = () => {
                             
                             {/* Top row: Left-aligned control actions */}
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: '0.4rem' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                                <input 
-                                  type="checkbox" 
-                                  disabled={selectedElements.ids.length > 0 && (selectedElements.type !== 'block' || selectedElements.parentId !== null)} 
-                                  checked={selectedElements.type === 'block' && selectedElements.ids.includes(element.id)} 
-                                  onChange={() => toggleSelection('block', element.id)} 
-                                  style={{ transform: 'scale(1.15)', cursor: 'pointer', marginRight: '0.25rem' }} 
-                                  title={language === 'es' ? 'Seleccionar bloque' : 'Select block'}
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                <ElementActionBar
+                                  checked={selectedElements.type === 'block' && selectedElements.ids.includes(element.id)}
+                                  checkboxDisabled={selectedElements.ids.length > 0 && (selectedElements.type !== 'block' || selectedElements.parentId !== null)}
+                                  onToggleSelect={() => toggleSelection('block', element.id)}
+                                  onCopy={() => handleCopy('block', element)}
+                                  onCut={() => handleCut('block', element, element.id)}
+                                  onDelete={() => removeDocElement(element.id)}
+                                  selectTitle={language === 'es' ? 'Seleccionar bloque' : 'Select block'}
+                                  copyTitle={language === 'es' ? 'Copiar bloque' : 'Copy block'}
+                                  cutTitle={language === 'es' ? 'Cortar bloque' : 'Cut block'}
+                                  deleteTitle={language === 'es' ? 'Eliminar bloque' : 'Delete block'}
                                 />
-                                <button 
-                                  type="button" 
-                                  onClick={() => handleCopy('block', element)} 
-                                  className="btn-secondary" 
-                                  style={{ padding: '0.2rem 0.35rem', border: 'none', background: 'transparent', color: 'var(--accent-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                                  title={language === 'es' ? 'Copiar bloque' : 'Copy block'}
-                                >
-                                  <Copy size={15} />
-                                </button>
-                                <button 
-                                  type="button" 
-                                  onClick={() => handleCut('block', element, element.id)} 
-                                  className="btn-secondary" 
-                                  style={{ padding: '0.2rem 0.35rem', border: 'none', background: 'transparent', color: '#f59e0b', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                                  title={language === 'es' ? 'Cortar bloque' : 'Cut block'}
-                                >
-                                  <Scissors size={15} />
-                                </button>
-                                <button 
-                                  type="button" 
-                                  onClick={() => removeDocElement(element.id)} 
-                                  className="btn-secondary" 
-                                  style={{ padding: '0.2rem 0.35rem', border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                                  title={language === 'es' ? 'Eliminar bloque' : 'Delete block'}
-                                >
-                                  <Trash2 size={15} />
-                                </button>
                                 {clipboard && (clipboard.type === 'subblock' || clipboard.type === 'item') && (
-                                  <button onClick={() => handlePaste('block', element.id)} className="btn-primary" style={{ padding: '0.2rem 0.5rem', marginLeft: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.2rem', fontSize: '0.8rem' }}>
+                                  <button onClick={() => handlePaste('block', element.id)} className="btn-primary" style={{ padding: '0.2rem 0.55rem', display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.8rem', height: '30px', borderRadius: '8px' }}>
                                     <ClipboardPaste size={13} /> {language === 'es' ? 'Pegar' : 'Paste'}
                                   </button>
                                 )}
                               </div>
 
-                              {isBlockCut && (
-                                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.15)', padding: '0.15rem 0.5rem', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                                  <Scissors size={12} />
-                                  {language === 'es' ? 'Bloque cortado' : 'Block cut'}
-                                </span>
-                              )}
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                {isBlockCut && (
+                                  <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.15)', padding: '0.15rem 0.5rem', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                                    <Scissors size={12} />
+                                    {language === 'es' ? 'Bloque cortado' : 'Block cut'}
+                                  </span>
+                                )}
+                                {isBlockCollapsed && blockTotalWorks > 0 && (
+                                  <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '999px', padding: '0.12rem 0.5rem', whiteSpace: 'nowrap' }}>
+                                    {blockTotalWorks} {blockTotalWorks === 1 ? (language === 'es' ? 'obra' : 'item') : (language === 'es' ? 'obras' : 'items')}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => toggleCollapse(element.id)}
+                                  className="create-guide-collapse-btn"
+                                  title={isBlockCollapsed ? (language === 'es' ? 'Expandir bloque' : 'Expand block') : (language === 'es' ? 'Contraer bloque' : 'Collapse block')}
+                                  aria-label={isBlockCollapsed ? (language === 'es' ? 'Expandir bloque' : 'Expand block') : (language === 'es' ? 'Contraer bloque' : 'Collapse block')}
+                                >
+                                  {isBlockCollapsed ? <ChevronRight size={17} /> : <ChevronDown size={17} />}
+                                </button>
+                              </div>
                             </div>
 
                          {/* Title Row with Drag Handle at Left */}
@@ -2755,9 +3253,10 @@ export const CreateGuide: React.FC = () => {
                           </div>
 
                           {/* Importance scale */}
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
+                          <div className="create-guide-importance-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
                             <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Importancia:' : 'Importance:'}</span>
                             <select
+                              className="create-guide-importance-select"
                               value={element.importance_rank || ''}
                               onChange={(e) => updateDocElement(element.id, { importance_rank: e.target.value ? parseInt(e.target.value) : null })}
                               style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', borderRadius: '6px' }}
@@ -2769,9 +3268,24 @@ export const CreateGuide: React.FC = () => {
                               <option value="4">4 - {language === 'es' ? 'Importante' : 'Important'}</option>
                               <option value="5">5 - {language === 'es' ? 'Esencial' : 'Essential'}</option>
                             </select>
+                            <button
+                              type="button"
+                              className="create-guide-importance-mobile-btn"
+                              onClick={() => setImportanceSheet({
+                                title: element.title || (language === 'es' ? 'Importancia del bloque' : 'Block importance'),
+                                value: element.importance_rank ?? null,
+                                allowNone: true,
+                                onSelect: (val) => updateDocElement(element.id, { importance_rank: val }),
+                              })}
+                            >
+                              <span>{getImportanceOptionLabel(element.importance_rank, true)}</span>
+                              <ChevronDown size={14} />
+                            </button>
                           </div>
                         </div>
 
+                        {!isBlockCollapsed && (
+                        <>
                         {/* Description */}
                         <AutoResizeTextarea
                           minRows={1}
@@ -2846,42 +3360,19 @@ export const CreateGuide: React.FC = () => {
                                   >
                                     {/* Top row: Action buttons, checkbox, and item importance selector */}
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                                        <input 
-                                          type="checkbox" 
-                                          disabled={selectedElements.ids.length > 0 && (selectedElements.type !== 'item' || selectedElements.parentId !== element.id)} 
-                                          checked={selectedElements.type === 'item' && selectedElements.ids.includes(item.id)} 
-                                          onChange={() => toggleSelection('item', item.id, element.id)} 
-                                          style={{ transform: 'scale(1.1)', cursor: 'pointer', marginRight: '0.2rem' }} 
-                                          title={language === 'es' ? 'Seleccionar' : 'Select'}
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                        <ElementActionBar
+                                          checked={selectedElements.type === 'item' && selectedElements.ids.includes(item.id)}
+                                          checkboxDisabled={selectedElements.ids.length > 0 && (selectedElements.type !== 'item' || selectedElements.parentId !== element.id)}
+                                          onToggleSelect={() => toggleSelection('item', item.id, element.id)}
+                                          onCopy={() => handleCopy('item', item)}
+                                          onCut={() => handleCut('item', item, item.id, element.id)}
+                                          onDelete={() => removeMediaItem(element.id, item.id)}
+                                          selectTitle={language === 'es' ? 'Seleccionar' : 'Select'}
+                                          copyTitle={language === 'es' ? 'Copiar' : 'Copy'}
+                                          cutTitle={language === 'es' ? 'Cortar' : 'Cut'}
+                                          deleteTitle={language === 'es' ? 'Eliminar' : 'Delete'}
                                         />
-                                        <button 
-                                          type="button" 
-                                          onClick={() => handleCopy('item', item)} 
-                                          className="btn-secondary" 
-                                          style={{ padding: '0.2rem 0.35rem', border: 'none', background: 'transparent', color: 'var(--accent-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                                          title={language === 'es' ? 'Copiar' : 'Copy'}
-                                        >
-                                          <Copy size={15} />
-                                        </button>
-                                        <button 
-                                          type="button" 
-                                          onClick={() => handleCut('item', item, item.id, element.id)} 
-                                          className="btn-secondary" 
-                                          style={{ padding: '0.2rem 0.35rem', border: 'none', background: 'transparent', color: '#f59e0b', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                                          title={language === 'es' ? 'Cortar' : 'Cut'}
-                                        >
-                                          <Scissors size={15} />
-                                        </button>
-                                        <button 
-                                          type="button" 
-                                          onClick={() => removeMediaItem(element.id, item.id)} 
-                                          className="btn-secondary" 
-                                          style={{ padding: '0.2rem 0.35rem', border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                                          title={language === 'es' ? 'Eliminar' : 'Delete'}
-                                        >
-                                          <Trash2 size={15} />
-                                        </button>
                                         {isItemCut && (
                                           <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.15)', padding: '0.1rem 0.4rem', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
                                             <Scissors size={11} />
@@ -2891,11 +3382,12 @@ export const CreateGuide: React.FC = () => {
                                       </div>
 
                                   {/* Importance rank selector */}
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                  <div className="create-guide-importance-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                                     <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
                                       {language === 'es' ? 'Importancia:' : 'Importance:'}
                                     </span>
                                     <select
+                                      className="create-guide-importance-select"
                                       value={item.importance_rank ?? element.importance_rank ?? 3}
                                       onChange={(e) => updateItemImportance(element.id, item.id, e.target.value ? parseInt(e.target.value) : null)}
                                       style={{
@@ -2914,6 +3406,23 @@ export const CreateGuide: React.FC = () => {
                                       <option value="4">4 - {language === 'es' ? 'Importante' : 'Important'}</option>
                                       <option value="5">5 - {language === 'es' ? 'Esencial' : 'Essential'}</option>
                                     </select>
+                                    <button
+                                      type="button"
+                                      className="create-guide-importance-mobile-btn"
+                                      style={{
+                                        color: (item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 'var(--accent-primary)' : undefined,
+                                        borderColor: (item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 'var(--accent-primary)' : undefined,
+                                      }}
+                                      onClick={() => setImportanceSheet({
+                                        title: item.title || (language === 'es' ? 'Importancia de la obra' : 'Item importance'),
+                                        value: item.importance_rank ?? element.importance_rank ?? 3,
+                                        allowNone: false,
+                                        onSelect: (val) => updateItemImportance(element.id, item.id, val),
+                                      })}
+                                    >
+                                      <span>{getImportanceOptionLabel(item.importance_rank ?? element.importance_rank ?? 3, false)}</span>
+                                      <ChevronDown size={14} />
+                                    </button>
                                   </div>
                                 </div>
 
@@ -3026,8 +3535,14 @@ export const CreateGuide: React.FC = () => {
                             handlePaste={handlePaste} 
                           />
 
-                          <button type="button" onClick={() => openSearchModal(element.id)} className="btn-secondary" style={{ alignSelf: 'flex-start', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.35rem 0.75rem', marginTop: '0.25rem' }}>
-                            <SearchIcon size={14} /> {language === 'es' ? 'Buscar y Añadir Obra' : 'Search & Add Item'}
+                          <button
+                            type="button"
+                            onClick={() => openSearchModal(element.id)}
+                            className="btn-primary create-guide-add-work-btn"
+                            title={language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}
+                          >
+                            <SearchIcon size={15} />
+                            <span>{language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}</span>
                           </button>
                         </div>
 
@@ -3066,6 +3581,8 @@ export const CreateGuide: React.FC = () => {
 
                           {(() => {
                             const isSubblockCut = clipboard && clipboard.action === 'cut' && clipboard.type === 'subblock' && clipboard.items.some((i: any) => i.sourceId === sub.id || i.id === sub.id || i.data?.id === sub.id);
+                            const isSubCollapsed = collapsedIds.has(sub.id);
+                            const subItemsCount = (sub.items || []).length;
 
                             return (
                               <div 
@@ -3088,55 +3605,48 @@ export const CreateGuide: React.FC = () => {
                               >
                                 {/* Subblock Top row: Left-aligned control actions */}
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: '0.4rem' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                                    <input 
-                                      type="checkbox" 
-                                      disabled={selectedElements.ids.length > 0 && (selectedElements.type !== 'subblock' || selectedElements.parentId !== element.id)} 
-                                      checked={selectedElements.type === 'subblock' && selectedElements.ids.includes(sub.id)} 
-                                      onChange={() => toggleSelection('subblock', sub.id, element.id)} 
-                                      style={{ transform: 'scale(1.1)', cursor: 'pointer', marginRight: '0.25rem' }} 
-                                      title={language === 'es' ? 'Seleccionar subbloque' : 'Select subblock'}
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                    <ElementActionBar
+                                      checked={selectedElements.type === 'subblock' && selectedElements.ids.includes(sub.id)}
+                                      checkboxDisabled={selectedElements.ids.length > 0 && (selectedElements.type !== 'subblock' || selectedElements.parentId !== element.id)}
+                                      onToggleSelect={() => toggleSelection('subblock', sub.id, element.id)}
+                                      onCopy={() => handleCopy('subblock', sub)}
+                                      onCut={() => handleCut('subblock', sub, sub.id, element.id)}
+                                      onDelete={() => removeDocElement(element.id, sub.id)}
+                                      selectTitle={language === 'es' ? 'Seleccionar subbloque' : 'Select subblock'}
+                                      copyTitle={language === 'es' ? 'Copiar subbloque' : 'Copy subblock'}
+                                      cutTitle={language === 'es' ? 'Cortar subbloque' : 'Cut subblock'}
+                                      deleteTitle={language === 'es' ? 'Eliminar subbloque' : 'Delete subblock'}
                                     />
-                                    <button 
-                                      type="button" 
-                                      onClick={() => handleCopy('subblock', sub)} 
-                                      className="btn-secondary" 
-                                      style={{ padding: '0.2rem 0.35rem', border: 'none', background: 'transparent', color: 'var(--accent-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                                      title={language === 'es' ? 'Copiar subbloque' : 'Copy subblock'}
-                                    >
-                                      <Copy size={15} />
-                                    </button>
-                                    <button 
-                                      type="button" 
-                                      onClick={() => handleCut('subblock', sub, sub.id, element.id)} 
-                                      className="btn-secondary" 
-                                      style={{ padding: '0.2rem 0.35rem', border: 'none', background: 'transparent', color: '#f59e0b', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                                      title={language === 'es' ? 'Cortar subbloque' : 'Cut subblock'}
-                                    >
-                                      <Scissors size={15} />
-                                    </button>
-                                    <button 
-                                      type="button" 
-                                      onClick={() => removeDocElement(element.id, sub.id)} 
-                                      className="btn-secondary" 
-                                      style={{ padding: '0.2rem 0.35rem', border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                                      title={language === 'es' ? 'Eliminar subbloque' : 'Delete subblock'}
-                                    >
-                                      <Trash2 size={15} />
-                                    </button>
                                     {clipboard && clipboard.type === 'item' && (
-                                      <button onClick={() => handlePaste('subblock', sub.id)} className="btn-primary" style={{ padding: '0.2rem 0.5rem', marginLeft: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.2rem', fontSize: '0.8rem' }}>
+                                      <button onClick={() => handlePaste('subblock', sub.id)} className="btn-primary" style={{ padding: '0.2rem 0.55rem', display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.8rem', height: '30px', borderRadius: '8px' }}>
                                         <ClipboardPaste size={13} /> {language === 'es' ? 'Pegar' : 'Paste'}
                                       </button>
                                     )}
                                   </div>
 
-                                  {isSubblockCut && (
-                                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.15)', padding: '0.15rem 0.5rem', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                                      <Scissors size={12} />
-                                      {language === 'es' ? 'Subbloque cortado' : 'Subblock cut'}
-                                    </span>
-                                  )}
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                    {isSubblockCut && (
+                                      <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.15)', padding: '0.15rem 0.5rem', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                                        <Scissors size={12} />
+                                        {language === 'es' ? 'Subbloque cortado' : 'Subblock cut'}
+                                      </span>
+                                    )}
+                                    {isSubCollapsed && subItemsCount > 0 && (
+                                      <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-secondary)', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '999px', padding: '0.1rem 0.45rem', whiteSpace: 'nowrap' }}>
+                                        {subItemsCount} {subItemsCount === 1 ? (language === 'es' ? 'obra' : 'item') : (language === 'es' ? 'obras' : 'items')}
+                                      </span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleCollapse(sub.id)}
+                                      className="create-guide-collapse-btn"
+                                      title={isSubCollapsed ? (language === 'es' ? 'Expandir subbloque' : 'Expand subblock') : (language === 'es' ? 'Contraer subbloque' : 'Collapse subblock')}
+                                      aria-label={isSubCollapsed ? (language === 'es' ? 'Expandir subbloque' : 'Expand subblock') : (language === 'es' ? 'Contraer subbloque' : 'Collapse subblock')}
+                                    >
+                                      {isSubCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+                                    </button>
+                                  </div>
                                 </div>
 
                             {/* Subblock Title and importance */}
@@ -3150,9 +3660,10 @@ export const CreateGuide: React.FC = () => {
                                 placeholder={language === 'es' ? 'Nuevo subbloque' : 'New subblock'}
                               />
 
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                              <div className="create-guide-importance-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
                                 <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Importancia:' : 'Importance:'}</span>
                                 <select
+                                  className="create-guide-importance-select"
                                   value={sub.importance_rank || ''}
                                   onChange={(e) => updateDocElement(element.id, { importance_rank: e.target.value ? parseInt(e.target.value) : null }, sub.id)}
                                   style={{ padding: '0.2rem 0.45rem', fontSize: '0.75rem', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', borderRadius: '6px' }}
@@ -3164,9 +3675,24 @@ export const CreateGuide: React.FC = () => {
                                   <option value="4">4 - {language === 'es' ? 'Importante' : 'Important'}</option>
                                   <option value="5">5 - {language === 'es' ? 'Esencial' : 'Essential'}</option>
                                 </select>
+                                <button
+                                  type="button"
+                                  className="create-guide-importance-mobile-btn"
+                                  onClick={() => setImportanceSheet({
+                                    title: sub.title || (language === 'es' ? 'Importancia del subbloque' : 'Subblock importance'),
+                                    value: sub.importance_rank ?? null,
+                                    allowNone: true,
+                                    onSelect: (val) => updateDocElement(element.id, { importance_rank: val }, sub.id),
+                                  })}
+                                >
+                                  <span>{getImportanceOptionLabel(sub.importance_rank, true)}</span>
+                                  <ChevronDown size={14} />
+                                </button>
                               </div>
                             </div>
 
+                            {!isSubCollapsed && (
+                            <>
                             {/* Subblock Description */}
                             <AutoResizeTextarea
                               minRows={1}
@@ -3241,42 +3767,19 @@ export const CreateGuide: React.FC = () => {
                                         >
                                           {/* Top row: Action buttons, checkbox, and item importance selector */}
                                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '0.4rem', flexWrap: 'wrap' }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                                              <input 
-                                                type="checkbox" 
-                                                disabled={selectedElements.ids.length > 0 && (selectedElements.type !== 'item' || selectedElements.parentId !== sub.id)} 
-                                                checked={selectedElements.type === 'item' && selectedElements.ids.includes(item.id)} 
-                                                onChange={() => toggleSelection('item', item.id, sub.id)} 
-                                                style={{ transform: 'scale(1.1)', cursor: 'pointer', marginRight: '0.2rem' }} 
-                                                title={language === 'es' ? 'Seleccionar' : 'Select'}
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                              <ElementActionBar
+                                                checked={selectedElements.type === 'item' && selectedElements.ids.includes(item.id)}
+                                                checkboxDisabled={selectedElements.ids.length > 0 && (selectedElements.type !== 'item' || selectedElements.parentId !== sub.id)}
+                                                onToggleSelect={() => toggleSelection('item', item.id, sub.id)}
+                                                onCopy={() => handleCopy('item', item)}
+                                                onCut={() => handleCut('item', item, item.id, element.id, sub.id)}
+                                                onDelete={() => removeMediaItem(element.id, item.id, sub.id)}
+                                                selectTitle={language === 'es' ? 'Seleccionar' : 'Select'}
+                                                copyTitle={language === 'es' ? 'Copiar' : 'Copy'}
+                                                cutTitle={language === 'es' ? 'Cortar' : 'Cut'}
+                                                deleteTitle={language === 'es' ? 'Eliminar' : 'Delete'}
                                               />
-                                              <button 
-                                                type="button" 
-                                                onClick={() => handleCopy('item', item)} 
-                                                className="btn-secondary" 
-                                                style={{ padding: '0.15rem 0.3rem', border: 'none', background: 'transparent', color: 'var(--accent-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                                                title={language === 'es' ? 'Copiar' : 'Copy'}
-                                              >
-                                                <Copy size={14} />
-                                              </button>
-                                              <button 
-                                                type="button" 
-                                                onClick={() => handleCut('item', item, item.id, element.id, sub.id)} 
-                                                className="btn-secondary" 
-                                                style={{ padding: '0.15rem 0.3rem', border: 'none', background: 'transparent', color: '#f59e0b', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                                                title={language === 'es' ? 'Cortar' : 'Cut'}
-                                              >
-                                                <Scissors size={14} />
-                                              </button>
-                                              <button 
-                                                type="button" 
-                                                onClick={() => removeMediaItem(element.id, item.id, sub.id)} 
-                                                className="btn-secondary" 
-                                                style={{ padding: '0.15rem 0.3rem', border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                                                title={language === 'es' ? 'Eliminar' : 'Delete'}
-                                              >
-                                                <Trash2 size={14} />
-                                              </button>
                                               {isItemCut && (
                                                 <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.15)', padding: '0.1rem 0.4rem', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
                                                   <Scissors size={11} />
@@ -3286,11 +3789,12 @@ export const CreateGuide: React.FC = () => {
                                             </div>
 
                                       {/* Importance rank selector */}
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                                      <div className="create-guide-importance-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                                         <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
                                           {language === 'es' ? 'Importancia:' : 'Importance:'}
                                         </span>
                                         <select
+                                          className="create-guide-importance-select"
                                           value={item.importance_rank ?? sub.importance_rank ?? element.importance_rank ?? 3}
                                           onChange={(e) => updateItemImportance(element.id, item.id, e.target.value ? parseInt(e.target.value) : null, sub.id)}
                                           style={{
@@ -3309,6 +3813,23 @@ export const CreateGuide: React.FC = () => {
                                           <option value="4">4 - {language === 'es' ? 'Importante' : 'Important'}</option>
                                           <option value="5">5 - {language === 'es' ? 'Esencial' : 'Essential'}</option>
                                         </select>
+                                        <button
+                                          type="button"
+                                          className="create-guide-importance-mobile-btn"
+                                          style={{
+                                            color: (item.importance_rank && item.importance_rank !== (sub.importance_rank ?? element.importance_rank ?? 3)) ? 'var(--accent-primary)' : undefined,
+                                            borderColor: (item.importance_rank && item.importance_rank !== (sub.importance_rank ?? element.importance_rank ?? 3)) ? 'var(--accent-primary)' : undefined,
+                                          }}
+                                          onClick={() => setImportanceSheet({
+                                            title: item.title || (language === 'es' ? 'Importancia de la obra' : 'Item importance'),
+                                            value: item.importance_rank ?? sub.importance_rank ?? element.importance_rank ?? 3,
+                                            allowNone: false,
+                                            onSelect: (val) => updateItemImportance(element.id, item.id, val, sub.id),
+                                          })}
+                                        >
+                                          <span>{getImportanceOptionLabel(item.importance_rank ?? sub.importance_rank ?? element.importance_rank ?? 3, false)}</span>
+                                          <ChevronDown size={14} />
+                                        </button>
                                       </div>
                                     </div>
 
@@ -3421,10 +3942,18 @@ export const CreateGuide: React.FC = () => {
                                 handlePaste={handlePaste} 
                               />
 
-                              <button type="button" onClick={() => openSearchModal(element.id, sub.id)} className="btn-secondary" style={{ alignSelf: 'flex-start', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.25rem 0.5rem' }}>
-                                <SearchIcon size={12} /> {language === 'es' ? 'Buscar y Añadir Obra' : 'Search & Add Item'}
+                              <button
+                                type="button"
+                                onClick={() => openSearchModal(element.id, sub.id)}
+                                className="btn-primary create-guide-add-work-btn create-guide-add-work-btn-sm"
+                                title={language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}
+                              >
+                                <SearchIcon size={14} />
+                                <span>{language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}</span>
                               </button>
                             </div>
+                            </>
+                            )}
 
                           </div>
                         );
@@ -3446,6 +3975,8 @@ export const CreateGuide: React.FC = () => {
                           onAddSubblock={() => addSubblock(element.id)}
                           language={language}
                         />
+                        </>
+                        )}
 
                         </div>
                       );
@@ -3554,88 +4085,187 @@ export const CreateGuide: React.FC = () => {
 
       {/* Real-time search Modal overlay */}
       {searchTarget && (
-        <div style={{
-          position: 'fixed',
-          top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.6)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 2000
-        }}>
+        <div
+          className="create-guide-search-overlay"
+          style={{
+            position: 'fixed',
+            top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0,0,0,0.6)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 2000,
+            overscrollBehavior: 'contain',
+          }}
+        >
           <div className="glass-card create-guide-search-modal" style={{ transform: 'none' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem' }}>{language === 'es' ? 'Añadir Obra' : 'Add Item'}</h3>
-              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <div className="create-guide-search-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.65rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.1rem', flex: 1, minWidth: 0 }}>{language === 'es' ? 'Añadir Obra' : 'Add Item'}</h3>
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexShrink: 0 }}>
                 <button 
                   type="button" 
                   onClick={() => {
-                    if (searchPanels.length < 10) setSearchPanels([...searchPanels, `panel-${Date.now()}`]);
+                    if (searchPanels.length < 10) {
+                      const newId = `panel-${Date.now()}`;
+                      setSearchPanels([...searchPanels, newId]);
+                      setActiveSearchPanelId(newId);
+                    }
                   }}
                   disabled={searchPanels.length >= 10}
-                  className="btn-primary home-desktop-only" 
-                  style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.4rem 0.8rem', opacity: searchPanels.length >= 10 ? 0.5 : 1 }}
+                  className="btn-primary create-guide-add-search-btn" 
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.4rem 0.8rem', opacity: searchPanels.length >= 10 ? 0.5 : 1 }}
                 >
-                  <Plus size={14} /> {language === 'es' ? 'Nueva Búsqueda' : 'New Search'}
+                  <Plus size={14} /> <span>{language === 'es' ? 'Nueva Búsqueda' : 'New Search'}</span>
                 </button>
-                <button type="button" className="btn-secondary" onClick={() => { setSearchTarget(null); setSearchPanels(['initial']); }} style={{ padding: '0.4rem 0.85rem' }}>
-                  {language === 'es' ? 'Cerrar' : 'Close'}
+                <button
+                  type="button"
+                  className="create-guide-search-close-btn"
+                  onClick={() => {
+                    setSearchTarget(null);
+                    setSearchPanels(['initial']);
+                    setActiveSearchPanelId('initial');
+                  }}
+                  title={language === 'es' ? 'Cerrar' : 'Close'}
+                  aria-label={language === 'es' ? 'Cerrar' : 'Close'}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-tertiary)',
+                    color: 'var(--text-primary)',
+                    cursor: 'pointer',
+                    padding: 0,
+                    flexShrink: 0,
+                  }}
+                >
+                  <X size={18} />
                 </button>
               </div>
             </div>
 
+            {searchPanels.length > 1 && (
+              <div className="create-guide-search-tabs-mobile">
+                {searchPanels.map((panelId, pIdx) => {
+                  const isActive = activeSearchPanelId === panelId || (!searchPanels.includes(activeSearchPanelId) && pIdx === 0);
+                  return (
+                    <div
+                      key={panelId}
+                      className={`create-guide-search-tab-pill ${isActive ? 'active' : ''}`}
+                      onClick={() => setActiveSearchPanelId(panelId)}
+                    >
+                      <span>{language === 'es' ? `Búsqueda ${pIdx + 1}` : `Search ${pIdx + 1}`}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSearchPanels(prev => {
+                            const next = prev.filter(p => p !== panelId);
+                            if (activeSearchPanelId === panelId && next.length > 0) {
+                              setActiveSearchPanelId(next[Math.max(0, pIdx - 1)]);
+                            }
+                            return next;
+                          });
+                        }}
+                        aria-label={language === 'es' ? 'Cerrar búsqueda' : 'Close search'}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'inherit',
+                          cursor: 'pointer',
+                          padding: '2px',
+                          opacity: 0.75,
+                        }}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {modalSuccessMsg && createPortal(
               <div
+                className="create-guide-toast"
                 style={{
                   position: 'fixed',
                   bottom: '1.5rem',
                   left: '50%',
                   transform: 'translateX(-50%)',
-                  zIndex: 2000,
-                  background: 'rgba(15, 23, 42, 0.95)',
-                  border: '1px solid rgba(16, 185, 129, 0.5)',
+                  zIndex: 2500,
+                  background: 'rgba(15, 23, 42, 0.96)',
+                  border: '1px solid rgba(16, 185, 129, 0.55)',
                   color: '#10b981',
                   padding: '0.6rem 1.15rem',
                   borderRadius: '999px',
                   boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
                   display: 'flex',
                   alignItems: 'center',
+                  justifyContent: 'center',
                   gap: '0.45rem',
                   fontSize: '0.88rem',
                   fontWeight: 600,
                   pointerEvents: 'none',
-                  whiteSpace: 'nowrap'
+                  width: 'max-content',
+                  maxWidth: 'calc(100vw - 2rem)',
+                  boxSizing: 'border-box',
+                  textAlign: 'center',
                 }}
               >
-                <CheckCircle size={16} />
+                <CheckCircle size={16} style={{ flexShrink: 0 }} />
                 <span>{modalSuccessMsg}</span>
               </div>,
               document.body
             )}
             
-            <div style={{
+            <div className="create-guide-search-panels-wrap" style={{
               display: 'flex',
               gap: '1rem',
               overflowX: 'auto',
               overflowY: 'auto',
               padding: '0.5rem 0',
               flexWrap: 'wrap',
-              justifyContent: 'center'
+              justifyContent: 'center',
+              overscrollBehavior: 'contain',
+              flex: 1,
+              minHeight: 0,
             }}>
-              {searchPanels.map((panelId) => (
-                <SearchPanel
-                  key={panelId}
-                  id={panelId}
-                  onRemove={(id) => setSearchPanels(prev => prev.filter(p => p !== id))}
-                  canRemove={searchPanels.length > 1}
-                  language={language}
-                  t={t}
-                  addedIds={addedIds}
-                  onSelectItem={handleSelectMediaItem}
-                  setZoomedImage={setZoomedImage}
-                />
-              ))}
+              {searchPanels.map((panelId, pIdx) => {
+                const isActiveOnMobile = activeSearchPanelId === panelId || (!searchPanels.includes(activeSearchPanelId) && pIdx === 0);
+                return (
+                  <div
+                    key={panelId}
+                    className={`create-guide-search-panel-slot ${isActiveOnMobile ? 'is-mobile-active' : ''}`}
+                  >
+                    <SearchPanel
+                      id={panelId}
+                      onRemove={(id) => {
+                        setSearchPanels(prev => {
+                          const next = prev.filter(p => p !== id);
+                          if (activeSearchPanelId === id && next.length > 0) {
+                            setActiveSearchPanelId(next[Math.max(0, pIdx - 1)]);
+                          }
+                          return next;
+                        });
+                      }}
+                      canRemove={searchPanels.length > 1}
+                      language={language}
+                      t={t}
+                      addedIds={addedIds}
+                      onSelectItem={handleSelectMediaItem}
+                      setZoomedImage={setZoomedImage}
+                    />
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -3665,23 +4295,34 @@ export const CreateGuide: React.FC = () => {
       )}
 
       {/* Floating Ghost Preview when dragging with pointer */}
-      {pointerDrag && (
-        <div style={{
+      {pointerDrag && (() => {
+        const isMobileViewport = typeof window !== 'undefined' && window.innerWidth <= 768;
+        const ghostWidth = isMobileViewport ? Math.min(240, window.innerWidth - 24) : 280;
+        const ghostLeft = isMobileViewport
+          ? Math.max(12, Math.min(pointerDrag.currentX - ghostWidth / 2, window.innerWidth - ghostWidth - 12))
+          : Math.min(pointerDrag.currentX + 16, (typeof window !== 'undefined' ? window.innerWidth : 1200) - ghostWidth - 12);
+        const ghostTop = isMobileViewport
+          ? Math.max(12, pointerDrag.currentY - 68)
+          : Math.max(12, pointerDrag.currentY - 24);
+        return (
+        <div className="create-guide-drag-ghost" style={{
           position: 'fixed',
-          left: pointerDrag.currentX + 16,
-          top: pointerDrag.currentY - 24,
+          left: ghostLeft,
+          top: ghostTop,
           pointerEvents: 'none',
           zIndex: 9999,
           background: 'var(--bg-primary)',
           border: '1px solid var(--accent-primary)',
           boxShadow: '0 14px 32px rgba(0,0,0,0.6)',
-          borderRadius: '8px',
+          borderRadius: '10px',
           padding: '0.5rem 0.85rem',
           display: 'flex',
           alignItems: 'center',
           gap: '0.6rem',
-          width: '280px',
-          opacity: 0.95,
+          width: `${ghostWidth}px`,
+          maxWidth: 'calc(100vw - 24px)',
+          boxSizing: 'border-box',
+          opacity: 0.96,
           transform: 'scale(1.02)'
         }}>
           {pointerDrag.dragType === 'section' ? (
@@ -3761,7 +4402,195 @@ export const CreateGuide: React.FC = () => {
             </>
           )}
         </div>
+        );
+      })()}
+      {/* Mobile Guide Settings Bottom Sheet (Fondo, Color, Visibilidad) */}
+      {mobileSettingsOpen && (
+        <MobileBottomSheet
+          onClose={() => setMobileSettingsOpen(false)}
+          zIndex={1800}
+          className="create-guide-settings-sheet"
+          accentVars={activeGuideAccentVars}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '0.45rem', borderBottom: '1px solid var(--border-color)' }}>
+            <span style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              {language === 'es' ? 'Ajustes de la guía' : 'Guide settings'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMobileSettingsOpen(false)}
+              aria-label={language === 'es' ? 'Cerrar' : 'Close'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '32px',
+                height: '32px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-tertiary)',
+                color: 'var(--text-primary)',
+                cursor: 'pointer',
+              }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          {/* Apariencia */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              {language === 'es' ? 'Apariencia' : 'Appearance'}
+            </span>
+            <div className="create-guide-settings-appearance">
+              <GuideBackgroundPicker
+                backgroundUrl={backgroundUrl}
+                onChange={(url) => setBackgroundUrl(url)}
+                currentUser={currentUser}
+                language={language}
+                compact
+              />
+              <GuideAccentColorPicker
+                accentColor={accentColor}
+                onChange={(colorId) => {
+                  hasUserPickedAccentRef.current = true;
+                  setAccentColor(colorId);
+                }}
+                currentUser={currentUser}
+                language={language}
+                compact
+                onRequirePro={() => setShowProModal(true)}
+              />
+            </div>
+          </div>
+
+          {/* Visibilidad */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              {language === 'es' ? 'Visibilidad' : 'Visibility'}
+            </span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.45rem' }} role="radiogroup">
+              {([
+                { value: 'public', label: language === 'es' ? 'Pública' : 'Public', locked: false },
+                { value: 'unlisted', label: language === 'es' ? 'No Listada' : 'Unlisted', locked: !canCreatePrivateGuides(currentUser) },
+                { value: 'private', label: language === 'es' ? 'Privada' : 'Private', locked: !canCreatePrivateGuides(currentUser) },
+              ] as const).map((opt) => {
+                const currentVis = guide?.section_descriptions?.intended_visibility || 'public';
+                const isActive = currentVis === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={`create-guide-visibility-option ${isActive ? 'active' : ''}`}
+                    onClick={() => {
+                      if (opt.locked) {
+                        setShowProModal(true);
+                        return;
+                      }
+                      setGuide((prev: any) => {
+                        if (!prev) return null;
+                        return {
+                          ...prev,
+                          section_descriptions: {
+                            ...prev.section_descriptions,
+                            intended_visibility: opt.value
+                          }
+                        };
+                      });
+                    }}
+                    style={{ opacity: opt.locked ? 0.65 : 1, padding: '0.6rem 0.35rem', fontSize: '0.82rem', justifyContent: 'center' }}
+                  >
+                    <span>{opt.label}</span>
+                    {opt.locked && <Lock size={11} style={{ marginLeft: '0.25rem', flexShrink: 0 }} />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </MobileBottomSheet>
       )}
+
+      {/* Mobile Importance Bottom Sheet */}
+      {importanceSheet && (
+        <MobileBottomSheet
+          onClose={() => setImportanceSheet(null)}
+          zIndex={3200}
+          className="create-guide-importance-sheet"
+          accentVars={activeGuideAccentVars}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', paddingBottom: '0.35rem', borderBottom: '1px solid var(--border-color)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                {language === 'es' ? 'Importancia' : 'Importance'}
+              </span>
+              <span style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {importanceSheet.title}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setImportanceSheet(null)}
+              aria-label={language === 'es' ? 'Cerrar' : 'Close'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '32px',
+                height: '32px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-tertiary)',
+                color: 'var(--text-primary)',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+            {[
+              ...(importanceSheet.allowNone ? [{ value: null as number | null, label: language === 'es' ? 'Sin importancia' : 'No importance' }] : []),
+              { value: 1 as number | null, label: `1 - ${language === 'es' ? 'Extra' : 'Extra'}` },
+              { value: 2 as number | null, label: `2 - ${language === 'es' ? 'Opcional' : 'Optional'}` },
+              { value: 3 as number | null, label: `3 - ${language === 'es' ? 'Recomendado' : 'Recommended'}` },
+              { value: 4 as number | null, label: `4 - ${language === 'es' ? 'Importante' : 'Important'}` },
+              { value: 5 as number | null, label: `5 - ${language === 'es' ? 'Esencial' : 'Essential'}` },
+            ].map((opt) => {
+              const isSelected = importanceSheet.value === opt.value;
+              return (
+                <button
+                  key={String(opt.value)}
+                  type="button"
+                  onClick={() => {
+                    importanceSheet.onSelect(opt.value);
+                    setImportanceSheet(null);
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '0.78rem 1rem',
+                    borderRadius: '11px',
+                    border: isSelected ? '1.5px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                    background: isSelected ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-primary)',
+                    color: isSelected ? 'var(--accent-primary)' : 'var(--text-primary)',
+                    fontSize: '0.94rem',
+                    fontWeight: isSelected ? 700 : 500,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <span>{opt.label}</span>
+                  {isSelected && <CheckCircle size={17} />}
+                </button>
+              );
+            })}
+          </div>
+        </MobileBottomSheet>
+      )}
+
       {/* Pro Modal */}
       {showProModal && (
         <ProModal onClose={() => setShowProModal(false)} />

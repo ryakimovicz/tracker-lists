@@ -1614,7 +1614,15 @@ h1, h2, h3, h4, h5, h6 {
   top: 0.75rem;
   z-index: 100;
   background: var(--bg-card-solid, var(--bg-secondary)) !important;
-  box-shadow: 0 -18px 0 8px var(--bg-primary), 0 8px 24px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease !important;
+  will-change: transform, opacity;
+}
+
+.create-guide-toolbar.is-toolbar-hidden {
+  transform: translateY(calc(-100% - 96px)) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 .create-guide-toolbar-row {
@@ -2182,7 +2190,7 @@ h1, h2, h3, h4, h5, h6 {
     top: 56px !important;
     padding: 0.7rem 0.85rem !important;
     border-radius: 12px !important;
-    box-shadow: 0 -20px 0 10px var(--bg-primary), 0 6px 18px rgba(0, 0, 0, 0.28) !important;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32) !important;
   }
 
   .create-guide-toolbar-row {
@@ -5309,6 +5317,398 @@ h1, h2, h3, h4, h5, h6 {
 
   .guide-mobile-badges-row {
     display: flex !important;
+  }
+}
+
+/* ==========================================================================
+   Create Guide Editor Desktop & Mobile Polish
+   ========================================================================== */
+.create-guide-toolbar-appearance,
+.create-guide-toolbar-cta-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.create-guide-toolbar-visibility-mobile,
+.create-guide-search-tabs-mobile,
+.create-guide-toolbar-mobile-bar {
+  display: none;
+}
+
+.create-guide-search-panel-slot {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.guide-bg-picker-btn:hover {
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent) !important;
+}
+
+.guide-bg-picker-delete-btn:hover {
+  background: rgba(239, 68, 68, 0.14) !important;
+}
+
+.create-guide-search-close-btn:hover {
+  border-color: var(--accent-primary) !important;
+  color: var(--accent-primary) !important;
+}
+
+.create-guide-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.create-guide-collapse-btn:hover {
+  color: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+.create-guide-action-bar {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.create-guide-action-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.create-guide-action-bar-btn + .create-guide-action-bar-btn {
+  border-left: 1px solid var(--border-color);
+}
+
+.create-guide-action-bar-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.create-guide-action-bar-btn.is-copy {
+  color: var(--accent-primary);
+}
+
+.create-guide-action-bar-btn.is-copy:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+}
+
+.create-guide-action-bar-btn.is-cut {
+  color: #f59e0b;
+}
+
+.create-guide-action-bar-btn.is-cut:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.create-guide-action-bar-btn.is-delete {
+  color: #ef4444;
+}
+
+.create-guide-action-bar-btn.is-delete:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.create-guide-action-select:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.create-guide-custom-checkbox {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-text, #0f172a);
+  background: transparent;
+  transition: all 0.14s ease;
+}
+
+.create-guide-custom-checkbox.is-checked {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary);
+}
+
+@media (max-width: 768px) {
+  .create-guide-action-bar {
+    height: 38px;
+    border-radius: 10px;
+  }
+
+  .create-guide-action-bar-btn {
+    width: 42px;
+  }
+
+  .create-guide-custom-checkbox {
+    width: 17px;
+    height: 17px;
+  }
+
+  .create-guide-collapse-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+  }
+}
+
+.create-guide-importance-mobile-btn {
+  display: none;
+}
+
+.create-guide-add-work-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  margin-top: 0.3rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.create-guide-add-work-btn-sm {
+  padding: 0.45rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.create-guide-settings-appearance {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+.create-guide-settings-appearance > * {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+.create-guide-settings-appearance .guide-bg-picker-group {
+  width: 100% !important;
+  height: 40px !important;
+}
+
+.create-guide-settings-appearance .guide-bg-picker-btn {
+  flex: 1 1 auto !important;
+  justify-content: center !important;
+}
+
+.create-guide-settings-appearance > div:not(.guide-bg-picker-group) > button {
+  width: 100% !important;
+  height: 40px !important;
+  justify-content: center !important;
+}
+
+/* Always-visible paste targets on touch devices */
+@media (hover: none), (max-width: 768px) {
+  .create-guide-paste-zone {
+    height: 36px !important;
+    min-height: 36px !important;
+    width: 100% !important;
+    margin: 0.3rem 0 !important;
+    margin-left: 0 !important;
+    background: color-mix(in srgb, var(--accent-primary) 12%, transparent) !important;
+    border: 1.5px dashed var(--accent-primary) !important;
+    border-radius: 8px !important;
+  }
+
+  .create-guide-paste-label {
+    display: inline-flex !important;
+  }
+}
+
+/* Tactile button tap feedback inside Guide Editor & Add Work modal */
+.create-guide-page button:not(:disabled):active,
+.create-guide-search-modal button:not(:disabled):active,
+.create-guide-paste-zone:active {
+  transform: scale(0.96) !important;
+  opacity: 0.82 !important;
+  filter: brightness(1.1);
+  transition: transform 0.08s ease, opacity 0.08s ease !important;
+}
+
+@media (max-width: 768px) {
+  .create-guide-toolbar {
+    padding: 0.5rem 0.65rem !important;
+  }
+
+  .create-guide-toolbar-row {
+    display: none !important;
+  }
+
+  .create-guide-toolbar-mobile-bar {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.5rem !important;
+    width: 100% !important;
+  }
+
+  .create-guide-mobile-publish-btn {
+    padding: 0 1rem !important;
+    font-size: 0.86rem !important;
+    height: 38px !important;
+  }
+
+  .create-guide-importance-wrap {
+    width: 100% !important;
+    justify-content: space-between !important;
+    gap: 0.5rem !important;
+  }
+
+  .create-guide-importance-select {
+    display: none !important;
+  }
+
+  .create-guide-importance-mobile-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.45rem !important;
+    min-height: 34px !important;
+    padding: 0.3rem 0.7rem !important;
+    border-radius: 9px !important;
+    border: 1px solid var(--border-color) !important;
+    background: var(--bg-tertiary) !important;
+    color: var(--text-primary) !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    cursor: pointer !important;
+    flex: 1 1 auto !important;
+    max-width: 215px !important;
+  }
+
+  .create-guide-add-work-btn {
+    width: 100% !important;
+    min-height: 40px !important;
+    padding: 0.55rem 0.9rem !important;
+    font-size: 0.86rem !important;
+    border-radius: 10px !important;
+  }
+
+  .create-guide-add-work-btn-sm {
+    min-height: 36px !important;
+    padding: 0.45rem 0.75rem !important;
+    font-size: 0.82rem !important;
+  }
+
+  /* Add Work modal (&addWork=1) mobile multi-search & full height */
+  .create-guide-search-modal {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.65rem !important;
+    padding: 0.85rem !important;
+    box-sizing: border-box !important;
+  }
+
+  .create-guide-search-header {
+    flex-shrink: 0 !important;
+  }
+
+  .create-guide-add-search-btn {
+    height: 36px !important;
+    padding: 0.4rem 0.75rem !important;
+    font-size: 0.82rem !important;
+  }
+
+  .create-guide-search-tabs-mobile {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.45rem !important;
+    overflow-x: auto !important;
+    padding-bottom: 0.25rem !important;
+    flex-shrink: 0 !important;
+    scrollbar-width: none !important;
+  }
+
+  .create-guide-search-tabs-mobile::-webkit-scrollbar {
+    display: none;
+  }
+
+  .create-guide-search-tab-pill {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 0.35rem !important;
+    padding: 0.35rem 0.65rem !important;
+    border-radius: 999px !important;
+    font-size: 0.8rem !important;
+    font-weight: 600 !important;
+    white-space: nowrap !important;
+    background: var(--bg-tertiary) !important;
+    color: var(--text-secondary) !important;
+    border: 1px solid var(--border-color) !important;
+    cursor: pointer !important;
+    flex-shrink: 0 !important;
+  }
+
+  .create-guide-search-tab-pill.active {
+    background: color-mix(in srgb, var(--accent-primary) 18%, transparent) !important;
+    color: var(--accent-primary) !important;
+    border-color: var(--accent-primary) !important;
+  }
+
+  .create-guide-search-panels-wrap {
+    padding: 0 !important;
+    flex-wrap: nowrap !important;
+    overflow: hidden !important;
+  }
+
+  .create-guide-search-panel-slot {
+    display: none !important;
+    width: 100% !important;
+    height: 100% !important;
+  }
+
+  .create-guide-search-panel-slot.is-mobile-active {
+    display: flex !important;
+  }
+
+  .create-guide-search-panel {
+    min-width: 100% !important;
+    max-width: 100% !important;
+    height: 100% !important;
+    padding: 0.75rem !important;
+  }
+
+  /* Toast centered & above mobile bottom bar */
+  .create-guide-toast {
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+    width: max-content !important;
+    max-width: calc(100vw - 2rem) !important;
+    padding: 0.55rem 1rem !important;
+    font-size: 0.84rem !important;
+    white-space: normal !important;
+    line-height: 1.3 !important;
   }
 }
 
