@@ -5455,24 +5455,73 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 @media (max-width: 768px) {
+  .create-guide-block [data-card-item-id] {
+    container-type: inline-size;
+  }
+
   .create-guide-action-bar {
-    height: 38px;
+    height: 36px;
     border-radius: 10px;
   }
 
   .create-guide-action-bar-btn {
-    width: 42px;
+    width: 38px;
   }
 
   .create-guide-custom-checkbox {
-    width: 17px;
-    height: 17px;
+    width: 16px;
+    height: 16px;
   }
 
   .create-guide-collapse-btn {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: 10px;
+  }
+
+  /* Compact 1-row tier for narrower cards (269px - 304px) */
+  @container (max-width: 304px) {
+    .create-guide-action-bar-btn {
+      width: 35px !important;
+    }
+
+    .create-guide-importance-mobile-btn {
+      padding: 0 0.58rem !important;
+      font-size: 0.74rem !important;
+      gap: 0.3rem !important;
+    }
+  }
+
+  /* Switch to 2x2 only when the card is genuinely too narrow (< 269px) for 1 row */
+  @container (max-width: 268px) {
+    .create-guide-action-bar {
+      display: grid !important;
+      grid-template-columns: repeat(2, 42px) !important;
+      height: auto !important;
+      border-radius: 10px !important;
+    }
+
+    .create-guide-action-bar-btn {
+      width: 42px !important;
+      height: 34px !important;
+      border-left: none !important;
+    }
+
+    .create-guide-action-bar-btn:nth-child(2),
+    .create-guide-action-bar-btn:nth-child(4) {
+      border-left: 1px solid var(--border-color) !important;
+    }
+
+    .create-guide-action-bar-btn:nth-child(3),
+    .create-guide-action-bar-btn:nth-child(4) {
+      border-top: 1px solid var(--border-color) !important;
+    }
+
+    .create-guide-importance-mobile-btn {
+      padding: 0 0.7rem !important;
+      font-size: 0.78rem !important;
+      gap: 0.4rem !important;
+    }
   }
 }
 
@@ -5581,6 +5630,17 @@ h1, h2, h3, h4, h5, h6 {
     width: 100% !important;
     justify-content: space-between !important;
     gap: 0.5rem !important;
+    margin-top: 0.2rem !important;
+  }
+
+  .create-guide-item-importance-wrap {
+    width: auto !important;
+    margin-top: 0 !important;
+    margin-left: auto !important;
+  }
+
+  .create-guide-importance-label-desktop {
+    display: none !important;
   }
 
   .create-guide-importance-select {
@@ -5590,19 +5650,33 @@ h1, h2, h3, h4, h5, h6 {
   .create-guide-importance-mobile-btn {
     display: inline-flex !important;
     align-items: center !important;
-    justify-content: space-between !important;
-    gap: 0.45rem !important;
-    min-height: 34px !important;
-    padding: 0.3rem 0.7rem !important;
-    border-radius: 9px !important;
+    justify-content: center !important;
+    gap: 0.4rem !important;
+    height: 34px !important;
+    padding: 0 0.75rem !important;
+    border-radius: 999px !important;
     border: 1px solid var(--border-color) !important;
     background: var(--bg-tertiary) !important;
     color: var(--text-primary) !important;
-    font-size: 0.82rem !important;
+    font-size: 0.78rem !important;
     font-weight: 600 !important;
     cursor: pointer !important;
-    flex: 1 1 auto !important;
-    max-width: 215px !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+
+  .create-guide-importance-mobile-btn.is-custom {
+    border-color: var(--accent-primary) !important;
+    background: color-mix(in srgb, var(--accent-primary) 14%, transparent) !important;
+    color: var(--accent-primary) !important;
+  }
+
+  .create-guide-importance-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-primary);
+    flex-shrink: 0;
   }
 
   .create-guide-add-work-btn {

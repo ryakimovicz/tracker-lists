@@ -3286,8 +3286,8 @@ export const CreateGuide: React.FC = () => {
                                 onSelect: (val) => updateDocElement(element.id, { importance_rank: val }),
                               })}
                             >
+                              <span className="create-guide-importance-dot" />
                               <span>{getImportanceOptionLabel(element.importance_rank, true)}</span>
-                              <ChevronDown size={14} />
                             </button>
                           </div>
                         </div>
@@ -3356,10 +3356,10 @@ export const CreateGuide: React.FC = () => {
                                     style={{ 
                                       display: 'flex', 
                                       flexDirection: 'column',
-                                      gap: '0.4rem',
+                                      gap: '0.75rem',
                                       background: isItemCut ? 'rgba(245, 158, 11, 0.08)' : (isBeingDragged ? 'rgba(30, 41, 59, 0.4)' : 'var(--bg-secondary)'), 
-                                      padding: '0.5rem 0.85rem', 
-                                      borderRadius: '8px', 
+                                      padding: '0.65rem 0.85rem', 
+                                      borderRadius: '10px', 
                                       border: isItemCut ? '1px dashed #f59e0b' : (isBeingDragged ? '1px dashed var(--accent-primary)' : '1px solid var(--border-color)'),
                                       opacity: (isBeingDragged || isItemCut) ? 0.35 : 1,
                                       transform: isBeingDragged ? 'scale(0.98)' : 'none',
@@ -3390,8 +3390,8 @@ export const CreateGuide: React.FC = () => {
                                       </div>
 
                                   {/* Importance rank selector */}
-                                  <div className="create-guide-importance-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                                    <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                                  <div className="create-guide-importance-wrap create-guide-item-importance-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                    <span className="create-guide-importance-label-desktop" style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
                                       {language === 'es' ? 'Importancia:' : 'Importance:'}
                                     </span>
                                     <select
@@ -3416,11 +3416,7 @@ export const CreateGuide: React.FC = () => {
                                     </select>
                                     <button
                                       type="button"
-                                      className="create-guide-importance-mobile-btn"
-                                      style={{
-                                        color: (item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 'var(--accent-primary)' : undefined,
-                                        borderColor: (item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 'var(--accent-primary)' : undefined,
-                                      }}
+                                      className={`create-guide-importance-mobile-btn ${(item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 'is-custom' : ''}`}
                                       onClick={() => setImportanceSheet({
                                         title: item.title || (language === 'es' ? 'Importancia de la obra' : 'Item importance'),
                                         value: item.importance_rank ?? element.importance_rank ?? 3,
@@ -3428,8 +3424,8 @@ export const CreateGuide: React.FC = () => {
                                         onSelect: (val) => updateItemImportance(element.id, item.id, val),
                                       })}
                                     >
+                                      <span className="create-guide-importance-dot" />
                                       <span>{getImportanceOptionLabel(item.importance_rank ?? element.importance_rank ?? 3, false)}</span>
-                                      <ChevronDown size={14} />
                                     </button>
                                   </div>
                                 </div>
@@ -3698,8 +3694,8 @@ export const CreateGuide: React.FC = () => {
                                     onSelect: (val) => updateDocElement(element.id, { importance_rank: val }, sub.id),
                                   })}
                                 >
+                                  <span className="create-guide-importance-dot" />
                                   <span>{getImportanceOptionLabel(sub.importance_rank, true)}</span>
-                                  <ChevronDown size={14} />
                                 </button>
                               </div>
                             </div>
@@ -3768,10 +3764,10 @@ export const CreateGuide: React.FC = () => {
                                           style={{ 
                                             display: 'flex', 
                                             flexDirection: 'column',
-                                            gap: '0.35rem',
+                                            gap: '0.7rem',
                                             background: isItemCut ? 'rgba(245, 158, 11, 0.08)' : (isBeingDragged ? 'rgba(30, 41, 59, 0.4)' : 'var(--bg-secondary)'), 
-                                            padding: '0.45rem 0.75rem', 
-                                            borderRadius: '6px', 
+                                            padding: '0.6rem 0.75rem', 
+                                            borderRadius: '9px', 
                                             border: isItemCut ? '1px dashed #f59e0b' : (isBeingDragged ? '1px dashed var(--accent-primary)' : '1px solid var(--border-color)'),
                                             opacity: (isBeingDragged || isItemCut) ? 0.35 : 1,
                                             transform: isBeingDragged ? 'scale(0.98)' : 'none',
@@ -3802,8 +3798,8 @@ export const CreateGuide: React.FC = () => {
                                             </div>
 
                                       {/* Importance rank selector */}
-                                      <div className="create-guide-importance-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                                        <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+                                      <div className="create-guide-importance-wrap create-guide-item-importance-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                                        <span className="create-guide-importance-label-desktop" style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
                                           {language === 'es' ? 'Importancia:' : 'Importance:'}
                                         </span>
                                         <select
@@ -3828,11 +3824,7 @@ export const CreateGuide: React.FC = () => {
                                         </select>
                                         <button
                                           type="button"
-                                          className="create-guide-importance-mobile-btn"
-                                          style={{
-                                            color: (item.importance_rank && item.importance_rank !== (sub.importance_rank ?? element.importance_rank ?? 3)) ? 'var(--accent-primary)' : undefined,
-                                            borderColor: (item.importance_rank && item.importance_rank !== (sub.importance_rank ?? element.importance_rank ?? 3)) ? 'var(--accent-primary)' : undefined,
-                                          }}
+                                          className={`create-guide-importance-mobile-btn ${(item.importance_rank && item.importance_rank !== (sub.importance_rank ?? element.importance_rank ?? 3)) ? 'is-custom' : ''}`}
                                           onClick={() => setImportanceSheet({
                                             title: item.title || (language === 'es' ? 'Importancia de la obra' : 'Item importance'),
                                             value: item.importance_rank ?? sub.importance_rank ?? element.importance_rank ?? 3,
@@ -3840,8 +3832,8 @@ export const CreateGuide: React.FC = () => {
                                             onSelect: (val) => updateItemImportance(element.id, item.id, val, sub.id),
                                           })}
                                         >
+                                          <span className="create-guide-importance-dot" />
                                           <span>{getImportanceOptionLabel(item.importance_rank ?? sub.importance_rank ?? element.importance_rank ?? 3, false)}</span>
-                                          <ChevronDown size={14} />
                                         </button>
                                       </div>
                                     </div>
