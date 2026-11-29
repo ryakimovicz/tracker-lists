@@ -1619,12 +1619,6 @@ h1, h2, h3, h4, h5, h6 {
   will-change: transform, opacity;
 }
 
-.create-guide-toolbar.is-toolbar-hidden {
-  transform: translateY(calc(-100% - 96px)) !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
 .create-guide-toolbar-row {
   display: flex;
   justify-content: space-between;

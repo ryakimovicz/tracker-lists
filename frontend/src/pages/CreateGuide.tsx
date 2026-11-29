@@ -631,10 +631,6 @@ export const CreateGuide: React.FC = () => {
   const [searchPanels, setSearchPanels] = useState<string[]>(['initial']); // array of panel IDs
   const [activeSearchPanelId, setActiveSearchPanelId] = useState<string>('initial');
 
-  // Hide/show top toolbar on scroll down/up
-  const [toolbarVisible, setToolbarVisible] = useState(true);
-  const lastScrollYRef = useRef(0);
-
   // Collapse/expand state for sections, blocks, and subblocks
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
   const toggleCollapse = (id: string) => {
@@ -799,25 +795,6 @@ export const CreateGuide: React.FC = () => {
       setImportanceSheet(null);
     }
   }, [searchParams]);
-
-  // Auto-hide toolbar when scrolling down, show when scrolling up or near top
-  useEffect(() => {
-    lastScrollYRef.current = window.scrollY || 0;
-    const handleScroll = () => {
-      const currentY = window.scrollY || 0;
-      const delta = currentY - lastScrollYRef.current;
-      if (currentY <= 40) {
-        setToolbarVisible(true);
-      } else if (delta > 10 && currentY > 120) {
-        setToolbarVisible(false);
-      } else if (delta < -10) {
-        setToolbarVisible(true);
-      }
-      lastScrollYRef.current = currentY;
-    };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
 
   useEffect(() => {
     const secCover = searchParams.get('secCover');
@@ -2545,7 +2522,7 @@ export const CreateGuide: React.FC = () => {
 
           {/* Editor Header Tools */}
           <div
-            className={`glass-card create-guide-toolbar ${!toolbarVisible && !pointerDrag ? 'is-toolbar-hidden' : ''}`}
+            className="glass-card create-guide-toolbar"
             style={{
               opacity: (pointerDrag || guide?.can_edit === false) ? 0.75 : 1,
               pointerEvents: (pointerDrag || guide?.can_edit === false) ? 'none' : 'auto',
