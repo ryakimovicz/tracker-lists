@@ -75,6 +75,7 @@ class ReadingListResponse(ReadingListBase):
     media_type_counts: Dict[str, int] = {}
     accent_color: Optional[str] = None
     banner_url: Optional[str] = None
+    banner_position: Optional[str] = None
     user_progress_percentage: Optional[float] = None
     user_completed_count: Optional[int] = None
     user_effective_total: Optional[int] = None
@@ -161,6 +162,7 @@ class ExploreGuideItem(BaseModel):
     media_type_counts: Dict[str, int] = {}
     accent_color: Optional[str] = None
     banner_url: Optional[str] = None
+    banner_position: Optional[str] = None
     user_progress_percentage: Optional[float] = None
     user_completed_count: Optional[int] = None
     user_effective_total: Optional[int] = None

@@ -233,6 +233,7 @@ def get_explore_guides(
         sec_desc = l.section_descriptions if isinstance(l.section_descriptions, dict) else {}
         guide_accent = sec_desc.get("accent_color") if creator_is_pro else None
         guide_banner = sec_desc.get("banner_url") if creator_is_pro else None
+        guide_banner_pos = sec_desc.get("banner_position") if creator_is_pro else None
 
         prog_det = user_progress_details_map.get(l.id)
         guide_item = ExploreGuideItem(
@@ -252,6 +253,7 @@ def get_explore_guides(
             media_type_counts=media_type_counts,
             accent_color=guide_accent,
             banner_url=guide_banner,
+            banner_position=guide_banner_pos,
             user_progress_percentage=prog_det[0] if prog_det else None,
             user_completed_count=prog_det[1] if prog_det else None,
             user_effective_total=prog_det[2] if prog_det else None

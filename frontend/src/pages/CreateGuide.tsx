@@ -8,6 +8,7 @@ import { GuideBannerPicker } from '../components/GuideBannerPicker';
 import { GuideBackgroundPicker } from '../components/GuideBackgroundPicker';
 import { GuideAccentColorPicker } from '../components/GuideAccentColorPicker';
 import { BannerSelectorModal } from '../components/BannerSelectorModal';
+import { RepositionableBanner } from '../components/RepositionableBanner';
 import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { canCustomizeColor } from '../utils/planPermissions';
@@ -33,6 +34,7 @@ import {
   Sparkles,
   Compass,
   Image as ImageIcon,
+  Move,
   Star,
   X,
   ChevronDown,
@@ -76,6 +78,7 @@ interface DocElement {
   title: string;
   description: string;
   banner_url?: string | null;
+  banner_position?: string | null;
   importance_rank?: number | null;
   items?: any[]; // For blocks/subblocks containing media items
   after_items?: any[]; // Block-level items placed immediately after a subblock
@@ -610,7 +613,9 @@ export const CreateGuide: React.FC = () => {
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
   const [bannerUrl, setBannerUrl] = useState<string | null>(null);
+  const [bannerPosition, setBannerPosition] = useState<string>('50% 50%');
   const [bannerItemType, setBannerItemType] = useState<string | null>(null);
+  const [repositioningBannerKey, setRepositioningBannerKey] = useState<string | null>(null);
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
   const [accentColor, setAccentColor] = useState<string | null>(() =>
     canCustomizeColor(currentUser) ? (currentUser?.profile_color || 'amber') : 'amber'
@@ -853,6 +858,7 @@ export const CreateGuide: React.FC = () => {
         : (savedStructure && Array.isArray(savedStructure.flow) ? savedStructure.flow : []);
       setDocFlow(flowToLoad);
       setBannerUrl(savedStructure?.banner_url || null);
+      setBannerPosition(savedStructure?.banner_position || '50% 50%');
       setBannerItemType(savedStructure?.banner_item_type || null);
       setBackgroundUrl(savedStructure?.background_url || null);
       setAccentColor(savedStructure?.accent_color || null);
@@ -900,6 +906,7 @@ export const CreateGuide: React.FC = () => {
           draft_title: title.trim(),
           draft_description: description.trim(),
           banner_url: bannerUrl,
+          banner_position: bannerPosition,
           banner_item_type: bannerItemType,
           background_url: backgroundUrl,
           accent_color: accentColor
@@ -917,7 +924,7 @@ export const CreateGuide: React.FC = () => {
     }, 1500);
 
     return () => clearTimeout(delayDebounce);
-  }, [docFlow, title, description, bannerUrl, bannerItemType, backgroundUrl, accentColor, guide?.id]);
+  }, [docFlow, title, description, bannerUrl, bannerPosition, bannerItemType, backgroundUrl, accentColor, guide?.id]);
 
   const handleCreateGuideSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -979,6 +986,7 @@ export const CreateGuide: React.FC = () => {
           draft_title: title.trim(),
           draft_description: description.trim(),
           banner_url: bannerUrl,
+          banner_position: bannerPosition,
           banner_item_type: bannerItemType,
           background_url: backgroundUrl,
           accent_color: accentColor,
@@ -992,6 +1000,7 @@ export const CreateGuide: React.FC = () => {
           ? createdGuide.section_descriptions.draft_flow
           : initialFlow,
         banner_url: createdGuide.section_descriptions?.banner_url ?? bannerUrl,
+        banner_position: createdGuide.section_descriptions?.banner_position ?? bannerPosition,
         banner_item_type: createdGuide.section_descriptions?.banner_item_type ?? bannerItemType,
         background_url: createdGuide.section_descriptions?.background_url ?? backgroundUrl,
         accent_color: createdGuide.section_descriptions?.accent_color ?? accentColor
@@ -1023,6 +1032,7 @@ export const CreateGuide: React.FC = () => {
         draft_title: title.trim(),
         draft_description: description.trim(),
         banner_url: bannerUrl,
+        banner_position: bannerPosition,
         banner_item_type: bannerItemType,
         background_url: backgroundUrl,
         accent_color: accentColor
@@ -2480,8 +2490,11 @@ export const CreateGuide: React.FC = () => {
 
           <GuideBannerPicker
             bannerUrl={bannerUrl}
+            bannerPosition={bannerPosition}
+            onPositionChange={setBannerPosition}
             onChange={(url, itemType) => {
               setBannerUrl(url);
+              setBannerPosition('50% 50%');
               setBannerItemType(itemType || null);
             }}
             currentUser={currentUser}
@@ -2911,9 +2924,18 @@ export const CreateGuide: React.FC = () => {
                 <div>
                   <GuideBannerPicker
                     bannerUrl={bannerUrl}
+                    bannerPosition={bannerPosition}
+                    isRepositioning={repositioningBannerKey === 'guide'}
+                    onToggleReposition={() =>
+                      setRepositioningBannerKey((prev) => (prev === 'guide' ? null : 'guide'))
+                    }
                     onChange={(url, itemType) => {
                       setBannerUrl(url);
+                      setBannerPosition('50% 50%');
                       setBannerItemType(itemType || null);
+                      if (repositioningBannerKey === 'guide') {
+                        setRepositioningBannerKey(null);
+                      }
                     }}
                     currentUser={currentUser}
                     language={language}
@@ -2921,9 +2943,16 @@ export const CreateGuide: React.FC = () => {
                 </div>
               </div>
               {bannerUrl && (
-                <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '12px', overflow: 'hidden', marginBottom: '0.5rem', border: '1px solid var(--border-color)' }}>
-                  <img src={bannerUrl} alt="Guide banner" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                </div>
+                <RepositionableBanner
+                  src={bannerUrl}
+                  alt="Guide banner"
+                  position={bannerPosition}
+                  isRepositioning={repositioningBannerKey === 'guide'}
+                  onChangePosition={setBannerPosition}
+                  onDone={() => setRepositioningBannerKey(null)}
+                  language={language}
+                  style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '12px', marginBottom: '0.5rem', border: '1px solid var(--border-color)' }}
+                />
               )}
               <input
                 type="text"
@@ -3214,7 +3243,43 @@ export const CreateGuide: React.FC = () => {
                           {element.banner_url && (
                             <button
                               type="button"
-                              onClick={() => updateDocElement(element.id, { banner_url: null })}
+                              onClick={() =>
+                                setRepositioningBannerKey((prev) => (prev === element.id ? null : element.id))
+                              }
+                              className="guide-bg-picker-btn"
+                              title={repositioningBannerKey === element.id
+                                ? (language === 'es' ? 'Terminar encuadre' : 'Finish repositioning')
+                                : (language === 'es' ? 'Reposicionar portada' : 'Reposition cover')}
+                              aria-label={repositioningBannerKey === element.id
+                                ? (language === 'es' ? 'Terminar encuadre' : 'Finish repositioning')
+                                : (language === 'es' ? 'Reposicionar portada' : 'Reposition cover')}
+                              aria-pressed={repositioningBannerKey === element.id}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                width: '36px',
+                                height: '100%',
+                                padding: 0,
+                                color: repositioningBannerKey === element.id ? '#ffffff' : 'var(--text-primary)',
+                                background: repositioningBannerKey === element.id ? '#8b5cf6' : 'transparent',
+                                border: 'none',
+                                borderLeft: '1px solid var(--border-color)',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Move size={16} />
+                            </button>
+                          )}
+                          {element.banner_url && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateDocElement(element.id, { banner_url: null, banner_position: null });
+                                if (repositioningBannerKey === element.id) {
+                                  setRepositioningBannerKey(null);
+                                }
+                              }}
                               className="guide-bg-picker-delete-btn"
                               title={language === 'es' ? 'Quitar portada' : 'Remove cover'}
                               aria-label={language === 'es' ? 'Quitar portada' : 'Remove cover'}
@@ -3238,9 +3303,17 @@ export const CreateGuide: React.FC = () => {
                         </div>
 
                         {element.banner_url && (
-                          <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
-                            <img src={element.banner_url} alt={element.title || 'Section cover'} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                          </div>
+                          <RepositionableBanner
+                            src={element.banner_url}
+                            alt={element.title || 'Section cover'}
+                            position={element.banner_position}
+                            isRepositioning={repositioningBannerKey === element.id}
+                            onChangePosition={(nextPos) => updateDocElement(element.id, { banner_position: nextPos })}
+                            onDone={() => setRepositioningBannerKey(null)}
+                            language={language}
+                            loading="lazy"
+                            style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '10px', border: '1px solid var(--border-color)' }}
+                          />
                         )}
                         </>
                         )}
@@ -5274,7 +5347,10 @@ export const CreateGuide: React.FC = () => {
           onClose={() => setSectionBannerTargetId(null)}
           currentBannerUrl={docFlow.find(el => el.id === sectionBannerTargetId)?.banner_url || null}
           onBannerUpdated={(newUrl) => {
-            updateDocElement(sectionBannerTargetId, { banner_url: newUrl });
+            updateDocElement(sectionBannerTargetId, { banner_url: newUrl, banner_position: '50% 50%' });
+            if (repositioningBannerKey === sectionBannerTargetId) {
+              setRepositioningBannerKey(null);
+            }
             setSectionBannerTargetId(null);
           }}
           mode="guide"

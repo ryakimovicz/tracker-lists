@@ -125,6 +125,7 @@ interface UserProfile {
   email: string;
   photo_url: string;
   banner_url?: string;
+  banner_position?: string;
   background_url?: string;
   is_admin: boolean;
   created_at: string;
@@ -3861,7 +3862,7 @@ export const Profile: React.FC = () => {
             <img
               src={list.banner_url}
               alt={list.title}
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: list.banner_position || '50% 50%' }}
               onError={(e) => { e.currentTarget.style.display = 'none'; }}
             />
           ) : list.covers && list.covers.length > 0 ? (

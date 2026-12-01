@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
-import { Image as ImageIcon, Star, Trash2 } from 'lucide-react';
+import { Image as ImageIcon, Move, Star, Trash2 } from 'lucide-react';
 import { BannerSelectorModal } from './BannerSelectorModal';
+import { RepositionableBanner } from './RepositionableBanner';
 
 interface GuideBannerPickerProps {
   bannerUrl: string | null;
@@ -10,6 +11,11 @@ interface GuideBannerPickerProps {
   currentUser: any;
   language: string;
   variant?: 'default' | 'cover';
+  bannerPosition?: string | null;
+  onPositionChange?: (position: string) => void;
+  isRepositioning?: boolean;
+  onToggleReposition?: () => void;
+  accentColor?: string;
 }
 
 export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
@@ -17,9 +23,31 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
   onChange,
   language,
   variant = 'default',
+  bannerPosition,
+  onPositionChange,
+  isRepositioning = false,
+  onToggleReposition,
+  accentColor,
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [isOpen, setIsOpen] = useState(() => searchParams.get('cover') === '1');
+  const [localRepositioning, setLocalRepositioning] = useState(false);
+
+  const activeRepositioning = onToggleReposition ? isRepositioning : localRepositioning;
+  const toggleReposition = () => {
+    if (onToggleReposition) {
+      onToggleReposition();
+    } else {
+      setLocalRepositioning((prev) => !prev);
+    }
+  };
+  const finishReposition = () => {
+    if (onToggleReposition) {
+      if (isRepositioning) onToggleReposition();
+    } else {
+      setLocalRepositioning(false);
+    }
+  };
 
   useEffect(() => {
     const hasCoverParam = searchParams.get('cover') === '1';
@@ -46,67 +74,104 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
         {bannerUrl ? (
           <div
             className="create-guide-cover-slot has-image"
-            onClick={() => setIsOpen(true)}
+            onClick={() => { if (!activeRepositioning) setIsOpen(true); }}
             role="button"
             tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setIsOpen(true); }}
+            onKeyDown={(e) => { if (!activeRepositioning && (e.key === 'Enter' || e.key === ' ')) setIsOpen(true); }}
           >
-            <img src={bannerUrl} alt="Guide banner" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                position: 'absolute',
-                top: '0.6rem',
-                right: '0.6rem',
-                display: 'flex',
-                gap: '0.4rem',
-                zIndex: 2,
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setIsOpen(true)}
+            <RepositionableBanner
+              src={bannerUrl}
+              alt="Guide banner"
+              position={bannerPosition}
+              isRepositioning={activeRepositioning}
+              onChangePosition={(pos) => onPositionChange?.(pos)}
+              onDone={finishReposition}
+              language={language}
+              accentColor={accentColor || '#8b5cf6'}
+              style={{ width: '100%', height: '100%' }}
+            />
+            {!activeRepositioning && (
+              <div
+                onClick={(e) => e.stopPropagation()}
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  padding: '0.35rem 0.7rem',
-                  borderRadius: '8px',
-                  border: '1px solid rgba(255, 255, 255, 0.22)',
-                  background: 'rgba(15, 23, 42, 0.78)',
-                  backdropFilter: 'blur(6px)',
-                  color: '#ffffff',
-                  fontSize: '0.78rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
+                  position: 'absolute',
+                  top: '0.6rem',
+                  right: '0.6rem',
+                  display: 'flex',
+                  gap: '0.4rem',
+                  zIndex: 2,
                 }}
               >
-                <ImageIcon size={13} />
-                {language === 'es' ? 'Cambiar' : 'Change'}
-              </button>
-              <button
-                type="button"
-                onClick={() => onChange(null, null)}
-                aria-label={language === 'es' ? 'Quitar portada' : 'Remove cover'}
-                title={language === 'es' ? 'Quitar portada' : 'Remove cover'}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: '30px',
-                  height: '30px',
-                  borderRadius: '8px',
-                  border: '1px solid rgba(239, 68, 68, 0.45)',
-                  background: 'rgba(15, 23, 42, 0.78)',
-                  backdropFilter: 'blur(6px)',
-                  color: '#ef4444',
-                  cursor: 'pointer',
-                  padding: 0,
-                }}
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(true)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    padding: '0.35rem 0.7rem',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(255, 255, 255, 0.22)',
+                    background: 'rgba(15, 23, 42, 0.78)',
+                    backdropFilter: 'blur(6px)',
+                    color: '#ffffff',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <ImageIcon size={13} />
+                  {language === 'es' ? 'Cambiar' : 'Change'}
+                </button>
+                {onPositionChange && (
+                  <button
+                    type="button"
+                    onClick={toggleReposition}
+                    aria-label={language === 'es' ? 'Reposicionar portada' : 'Reposition cover'}
+                    title={language === 'es' ? 'Reposicionar portada' : 'Reposition cover'}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      padding: '0.35rem 0.7rem',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(255, 255, 255, 0.22)',
+                      background: 'rgba(15, 23, 42, 0.78)',
+                      backdropFilter: 'blur(6px)',
+                      color: '#ffffff',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Move size={13} />
+                    {language === 'es' ? 'Encuadrar' : 'Reposition'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => { finishReposition(); onChange(null, null); }}
+                  aria-label={language === 'es' ? 'Quitar portada' : 'Remove cover'}
+                  title={language === 'es' ? 'Quitar portada' : 'Remove cover'}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(239, 68, 68, 0.45)',
+                    background: 'rgba(15, 23, 42, 0.78)',
+                    backdropFilter: 'blur(6px)',
+                    color: '#ef4444',
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <button
@@ -185,6 +250,35 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
             <Star size={9} fill="#f59e0b" />
           </span>
         </button>
+        {bannerUrl && onToggleReposition && (
+          <button
+            type="button"
+            onClick={toggleReposition}
+            className="guide-bg-picker-btn"
+            title={activeRepositioning
+              ? (language === 'es' ? 'Terminar encuadre' : 'Finish repositioning')
+              : (language === 'es' ? 'Reposicionar portada' : 'Reposition cover')}
+            aria-label={activeRepositioning
+              ? (language === 'es' ? 'Terminar encuadre' : 'Finish repositioning')
+              : (language === 'es' ? 'Reposicionar portada' : 'Reposition cover')}
+            aria-pressed={activeRepositioning}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '38px',
+              height: '100%',
+              padding: 0,
+              color: activeRepositioning ? '#ffffff' : 'var(--text-primary)',
+              background: activeRepositioning ? (accentColor || '#8b5cf6') : 'transparent',
+              border: 'none',
+              borderLeft: '1px solid var(--border-color)',
+              cursor: 'pointer',
+            }}
+          >
+            <Move size={16} />
+          </button>
+        )}
         {bannerUrl && (
           <button
             type="button"

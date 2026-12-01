@@ -1152,7 +1152,7 @@ export const ViewGuide: React.FC = () => {
       <div className="glass-card view-guide-card" style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', position: 'relative', zIndex: 1, backdropFilter: 'none', WebkitBackdropFilter: 'none', transform: 'none' }}>
         {canShowGuideImages && guide.section_descriptions?.banner_url && (
           <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
-            <img src={guide.section_descriptions.banner_url} alt={guide.title} decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src={guide.section_descriptions.banner_url} alt={guide.title} decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: guide.section_descriptions?.banner_position || '50% 50%' }} />
           </div>
         )}
         <div className="view-guide-header">
@@ -1804,7 +1804,7 @@ export const ViewGuide: React.FC = () => {
                   <React.Fragment key={el.id}>
                     {canShowGuideImages && el.banner_url && (
                       <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '10px', overflow: 'hidden', marginTop: '0.5rem', border: '1px solid var(--border-color)' }}>
-                        <img src={el.banner_url} alt={el.title || 'Section cover'} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <img src={el.banner_url} alt={el.title || 'Section cover'} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: el.banner_position || '50% 50%' }} />
                       </div>
                     )}
                     <div id={el.id} style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem', marginTop: el.banner_url ? '0.25rem' : '0.5rem', display: 'flex', gap: '0.75rem', alignItems: 'center', transition: 'background-color 2.5s ease-out' }}>

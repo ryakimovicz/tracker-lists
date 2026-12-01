@@ -194,6 +194,7 @@ def _enrich_reading_list_response(
     if creator_is_pro:
         rl_data.accent_color = sec_desc.get("accent_color")
         rl_data.banner_url = sec_desc.get("banner_url")
+        rl_data.banner_position = sec_desc.get("banner_position")
     return rl_data
 
 

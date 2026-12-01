@@ -219,7 +219,7 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
           <img
             src={guide.banner_url}
             alt={guide.title}
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: guide.banner_position || '50% 50%' }}
             onError={(e) => { e.currentTarget.style.display = 'none'; }}
           />
         ) : guide.covers && guide.covers.length > 0 ? (
