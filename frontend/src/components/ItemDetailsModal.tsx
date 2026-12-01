@@ -2086,7 +2086,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       if (onToggleFavorite) {
         await onToggleFavorite(selectedItem.id, currentFav, updatedModalItem);
       } else {
-        await apiClient.put(`/library/${selectedItem.id}`, { is_favorite: newFav, status: selectedItem.status });
+        await apiClient.put(`/library/${selectedItem.id}`, { is_favorite: newFav });
       }
     } catch (err: any) {
       console.error("Failed to toggle favorite:", err);

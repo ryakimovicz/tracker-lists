@@ -5299,7 +5299,7 @@ export const Home: React.FC = () => {
           }
 
           try {
-            await apiClient.put(`/library/${itemId}`, { is_favorite: !currentFav, status: targetItem?.status });
+            await apiClient.put(`/library/${itemId}`, { is_favorite: !currentFav });
             const updatedItem = { ...(targetItem || {}), id: itemId, is_favorite: !currentFav };
             setLibraryItems(prev => prev.map(item => item.id === itemId ? { ...item, is_favorite: !currentFav } : item));
             if (selectedItem && selectedItem.id === itemId) {

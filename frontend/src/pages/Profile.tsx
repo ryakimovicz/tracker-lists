@@ -3127,7 +3127,7 @@ export const Profile: React.FC = () => {
     });
 
     try {
-      await apiClient.put(`/library/${itemId}`, { is_favorite: !currentFav, status: targetItem.status });
+      await apiClient.put(`/library/${itemId}`, { is_favorite: !currentFav });
 
       const updatedStub = { ...targetItem, is_favorite: !currentFav };
       updateCachedShelfItem(updatedStub);
@@ -3183,15 +3183,22 @@ export const Profile: React.FC = () => {
       }
 
       setLibraryItems(prev => {
-        const filtered = prev.filter(item => item.id !== itemToReplaceId && item.id !== finalNewItem.id);
-        const unFavReplaced = prev.find(item => item.id === itemToReplaceId);
-        const updatedReplaced = unFavReplaced ? [{ ...unFavReplaced, is_favorite: false, favorited_at: undefined }] : [];
-        const nextList = [
-          { ...finalNewItem, is_favorite: true, favorited_at: nowIso, favorite_order: 0 },
-          ...filtered.map(item => item.is_favorite ? { ...item, favorite_order: (item.favorite_order ?? 0) + 1 } : item),
-          ...updatedReplaced
-        ];
-        return nextList;
+        const existsInPrev = prev.some(item => item.id === finalNewItem.id);
+        const mapped = prev.map(item => {
+          if (item.id === itemToReplaceId) {
+            return { ...item, is_favorite: false, favorited_at: undefined };
+          }
+          if (item.id === finalNewItem.id) {
+            return { ...item, ...finalNewItem, is_favorite: true, favorited_at: nowIso, favorite_order: 0 };
+          }
+          if (item.is_favorite) {
+            return { ...item, favorite_order: (item.favorite_order ?? 0) + 1 };
+          }
+          return item;
+        });
+        return existsInPrev
+          ? mapped
+          : [{ ...finalNewItem, is_favorite: true, favorited_at: nowIso, favorite_order: 0 }, ...mapped];
       });
 
       setFavorites(prev => {
@@ -6407,18 +6414,16 @@ export const Profile: React.FC = () => {
 
             const isMobileScreen = typeof window !== 'undefined' && window.innerWidth <= 768;
             const isGrid = !isMobileScreen && favoritesViewMode === 'grid';
-            const availableWidth = Math.max(0, (favoritesContainerWidth || shelfContainerWidth) - 90);
+            const measuredFavWidth = (favoritesContainerWidth || shelfContainerWidth) > 0
+              ? (favoritesContainerWidth || shelfContainerWidth)
+              : (typeof window !== 'undefined' ? Math.min(1200, window.innerWidth - 64) : 1000);
+            const favCols = Math.max(2, Math.floor((measuredFavWidth + 16) / 196));
+            const availableWidth = Math.max(0, measuredFavWidth - 90);
             const maxVisibleInOneRow = Math.max(1, Math.floor((availableWidth + 16) / 201));
-            const canExpandMore = isGrid ? (filteredFavorites.length > maxVisibleInOneRow) : (filteredFavorites.length > 4);
-
-            const isTwoRows = isGrid && isFavoritesExpanded;
-            const isTwoRowsByColumn = isTwoRows && filteredFavorites.length > 2 * maxVisibleInOneRow;
-            const isTwoRowsByRow = isTwoRows && filteredFavorites.length <= 2 * maxVisibleInOneRow;
-
-            // Favorites pagination
-            const totalFavoritesCols = isTwoRows ? Math.ceil(filteredFavorites.length / 2) : filteredFavorites.length;
+            const totalFavoritesCols = filteredFavorites.length;
             const totalFavoritesPages = Math.max(1, Math.ceil(totalFavoritesCols / maxVisibleInOneRow));
             const currentFavoritesPage = Math.min(totalFavoritesPages, Math.max(1, favoritesPage));
+            void currentFavoritesPage;
 
             const getFavoritesMaskImage = () => {
               if (canFavoritesScrollLeft && canFavoritesScrollRight) {
@@ -6663,103 +6668,23 @@ export const Profile: React.FC = () => {
                         <List size={16} />
                       </button>
                     </div>
-
-                    {/* Expand / Collapse Control */}
-                    {canExpandMore && (
-                      <button
-                        type="button"
-                        onClick={handleToggleFavoritesExpanded}
-                        className="shelf-view-toggle-btn"
-                        title={isFavoritesExpanded
-                          ? (language === 'es' ? 'Contraer' : 'Collapse')
-                          : (language === 'es' ? 'Expandir' : 'Expand')
-                        }
-                        aria-label={isFavoritesExpanded
-                          ? (language === 'es' ? 'Contraer' : 'Collapse')
-                          : (language === 'es' ? 'Expandir' : 'Expand')
-                        }
-                        style={{ padding: '0.3rem 0.55rem', borderRadius: '6px' }}
-                      >
-                        {isFavoritesExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                      </button>
-                    )}
                   </div>
                 </div>
 
                 {isGrid ? (
                   <div style={{ position: 'relative', width: '100%' }}>
-                    {/* Left fade click-blocking zone */}
-                    {canFavoritesScrollLeft && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          left: 0,
-                          top: 0,
-                          bottom: 0,
-                          width: '70px',
-                          zIndex: 8,
-                          pointerEvents: 'auto',
-                          cursor: 'default'
-                        }}
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                    )}
-
-                    {/* Left Arrow Button */}
-                    <button
-                      type="button"
-                      onClick={() => favoritesContinuousScroll.handleClick('left', isFavoritesExpanded ? 360 : 300)}
-                      onMouseEnter={handleMouseEnterFavBtn}
-                      onMouseLeave={(e) => {
-                        handleMouseLeaveFavBtn(e);
-                        favoritesContinuousScroll.stopScrolling();
-                      }}
-                      onMouseDown={(e) => {
-                        handleMouseDownFavBtn(e);
-                        favoritesContinuousScroll.startScrolling('left');
-                      }}
-                      onMouseUp={(e) => {
-                        handleMouseUpFavBtn(e);
-                        favoritesContinuousScroll.stopScrolling();
-                      }}
-                      onTouchStart={() => favoritesContinuousScroll.startScrolling('left')}
-                      onTouchEnd={favoritesContinuousScroll.stopScrolling}
-                      onTouchCancel={favoritesContinuousScroll.stopScrolling}
-                      style={{
-                        ...favBtnBaseStyle,
-                        left: '0px',
-                        opacity: canFavoritesScrollLeft ? 1 : 0,
-                        visibility: canFavoritesScrollLeft ? 'visible' : 'hidden',
-                        pointerEvents: canFavoritesScrollLeft ? 'auto' : 'none'
-                      }}
-                      aria-label={language === 'es' ? 'Desplazar a la izquierda' : 'Scroll left'}
-                    >
-                      <ChevronLeft size={20} color="currentColor" />
-                    </button>
-
-                    {/* Cards Scroll Container */}
+                    {/* Responsive Multi-Row Grid Mode (matching Shelf) */}
                     <div
                       ref={favoritesScrollRef}
-                      className="profile-scroll-carousel home-scroll-carousel"
-                      onScroll={updateFavoritesScrollState}
+                      className="profile-shelf-responsive-grid"
                       style={{
-                        display: isTwoRows ? 'grid' : 'flex',
-                        gridTemplateColumns: isTwoRowsByRow ? `repeat(${maxVisibleInOneRow}, max-content)` : undefined,
-                        gridTemplateRows: isTwoRows ? 'repeat(2, auto)' : undefined,
-                        gridAutoFlow: isTwoRows ? (isTwoRowsByColumn ? 'column' : 'row') : undefined,
-                        gridAutoColumns: isTwoRowsByColumn ? 'max-content' : undefined,
-                        justifyContent: 'start',
-                        alignContent: 'start',
+                        display: 'grid',
+                        gridTemplateColumns: `repeat(${favCols}, minmax(0, 1fr))`,
                         gap: '1rem',
-                        overflowX: 'auto',
-                        scrollbarWidth: 'none',
-                        msOverflowStyle: 'none',
-                        paddingTop: '8px',
-                        paddingBottom: '1rem',
-                        paddingLeft: '45px',
-                        paddingRight: '45px',
-                        WebkitMaskImage: getFavoritesMaskImage(),
-                        maskImage: getFavoritesMaskImage()
+                        paddingTop: '4px',
+                        paddingBottom: '0.5rem',
+                        width: '100%',
+                        boxSizing: 'border-box'
                       }}
                     >
                       {filteredFavorites.map((item, idx) => {
@@ -6772,9 +6697,9 @@ export const Profile: React.FC = () => {
                           <div
                             key={`fav-drop-placeholder-${idx}`}
                             style={{
-                              minWidth: '185px',
-                              maxWidth: '185px',
-                              height: '320px',
+                              width: '100%',
+                              minWidth: 0,
+                              minHeight: '300px',
                               borderRadius: '12px',
                               border: '2px dashed var(--color-user, #F472B6)',
                               background: 'rgba(244, 114, 182, 0.08)',
@@ -6786,9 +6711,9 @@ export const Profile: React.FC = () => {
                               color: 'var(--color-user, #F472B6)',
                               fontSize: '0.85rem',
                               fontWeight: 600,
-                              flexShrink: 0,
                               transition: 'all 0.2s ease',
-                              boxShadow: '0 0 16px rgba(244, 114, 182, 0.2)'
+                              boxShadow: '0 0 16px rgba(244, 114, 182, 0.2)',
+                              boxSizing: 'border-box'
                             }}
                           >
                             <ArrowDownToLine size={24} className="animate-bounce" />
@@ -6820,13 +6745,12 @@ export const Profile: React.FC = () => {
                                 });
                               }}
                               style={{
-                                minWidth: '185px',
-                                maxWidth: '185px',
+                                width: '100%',
+                                minWidth: 0,
                                 padding: '0.85rem',
                                 display: 'flex',
                                 flexDirection: 'column',
                                 gap: '0.65rem',
-                                flexShrink: 0,
                                 opacity: isBeingDragged ? 0.35 : 1,
                                 cursor: canReorderFavorites ? (favPointerDrag?.isDragging ? 'grabbing' : 'grab') : undefined,
                                 userSelect: 'none',
@@ -6834,7 +6758,8 @@ export const Profile: React.FC = () => {
                                 touchAction: canReorderFavorites ? 'none' : 'auto',
                                 transition: 'opacity 0.2s ease, transform 0.2s ease',
                                 backdropFilter: 'none',
-                                WebkitBackdropFilter: 'none'
+                                WebkitBackdropFilter: 'none',
+                                boxSizing: 'border-box'
                               } as React.CSSProperties}
                             >
                               <div
@@ -6844,7 +6769,7 @@ export const Profile: React.FC = () => {
                                   position: 'relative',
                                   cursor: canReorderFavorites ? (favPointerDrag?.isDragging ? 'grabbing' : 'grab') : 'pointer',
                                   width: '100%',
-                                  height: '230px',
+                                  aspectRatio: '2 / 3',
                                   borderRadius: '8px',
                                   overflow: 'hidden',
                                   userSelect: 'none',
@@ -7000,76 +6925,18 @@ export const Profile: React.FC = () => {
                         );
                       })}
                     </div>
-
-                    {/* Right Arrow Button */}
-                    <button
-                      type="button"
-                      onClick={() => favoritesContinuousScroll.handleClick('right', isFavoritesExpanded ? 360 : 300)}
-                      onMouseEnter={handleMouseEnterFavBtn}
-                      onMouseLeave={(e) => {
-                        handleMouseLeaveFavBtn(e);
-                        favoritesContinuousScroll.stopScrolling();
-                      }}
-                      onMouseDown={(e) => {
-                        handleMouseDownFavBtn(e);
-                        favoritesContinuousScroll.startScrolling('right');
-                      }}
-                      onMouseUp={(e) => {
-                        handleMouseUpFavBtn(e);
-                        favoritesContinuousScroll.stopScrolling();
-                      }}
-                      onTouchStart={() => favoritesContinuousScroll.startScrolling('right')}
-                      onTouchEnd={favoritesContinuousScroll.stopScrolling}
-                      onTouchCancel={favoritesContinuousScroll.stopScrolling}
-                      style={{
-                        ...favBtnBaseStyle,
-                        right: '0px',
-                        opacity: canFavoritesScrollRight ? 1 : 0,
-                        visibility: canFavoritesScrollRight ? 'visible' : 'hidden',
-                        pointerEvents: canFavoritesScrollRight ? 'auto' : 'none'
-                      }}
-                      aria-label={language === 'es' ? 'Desplazar a la derecha' : 'Scroll right'}
-                    >
-                      <ChevronRight size={20} color="currentColor" />
-                    </button>
-
-                    {/* Right fade click-blocking zone */}
-                    {canFavoritesScrollRight && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          right: 0,
-                          top: 0,
-                          bottom: 0,
-                          width: '70px',
-                          zIndex: 8,
-                          pointerEvents: 'auto',
-                          cursor: 'default'
-                        }}
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                    )}
                   </div>
                 ) : (
-                  /* List Mode */
+                  /* List Mode: Natural full-height flow matching Shelf */
                   <div
                     ref={favoritesListScrollRef}
-                    onScroll={updateFavoritesListScrollState}
                     className="profile-shelf-list-container"
                     style={{
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '0.65rem',
-                      height: isMobileScreen ? 'auto' : (isFavoritesExpanded ? '774px' : '398px'),
-                      maxHeight: isMobileScreen 
-                        ? (mobileShelfMaxHeight ? `${mobileShelfMaxHeight}px` : undefined)
-                        : (isFavoritesExpanded ? '774px' : '398px'),
-                      '--mobile-shelf-max-height': mobileShelfMaxHeight ? `${mobileShelfMaxHeight}px` : undefined,
-                      overflowY: 'auto',
-                      paddingRight: '0.35rem',
-                      WebkitMaskImage: 'none',
-                      maskImage: 'none'
-                    } as React.CSSProperties}
+                      width: '100%'
+                    }}
                   >
                     {filteredFavorites.map((item, idx) => {
                       const canReorderFavorites = isOwnProfile && favoritesMediaFilter === 'all';

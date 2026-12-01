@@ -1250,7 +1250,8 @@ def update_library_item(
             if item_in.status in (UserLibraryStatusEnum.PLAN_TO_WATCH, UserLibraryStatusEnum.PLAN_TO_READ):
                 lib_item.last_seen_episode = None
             
-        lib_item.updated_at = datetime.now(timezone.utc)
+        if status_changed:
+            lib_item.updated_at = datetime.now(timezone.utc)
         
         # Record activity log with structured metadata ONLY if status changed
         if status_changed:
