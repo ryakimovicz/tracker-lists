@@ -1048,35 +1048,16 @@ export const CustomizePage: React.FC = () => {
 
             {/* Imagen de Portada (Premium) */}
             <div
-              role="button"
-              tabIndex={0}
-              onClick={() => {
-                if (user?.is_pro) {
-                  openModal('banner');
-                } else {
-                  setShowProModal(true);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  if (user?.is_pro) openModal('banner');
-                  else setShowProModal(true);
-                }
-              }}
               className="glass-card"
               style={{
-                padding: '1.15rem 1rem',
+                padding: 0,
                 borderRadius: '12px',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '0.75rem',
-                cursor: 'pointer',
+                alignItems: 'stretch',
                 border: '1px solid var(--border-color)',
                 background: 'var(--bg-secondary)',
                 transition: 'all 0.2s ease',
-                textAlign: 'left',
+                overflow: 'hidden',
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.borderColor = '#8b5cf6';
@@ -1087,107 +1068,117 @@ export const CustomizePage: React.FC = () => {
                 e.currentTarget.style.transform = 'translateY(0)';
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <div
+              <button
+                type="button"
+                onClick={() => {
+                  if (user?.is_pro) {
+                    openModal('banner');
+                  } else {
+                    setShowProModal(true);
+                  }
+                }}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '1.15rem 1rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem',
+                  cursor: 'pointer',
+                  border: 'none',
+                  background: 'transparent',
+                  textAlign: 'left',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '50%',
+                      background: 'rgba(139, 92, 246, 0.15)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#8b5cf6',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <ImageIcon size={18} />
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', minWidth: 0 }}>
+                    <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
+                      {isEs ? 'Imagen de portada' : 'Banner Image'}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '0.65rem',
+                        background: 'rgba(245, 158, 11, 0.15)',
+                        color: '#f59e0b',
+                        padding: '0.1rem 0.35rem',
+                        borderRadius: '4px',
+                        fontWeight: 700,
+                        alignSelf: 'flex-start',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.25rem',
+                      }}
+                    >
+                      <Star size={10} fill="#f59e0b" />
+                    </span>
+                  </div>
+                </div>
+                <Pencil size={15} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+              </button>
+              {profile?.is_pro && profile?.banner_url && (
+                <button
+                  type="button"
+                  onClick={startBannerReposition}
+                  title={isEs ? 'Encuadrar portada' : 'Reposition banner'}
+                  aria-label={isEs ? 'Encuadrar portada' : 'Reposition banner'}
                   style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '50%',
-                    background: 'rgba(139, 92, 246, 0.15)',
-                    display: 'flex',
+                    width: '48px',
+                    flexShrink: 0,
+                    display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: '#8b5cf6',
-                    flexShrink: 0,
+                    padding: 0,
+                    border: 'none',
+                    borderLeft: '1px solid var(--border-color)',
+                    background: isRepositioningBanner ? '#8b5cf6' : 'transparent',
+                    color: isRepositioningBanner ? '#ffffff' : '#8b5cf6',
+                    cursor: 'pointer',
+                    transition: 'background 0.15s ease, color 0.15s ease',
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!isRepositioningBanner) {
+                      e.currentTarget.style.background = 'rgba(139, 92, 246, 0.14)';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!isRepositioningBanner) {
+                      e.currentTarget.style.background = 'transparent';
+                    }
                   }}
                 >
-                  <ImageIcon size={18} />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-                  <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
-                    {isEs ? 'Imagen de portada' : 'Banner Image'}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '0.65rem',
-                      background: 'rgba(245, 158, 11, 0.15)',
-                      color: '#f59e0b',
-                      padding: '0.1rem 0.35rem',
-                      borderRadius: '4px',
-                      fontWeight: 700,
-                      alignSelf: 'flex-start',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.25rem',
-                    }}
-                  >
-                    <Star size={10} fill="#f59e0b" />
-                  </span>
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                {profile?.is_pro && profile?.banner_url && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      startBannerReposition();
-                    }}
-                    title={isEs ? 'Encuadrar portada' : 'Reposition banner'}
-                    aria-label={isEs ? 'Encuadrar portada' : 'Reposition banner'}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.3rem',
-                      padding: '0.35rem 0.65rem',
-                      borderRadius: '8px',
-                      border: '1px solid rgba(139, 92, 246, 0.4)',
-                      background: 'rgba(139, 92, 246, 0.14)',
-                      color: '#a78bfa',
-                      fontSize: '0.78rem',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Move size={14} />
-                    {isEs ? 'Encuadrar' : 'Position'}
-                  </button>
-                )}
-                <Pencil size={15} color="var(--text-muted)" />
-              </div>
+                  <Move size={17} />
+                </button>
+              )}
             </div>
 
             {/* Imagen de Fondo (Packs) */}
             <div
-              role="button"
-              tabIndex={0}
-              onClick={() => {
-                if (user?.is_pro) {
-                  openModal('background');
-                } else {
-                  setShowProModal(true);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  if (user?.is_pro) openModal('background');
-                  else setShowProModal(true);
-                }
-              }}
               className="glass-card"
               style={{
-                padding: '1.15rem 1rem',
+                padding: 0,
                 borderRadius: '12px',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '0.75rem',
-                cursor: 'pointer',
+                alignItems: 'stretch',
                 border: '1px solid var(--border-color)',
                 background: 'var(--bg-secondary)',
                 transition: 'all 0.2s ease',
-                textAlign: 'left',
+                overflow: 'hidden',
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.borderColor = '#10b981';
@@ -1198,74 +1189,99 @@ export const CustomizePage: React.FC = () => {
                 e.currentTarget.style.transform = 'translateY(0)';
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <div
+              <button
+                type="button"
+                onClick={() => {
+                  if (user?.is_pro) {
+                    openModal('background');
+                  } else {
+                    setShowProModal(true);
+                  }
+                }}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '1.15rem 1rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem',
+                  cursor: 'pointer',
+                  border: 'none',
+                  background: 'transparent',
+                  textAlign: 'left',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '50%',
+                      background: 'rgba(16, 185, 129, 0.15)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#10b981',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Monitor size={18} />
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', minWidth: 0 }}>
+                    <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
+                      {isEs ? 'Imagen de fondo' : 'Background Image'}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '0.65rem',
+                        background: 'rgba(245, 158, 11, 0.15)',
+                        color: '#f59e0b',
+                        padding: '0.1rem 0.35rem',
+                        borderRadius: '4px',
+                        fontWeight: 700,
+                        alignSelf: 'flex-start',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.25rem',
+                      }}
+                    >
+                      <Star size={10} fill="#f59e0b" />
+                    </span>
+                  </div>
+                </div>
+                <Pencil size={15} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+              </button>
+              {getVisibleBackgroundUrl(profile) && (
+                <button
+                  type="button"
+                  onClick={() => openModal('background-position')}
+                  title={isEs ? 'Encuadrar fondo' : 'Reposition background'}
+                  aria-label={isEs ? 'Encuadrar fondo' : 'Reposition background'}
                   style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '50%',
-                    background: 'rgba(16, 185, 129, 0.15)',
-                    display: 'flex',
+                    width: '48px',
+                    flexShrink: 0,
+                    display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    padding: 0,
+                    border: 'none',
+                    borderLeft: '1px solid var(--border-color)',
+                    background: 'transparent',
                     color: '#10b981',
-                    flexShrink: 0,
+                    cursor: 'pointer',
+                    transition: 'background 0.15s ease',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = 'rgba(16, 185, 129, 0.14)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = 'transparent';
                   }}
                 >
-                  <Monitor size={18} />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-                  <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
-                    {isEs ? 'Imagen de fondo' : 'Background Image'}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '0.65rem',
-                      background: 'rgba(245, 158, 11, 0.15)',
-                      color: '#f59e0b',
-                      padding: '0.1rem 0.35rem',
-                      borderRadius: '4px',
-                      fontWeight: 700,
-                      alignSelf: 'flex-start',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.25rem',
-                    }}
-                  >
-                    <Star size={10} fill="#f59e0b" />
-                  </span>
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                {getVisibleBackgroundUrl(profile) && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openModal('background-position');
-                    }}
-                    title={isEs ? 'Encuadrar fondo' : 'Reposition background'}
-                    aria-label={isEs ? 'Encuadrar fondo' : 'Reposition background'}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.3rem',
-                      padding: '0.35rem 0.65rem',
-                      borderRadius: '8px',
-                      border: '1px solid rgba(16, 185, 129, 0.4)',
-                      background: 'rgba(16, 185, 129, 0.14)',
-                      color: '#34d399',
-                      fontSize: '0.78rem',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Move size={14} />
-                    {isEs ? 'Encuadrar' : 'Position'}
-                  </button>
-                )}
-                <Pencil size={15} color="var(--text-muted)" />
-              </div>
+                  <Move size={17} />
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1896,6 +1912,7 @@ export const CustomizePage: React.FC = () => {
           panelsRef={headerPreviewRef}
           language={language}
           isLight={isLight}
+          accentColor="#10b981"
           isSaving={isSavingArtworkPosition}
           showUnsavedPrompt={showBgUnsavedPrompt}
           onDirtyChange={(dirty) => {

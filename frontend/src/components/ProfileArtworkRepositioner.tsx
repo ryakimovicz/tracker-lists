@@ -1011,9 +1011,9 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
                   maxWidth: '88vw',
                   border: `2px dashed ${accentColor}`,
                   borderRadius: '26px',
-                  background: 'rgba(139, 92, 246, 0.06)',
+                  background: `color-mix(in srgb, ${accentColor} 7%, transparent)`,
                   boxShadow: isDraggingMobileZone
-                    ? `0 0 0 2px ${accentColor}, 0 0 24px rgba(139, 92, 246, 0.35)`
+                    ? `0 0 0 2px ${accentColor}, 0 0 24px color-mix(in srgb, ${accentColor} 38%, transparent)`
                     : '0 0 0 1px rgba(0, 0, 0, 0.25)',
                   overflow: 'hidden',
                   pointerEvents: 'auto',
@@ -1110,7 +1110,7 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
                 maxHeight: '72vh',
                 border: `2px dashed ${accentColor}`,
                 borderRadius: '14px',
-                background: 'rgba(139, 92, 246, 0.05)',
+                background: `color-mix(in srgb, ${accentColor} 7%, transparent)`,
                 boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.25)',
               }}
             >
