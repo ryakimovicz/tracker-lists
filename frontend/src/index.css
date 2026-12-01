@@ -557,7 +557,10 @@ h1, h2, h3, h4, h5, h6 {
   }
 
   .profile-tab-btn .profile-tab-label {
-    display: block !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.2rem !important;
     font-size: 0.65rem !important;
     font-weight: 700 !important;
     line-height: 1 !important;
@@ -572,6 +575,15 @@ h1, h2, h3, h4, h5, h6 {
     visibility: visible !important;
     pointer-events: none !important;
     transition: none !important;
+  }
+
+  .profile-tab-btn .profile-tab-count {
+    font-size: 0.58rem !important;
+    font-weight: 700 !important;
+    opacity: 0.85 !important;
+    background: transparent !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
   }
 
   .profile-tab-btn svg {
@@ -1010,6 +1022,35 @@ h1, h2, h3, h4, h5, h6 {
 .profile-tab-btn.active .profile-tab-icon,
 .profile-tab-btn.active svg {
   color: var(--tab-color, var(--accent-primary)) !important;
+}
+
+.profile-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.profile-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 0.38rem 0;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-secondary);
+  box-sizing: border-box;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.profile-tab-btn.active .profile-tab-count {
+  background: color-mix(in srgb, var(--tab-color, var(--accent-primary)) 18%, transparent);
+  color: var(--tab-color, var(--accent-primary));
 }
 
 /* Explore Subtabs Styling */

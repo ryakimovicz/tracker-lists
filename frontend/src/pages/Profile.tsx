@@ -3578,6 +3578,18 @@ export const Profile: React.FC = () => {
     });
   }, [libraryItems]);
 
+  const uniqueGuidesCount = useMemo(() => {
+    const ids = new Set<number>();
+    (profile?.created_lists || []).forEach(l => ids.add(l.id));
+    (profile?.saved_lists || []).forEach(l => ids.add(l.id));
+    return ids.size;
+  }, [profile?.created_lists, profile?.saved_lists]);
+
+  useEffect(() => {
+    const activeIdx = mainTabs.findIndex(t => t.id === activeProfileTab);
+    moveDesktopProfileIndicator(activeIdx >= 0 ? activeIdx : 0, true);
+  }, [visualLibraryItems.length, uniqueGuidesCount, displayedFavorites.length, activeProfileTab, mainTabs, moveDesktopProfileIndicator]);
+
   const filteredItems = useMemo<LibraryItem[]>(() => {
     return libraryItems
       .filter((item: LibraryItem) => {
@@ -5310,6 +5322,11 @@ export const Profile: React.FC = () => {
           >
             {mainTabs.map((tab, idx) => {
               const isActive = activeProfileTab === tab.id;
+              const tabCount =
+                tab.id === 'shelf' ? visualLibraryItems.length :
+                tab.id === 'guides' ? uniqueGuidesCount :
+                tab.id === 'favorites' ? displayedFavorites.length :
+                undefined;
               return (
                 <button
                   key={tab.id}
@@ -5317,7 +5334,7 @@ export const Profile: React.FC = () => {
                   onClick={() => goToProfileStep(tab.step)}
                   onMouseEnter={() => moveDesktopProfileIndicator(idx)}
                   className={`profile-tab-btn ${isActive ? 'active' : ''}`}
-                  title={tab.label}
+                  title={tabCount !== undefined ? `${tab.label} (${tabCount})` : tab.label}
                   style={{
                     '--tab-color': tab.color,
                     '--tab-act': isActive ? '1' : '0'
@@ -5370,7 +5387,12 @@ export const Profile: React.FC = () => {
                       <Heart size={18} fill={isActive ? 'currentColor' : 'none'} strokeWidth={isActive ? 2 : 1.8} />
                     )}
                   </span>
-                  <span className="profile-tab-label">{tab.label}</span>
+                  <span className="profile-tab-label">
+                    <span>{tab.label}</span>
+                    {tabCount !== undefined && (
+                      <span className="profile-tab-count">{tabCount}</span>
+                    )}
+                  </span>
                 </button>
               );
             })}
