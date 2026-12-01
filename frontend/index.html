@@ -19,18 +19,82 @@
 
     <!-- Open Graph / Facebook / Discord / WhatsApp Preview -->
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Pathd" />
     <meta property="og:url" content="https://pathd.net/" />
-    <meta property="og:title" content="Pathd • Media Tracker & Guides" />
-    <meta property="og:description" content="Track, discover and organize movies, TV shows, anime, books, comics, manga, and video games. Create and explore community chronological guides." />
-    <meta property="og:image" content="https://pathd.net/favicon.svg" />
+    <meta property="og:title" content="Pathd • Media Tracker & Cross-Media Guides" />
+    <meta property="og:description" content="Track movies, TV shows, anime, books, comics, manga, and video games in one place. Follow and create community chronological guides combining any format." />
+    <meta property="og:image" content="https://pathd.net/logo-horizontal-tagline-dark.png" />
+    <meta property="og:image:alt" content="Pathd — Everything you watch, read, and play in a single place" />
 
     <!-- Twitter Cards -->
-    <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="Pathd • Media Tracker & Guides" />
-    <meta name="twitter:description" content="Track, discover and organize movies, TV shows, anime, books, comics, manga, and video games." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Pathd • Media Tracker & Cross-Media Guides" />
+    <meta name="twitter:description" content="Track movies, TV shows, anime, books, comics, manga, and video games in one place. Follow and create community chronological guides." />
+    <meta name="twitter:image" content="https://pathd.net/logo-horizontal-tagline-dark.png" />
+
+    <!-- Structured Data (SEO & AI Search / GEO) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "Pathd",
+            "url": "https://pathd.net/",
+            "applicationCategory": "EntertainmentApplication",
+            "operatingSystem": "Web, Android, iOS",
+            "description": "Unified media tracker and cross-media community guide platform for movies, TV shows, anime, books, comics, manga, and video games.",
+            "inLanguage": ["es", "en"],
+            "image": "https://pathd.net/logo-horizontal-tagline-dark.png",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD",
+              "description": "Free forever for unlimited tracking across all 7 categories, with optional Streaming, Reading, and Premium customization packs."
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is Pathd?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Pathd is a free all-in-one media tracker and social platform to organize movies, TV shows, anime, books, comics, manga, and video games in one profile, plus follow and create cross-media chronological guides."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is Pathd completely free?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Unlimited tracking across all 7 categories (movies, TV shows, anime, books, comics, manga, and games) is free forever. Optional Streaming, Reading, and Premium packs unlock extra profile customization, anti-spoiler blur, detailed re-consumption history, and unlimited followed guides."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What are Pathd Guides?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Pathd Guides are community-created lists organized into sections and blocks where anyone can mix any kind of media (movies, TV shows, anime, books, comics, manga, and games) in chronological or thematic order and track progress step by step."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width: 760px; margin: 2rem auto; padding: 1.5rem; font-family: system-ui, sans-serif; color: #f8fafc; background: #090d16;">
+        <h1>Pathd — Media Tracker &amp; Cross-Media Guides</h1>
+        <p>Track movies, TV shows, anime, books, comics, manga, and video games in one unified profile. Follow and create community chronological guides combining any format.</p>
+        <p>Please enable JavaScript to use Pathd at <a href="https://pathd.net/" style="color: #f59e0b;">pathd.net</a>.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

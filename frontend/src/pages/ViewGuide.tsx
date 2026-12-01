@@ -185,6 +185,29 @@ export const ViewGuide: React.FC = () => {
   // Comments state
   const [comments, setComments] = useState<CommentItem[]>([]);
 
+  // Dynamic SEO title & meta description per guide
+  useEffect(() => {
+    if (!guide?.title) return;
+    const prevTitle = document.title;
+    const metaDesc = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    const prevDesc = metaDesc?.getAttribute('content') || '';
+
+    document.title = `${guide.title} • Pathd`;
+    if (metaDesc) {
+      const cleanDesc = (guide.description || '').trim();
+      metaDesc.setAttribute(
+        'content',
+        cleanDesc
+          ? cleanDesc.slice(0, 160)
+          : `${guide.title} — ${language === 'es' ? 'Guía en Pathd con seguimiento paso a paso.' : 'Cross-media guide on Pathd with step-by-step progress tracking.'}`
+      );
+    }
+    return () => {
+      document.title = prevTitle;
+      if (metaDesc && prevDesc) metaDesc.setAttribute('content', prevDesc);
+    };
+  }, [guide?.title, guide?.description, language]);
+
   useEffect(() => {
     if (loading || !guide) return;
     const immediate = !communityTabIndicatorReadyRef.current;

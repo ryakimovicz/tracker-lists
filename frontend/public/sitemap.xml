@@ -16,6 +16,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://pathd.net/recommended</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
     <loc>https://pathd.net/terms</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
