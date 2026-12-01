@@ -502,68 +502,208 @@ class BannerService:
             
         return score
 
+    _POPULAR_DB_CACHE_KEY = "artwork_banners_trending_v1"
+    _popular_refresh_lock = threading.Lock()
+    _popular_refresh_in_progress = False
+
+    @classmethod
+    def _load_popular_from_db(cls) -> Dict[str, Any]:
+        from app.core.database import SessionLocal
+        from app.models.explore_cache import ExploreGlobalCache
+        db = SessionLocal()
+        try:
+            row = db.query(ExploreGlobalCache).filter(
+                ExploreGlobalCache.cache_key == cls._POPULAR_DB_CACHE_KEY
+            ).first()
+            if row and row.payload_json:
+                parsed = json.loads(row.payload_json)
+                if isinstance(parsed, dict) and isinstance(parsed.get("items"), list) and parsed["items"]:
+                    return {
+                        "data": parsed["items"],
+                        "source_updated_at": float(parsed.get("source_updated_at") or 0),
+                        "time": float(row.updated_at or 0),
+                    }
+        except Exception as e:
+            print(f"Error loading trending banners cache from DB: {e}")
+        finally:
+            db.close()
+        return {}
+
+    @classmethod
+    def _save_popular_to_db(cls, items: List[Dict[str, Any]], source_updated_at: float) -> None:
+        if not items:
+            return
+        from app.core.database import SessionLocal
+        from app.models.explore_cache import ExploreGlobalCache
+        db = SessionLocal()
+        try:
+            now_ts = time.time()
+            payload_str = json.dumps(
+                {"source_updated_at": source_updated_at, "items": items},
+                ensure_ascii=False,
+            )
+            row = db.query(ExploreGlobalCache).filter(
+                ExploreGlobalCache.cache_key == cls._POPULAR_DB_CACHE_KEY
+            ).first()
+            if row:
+                row.payload_json = payload_str
+                row.updated_at = now_ts
+            else:
+                row = ExploreGlobalCache(
+                    cache_key=cls._POPULAR_DB_CACHE_KEY,
+                    payload_json=payload_str,
+                    updated_at=now_ts,
+                )
+                db.add(row)
+            db.commit()
+        except Exception as e:
+            db.rollback()
+            print(f"Error saving trending banners cache to DB: {e}")
+        finally:
+            db.close()
+
+    @classmethod
+    def _build_trending_banners(cls, trending_items: List[Any], source_updated_at: float) -> List[Dict[str, Any]]:
+        category_order = ("movie", "series", "anime", "book", "comic", "manga", "game")
+        trending_by_cat: Dict[str, List[Any]] = {cat: [] for cat in category_order}
+        for item in trending_items:
+            cat = (getattr(item, "item_type", "") or "").lower()
+            if cat in trending_by_cat:
+                trending_by_cat[cat].append(item)
+
+        buckets: Dict[str, List[Dict[str, Any]]] = {cat: [] for cat in category_order}
+        seen_urls = set()
+
+        def _append_unique(cat: str, title: str, img_url: str, origin: str = "") -> None:
+            if not img_url or img_url in seen_urls:
+                return
+            seen_urls.add(img_url)
+            buckets[cat].append({
+                "title": title,
+                "image_url": img_url,
+                "category": cat,
+                "origin": origin or title,
+            })
+
+        # Books and comics directly use trending covers from Explore (0 external API calls)
+        for cat in ("book", "comic"):
+            for item in trending_by_cat[cat][:6]:
+                img = getattr(item, "image_url", None)
+                title = (getattr(item, "title", "") or "").strip()
+                if img and title:
+                    _append_unique(cat, title, img, title)
+
+        # Widescreen banner/artwork lookup for top trending titles of movie, series, anime, manga, game
+        lookup_tasks = []
+        for cat in ("movie", "series", "anime", "manga", "game"):
+            for item in trending_by_cat[cat][:4]:
+                title = (getattr(item, "title", "") or "").strip()
+                if title:
+                    lookup_tasks.append((title, cat))
+
+        if lookup_tasks:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+                future_map = {}
+                for title, cat in lookup_tasks:
+                    if cat == "game":
+                        f = executor.submit(cls._search_igdb, title)
+                    elif cat in ("anime", "manga"):
+                        f = executor.submit(cls._search_anilist, title)
+                    elif cat == "movie":
+                        f = executor.submit(cls._search_fanart_movies, title)
+                    else:
+                        f = executor.submit(cls._search_tvmaze, title, title)
+                    future_map[f] = (title, cat)
+
+                for future in concurrent.futures.as_completed(future_map):
+                    title, cat = future_map[future]
+                    try:
+                        res = future.result() or []
+                        matched = [r for r in res if r.category == cat] or res
+                        added = 0
+                        for r in matched:
+                            if r.image_url and r.image_url not in seen_urls:
+                                _append_unique(cat, r.title or title, r.image_url, r.origin or title)
+                                added += 1
+                                if added >= 2:
+                                    break
+                    except Exception:
+                        pass
+
+        # Fallback for manga (and any visual category that returned empty) using trending covers
+        for cat in ("manga", "anime", "movie", "series", "game"):
+            if len(buckets[cat]) < 3:
+                for item in trending_by_cat[cat][:6]:
+                    img = getattr(item, "image_url", None)
+                    title = (getattr(item, "title", "") or "").strip()
+                    if img and title:
+                        _append_unique(cat, title, img, title)
+                    if len(buckets[cat]) >= 6:
+                        break
+
+        # Interleave round-robin across all 7 categories
+        interleaved: List[Dict[str, Any]] = []
+        max_len = max((len(v) for v in buckets.values()), default=0)
+        for idx in range(max_len):
+            for cat in category_order:
+                bucket = buckets[cat]
+                if idx < len(bucket):
+                    interleaved.append(bucket[idx])
+
+        final_res = interleaved[:60]
+        if final_res:
+            now_ts = time.time()
+            with cls._cache_lock:
+                cls._popular_cache = {
+                    "data": final_res,
+                    "source_updated_at": source_updated_at,
+                    "time": now_ts,
+                }
+            cls._save_popular_to_db(final_res, source_updated_at)
+        return final_res
+
+    @classmethod
+    def _trigger_background_popular_refresh(cls, trending_items: List[Any], source_updated_at: float) -> None:
+        with cls._popular_refresh_lock:
+            if cls._popular_refresh_in_progress:
+                return
+            cls._popular_refresh_in_progress = True
+
+        def _worker():
+            try:
+                cls._build_trending_banners(trending_items, source_updated_at)
+            except Exception as e:
+                print(f"Background trending banners refresh error: {e}")
+            finally:
+                with cls._popular_refresh_lock:
+                    cls._popular_refresh_in_progress = False
+
+        threading.Thread(target=_worker, daemon=True).start()
+
     @classmethod
     def get_popular_suggestions(cls) -> List[Dict[str, Any]]:
-        now = time.time()
+        from app.api.v1.search import get_cached_explore_trending_snapshot
+
+        source_updated_at, trending_items = get_cached_explore_trending_snapshot()
+
         with cls._cache_lock:
             cached = cls._popular_cache.get("data")
-            cached_time = cls._popular_cache.get("time", 0)
-            if cached and (now - cached_time) < cls._CACHE_TTL:
+            cached_source_ts = float(cls._popular_cache.get("source_updated_at") or 0)
+            if cached:
+                if cached_source_ts < source_updated_at:
+                    cls._trigger_background_popular_refresh(trending_items, source_updated_at)
                 return cached
 
-        popular_terms = [
-            ("Cyberpunk 2077", "game"),
-            ("The Witcher 3", "game"),
-            ("Elden Ring", "game"),
-            ("Hollow Knight", "game"),
-            ("Attack on Titan", "anime"),
-            ("Cowboy Bebop", "anime"),
-            ("Neon Genesis Evangelion", "anime"),
-            ("Interstellar", "movie"),
-            ("Blade Runner 2049", "movie"),
-            ("Breaking Bad", "series"),
-            ("The Flash", "series"),
-            ("Stranger Things", "series"),
-            ("Coldplay", "music"),
-            ("Queen", "music"),
-            ("Daft Punk", "music")
-        ]
-        
-        all_results = []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=9) as executor:
-            future_map = {}
-            for term, cat in popular_terms:
-                if cat == "game":
-                    f = executor.submit(cls._search_igdb, term)
-                elif cat == "anime":
-                    f = executor.submit(cls._search_anilist, term)
-                elif cat == "movie":
-                    f = executor.submit(cls._search_fanart_movies, term)
-                elif cat == "music":
-                    f = executor.submit(cls._search_music, term, "banner")
-                else:
-                    f = executor.submit(cls._search_tvmaze, term)
-                future_map[f] = (term, cat)
+        db_entry = cls._load_popular_from_db()
+        if db_entry and db_entry.get("data"):
+            with cls._cache_lock:
+                cls._popular_cache = db_entry
+            if float(db_entry.get("source_updated_at") or 0) < source_updated_at:
+                cls._trigger_background_popular_refresh(trending_items, source_updated_at)
+            return db_entry["data"]
 
-            for future in concurrent.futures.as_completed(future_map):
-                try:
-                    res = future.result()
-                    if res:
-                        all_results.extend(res[:2])
-                except Exception:
-                    pass
-
-        seen_urls = set()
-        deduped = []
-        for r in all_results:
-            if r.image_url and r.image_url not in seen_urls:
-                seen_urls.add(r.image_url)
-                deduped.append(r.to_dict())
-
-        final_res = deduped[:50]
-        with cls._cache_lock:
-            cls._popular_cache = {"data": final_res, "time": now}
-        return final_res
+        # First-ever run when no snapshot exists in RAM or DB
+        return cls._build_trending_banners(trending_items, source_updated_at)
 
     @classmethod
     def search_all(cls, query: str, target_type: str = "banner") -> List[Dict[str, Any]]:
@@ -583,16 +723,15 @@ class BannerService:
                     return entry["data"]
 
         all_results = []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=7) as executor:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
             f_igdb = executor.submit(cls._search_igdb, search_term)
             f_ani = executor.submit(cls._search_anilist, search_term)
             f_movies = executor.submit(cls._search_fanart_movies, search_term)
             f_tv = executor.submit(cls._search_tvmaze, clean_query, raw_query)
             f_books = executor.submit(cls._search_books, search_term)
             f_comic = executor.submit(cls._search_metron, search_term)
-            f_music = executor.submit(cls._search_music, search_term, target_type)
 
-            for future in (f_igdb, f_ani, f_movies, f_tv, f_books, f_comic, f_music):
+            for future in (f_igdb, f_ani, f_movies, f_tv, f_books, f_comic):
                 try:
                     res = future.result()
                     all_results.extend(res)

@@ -54,6 +54,14 @@ export const AvatarSelectorModal: React.FC<AvatarSelectorModalProps> = ({
     const trimmed = searchTerm.trim().toLowerCase();
     setNoMoreComics(false);
 
+    const currentRequestId = ++activeRequestIdRef.current;
+
+    // Abort previous in-flight request
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+
     // Instant cache hit
     if (avatarClientCache.has(trimmed)) {
       const cached = avatarClientCache.get(trimmed)!;
@@ -65,12 +73,6 @@ export const AvatarSelectorModal: React.FC<AvatarSelectorModalProps> = ({
       return;
     }
 
-    const currentRequestId = ++activeRequestIdRef.current;
-
-    // Abort previous in-flight request
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
@@ -82,14 +84,15 @@ export const AvatarSelectorModal: React.FC<AvatarSelectorModalProps> = ({
         signal: controller.signal,
       });
 
+      const loaded: Character[] = (res.data || []).filter((c: Character) => c.category !== 'music');
+
       // Save in cache
       if (res.data) {
-        avatarClientCache.set(trimmed, res.data);
+        avatarClientCache.set(trimmed, loaded);
       }
 
       // Only update state if this is still the latest active request
       if (currentRequestId === activeRequestIdRef.current) {
-        const loaded: Character[] = res.data || [];
         setResults(loaded);
         setVisibleCount(24);
         const comicCount = loaded.filter(c => c.category === 'comic').length;
@@ -170,7 +173,10 @@ export const AvatarSelectorModal: React.FC<AvatarSelectorModalProps> = ({
   }, [isOpen]);
 
   const handleSearchSubmit = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     fetchCharacters(query);
   };
 
@@ -384,7 +390,6 @@ export const AvatarSelectorModal: React.FC<AvatarSelectorModalProps> = ({
 
           <button
             type="submit"
-            disabled={isLoading}
             className="btn-primary home-desktop-only"
             style={{
               padding: '0 1.75rem',
@@ -404,7 +409,7 @@ export const AvatarSelectorModal: React.FC<AvatarSelectorModalProps> = ({
         {/* Category Filters */}
         {(() => {
           const ordered = getOrderedCategories(user?.category_order);
-          const allCategories = ['all', ...ordered, 'music'] as const;
+          const allCategories = ['all', ...ordered] as const;
 
           return (
             <div className="customize-modal-categories" style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>

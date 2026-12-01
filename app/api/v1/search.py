@@ -1071,6 +1071,29 @@ def _trigger_background_explore_refresh(section: str, cache_key: str) -> None:
     t = threading.Thread(target=_worker, daemon=True)
     t.start()
 
+_EXPLORE_TENDENCIAS_CACHE_KEY = "explore_tendencias_global_v21"
+
+def get_cached_explore_trending_snapshot() -> Tuple[float, List[SearchResultItem]]:
+    """
+    Returns (updated_at, trending_items) from the shared Explore Tendencias cache
+    (RAM -> DB -> sync populate if empty), triggering a background refresh if stale.
+    """
+    import time
+    now_ts = time.time()
+    trend_entry = _load_explore_cache_from_db(_EXPLORE_TENDENCIAS_CACHE_KEY, _EXPLORE_TENDENCIAS_CACHE)
+    if not trend_entry or not trend_entry[1]:
+        with _EXPLORE_REFRESH_LOCK:
+            trend_entry = _EXPLORE_TENDENCIAS_CACHE.get(_EXPLORE_TENDENCIAS_CACHE_KEY) or _load_explore_cache_from_db(
+                _EXPLORE_TENDENCIAS_CACHE_KEY, _EXPLORE_TENDENCIAS_CACHE
+            )
+            if not trend_entry or not trend_entry[1]:
+                items_t = _refresh_explore_tendencias_sync(_EXPLORE_TENDENCIAS_CACHE_KEY)
+                trend_entry = (time.time(), items_t)
+    elif now_ts - trend_entry[0] >= _EXPLORE_CACHE_TTL:
+        _trigger_background_explore_refresh("tendencias", _EXPLORE_TENDENCIAS_CACHE_KEY)
+    return trend_entry
+
+
 @router.get("/explore/tabs", response_model=ExploreTabsResponse)
 @limiter.limit("60/minute")
 def get_explore_tabs(

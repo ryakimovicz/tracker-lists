@@ -730,71 +730,55 @@ class CharacterService:
 
     @classmethod
     def get_popular_suggestions(cls) -> List[Dict[str, Any]]:
-        now = time.time()
+        from app.api.v1.search import get_cached_explore_trending_snapshot
+
+        source_updated_at, trending_items = get_cached_explore_trending_snapshot()
+
         with cls._cache_lock:
             cached = cls._popular_cache.get("popular")
-            if cached and (now - cached["timestamp"]) < cls._CACHE_TTL:
+            if cached and cached.get("source_updated_at") == source_updated_at and cached.get("data"):
                 return cached["data"]
 
-        popular_searches = [
-            ("Goku", "anime"),
-            ("Monkey D. Luffy", "anime"),
-            ("Naruto Uzumaki", "anime"),
-            ("Spider-Man", "movie"),
-            ("Batman", "movie"),
-            ("Deadpool", "movie"),
-            ("Gordon Freeman", "game"),
-            ("G-Man", "game"),
-            ("Hollow Knight", "game"),
-            ("Kratos", "game"),
-            ("Walter White", "series"),
-            ("Patrick Jane", "series"),
-            ("Inception", "movie"),
-            ("Star Wars", "movie"),
-            ("Interstellar", "movie"),
-            ("Pulp Fiction", "movie"),
-            ("Harry Potter", "book"),
-            ("The Beatles", "music"),
-            ("Queen", "music"),
-            ("Daft Punk", "music"),
-        ]
-        
-        all_results = []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=7) as executor:
-            future_map = {}
-            for name, cat in popular_searches:
-                if cat == "anime":
-                    f = executor.submit(cls._search_anilist, name)
-                elif cat == "game":
-                    f = executor.submit(cls._search_igdb, name)
-                elif cat == "movie":
-                    f = executor.submit(cls._search_movies, name)
-                elif cat == "book":
-                    f = executor.submit(cls._search_books, name)
-                elif cat == "music":
-                    f = executor.submit(cls._search_music, name)
-                else:
-                    f = executor.submit(cls._search_tvmaze, name, name)
-                future_map[f] = (name, cat)
-
-            for future in concurrent.futures.as_completed(future_map):
-                try:
-                    res = future.result()
-                    if res:
-                        all_results.extend(res[:2])
-                except Exception:
-                    pass
-
+        category_order = ("movie", "series", "anime", "book", "comic", "manga", "game")
+        by_category: Dict[str, List[Dict[str, Any]]] = {cat: [] for cat in category_order}
         seen_images = set()
-        deduped = []
-        for r in all_results:
-            if r.image_url and r.image_url not in seen_images:
-                seen_images.add(r.image_url)
-                deduped.append(r.to_dict())
 
-        final_res = deduped[:40]
-        with cls._cache_lock:
-            cls._popular_cache["popular"] = {"data": final_res, "timestamp": now}
+        for item in trending_items:
+            cat = (getattr(item, "item_type", "") or "").lower()
+            if cat not in by_category:
+                continue
+            img_url = getattr(item, "image_url", None)
+            title = (getattr(item, "title", "") or "").strip()
+            if not img_url or not title or img_url in seen_images:
+                continue
+            if len(by_category[cat]) >= 8:
+                continue
+            seen_images.add(img_url)
+            by_category[cat].append({
+                "name": title,
+                "image_url": img_url,
+                "category": cat,
+                "origin": title,
+            })
+
+        # Interleave round-robin across all 7 categories so "All" is balanced
+        # and every category filter has trending items immediately available.
+        interleaved: List[Dict[str, Any]] = []
+        max_len = max((len(v) for v in by_category.values()), default=0)
+        for idx in range(max_len):
+            for cat in category_order:
+                bucket = by_category[cat]
+                if idx < len(bucket):
+                    interleaved.append(bucket[idx])
+
+        final_res = interleaved[:56]
+        if final_res:
+            with cls._cache_lock:
+                cls._popular_cache["popular"] = {
+                    "data": final_res,
+                    "source_updated_at": source_updated_at,
+                    "timestamp": time.time(),
+                }
         return final_res
 
     @classmethod
@@ -813,16 +797,15 @@ class CharacterService:
         search_term = clean_query if len(clean_query) >= 2 else raw_query
 
         all_results = []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=7) as executor:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
             f_anilist = executor.submit(cls._search_anilist, search_term)
             f_igdb = executor.submit(cls._search_igdb, search_term)
             f_tvmaze = executor.submit(cls._search_tvmaze, search_term, raw_query)
             f_movies = executor.submit(cls._search_movies, search_term)
             f_books = executor.submit(cls._search_books, search_term)
             f_metron = executor.submit(cls._search_metron, search_term)
-            f_music = executor.submit(cls._search_music, search_term)
 
-            for future in (f_anilist, f_igdb, f_tvmaze, f_movies, f_books, f_metron, f_music):
+            for future in (f_anilist, f_igdb, f_tvmaze, f_movies, f_books, f_metron):
                 try:
                     res = future.result()
                     all_results.extend(res)

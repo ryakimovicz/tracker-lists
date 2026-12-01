@@ -57,6 +57,13 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
   const fetchBanners = async (searchTerm: string) => {
     const trimmed = searchTerm.trim().toLowerCase();
     
+    const currentRequestId = ++activeRequestIdRef.current;
+
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+
     // Instant cache hit
     if (bannerClientCache.has(trimmed)) {
       setResults(bannerClientCache.get(trimmed)!);
@@ -65,11 +72,6 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
       return;
     }
 
-    const currentRequestId = ++activeRequestIdRef.current;
-
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
@@ -82,7 +84,7 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
       });
 
       if (currentRequestId === activeRequestIdRef.current) {
-        const data = res.data || [];
+        const data = (res.data || []).filter((b: any) => b.category !== 'music');
         bannerClientCache.set(trimmed, data);
         setResults(data);
         setVisibleCount(24);
@@ -480,7 +482,6 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
 
           <button
             type="submit"
-            disabled={isLoading}
             className="btn-primary home-desktop-only"
             style={{
               padding: '0 1.75rem',
@@ -500,7 +501,7 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
         {/* Category Filters */}
         {(() => {
           const ordered = getOrderedCategories(user?.category_order);
-          const allCategories = ['all', ...ordered, 'music'] as const;
+          const allCategories = ['all', ...ordered] as const;
 
           return (
             <div className="customize-modal-categories" style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
