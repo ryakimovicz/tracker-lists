@@ -675,12 +675,23 @@ def get_user_up_next(
         flow = sec_desc.get("flow", [])
         flow_importance_by_id = {}
         flow_location_by_id = {}
+        flow_episode_config_by_id = {}
         
         def _clean_title(val):
             if isinstance(val, str):
                 cleaned = val.strip()
                 return cleaned or None
             return None
+
+        def _extract_ep_cfg(it_dict):
+            cfg = {}
+            if it_dict.get("include_extras"):
+                cfg["include_extras"] = True
+            if isinstance(it_dict.get("excluded_seasons"), list) and len(it_dict["excluded_seasons"]) > 0:
+                cfg["excluded_seasons"] = it_dict["excluded_seasons"]
+            if isinstance(it_dict.get("excluded_episode_ids"), list) and len(it_dict["excluded_episode_ids"]) > 0:
+                cfg["excluded_episode_ids"] = it_dict["excluded_episode_ids"]
+            return cfg or None
 
         def extract_flow_item_ids(elements, parent_rank=None, inherited_section=None, inherited_block=None):
             ids = []
@@ -703,6 +714,9 @@ def get_user_up_next(
                         if isinstance(it, dict) and "id" in it:
                             ids.append(it["id"])
                             flow_location_by_id[it["id"]] = (current_section, blk_title, None)
+                            ep_cfg = _extract_ep_cfg(it)
+                            if ep_cfg:
+                                flow_episode_config_by_id[it["id"]] = ep_cfg
                             if it.get("importance_rank") is not None:
                                 flow_importance_by_id[it["id"]] = it["importance_rank"]
                             elif el_rank is not None:
@@ -714,10 +728,24 @@ def get_user_up_next(
                         if isinstance(it, dict) and "id" in it:
                             ids.append(it["id"])
                             flow_location_by_id[it["id"]] = (current_section, inherited_block, sub_title)
+                            ep_cfg = _extract_ep_cfg(it)
+                            if ep_cfg:
+                                flow_episode_config_by_id[it["id"]] = ep_cfg
                             if it.get("importance_rank") is not None:
                                 flow_importance_by_id[it["id"]] = it["importance_rank"]
                             elif el_rank is not None:
                                 flow_importance_by_id[it["id"]] = el_rank
+                    for it in el.get("after_items", []):
+                        if isinstance(it, dict) and "id" in it:
+                            ids.append(it["id"])
+                            flow_location_by_id[it["id"]] = (current_section, inherited_block, None)
+                            ep_cfg = _extract_ep_cfg(it)
+                            if ep_cfg:
+                                flow_episode_config_by_id[it["id"]] = ep_cfg
+                            if it.get("importance_rank") is not None:
+                                flow_importance_by_id[it["id"]] = it["importance_rank"]
+                            elif parent_rank is not None:
+                                flow_importance_by_id[it["id"]] = parent_rank
             return ids
             
         flow_item_ids = extract_flow_item_ids(flow)
@@ -830,6 +858,7 @@ def get_user_up_next(
                     "addition_id": nxt_add_id,
                     "addition_item_id": nxt_add_item_id,
                     "importance_rank": resolve_importance(nxt_item, nxt_is_add),
+                    "episode_config": None if nxt_is_add else flow_episode_config_by_id.get(nxt_item.id),
                 })
             item_title_val = item.title
             list_title_val = rlist.title
@@ -872,6 +901,7 @@ def get_user_up_next(
                 addition_id=add_id,
                 addition_item_id=add_item_id,
                 importance_rank=resolve_importance(item, is_addition),
+                episode_config=None if is_addition else flow_episode_config_by_id.get(item.id),
                 accent_color=guide_accent_color,
                 completed_count=completed_items_count,
                 skipped_count=skipped_items_count,

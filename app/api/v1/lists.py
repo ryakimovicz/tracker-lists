@@ -1760,6 +1760,89 @@ def unmark_item_progress_by_external_id(
         "remaining_count": len(remaining)
     }
 
+
+class BulkSetEpisodesProgressRequest(BaseModel):
+    external_ids: List[str]
+    completed: bool = True
+    item_type: str = "series"
+
+
+@router.post("/progress/bulk-set-episodes", status_code=status.HTTP_200_OK)
+def bulk_set_episodes_progress(
+    req: BulkSetEpisodesProgressRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Mark or unmark a batch of episode external_ids (e.g. tvm-ep-123) directly in ItemProgress."""
+    from app.models.consumption import ConsumptionHistory
+
+    cleaned_ids = []
+    seen = set()
+    for raw in (req.external_ids or []):
+        s = str(raw or "").strip()
+        if s and s not in seen:
+            seen.add(s)
+            cleaned_ids.append(s)
+
+    if not cleaned_ids:
+        return {"updated": 0, "completed": req.completed}
+
+    now_dt = datetime.now(timezone.utc)
+    media_type_str = (req.item_type or "series").lower()
+    if media_type_str not in ("series", "anime", "comic", "episode"):
+        media_type_str = "series"
+
+    existing_progs = db.query(ItemProgress).filter(
+        ItemProgress.user_id == current_user.id,
+        ItemProgress.external_id.in_(cleaned_ids)
+    ).all()
+    progs_by_ext: Dict[str, List[ItemProgress]] = {}
+    for p in existing_progs:
+        if p.external_id:
+            progs_by_ext.setdefault(p.external_id, []).append(p)
+
+    updated = 0
+    for ext_id in cleaned_ids:
+        progs = progs_by_ext.get(ext_id, [])
+        if req.completed:
+            was_completed = any(p.is_completed for p in progs)
+            if progs:
+                for p in progs:
+                    p.is_completed = True
+                    p.is_skipped = False
+                    p.completed_at = now_dt
+            else:
+                db.add(ItemProgress(
+                    user_id=current_user.id,
+                    item_type=media_type_str,
+                    external_id=ext_id,
+                    is_completed=True,
+                    is_skipped=False,
+                    completed_at=now_dt
+                ))
+            if not was_completed:
+                db.add(ConsumptionHistory(
+                    user_id=current_user.id,
+                    item_type=media_type_str,
+                    external_id=ext_id,
+                    consumed_at=now_dt
+                ))
+            updated += 1
+        else:
+            for p in progs:
+                p.is_completed = False
+                p.completed_at = None
+            latest_ch = db.query(ConsumptionHistory).filter(
+                ConsumptionHistory.user_id == current_user.id,
+                ConsumptionHistory.external_id == ext_id
+            ).order_by(ConsumptionHistory.consumed_at.desc(), ConsumptionHistory.id.desc()).first()
+            if latest_ch:
+                db.delete(latest_ch)
+            updated += 1
+
+    db.commit()
+    return {"updated": updated, "completed": req.completed}
+
 # Bulk toggle progress for items in a list
 @router.post("/{list_id}/items/bulk-toggle", status_code=status.HTTP_200_OK)
 def bulk_toggle_items_progress(

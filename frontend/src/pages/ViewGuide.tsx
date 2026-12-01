@@ -8,6 +8,7 @@ import { getUserPlanTier } from '../utils/planPermissions';
 import { getProfileTheme } from '../utils/profileThemes';
 import { getGuideImportanceStyle } from '../utils/guideImportance';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
+import { GuideSeriesAccordion } from '../components/GuideSeriesAccordion';
 import {
   ChevronDown,
   ChevronRight,
@@ -1966,6 +1967,23 @@ export const ViewGuide: React.FC = () => {
                                     )}
                                   </div>
                                 </div>
+                                <GuideSeriesAccordion
+                                  item={{
+                                    ...item,
+                                    include_extras: flowItem?.include_extras,
+                                    excluded_seasons: flowItem?.excluded_seasons,
+                                    excluded_episode_ids: flowItem?.excluded_episode_ids,
+                                  }}
+                                  mode="viewer"
+                                  language={language}
+                                  isAuthenticated={Boolean(currentUser)}
+                                  parentCompleted={Boolean(item.is_completed)}
+                                  onSyncParentCompleted={(shouldBeCompleted) => {
+                                    if (Boolean(item.is_completed) !== shouldBeCompleted) {
+                                      handleToggleItemProgress(item.id);
+                                    }
+                                  }}
+                                />
                               </div>
                             );
                           })}
@@ -2113,6 +2131,23 @@ export const ViewGuide: React.FC = () => {
                                             )}
                                           </div>
                                         </div>
+                                        <GuideSeriesAccordion
+                                          item={{
+                                            ...item,
+                                            include_extras: flowItem?.include_extras,
+                                            excluded_seasons: flowItem?.excluded_seasons,
+                                            excluded_episode_ids: flowItem?.excluded_episode_ids,
+                                          }}
+                                          mode="viewer"
+                                          language={language}
+                                          isAuthenticated={Boolean(currentUser)}
+                                          parentCompleted={Boolean(item.is_completed)}
+                                          onSyncParentCompleted={(shouldBeCompleted) => {
+                                            if (Boolean(item.is_completed) !== shouldBeCompleted) {
+                                              handleToggleItemProgress(item.id);
+                                            }
+                                          }}
+                                        />
                                       </div>
                                     );
                                   })}
@@ -2196,6 +2231,23 @@ export const ViewGuide: React.FC = () => {
                                           )}
                                         </div>
                                       </div>
+                                      <GuideSeriesAccordion
+                                        item={{
+                                          ...item,
+                                          include_extras: flowItem?.include_extras,
+                                          excluded_seasons: flowItem?.excluded_seasons,
+                                          excluded_episode_ids: flowItem?.excluded_episode_ids,
+                                        }}
+                                        mode="viewer"
+                                        language={language}
+                                        isAuthenticated={Boolean(currentUser)}
+                                        parentCompleted={Boolean(item.is_completed)}
+                                        onSyncParentCompleted={(shouldBeCompleted) => {
+                                          if (Boolean(item.is_completed) !== shouldBeCompleted) {
+                                            handleToggleItemProgress(item.id);
+                                          }
+                                        }}
+                                      />
                                     </div>
                                   );
                                 })}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
 import { useTranslation } from '../context/LanguageContext';
@@ -9,6 +9,12 @@ import { useEffectiveSearchParams } from '../hooks/useEffectiveSearchParams';
 import { getCachedSeries, setCachedSeries, clearCachedSeriesMatching, getCachedSeriesMetadata, setCachedSeriesMetadata } from '../utils/seriesCache';
 import { updateCachedShelfItem, getCachedShelfItems } from '../utils/shelfCache';
 import { sortComicIssues } from '../utils/comicOrder';
+import {
+  fetchGuideSeriesEpisodes,
+  filterIncludedGuideEpisodes,
+  parseGuideSeriesTarget,
+  type GuideEpisode,
+} from '../utils/guideSeriesEpisodes';
 import { ItemDetailsModal } from '../components/ItemDetailsModal';
 import { MediaPoster } from '../components/MediaPoster';
 import { AdBanner } from '../components/AdBanner';
@@ -2435,6 +2441,257 @@ const ActiveItemCard = ({ item, onUpdate, language, onOpenItem, themeColor, them
 
 // --- Main Component ---
 
+interface HomeGuideCardProps {
+  g: any;
+  isLight: boolean;
+  language: string;
+  currentUser: any;
+  importanceBadge?: ImportanceBadgeStyle | null;
+  revealedGuides: Record<string | number, boolean>;
+  onRevealGuide: (key: string | number) => void;
+  onCompleteGuideItem: (e: React.MouseEvent, g: any) => void;
+  onSkipGuideItem: (e: React.MouseEvent, g: any) => void;
+  onOpenItem: (item: any) => void;
+  onOpenGuide: (listId: number) => void;
+}
+
+const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
+  g,
+  isLight,
+  language,
+  currentUser,
+  importanceBadge,
+  revealedGuides,
+  onRevealGuide,
+  onCompleteGuideItem,
+  onSkipGuideItem,
+  onOpenItem,
+  onOpenGuide,
+}) => {
+  const seriesTarget = useMemo(
+    () => parseGuideSeriesTarget(g),
+    [g?.item_type, g?.external_id]
+  );
+
+  const [includedEpisodes, setIncludedEpisodes] = useState<GuideEpisode[] | null>(null);
+  const [epProgress, setEpProgress] = useState<Record<string, boolean>>({});
+  const [isMarkingEp, setIsMarkingEp] = useState(false);
+
+  useEffect(() => {
+    if (!seriesTarget) {
+      setIncludedEpisodes(null);
+      return;
+    }
+    let cancelled = false;
+
+    const load = async () => {
+      let allEps: GuideEpisode[] = [];
+      try {
+        allEps = await fetchGuideSeriesEpisodes(seriesTarget.seriesId);
+      } catch {
+        return;
+      }
+      if (cancelled) return;
+      const inc = filterIncludedGuideEpisodes(allEps, seriesTarget, g.episode_config || null, false);
+      setIncludedEpisodes(inc);
+      if (inc.length > 0 && currentUser) {
+        try {
+          const res = await apiClient.post('/users/me/progress/bulk-check', {
+            external_ids: inc.map((ep) => ep.external_id),
+          });
+          if (!cancelled && res.data) {
+            setEpProgress(res.data);
+          }
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    load();
+    const handleProgRefresh = () => {
+      load();
+    };
+    window.addEventListener('progress-updated', handleProgRefresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('progress-updated', handleProgRefresh);
+    };
+  }, [seriesTarget?.seriesId, seriesTarget?.kind, seriesTarget?.seasonNumber, g?.item_id, currentUser?.id]);
+
+  const pendingEpisodes = useMemo(() => {
+    if (!seriesTarget || !includedEpisodes) return [];
+    return includedEpisodes.filter((ep) => !epProgress[ep.external_id]);
+  }, [seriesTarget, includedEpisodes, epProgress]);
+
+  const activeEpisode: GuideEpisode | null =
+    seriesTarget && pendingEpisodes.length > 0 ? pendingEpisodes[0] : null;
+
+  let insideTop = g.title;
+  let bottomText1 = '';
+  let bottomText2 = '';
+  let coverUrl = g.image_url;
+  let revealKey: string | number = g.item_id;
+
+  if (activeEpisode) {
+    const cleanSeriesTitle = String(g.title || '')
+      .replace(/\s*-\s*(Season|Temporada)\s+\d+$/i, '')
+      .replace(/\s*-\s*Extras$/i, '')
+      .trim();
+    insideTop = cleanSeriesTitle || g.title;
+    const sPad = String(activeEpisode.season_number).padStart(2, '0');
+    const ePad = String(activeEpisode.episode_number).padStart(2, '0');
+    bottomText1 =
+      activeEpisode.season_number === 0
+        ? `Extra ${activeEpisode.episode_number}`
+        : language === 'es'
+        ? `T${sPad} | E${ePad}`
+        : `S${sPad} | E${ePad}`;
+    bottomText2 = activeEpisode.name || '';
+    coverUrl = activeEpisode.still_path || g.image_url;
+    revealKey = `${g.item_id}_${activeEpisode.external_id}`;
+  } else {
+    const match = (g.title || '').match(/^(.*?)\s*-\s*S(\d+)E(\d+)(.*)$/i);
+    if (match) {
+      insideTop = match[1].trim();
+      const s = match[2];
+      const e = match[3];
+      bottomText1 = language === 'es' ? `T${s} | E${e}` : `S${s} | E${e}`;
+      bottomText2 = match[4].replace(/^\s*-\s*/, '').trim();
+    } else {
+      const sMatch = (g.title || '').match(/S(\d+)E(\d+)/i);
+      if (sMatch) {
+        const s = sMatch[1];
+        const e = sMatch[2];
+        bottomText1 = language === 'es' ? `T${s} | E${e}` : `S${s} | E${e}`;
+        insideTop = (g.title || '').replace(sMatch[0], '').replace(/-\s*-/, '-').trim();
+      } else {
+        const comicMatch = (g.title || '').match(/^(.*?)\s*#\s*(\d+(?:\.\d+)?)(?:\s*[-–:]\s*(.*))?$/);
+        if (comicMatch) {
+          insideTop = comicMatch[1].trim();
+          bottomText1 = `#${comicMatch[2]}`;
+          bottomText2 = (comicMatch[3] || '').trim();
+        }
+      }
+    }
+  }
+
+  const isGuideEpisode = Boolean(
+    activeEpisode ||
+    g.item_type === 'episode' ||
+    String(g.external_id || '').startsWith('tvm-ep-') ||
+    /S(\d+)E(\d+)/i.test(g.title || '')
+  );
+  const canBlurGuideSetting =
+    !currentUser || (canUseAntiSpoiler(currentUser) && currentUser?.blur_unwatched_episodes);
+  const shouldBlurGuide = Boolean(
+    canBlurGuideSetting &&
+    isGuideEpisode &&
+    !g.is_completed &&
+    !revealedGuides[revealKey]
+  );
+
+  const gTheme = g.accent_color ? getProfileTheme(g.accent_color, isLight) : null;
+  const guideThemeColor = gTheme ? gTheme.accent : 'var(--color-guide)';
+  const guideThemeTextColor = gTheme
+    ? (gTheme.cssVariables as any)['--accent-text'] || '#ffffff'
+    : 'var(--color-text-guide)';
+  const effTotal = Math.max(0, (g.total_count || 0) - (g.skipped_count || 0));
+  const guideProgressPct =
+    g.progress_percentage ??
+    (effTotal > 0 ? Math.round(((g.completed_count || 0) / effTotal) * 100) : 0);
+  const guideProgressLabel =
+    effTotal > 0 ? `${g.completed_count || 0}/${effTotal} · ${Math.round(guideProgressPct)}%` : undefined;
+  const guideLocationParts = [g.section_title, g.block_title, g.subblock_title]
+    .map((part: any) => (typeof part === 'string' ? part.trim() : ''))
+    .filter(Boolean);
+  const guideWorkType = g.item_type === 'episode' ? 'series' : g.item_type || undefined;
+
+  const handleCheck = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!activeEpisode) {
+      onCompleteGuideItem(e, g);
+      return;
+    }
+    if (isMarkingEp) return;
+    setIsMarkingEp(true);
+    const epId = activeEpisode.external_id;
+    const isLastPending = pendingEpisodes.length <= 1;
+
+    setEpProgress((prev) => ({ ...prev, [epId]: true }));
+    try {
+      await apiClient.post('/lists/progress/bulk-set-episodes', {
+        external_ids: [epId],
+        completed: true,
+        item_type: g.item_type === 'anime' ? 'anime' : 'series',
+      });
+      window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [epId] } }));
+      if (isLastPending) {
+        onCompleteGuideItem(e, g);
+      }
+    } catch (err) {
+      console.error('Failed to mark guide episode from Home', err);
+      setEpProgress((prev) => ({ ...prev, [epId]: false }));
+    } finally {
+      setIsMarkingEp(false);
+    }
+  };
+
+  const handleCardClick = () => {
+    if (activeEpisode) {
+      const sPad = String(activeEpisode.season_number).padStart(2, '0');
+      const ePad = String(activeEpisode.episode_number).padStart(2, '0');
+      onOpenItem({
+        ...g,
+        id: undefined,
+        item_type: 'episode',
+        external_id: activeEpisode.external_id,
+        title: `${insideTop} - S${sPad}E${ePad} - ${activeEpisode.name}`,
+        image_url: activeEpisode.still_path || g.image_url,
+        season_number: activeEpisode.season_number,
+        episode_number: activeEpisode.episode_number,
+        rawEpisodeId: activeEpisode.id,
+        parent_series: {
+          external_id: seriesTarget?.seriesId || g.external_id,
+          title: insideTop,
+          image_url: g.image_url,
+          item_type: g.item_type === 'anime' ? 'anime' : 'series',
+        },
+      });
+      return;
+    }
+    onOpenItem({ ...g, id: g.item_id });
+  };
+
+  return (
+    <CustomCard
+      title={g.list_title}
+      coverUrl={coverUrl}
+      itemType="guide"
+      guideLocationParts={guideLocationParts}
+      preSubtitle={insideTop}
+      themeColor={guideThemeColor}
+      themeTextColor={guideThemeTextColor}
+      coverBottomText={guideWorkType}
+      subtitle1={bottomText1}
+      subtitle2={bottomText2}
+      progressPercent={effTotal > 0 ? guideProgressPct : undefined}
+      progressLabel={guideProgressLabel}
+      importanceBadge={importanceBadge}
+      onCheck={handleCheck}
+      onSkip={(e) => onSkipGuideItem(e, g)}
+      onClick={handleCardClick}
+      onTitleClick={(e) => {
+        e.stopPropagation();
+        onOpenGuide(g.list_id);
+      }}
+      language={language}
+      shouldBlurCover={shouldBlurGuide}
+      onRevealCover={() => onRevealGuide(revealKey)}
+    />
+  );
+};
+
 export const Home: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -4100,87 +4357,22 @@ export const Home: React.FC = () => {
           <>
             {/* Mobile Vertical Stack for Guides */}
             <div className="mobile-vertical-stack mobile-guides-stack home-mobile-only">
-              {upNextGuides.map(g => {
-                let insideTop = g.title;
-                let bottomText1 = '';
-                let bottomText2 = '';
-
-                const match = g.title.match(/^(.*?)\s*-\s*S(\d+)E(\d+)(.*)$/i);
-                if (match) {
-                  insideTop = match[1].trim();
-                  const s = match[2];
-                  const e = match[3];
-                  bottomText1 = language === 'es' ? `T${s} | E${e}` : `S${s} | E${e}`;
-                  bottomText2 = match[4].replace(/^\s*-\s*/, '').trim();
-                } else {
-                  const sMatch = g.title.match(/S(\d+)E(\d+)/i);
-                  if (sMatch) {
-                    const s = sMatch[1];
-                    const e = sMatch[2];
-                    bottomText1 = language === 'es' ? `T${s} | E${e}` : `S${s} | E${e}`;
-                    insideTop = g.title.replace(sMatch[0], '').replace(/-\s*-/, '-').trim();
-                  } else {
-                    const comicMatch = g.title.match(/^(.*?)\s*#\s*(\d+(?:\.\d+)?)(?:\s*[-–:]\s*(.*))?$/);
-                    if (comicMatch) {
-                      insideTop = comicMatch[1].trim();
-                      bottomText1 = `#${comicMatch[2]}`;
-                      bottomText2 = (comicMatch[3] || '').trim();
-                    }
-                  }
-                }
-
-                const isGuideEpisode = Boolean(
-                  g.item_type === 'episode' ||
-                  String(g.external_id || '').startsWith('tvm-ep-') ||
-                  /S(\d+)E(\d+)/i.test(g.title || '')
-                );
-                const canBlurGuideSetting = !currentUser || (canUseAntiSpoiler(currentUser) && currentUser?.blur_unwatched_episodes);
-                const shouldBlurGuide = Boolean(
-                  canBlurGuideSetting &&
-                  isGuideEpisode &&
-                  !g.is_completed &&
-                  !revealedGuides[g.item_id]
-                );
-
-                const gTheme = g.accent_color ? getProfileTheme(g.accent_color, isLight) : null;
-                const guideThemeColor = gTheme ? gTheme.accent : "var(--color-guide)";
-                const guideThemeTextColor = gTheme
-                  ? ((gTheme.cssVariables as any)['--accent-text'] || "#ffffff")
-                  : "var(--color-text-guide)";
-                const effTotal = Math.max(0, (g.total_count || 0) - (g.skipped_count || 0));
-                const guideProgressPct = g.progress_percentage ?? (effTotal > 0 ? Math.round(((g.completed_count || 0) / effTotal) * 100) : 0);
-                const guideProgressLabel = effTotal > 0 ? `${g.completed_count || 0}/${effTotal} · ${Math.round(guideProgressPct)}%` : undefined;
-                const guideLocationParts = [g.section_title, g.block_title, g.subblock_title]
-                  .map((part: any) => (typeof part === 'string' ? part.trim() : ''))
-                  .filter(Boolean);
-                const guideWorkType = g.item_type === 'episode' ? 'series' : (g.item_type || undefined);
-
-                return (
-                  <CustomCard 
-                    key={g.list_id}
-                    title={g.list_title}
-                    coverUrl={g.image_url}
-                    itemType="guide"
-                    guideLocationParts={guideLocationParts}
-                    preSubtitle={insideTop}
-                    themeColor={guideThemeColor}
-                    themeTextColor={guideThemeTextColor}
-                    coverBottomText={guideWorkType}
-                    subtitle1={bottomText1}
-                    subtitle2={bottomText2}
-                    progressPercent={effTotal > 0 ? guideProgressPct : undefined}
-                    progressLabel={guideProgressLabel}
-                    importanceBadge={getGuideImportanceBadge(g.importance_rank)}
-                    onCheck={(e) => handleMarkCompleted(e, g)}
-                    onSkip={(e) => handleSkipGuideItem(e, g)}
-                    onClick={() => handleOpenItem({ ...g, id: g.item_id })}
-                    onTitleClick={(e) => { e.stopPropagation(); navigate(`/guide/${g.list_id}`); }}
-                    language={language}
-                    shouldBlurCover={shouldBlurGuide}
-                    onRevealCover={() => setRevealedGuides(prev => ({ ...prev, [g.item_id]: true }))}
-                  />
-                );
-              })}
+              {upNextGuides.map(g => (
+                <HomeGuideCard
+                  key={g.list_id}
+                  g={g}
+                  isLight={isLight}
+                  language={language}
+                  currentUser={currentUser}
+                  importanceBadge={getGuideImportanceBadge(g.importance_rank)}
+                  revealedGuides={revealedGuides}
+                  onRevealGuide={(key) => setRevealedGuides(prev => ({ ...prev, [key]: true }))}
+                  onCompleteGuideItem={handleMarkCompleted}
+                  onSkipGuideItem={handleSkipGuideItem}
+                  onOpenItem={handleOpenItem}
+                  onOpenGuide={(listId) => navigate(`/guide/${listId}`)}
+                />
+              ))}
             </div>
 
             {/* Desktop ScrollRow for Guides */}
@@ -4193,87 +4385,22 @@ export const Home: React.FC = () => {
                 itemCount={upNextGuides.length}
                 storageKey="guides_guides"
               >
-                {upNextGuides.map(g => {
-                  let insideTop = g.title;
-                  let bottomText1 = '';
-                  let bottomText2 = '';
-
-                  const match = g.title.match(/^(.*?)\s*-\s*S(\d+)E(\d+)(.*)$/i);
-                  if (match) {
-                    insideTop = match[1].trim();
-                    const s = match[2];
-                    const e = match[3];
-                    bottomText1 = language === 'es' ? `T${s} | E${e}` : `S${s} | E${e}`;
-                    bottomText2 = match[4].replace(/^\s*-\s*/, '').trim();
-                  } else {
-                    const sMatch = g.title.match(/S(\d+)E(\d+)/i);
-                    if (sMatch) {
-                      const s = sMatch[1];
-                      const e = sMatch[2];
-                      bottomText1 = language === 'es' ? `T${s} | E${e}` : `S${s} | E${e}`;
-                      insideTop = g.title.replace(sMatch[0], '').replace(/-\s*-/, '-').trim();
-                    } else {
-                      const comicMatch = g.title.match(/^(.*?)\s*#\s*(\d+(?:\.\d+)?)(?:\s*[-–:]\s*(.*))?$/);
-                      if (comicMatch) {
-                        insideTop = comicMatch[1].trim();
-                        bottomText1 = `#${comicMatch[2]}`;
-                        bottomText2 = (comicMatch[3] || '').trim();
-                      }
-                    }
-                  }
-
-                  const isGuideEpisode = Boolean(
-                    g.item_type === 'episode' ||
-                    String(g.external_id || '').startsWith('tvm-ep-') ||
-                    /S(\d+)E(\d+)/i.test(g.title || '')
-                  );
-                  const canBlurGuideSetting = !currentUser || (canUseAntiSpoiler(currentUser) && currentUser?.blur_unwatched_episodes);
-                  const shouldBlurGuide = Boolean(
-                    canBlurGuideSetting &&
-                    isGuideEpisode &&
-                    !g.is_completed &&
-                    !revealedGuides[g.item_id]
-                  );
-
-                  const gTheme = g.accent_color ? getProfileTheme(g.accent_color, isLight) : null;
-                  const guideThemeColor = gTheme ? gTheme.accent : "var(--color-guide)";
-                  const guideThemeTextColor = gTheme
-                    ? ((gTheme.cssVariables as any)['--accent-text'] || "#ffffff")
-                    : "var(--color-text-guide)";
-                  const effTotal = Math.max(0, (g.total_count || 0) - (g.skipped_count || 0));
-                  const guideProgressPct = g.progress_percentage ?? (effTotal > 0 ? Math.round(((g.completed_count || 0) / effTotal) * 100) : 0);
-                  const guideProgressLabel = effTotal > 0 ? `${g.completed_count || 0}/${effTotal} · ${Math.round(guideProgressPct)}%` : undefined;
-                  const guideLocationParts = [g.section_title, g.block_title, g.subblock_title]
-                    .map((part: any) => (typeof part === 'string' ? part.trim() : ''))
-                    .filter(Boolean);
-                  const guideWorkType = g.item_type === 'episode' ? 'series' : (g.item_type || undefined);
-
-                  return (
-                    <CustomCard 
-                      key={g.list_id}
-                      title={g.list_title}
-                      coverUrl={g.image_url}
-                      itemType="guide"
-                      guideLocationParts={guideLocationParts}
-                      preSubtitle={insideTop}
-                      themeColor={guideThemeColor}
-                      themeTextColor={guideThemeTextColor}
-                      coverBottomText={guideWorkType}
-                      subtitle1={bottomText1}
-                      subtitle2={bottomText2}
-                      progressPercent={effTotal > 0 ? guideProgressPct : undefined}
-                      progressLabel={guideProgressLabel}
-                      importanceBadge={getGuideImportanceBadge(g.importance_rank)}
-                      onCheck={(e) => handleMarkCompleted(e, g)}
-                      onSkip={(e) => handleSkipGuideItem(e, g)}
-                      onClick={() => handleOpenItem({ ...g, id: g.item_id })}
-                      onTitleClick={(e) => { e.stopPropagation(); navigate(`/guide/${g.list_id}`); }}
-                      language={language}
-                      shouldBlurCover={shouldBlurGuide}
-                      onRevealCover={() => setRevealedGuides(prev => ({ ...prev, [g.item_id]: true }))}
-                    />
-                  );
-                })}
+                {upNextGuides.map(g => (
+                  <HomeGuideCard
+                    key={g.list_id}
+                    g={g}
+                    isLight={isLight}
+                    language={language}
+                    currentUser={currentUser}
+                    importanceBadge={getGuideImportanceBadge(g.importance_rank)}
+                    revealedGuides={revealedGuides}
+                    onRevealGuide={(key) => setRevealedGuides(prev => ({ ...prev, [key]: true }))}
+                    onCompleteGuideItem={handleMarkCompleted}
+                    onSkipGuideItem={handleSkipGuideItem}
+                    onOpenItem={handleOpenItem}
+                    onOpenGuide={(listId) => navigate(`/guide/${listId}`)}
+                  />
+                ))}
               </ScrollRow>
             </div>
           </>

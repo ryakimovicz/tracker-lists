@@ -45,6 +45,8 @@ import { useAuth } from '../context/AuthContext';
 import { ProModal } from '../components/ProModal';
 import { canCreatePrivateGuides, getUserPlanTier } from '../utils/planPermissions';
 import { AdBanner } from '../components/AdBanner';
+import { GuideSeriesAccordion } from '../components/GuideSeriesAccordion';
+import type { GuideEpisodeConfig } from '../utils/guideSeriesEpisodes';
 
 // ============================================================================
 // FEATURE FLAG: SECCIÓN EN DESARROLLO
@@ -1096,6 +1098,47 @@ export const CreateGuide: React.FC = () => {
         };
       }
       return el;
+    }));
+  };
+
+  const updateMediaItemConfig = (
+    blockId: string,
+    itemId: number,
+    nextConfig: GuideEpisodeConfig,
+    subblockId?: string
+  ) => {
+    setDocFlow(prev => prev.map(el => {
+      if (el.id !== blockId || el.type !== 'block') return el;
+      if (subblockId) {
+        const isAfter = isAfterSubblockKey(subblockId);
+        const actualSubId = isAfter ? stripAfterSubblockKey(subblockId) : subblockId;
+        return {
+          ...el,
+          subblocks: (el.subblocks || []).map(sub => {
+            if (sub.id !== actualSubId) return sub;
+            if (isAfter) {
+              return {
+                ...sub,
+                after_items: (sub.after_items || []).map(item =>
+                  item.id === itemId ? { ...item, ...nextConfig } : item
+                )
+              };
+            }
+            return {
+              ...sub,
+              items: (sub.items || []).map(item =>
+                item.id === itemId ? { ...item, ...nextConfig } : item
+              )
+            };
+          })
+        };
+      }
+      return {
+        ...el,
+        items: (el.items || []).map(item =>
+          item.id === itemId ? { ...item, ...nextConfig } : item
+        )
+      };
     }));
   };
 
@@ -3699,6 +3742,12 @@ export const CreateGuide: React.FC = () => {
                                     <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', textTransform: 'capitalize', display: 'block', marginTop: '0.15rem' }}>{item.item_type}</span>
                                   </div>
                                 </div>
+                                <GuideSeriesAccordion
+                                  item={item}
+                                  mode="editor"
+                                  language={language}
+                                  onUpdateConfig={(cfg) => updateMediaItemConfig(element.id, item.id, cfg)}
+                                />
                               </div>
                             );
                           })()}
@@ -4112,6 +4161,12 @@ export const CreateGuide: React.FC = () => {
                                         <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', textTransform: 'capitalize', display: 'block', marginTop: '0.1rem' }}>{item.item_type}</span>
                                       </div>
                                     </div>
+                                    <GuideSeriesAccordion
+                                      item={item}
+                                      mode="editor"
+                                      language={language}
+                                      onUpdateConfig={(cfg) => updateMediaItemConfig(element.id, item.id, cfg, sub.id)}
+                                    />
                                   </div>
                                 );
                               })()}
@@ -4368,6 +4423,12 @@ export const CreateGuide: React.FC = () => {
                                               <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', textTransform: 'capitalize', display: 'block', marginTop: '0.15rem' }}>{item.item_type}</span>
                                             </div>
                                           </div>
+                                          <GuideSeriesAccordion
+                                            item={item}
+                                            mode="editor"
+                                            language={language}
+                                            onUpdateConfig={(cfg) => updateMediaItemConfig(element.id, item.id, cfg, afterKey)}
+                                          />
                                         </div>
                                       );
                                     })()}

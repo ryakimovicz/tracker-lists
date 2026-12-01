@@ -1,0 +1,709 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, Check, EyeOff, RotateCcw, Tv } from 'lucide-react';
+import { apiClient } from '../api/client';
+import {
+  fetchGuideSeriesEpisodes,
+  filterIncludedGuideEpisodes,
+  formatEpisodeCode,
+  groupGuideEpisodesBySeason,
+  isExtraGuideEpisode,
+  isSignificantSpecialGuideEpisode,
+  parseGuideSeriesTarget,
+  type GuideEpisode,
+  type GuideEpisodeConfig,
+} from '../utils/guideSeriesEpisodes';
+
+interface GuideSeriesAccordionProps {
+  item: any;
+  mode: 'editor' | 'viewer';
+  language: string;
+  isAuthenticated?: boolean;
+  parentCompleted?: boolean;
+  onUpdateConfig?: (nextConfig: GuideEpisodeConfig) => void;
+  onSyncParentCompleted?: (completed: boolean) => void;
+}
+
+export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
+  item,
+  mode,
+  language,
+  isAuthenticated = false,
+  parentCompleted = false,
+  onUpdateConfig,
+  onSyncParentCompleted,
+}) => {
+  const target = useMemo(() => parseGuideSeriesTarget(item), [item?.item_type, item?.external_id]);
+  const targetSeriesId = target?.seriesId || '';
+  const targetKind = target?.kind || '';
+  const targetSeasonNumber = target?.seasonNumber;
+
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [expandedSeasons, setExpandedSeasons] = useState<Record<number, boolean>>({});
+  const [allEpisodes, setAllEpisodes] = useState<GuideEpisode[] | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
+  const [episodeProgress, setEpisodeProgress] = useState<Record<string, boolean>>({});
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  const config: GuideEpisodeConfig = useMemo(
+    () => ({
+      include_extras: Boolean(item?.include_extras),
+      excluded_seasons: Array.isArray(item?.excluded_seasons) ? item.excluded_seasons : [],
+      excluded_episode_ids: Array.isArray(item?.excluded_episode_ids) ? item.excluded_episode_ids : [],
+    }),
+    [item?.include_extras, item?.excluded_seasons, item?.excluded_episode_ids]
+  );
+
+  // Reset loaded episodes if the underlying series changes
+  useEffect(() => {
+    setAllEpisodes(null);
+    setLoadError(false);
+  }, [targetSeriesId]);
+
+  // Fetch episodes on demand when expanded
+  useEffect(() => {
+    if (!targetSeriesId || !isExpanded || allEpisodes !== null) return;
+    let cancelled = false;
+    setIsLoading(true);
+    setLoadError(false);
+    fetchGuideSeriesEpisodes(targetSeriesId)
+      .then((eps) => {
+        if (cancelled) return;
+        setAllEpisodes(eps);
+        // Auto-expand single season or season target
+        if (targetKind === 'season' && targetSeasonNumber != null) {
+          setExpandedSeasons({ [targetSeasonNumber]: true });
+        } else if (targetKind === 'extras') {
+          setExpandedSeasons({ 0: true });
+        } else if (target) {
+          const seasons = groupGuideEpisodesBySeason(
+            filterIncludedGuideEpisodes(eps, target, config, mode === 'editor')
+          );
+          if (seasons.length === 1) {
+            setExpandedSeasons({ [seasons[0].seasonNumber]: true });
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      setIsLoading(false);
+    };
+  }, [targetSeriesId, targetKind, targetSeasonNumber, isExpanded, allEpisodes, retryTick]);
+
+  const includedEpisodes = useMemo(() => {
+    if (!target || !allEpisodes) return [];
+    return filterIncludedGuideEpisodes(allEpisodes, target, config, false);
+  }, [target, allEpisodes, config]);
+
+  const editorVisibleEpisodes = useMemo(() => {
+    if (!target || !allEpisodes) return [];
+    return filterIncludedGuideEpisodes(allEpisodes, target, config, true);
+  }, [target, allEpisodes, config]);
+
+  const groupedSeasons = useMemo(() => {
+    const list = mode === 'editor' ? editorVisibleEpisodes : includedEpisodes;
+    return groupGuideEpisodesBySeason(list);
+  }, [mode, editorVisibleEpisodes, includedEpisodes]);
+
+  const completedCount = useMemo(() => {
+    if (mode !== 'viewer' || includedEpisodes.length === 0) return 0;
+    return includedEpisodes.filter((ep) => Boolean(episodeProgress[ep.external_id])).length;
+  }, [mode, includedEpisodes, episodeProgress]);
+
+  const hasExtrasAvailable = useMemo(() => {
+    if (!allEpisodes || target?.kind !== 'series') return false;
+    return allEpisodes.some((ep) => isExtraGuideEpisode(ep));
+  }, [allEpisodes, target?.kind]);
+
+  // Fetch user's episode completion state in viewer mode once episodes are loaded
+  useEffect(() => {
+    if (mode !== 'viewer' || !isAuthenticated || !allEpisodes || includedEpisodes.length === 0) return;
+    let cancelled = false;
+    const extIds = includedEpisodes.map((ep) => ep.external_id);
+    apiClient
+      .post('/users/me/progress/bulk-check', { external_ids: extIds })
+      .then((res) => {
+        if (cancelled || !res.data) return;
+        setEpisodeProgress((prev) => ({ ...prev, ...res.data }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, isAuthenticated, allEpisodes, includedEpisodes.length]);
+
+  if (!target) return null;
+
+  const excludedSeasonsSet = new Set<number>(config.excluded_seasons || []);
+  const excludedEpSet = new Set<string>(config.excluded_episode_ids || []);
+  const excludedCount =
+    (config.excluded_seasons?.length || 0) + (config.excluded_episode_ids?.length || 0);
+
+  const toggleSeasonExpanded = (seasonNum: number) => {
+    setExpandedSeasons((prev) => ({ ...prev, [seasonNum]: !prev[seasonNum] }));
+  };
+
+  // Editor handlers
+  const handleToggleIncludeExtras = () => {
+    if (!onUpdateConfig) return;
+    onUpdateConfig({
+      ...config,
+      include_extras: !config.include_extras,
+    });
+  };
+
+  const handleToggleExcludeSeason = (seasonNum: number) => {
+    if (!onUpdateConfig) return;
+    const next = new Set<number>(config.excluded_seasons || []);
+    if (next.has(seasonNum)) next.delete(seasonNum);
+    else next.add(seasonNum);
+    onUpdateConfig({
+      ...config,
+      excluded_seasons: Array.from(next),
+    });
+  };
+
+  const handleToggleExcludeEpisode = (extId: string) => {
+    if (!onUpdateConfig) return;
+    const next = new Set<string>(config.excluded_episode_ids || []);
+    if (next.has(extId)) next.delete(extId);
+    else next.add(extId);
+    onUpdateConfig({
+      ...config,
+      excluded_episode_ids: Array.from(next),
+    });
+  };
+
+  // Viewer handlers
+  const handleToggleEpisodesProgress = async (eps: GuideEpisode[], targetCompleted: boolean, key: string) => {
+    if (!isAuthenticated || eps.length === 0) return;
+    const extIds = eps.map((e) => e.external_id);
+    const optimisticNext: Record<string, boolean> = { ...episodeProgress };
+    extIds.forEach((id) => {
+      optimisticNext[id] = targetCompleted;
+    });
+    setEpisodeProgress(optimisticNext);
+    setBusyKey(key);
+
+    try {
+      await apiClient.post('/lists/progress/bulk-set-episodes', {
+        external_ids: extIds,
+        completed: targetCompleted,
+        item_type: item.item_type === 'anime' ? 'anime' : 'series',
+      });
+
+      // Sync parent guide item completion automatically
+      if (onSyncParentCompleted && includedEpisodes.length > 0) {
+        const allDone = includedEpisodes.every((ep) => Boolean(optimisticNext[ep.external_id]));
+        if (allDone && !parentCompleted) {
+          onSyncParentCompleted(true);
+        } else if (!allDone && parentCompleted) {
+          onSyncParentCompleted(false);
+        }
+      }
+
+      window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: extIds } }));
+    } catch (err) {
+      console.error('Failed to update guide episodes progress', err);
+      // Rollback
+      setEpisodeProgress(episodeProgress);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const toggleLabel =
+    target.kind === 'series'
+      ? language === 'es'
+        ? 'Temporadas y episodios'
+        : 'Seasons & episodes'
+      : target.kind === 'extras'
+      ? language === 'es'
+        ? 'Extras'
+        : 'Extras'
+      : language === 'es'
+      ? 'Episodios'
+      : 'Episodes';
+
+  return (
+    <div
+      className="guide-series-accordion"
+      onClick={(e) => e.stopPropagation()}
+      style={{
+        marginTop: '0.2rem',
+        paddingTop: '0.4rem',
+        borderTop: '1px solid rgba(148, 163, 184, 0.14)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '0.45rem',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className="guide-series-accordion-toggle"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsExpanded((prev) => !prev);
+          }}
+          style={{
+            background: 'transparent',
+            border: 'none',
+            padding: '0.25rem 0',
+            color: 'var(--text-secondary)',
+            fontSize: '0.85rem',
+            fontWeight: 600,
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+          }}
+        >
+          {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          <Tv size={13} style={{ opacity: 0.8 }} />
+          <span>{toggleLabel}</span>
+          {mode === 'viewer' && allEpisodes && includedEpisodes.length > 0 && (
+            <span
+              style={{
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                padding: '0.08rem 0.4rem',
+                borderRadius: '6px',
+                background:
+                  completedCount === includedEpisodes.length
+                    ? 'rgba(16, 185, 129, 0.18)'
+                    : 'rgba(148, 163, 184, 0.16)',
+                color:
+                  completedCount === includedEpisodes.length
+                    ? '#10b981'
+                    : 'var(--text-secondary)',
+              }}
+            >
+              {completedCount}/{includedEpisodes.length}
+            </span>
+          )}
+          {mode === 'editor' && excludedCount > 0 && (
+            <span
+              style={{
+                fontSize: '0.68rem',
+                fontWeight: 600,
+                padding: '0.06rem 0.38rem',
+                borderRadius: '6px',
+                background: 'rgba(245, 158, 11, 0.15)',
+                color: '#f59e0b',
+              }}
+            >
+              {excludedCount} {language === 'es' ? (excludedCount === 1 ? 'excluido' : 'excluidos') : 'excluded'}
+            </span>
+          )}
+        </button>
+
+        {mode === 'editor' && isExpanded && target.kind === 'series' && hasExtrasAvailable && (
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              fontSize: '0.73rem',
+              color: 'var(--text-secondary)',
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={Boolean(config.include_extras)}
+              onChange={handleToggleIncludeExtras}
+              style={{ accentColor: 'var(--accent-primary)', cursor: 'pointer' }}
+            />
+            <span>{language === 'es' ? 'Incluir extras' : 'Include extras'}</span>
+          </label>
+        )}
+      </div>
+
+      {isExpanded && (
+        <div className="guide-series-accordion-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', paddingLeft: '0.35rem' }}>
+          {isLoading ? (
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '0.35rem 0' }}>
+              {language === 'es' ? 'Cargando episodios...' : 'Loading episodes...'}
+            </div>
+          ) : loadError ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '0.35rem 0' }}>
+              <span>{language === 'es' ? 'No se pudieron cargar los episodios.' : 'Could not load episodes.'}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setAllEpisodes(null);
+                  setLoadError(false);
+                  setRetryTick((t) => t + 1);
+                }}
+                style={{
+                  background: 'transparent',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '6px',
+                  padding: '0.15rem 0.5rem',
+                  fontSize: '0.72rem',
+                  color: 'var(--accent-primary)',
+                  cursor: 'pointer',
+                }}
+              >
+                {language === 'es' ? 'Reintentar' : 'Retry'}
+              </button>
+            </div>
+          ) : groupedSeasons.length === 0 ? (
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '0.35rem 0' }}>
+              {language === 'es' ? 'No se encontraron episodios.' : 'No episodes found.'}
+            </div>
+          ) : (
+            groupedSeasons.map(({ seasonNumber, episodes }) => {
+              const isSeasonExcluded = mode === 'editor' && excludedSeasonsSet.has(seasonNumber);
+              const isSingleDirectSeason = target.kind === 'season' || target.kind === 'extras';
+              const isSeasonOpen = isSingleDirectSeason || Boolean(expandedSeasons[seasonNumber]);
+              const seasonLabel =
+                seasonNumber === 0
+                  ? language === 'es'
+                    ? 'Extras'
+                    : 'Extras'
+                  : language === 'es'
+                  ? `Temporada ${seasonNumber}`
+                  : `Season ${seasonNumber}`;
+
+              const seasonCompletedCount =
+                mode === 'viewer'
+                  ? episodes.filter((ep) => Boolean(episodeProgress[ep.external_id])).length
+                  : 0;
+              const isSeasonAllCompleted =
+                mode === 'viewer' && episodes.length > 0 && seasonCompletedCount === episodes.length;
+
+              return (
+                <div
+                  key={seasonNumber}
+                  className="guide-series-season-group"
+                  style={{
+                    borderLeft: isSingleDirectSeason ? 'none' : '2px solid rgba(148, 163, 184, 0.2)',
+                    paddingLeft: isSingleDirectSeason ? 0 : '0.6rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.3rem',
+                    opacity: isSeasonExcluded ? 0.5 : 1,
+                  }}
+                >
+                  {!isSingleDirectSeason && (
+                    <div
+                      className="guide-series-season-header"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        padding: '0.42rem 0.6rem',
+                        borderRadius: '7px',
+                        background: 'rgba(148, 163, 184, 0.06)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="guide-series-season-title-btn"
+                        onClick={() => toggleSeasonExpanded(seasonNumber)}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          color: 'var(--text-primary)',
+                          fontSize: '0.88rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.4rem',
+                          textDecoration: isSeasonExcluded ? 'line-through' : 'none',
+                        }}
+                      >
+                        {isSeasonOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                        <span>{seasonLabel}</span>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 500 }}>
+                          {mode === 'viewer'
+                            ? `(${seasonCompletedCount}/${episodes.length})`
+                            : `(${episodes.length})`}
+                        </span>
+                      </button>
+
+                      {mode === 'editor' ? (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleExcludeSeason(seasonNumber)}
+                          title={
+                            isSeasonExcluded
+                              ? language === 'es'
+                                ? 'Restaurar temporada'
+                                : 'Restore season'
+                              : language === 'es'
+                              ? 'Excluir temporada de la guía'
+                              : 'Exclude season from guide'
+                          }
+                          style={{
+                            background: 'transparent',
+                            border: '1px solid var(--border-color)',
+                            borderRadius: '6px',
+                            padding: '0.28rem 0.65rem',
+                            fontSize: '0.78rem',
+                            fontWeight: 600,
+                            color: isSeasonExcluded ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {isSeasonExcluded ? <RotateCcw size={14} /> : <EyeOff size={14} />}
+                          <span>
+                            {isSeasonExcluded
+                              ? language === 'es'
+                                ? 'Restaurar'
+                                : 'Restore'
+                              : language === 'es'
+                              ? 'Excluir'
+                              : 'Exclude'}
+                          </span>
+                        </button>
+                      ) : isAuthenticated ? (
+                        <button
+                          type="button"
+                          className="guide-series-season-check-btn"
+                          disabled={busyKey === `season-${seasonNumber}`}
+                          onClick={() =>
+                            handleToggleEpisodesProgress(
+                              episodes,
+                              !isSeasonAllCompleted,
+                              `season-${seasonNumber}`
+                            )
+                          }
+                          title={
+                            isSeasonAllCompleted
+                              ? language === 'es'
+                                ? 'Desmarcar temporada'
+                                : 'Unmark season'
+                              : language === 'es'
+                              ? 'Marcar temporada completa'
+                              : 'Mark full season'
+                          }
+                          style={{
+                            width: '25px',
+                            height: '25px',
+                            borderRadius: '50%',
+                            border: isSeasonAllCompleted
+                              ? 'none'
+                              : '1.5px solid var(--border-color)',
+                            background: isSeasonAllCompleted
+                              ? 'var(--accent-primary)'
+                              : 'transparent',
+                            color: isSeasonAllCompleted
+                              ? 'var(--accent-text, #ffffff)'
+                              : 'var(--text-secondary)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Check size={12} strokeWidth={3} />
+                        </button>
+                      ) : null}
+                    </div>
+                  )}
+
+                  {isSeasonOpen && !isSeasonExcluded && (
+                    <div
+                      className="guide-series-episodes-list"
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.35rem',
+                        maxHeight: '320px',
+                        overflowY: 'auto',
+                        paddingRight: '0.2rem',
+                      }}
+                    >
+                      {episodes.map((ep) => {
+                        const isEpExcluded = mode === 'editor' && excludedEpSet.has(ep.external_id);
+                        const isEpDone = mode === 'viewer' && Boolean(episodeProgress[ep.external_id]);
+                        const isSpecial = isSignificantSpecialGuideEpisode(ep);
+                        const isExtra = isExtraGuideEpisode(ep);
+                        const code = formatEpisodeCode(ep, language);
+
+                        return (
+                          <div
+                            key={ep.external_id}
+                            className="guide-series-episode-row"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '0.55rem',
+                              padding: '0.45rem 0.6rem',
+                              borderRadius: '7px',
+                              background: 'rgba(15, 23, 42, 0.25)',
+                              border: '1px solid rgba(148, 163, 184, 0.1)',
+                              opacity: isEpExcluded ? 0.45 : 1,
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.45rem',
+                                minWidth: 0,
+                                flex: 1,
+                              }}
+                            >
+                              <span
+                                className="guide-series-episode-code"
+                                style={{
+                                  fontSize: '0.76rem',
+                                  fontWeight: 700,
+                                  color: 'var(--accent-primary)',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {code}
+                              </span>
+                              {isSpecial && (
+                                <span
+                                  style={{
+                                    fontSize: '0.62rem',
+                                    fontWeight: 700,
+                                    padding: '0.04rem 0.3rem',
+                                    borderRadius: '4px',
+                                    background: 'rgba(234, 179, 8, 0.18)',
+                                    color: '#eab308',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  {language === 'es' ? 'Especial' : 'Special'}
+                                </span>
+                              )}
+                              {isExtra && !isSpecial && (
+                                <span
+                                  style={{
+                                    fontSize: '0.62rem',
+                                    fontWeight: 700,
+                                    padding: '0.04rem 0.3rem',
+                                    borderRadius: '4px',
+                                    background: 'rgba(148, 163, 184, 0.18)',
+                                    color: 'var(--text-secondary)',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  Extra
+                                </span>
+                              )}
+                              <span
+                                className="guide-series-episode-name"
+                                style={{
+                                  fontSize: '0.85rem',
+                                  color: 'var(--text-primary)',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                  textDecoration: isEpExcluded ? 'line-through' : 'none',
+                                }}
+                                title={ep.name}
+                              >
+                                {ep.name}
+                              </span>
+                            </div>
+
+                            {mode === 'editor' ? (
+                              <button
+                                type="button"
+                                className="guide-series-episode-action-btn"
+                                onClick={() => handleToggleExcludeEpisode(ep.external_id)}
+                                title={
+                                  isEpExcluded
+                                    ? language === 'es'
+                                      ? 'Restaurar episodio'
+                                      : 'Restore episode'
+                                    : language === 'es'
+                                    ? 'Excluir episodio de la guía'
+                                    : 'Exclude episode from guide'
+                                }
+                                style={{
+                                  background: 'transparent',
+                                  border: '1px solid var(--border-color)',
+                                  borderRadius: '6px',
+                                  padding: '0.3rem 0.45rem',
+                                  color: isEpExcluded
+                                    ? 'var(--accent-primary)'
+                                    : 'var(--text-secondary)',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {isEpExcluded ? <RotateCcw size={16} /> : <EyeOff size={16} />}
+                              </button>
+                            ) : isAuthenticated ? (
+                              <button
+                                type="button"
+                                className="guide-series-episode-check-btn"
+                                disabled={busyKey === ep.external_id}
+                                onClick={() =>
+                                  handleToggleEpisodesProgress([ep], !isEpDone, ep.external_id)
+                                }
+                                title={
+                                  isEpDone
+                                    ? language === 'es'
+                                      ? 'Desmarcar episodio'
+                                      : 'Unmark episode'
+                                    : language === 'es'
+                                    ? 'Marcar episodio como visto'
+                                    : 'Mark episode as watched'
+                                }
+                                style={{
+                                  width: '24px',
+                                  height: '24px',
+                                  borderRadius: '50%',
+                                  border: isEpDone
+                                    ? 'none'
+                                    : '1.5px solid var(--border-color)',
+                                  background: isEpDone
+                                    ? 'var(--accent-primary)'
+                                    : 'transparent',
+                                  color: isEpDone
+                                    ? 'var(--accent-text, #ffffff)'
+                                    : 'var(--text-secondary)',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <Check size={11} strokeWidth={3} />
+                              </button>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

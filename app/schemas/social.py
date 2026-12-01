@@ -131,6 +131,7 @@ class UpNextItemResponse(BaseModel):
     addition_id: Optional[int] = None
     addition_item_id: Optional[int] = None
     importance_rank: Optional[int] = None
+    episode_config: Optional[dict] = None
     accent_color: Optional[str] = None
     completed_count: int = 0
     skipped_count: int = 0
