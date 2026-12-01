@@ -928,7 +928,7 @@ const MusicDetailsModalInner: React.FC<MusicDetailsModalProps> = ({
               {currentType === 'album' && details?.tracks && details.tracks.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                   <h4 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    {isEs ? 'Lista de Canciones' : 'Tracklist'} ({details.tracks.length})
+                    {isEs ? 'Lista de canciones' : 'Tracklist'} ({details.tracks.length})
                   </h4>
                   <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '380px', overflowY: 'auto', paddingRight: '0.25rem' }}>
                     {details.tracks.map((trk: any, idx: number) => (
@@ -1264,7 +1264,7 @@ const MusicDetailsModalInner: React.FC<MusicDetailsModalProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <Trophy size={18} color="#f59e0b" />
                     <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                      {isEs ? 'Top Oyentes en Pathd' : 'Top Listeners on Pathd'}
+                      {isEs ? 'Top oyentes en Pathd' : 'Top Listeners on Pathd'}
                     </h3>
                   </div>
 
@@ -1436,7 +1436,7 @@ const MusicDetailsModalInner: React.FC<MusicDetailsModalProps> = ({
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', margin: '0.5rem 0 0.2rem 0' }}>
                           <div style={{ flex: 1, height: '1px', background: 'var(--border-color)' }} />
                           <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
-                            {isEs ? 'Tu Posición' : 'Your Rank'}
+                            {isEs ? 'Tu posición' : 'Your Rank'}
                           </span>
                           <div style={{ flex: 1, height: '1px', background: 'var(--border-color)' }} />
                         </div>

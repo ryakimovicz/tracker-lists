@@ -61,17 +61,17 @@ export const ForgotPassword: React.FC = () => {
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', width: '100%', marginTop: '0.5rem' }}>
             <Link to="/login" className="btn-primary" style={{ width: '100%', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
-              <ArrowLeft size={16} /> {isEs ? 'Volver a Iniciar Sesión' : 'Back to Login'}
+              <ArrowLeft size={16} /> {isEs ? 'Volver a iniciar sesión' : 'Back to Login'}
             </Link>
             <Link to="/" className="btn-secondary" style={{ width: '100%', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              {isEs ? 'Volver al Inicio' : 'Back to Home'}
+              {isEs ? 'Volver al inicio' : 'Back to Home'}
             </Link>
           </div>
         </div>
       ) : (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <div style={{ textAlign: 'center', marginBottom: '0.25rem' }}>
-            <Link to="/" title={isEs ? 'Ir al Inicio' : 'Go to Home'} style={{ display: 'inline-block', textDecoration: 'none' }}>
+            <Link to="/" title={isEs ? 'Ir al inicio' : 'Go to Home'} style={{ display: 'inline-block', textDecoration: 'none' }}>
               <img
                 src="/logo-transparent.svg"
                 alt="Pathd"
@@ -118,7 +118,7 @@ export const ForgotPassword: React.FC = () => {
 
           <p style={{ textAlign: 'center', fontSize: '0.9rem', margin: '0.5rem 0 0 0' }}>
             <Link to="/login" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-              <ArrowLeft size={15} /> {isEs ? 'Volver a Iniciar Sesión' : 'Back to Login'}
+              <ArrowLeft size={15} /> {isEs ? 'Volver a iniciar sesión' : 'Back to Login'}
             </Link>
           </p>
         </form>

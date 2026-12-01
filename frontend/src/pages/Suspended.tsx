@@ -125,7 +125,7 @@ export const Suspended: React.FC = () => {
         </div>
 
         <h2 style={{ fontSize: '1.45rem', fontWeight: 800, margin: '0 0 0.35rem', color: '#ef4444' }}>
-          {isEs ? 'Cuenta Suspendida' : 'Account Suspended'}
+          {isEs ? 'Cuenta suspendida' : 'Account Suspended'}
         </h2>
 
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', margin: '0 0 1.25rem', lineHeight: 1.5 }}>
@@ -149,16 +149,16 @@ export const Suspended: React.FC = () => {
         >
           <div style={{ marginBottom: '0.75rem' }}>
             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em', marginBottom: '0.2rem' }}>
-              {isEs ? 'Motivo de la Sanción' : 'Reason for Action'}
+              {isEs ? 'Motivo de la sanción' : 'Reason for Action'}
             </div>
             <div style={{ fontSize: '0.9rem', color: 'var(--text-primary)', fontWeight: 600 }}>
-              {user?.suspension_reason || (isEs ? 'Infracción de las Normas Comunitarias' : 'Community Guidelines Violation')}
+              {user?.suspension_reason || (isEs ? 'Infracción de las normas comunitarias' : 'Community Guidelines Violation')}
             </div>
           </div>
 
           <div>
             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em', marginBottom: '0.2rem' }}>
-              {isEs ? 'Duración de la Suspensión' : 'Suspension Duration'}
+              {isEs ? 'Duración de la suspensión' : 'Suspension Duration'}
             </div>
             <div style={{ fontSize: '0.9rem', color: isPermanent ? '#ef4444' : '#f59e0b', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <Clock size={15} />
@@ -228,7 +228,7 @@ export const Suspended: React.FC = () => {
               fontWeight: 600
             }}
           >
-            <LogOut size={16} /> {isEs ? 'Cerrar Sesión' : 'Log Out'}
+            <LogOut size={16} /> {isEs ? 'Cerrar sesión' : 'Log Out'}
           </button>
 
           <button
@@ -264,7 +264,7 @@ export const Suspended: React.FC = () => {
             onMouseEnter={e => { e.currentTarget.style.color = 'var(--text-primary)'; }}
             onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-secondary)'; }}
           >
-            {isEs ? 'Política de Privacidad' : 'Privacy Policy'}
+            {isEs ? 'Política de privacidad' : 'Privacy Policy'}
           </Link>
           <span>•</span>
           <Link
@@ -273,7 +273,7 @@ export const Suspended: React.FC = () => {
             onMouseEnter={e => { e.currentTarget.style.color = 'var(--text-primary)'; }}
             onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-secondary)'; }}
           >
-            {isEs ? 'Términos del Servicio' : 'Terms of Service'}
+            {isEs ? 'Términos del servicio' : 'Terms of Service'}
           </Link>
         </div>
 
@@ -286,7 +286,7 @@ export const Suspended: React.FC = () => {
               ? 'No se te volverá a cobrar ningún cargo futuro y mantendrás el acceso a todas las funciones Premium hasta que finalice el ciclo que ya pagaste.'
               : 'You will retain full access until the end of your current billing period, and you will not be charged again.'
           }
-          confirmText={isEs ? 'Confirmar Cancelación' : 'Confirm Cancellation'}
+          confirmText={isEs ? 'Confirmar cancelación' : 'Confirm Cancellation'}
           cancelText={isEs ? 'Volver' : 'Back'}
           type="warning"
           isLoading={isCancellingSub}
@@ -302,7 +302,7 @@ export const Suspended: React.FC = () => {
               ? 'Conforme a las leyes de privacidad, se cancelarán de inmediato todas tus suscripciones activas y se borrarán tus datos personales de forma irreversible.'
               : 'Under privacy laws, all active subscriptions will be cancelled and your personal data permanently wiped.'
           }
-          confirmText={isEs ? 'Eliminar Cuenta' : 'Delete Account'}
+          confirmText={isEs ? 'Eliminar cuenta' : 'Delete Account'}
           cancelText={isEs ? 'Cancelar' : 'Cancel'}
           type="danger"
           isLoading={isDeleting}

@@ -205,7 +205,7 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
                 {isEs ? 'Cancelar' : 'Cancel'}
               </button>
               <button onClick={() => handleSelectToReplace(currentActive.id)} className="btn-primary" style={{ padding: '0.6rem 1.5rem' }}>
-                {isEs ? 'Confirmar y Reemplazar' : 'Confirm & Replace'}
+                {isEs ? 'Confirmar y reemplazar' : 'Confirm & Replace'}
               </button>
             </div>
           </div>

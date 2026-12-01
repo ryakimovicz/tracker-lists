@@ -62,7 +62,7 @@ export const CookieBanner: React.FC = () => {
             <ShieldCheck size={18} />
           </div>
           <span style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-primary)' }}>
-            {isEs ? 'Cookies y Privacidad' : 'Cookies & Privacy'}
+            {isEs ? 'Cookies y privacidad' : 'Cookies & Privacy'}
           </span>
         </div>
         <button

@@ -990,7 +990,7 @@ export const CreateGuide: React.FC = () => {
       setDocFlow(initialFlow);
       try { sessionStorage.removeItem('pathd_me_cache'); } catch (_) {}
       window.dispatchEvent(new CustomEvent('guides-updated'));
-      setSuccessMsg(language === 'es' ? '¡Guía creada con éxito en modo Borrador!' : 'Guide created successfully as Draft!');
+      setSuccessMsg(language === 'es' ? '¡Guía creada con éxito en modo borrador!' : 'Guide created successfully as Draft!');
       setTimeout(() => setSuccessMsg(''), 4000);
     } catch (err: any) {
       setErrorMsg(parseError(err));
@@ -2236,7 +2236,7 @@ export const CreateGuide: React.FC = () => {
               {language === 'es' ? 'Próximamente' : 'Coming Soon'}
             </span>
             <h2 style={{ margin: '0.5rem 0 0 0', fontSize: '1.75rem', fontWeight: 800 }}>
-              {language === 'es' ? 'Sección en Desarrollo' : 'Section in Development'}
+              {language === 'es' ? 'Sección en desarrollo' : 'Section in Development'}
             </h2>
             <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-secondary)', lineHeight: 1.5, maxWidth: '480px' }}>
               {language === 'es' 
@@ -2251,7 +2251,7 @@ export const CreateGuide: React.FC = () => {
               className="btn-primary" 
               style={{ padding: '0.75rem 2rem' }}
             >
-              {language === 'es' ? 'Volver al Inicio' : 'Back to Home'}
+              {language === 'es' ? 'Volver al inicio' : 'Back to Home'}
             </button>
           </div>
         </div>
@@ -2328,7 +2328,7 @@ export const CreateGuide: React.FC = () => {
         <form onSubmit={handleCreateGuideSubmit} className="glass-card create-guide-form" style={{ transform: 'none' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-              {language === 'es' ? 'Crear Nueva Guía' : 'Create New Guide'}
+              {language === 'es' ? 'Crear nueva guía' : 'Create New Guide'}
             </h2>
             <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
               {language === 'es'
@@ -2351,7 +2351,7 @@ export const CreateGuide: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
               <label style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                {language === 'es' ? 'Título de la Guía' : 'Guide Title'}
+                {language === 'es' ? 'Título de la guía' : 'Guide Title'}
               </label>
               <span style={{ fontSize: '0.75rem', color: title.length > 105 ? '#f59e0b' : 'var(--text-muted)' }}>
                 {title.length}/120
@@ -2478,7 +2478,7 @@ export const CreateGuide: React.FC = () => {
 
           <div className="create-guide-form-actions">
             <button type="submit" disabled={isSubmitting || !title.trim()} className="btn-primary create-guide-submit-btn">
-              {language === 'es' ? 'Crear Guía' : 'Create Guide'} <ArrowRight size={18} />
+              {language === 'es' ? 'Crear guía' : 'Create Guide'} <ArrowRight size={18} />
             </button>
           </div>
           <AdBanner style={{ marginTop: '0.75rem' }} />
@@ -2505,7 +2505,7 @@ export const CreateGuide: React.FC = () => {
                 <Crown size={24} color="#f59e0b" style={{ flexShrink: 0 }} />
                 <div>
                   <h4 style={{ margin: '0 0 0.25rem 0', color: '#f59e0b', fontSize: '0.95rem' }}>
-                    {language === 'es' ? 'Guía en modo Solo Lectura' : 'Read-Only Guide'}
+                    {language === 'es' ? 'Guía en modo solo lectura' : 'Read-Only Guide'}
                   </h4>
                   <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
                     {language === 'es' 
@@ -2735,7 +2735,7 @@ export const CreateGuide: React.FC = () => {
                         }}
                         title={isPublished ? (language === 'es' ? 'Ver guía' : 'View guide') : (language === 'es' ? 'La guía debe estar publicada para poder verla' : 'The guide must be published to view it')}
                       >
-                        <Eye size={16} /> <span>{language === 'es' ? 'Ver Guía' : 'View Guide'}</span>
+                        <Eye size={16} /> <span>{language === 'es' ? 'Ver guía' : 'View Guide'}</span>
                       </button>
                     );
                   })()}
@@ -2751,7 +2751,7 @@ export const CreateGuide: React.FC = () => {
               <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <button onClick={() => handlePasteSection()} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.45rem 1rem' }}>
-                    <ClipboardPaste size={16} /> {language === 'es' ? 'Pegar Sección al final' : 'Paste Section at end'}
+                    <ClipboardPaste size={16} /> {language === 'es' ? 'Pegar sección al final' : 'Paste Section at end'}
                   </button>
                   <button onClick={() => setClipboard(null)} className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.45rem 0.85rem', color: '#ef4444' }}>
                     {language === 'es' ? 'Cancelar' : 'Cancel'}
@@ -2795,7 +2795,7 @@ export const CreateGuide: React.FC = () => {
                   }
                 }}
                 className="create-guide-inline-input create-guide-doc-title"
-                placeholder={language === 'es' ? 'Título de la Guía' : 'Guide Title'}
+                placeholder={language === 'es' ? 'Título de la guía' : 'Guide Title'}
               />
               <AutoResizeTextarea
                 minRows={2}
@@ -2817,7 +2817,7 @@ export const CreateGuide: React.FC = () => {
               <div style={{ textAlign: 'center', padding: '5rem 0', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.25rem' }}>
                 <BookOpen size={48} style={{ strokeWidth: 1, color: 'var(--text-muted)' }} />
                 <p style={{ margin: 0, fontSize: '1.05rem' }}>
-                  {language === 'es' ? 'Tu documento está vacío. Agregá una Sección o un Bloque para empezar.' : 'Your document is empty. Add a Section or a Block to get started.'}
+                  {language === 'es' ? 'Tu documento está vacío. Agrega una sección o un bloque para empezar.' : 'Your document is empty. Add a Section or a Block to get started.'}
                 </p>
                 <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', justifyContent: 'center' }}>
                   <button
@@ -2885,7 +2885,7 @@ export const CreateGuide: React.FC = () => {
                       type={element.type === 'section' ? 'section' : 'block'} 
                       actionTargetType="root" 
                       index={index} 
-                      label={language === 'es' ? 'Pegar Aquí' : 'Paste Here'} 
+                      label={language === 'es' ? 'Pegar aquí' : 'Paste Here'} 
                       canPaste={clipboard?.type === 'section' || clipboard?.type === 'block'} 
                       handlePaste={(tType, tId, idx) => {
                         if (clipboard?.type === 'section' && element.type === 'section') {
@@ -3410,7 +3410,7 @@ export const CreateGuide: React.FC = () => {
                                   actionTargetType="block" 
                                   targetId={element.id} 
                                   index={itemIndex} 
-                                  label={language === 'es' ? 'Pegar Aquí' : 'Paste Here'} 
+                                  label={language === 'es' ? 'Pegar aquí' : 'Paste Here'} 
                                   canPaste={clipboard?.type === 'item'} 
                                   handlePaste={handlePaste} 
                                 />
@@ -3632,7 +3632,7 @@ export const CreateGuide: React.FC = () => {
                             actionTargetType="block" 
                             targetId={element.id} 
                             index={(element.items || []).length} 
-                            label={language === 'es' ? 'Pegar Aquí' : 'Paste Here'} 
+                            label={language === 'es' ? 'Pegar aquí' : 'Paste Here'} 
                             canPaste={clipboard?.type === 'item'} 
                             handlePaste={handlePaste} 
                           />
@@ -3656,7 +3656,7 @@ export const CreateGuide: React.FC = () => {
                               actionTargetType="block" 
                               targetId={element.id} 
                               index={subIndex} 
-                              label={language === 'es' ? 'Pegar Aquí' : 'Paste Here'} 
+                              label={language === 'es' ? 'Pegar aquí' : 'Paste Here'} 
                               canPaste={clipboard?.type === 'subblock'} 
                               handlePaste={handlePaste} 
                             />
@@ -3818,7 +3818,7 @@ export const CreateGuide: React.FC = () => {
                                       actionTargetType="subblock" 
                                       targetId={sub.id} 
                                       index={itemIndex} 
-                                      label={language === 'es' ? 'Pegar Aquí' : 'Paste Here'} 
+                                      label={language === 'es' ? 'Pegar aquí' : 'Paste Here'} 
                                       canPaste={clipboard?.type === 'item'} 
                                       handlePaste={handlePaste} 
                                     />
@@ -4040,7 +4040,7 @@ export const CreateGuide: React.FC = () => {
                                 actionTargetType="subblock" 
                                 targetId={sub.id} 
                                 index={(sub.items || []).length} 
-                                label={language === 'es' ? 'Pegar Aquí' : 'Paste Here'} 
+                                label={language === 'es' ? 'Pegar aquí' : 'Paste Here'} 
                                 canPaste={clipboard?.type === 'item'} 
                                 handlePaste={handlePaste} 
                               />
@@ -4068,7 +4068,7 @@ export const CreateGuide: React.FC = () => {
                           actionTargetType="block" 
                           targetId={element.id} 
                           index={(element.subblocks || []).length} 
-                          label={language === 'es' ? 'Pegar Aquí' : 'Paste Here'} 
+                          label={language === 'es' ? 'Pegar aquí' : 'Paste Here'} 
                           canPaste={clipboard?.type === 'subblock'} 
                           handlePaste={handlePaste} 
                         />
@@ -4128,7 +4128,7 @@ export const CreateGuide: React.FC = () => {
                     type="section" 
                     actionTargetType="root" 
                     index={docFlow.length} 
-                    label={language === 'es' ? 'Pegar Aquí' : 'Paste Here'} 
+                    label={language === 'es' ? 'Pegar aquí' : 'Paste Here'} 
                     canPaste={clipboard?.type === 'section' || clipboard?.type === 'block'} 
                     handlePaste={(tType, tId, idx) => {
                       if (clipboard?.type === 'section') {
@@ -4204,7 +4204,7 @@ export const CreateGuide: React.FC = () => {
         >
           <div className="glass-card create-guide-search-modal" style={{ transform: 'none' }}>
             <div className="create-guide-search-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.65rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem', flex: 1, minWidth: 0 }}>{language === 'es' ? 'Añadir Obra' : 'Add Item'}</h3>
+              <h3 style={{ margin: 0, fontSize: '1.1rem', flex: 1, minWidth: 0 }}>{language === 'es' ? 'Añadir obra' : 'Add Item'}</h3>
               <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexShrink: 0 }}>
                 <button 
                   type="button" 
@@ -4219,7 +4219,7 @@ export const CreateGuide: React.FC = () => {
                   className="btn-primary create-guide-add-search-btn" 
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.4rem 0.8rem', opacity: searchPanels.length >= 10 ? 0.5 : 1 }}
                 >
-                  <Plus size={14} /> <span>{language === 'es' ? 'Nueva Búsqueda' : 'New Search'}</span>
+                  <Plus size={14} /> <span>{language === 'es' ? 'Nueva búsqueda' : 'New Search'}</span>
                 </button>
                 <button
                   type="button"

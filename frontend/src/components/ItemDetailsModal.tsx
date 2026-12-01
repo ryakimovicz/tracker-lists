@@ -810,7 +810,7 @@ export const RootReviewEditor: React.FC<{
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
             <h5 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-              {language === 'es' ? 'Tu Reseña' : 'Your Review'}
+              {language === 'es' ? 'Tu reseña' : 'Your Review'}
             </h5>
             <StarRatingDisplay rating={initialRating} size={18} gap="3px" />
             <span style={{ fontSize: '0.85rem', color: '#f59e0b', fontWeight: 700 }}>
@@ -957,7 +957,7 @@ export const RootReviewEditor: React.FC<{
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.4rem' }}>
           <h5 style={{ margin: 0, color: 'var(--text-secondary)' }}>
-            {language === 'es' ? 'Tu Reseña:' : 'Your Review:'}
+            {language === 'es' ? 'Tu reseña:' : 'Your Review:'}
           </h5>
           {effectiveRating > 0 && (
             <span style={{ fontSize: '0.88rem', color: '#f59e0b', fontWeight: 700 }}>
@@ -2942,7 +2942,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const getAllowedStatuses = (type: string) => {
     if (type === 'game') {
       return [
-        { value: 'plan_to_play', label: language === 'es' ? 'Por Jugar' : 'Plan to Play' },
+        { value: 'plan_to_play', label: language === 'es' ? 'Por jugar' : 'Plan to Play' },
         { value: 'playing', label: language === 'es' ? 'Jugando' : 'Playing' },
         { value: 'completed', label: language === 'es' ? 'Terminado' : 'Completed' },
         { value: 'dropped', label: language === 'es' ? 'Abandonado' : 'Dropped' }
@@ -2950,21 +2950,21 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
     if (type === 'movie') {
       return [
-        { value: 'plan_to_watch', label: language === 'es' ? 'Por Ver' : 'Plan to Watch' },
+        { value: 'plan_to_watch', label: language === 'es' ? 'Por ver' : 'Plan to Watch' },
         { value: 'completed', label: language === 'es' ? 'Visto' : 'Completed' },
         { value: 'dropped', label: language === 'es' ? 'Abandonado' : 'Dropped' }
       ];
     }
     if (type === 'series' || type === 'anime') {
       return [
-        { value: 'plan_to_watch', label: language === 'es' ? 'Por Ver' : 'Plan to Watch' },
+        { value: 'plan_to_watch', label: language === 'es' ? 'Por ver' : 'Plan to Watch' },
         { value: 'watching', label: language === 'es' ? 'Viendo' : 'Watching' },
         { value: 'completed', label: language === 'es' ? 'Terminada' : 'Completed' },
         { value: 'dropped', label: language === 'es' ? 'Abandonado' : 'Dropped' }
       ];
     }
     return [
-      { value: 'plan_to_read', label: language === 'es' ? 'Por Leer' : 'Plan to Read' },
+      { value: 'plan_to_read', label: language === 'es' ? 'Por leer' : 'Plan to Read' },
       { value: 'reading', label: language === 'es' ? 'Leyendo' : 'Reading' },
       { value: 'read', label: language === 'es' ? 'Leído' : 'Read' },
       { value: 'dropped', label: language === 'es' ? 'Abandonado' : 'Dropped' }
@@ -8440,7 +8440,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                           <Calendar size={13} />
-                          <span>{language === 'es' ? 'Historial de Registros' : 'Consumption History'} ({consumptionHistory.length})</span>
+                          <span>{language === 'es' ? 'Historial de registros' : 'Consumption History'} ({consumptionHistory.length})</span>
                         </div>
                         <span style={{
                           fontSize: '0.68rem',
@@ -8521,7 +8521,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                       <h4 style={{ margin: 0, fontSize: '1.1rem' }}>
                         {selectedItem.item_type === 'comic' 
-                          ? (language === 'es' ? 'Seguimiento de Números' : 'Issues Tracking')
+                          ? (language === 'es' ? 'Seguimiento de números' : 'Issues Tracking')
                           : (language === 'es' ? 'Temporadas' : 'Seasons')}
                       </h4>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -9531,7 +9531,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                               <Calendar size={13} />
-                              <span>{language === 'es' ? (selectedItem?.item_type === 'comic' ? 'Historial de Registros (Volumen Completo)' : 'Historial de Registros (Serie Completa)') : (selectedItem?.item_type === 'comic' ? 'Full Volume Consumption History' : 'Full Series Consumption History')} ({consumptionHistory.length})</span>
+                              <span>{language === 'es' ? (selectedItem?.item_type === 'comic' ? 'Historial de registros (volumen completo)' : 'Historial de registros (serie completa)') : (selectedItem?.item_type === 'comic' ? 'Full Volume Consumption History' : 'Full Series Consumption History')} ({consumptionHistory.length})</span>
                             </div>
                             <span style={{
                               fontSize: '0.68rem',
@@ -9657,7 +9657,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                       <h5 style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 600 }}>
                         <Package size={16} color="#10b981" />
-                        {language === 'es' ? 'Juegos y Contenido de esta Colección' : 'Games in this Collection'}
+                        {language === 'es' ? 'Juegos y contenido de esta colección' : 'Games in this Collection'}
                         <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 400 }}>({gameRelations.bundle_games.length})</span>
                       </h5>
                       <ModalScrollRow>
@@ -9717,7 +9717,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                       <h5 style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 600 }}>
                         <Layers size={16} color="#3b82f6" />
-                        {language === 'es' ? 'Incluido en Colecciones y Trilogías' : 'Included in Collections & Bundles'}
+                        {language === 'es' ? 'Incluido en colecciones y trilogías' : 'Included in Collections & Bundles'}
                         <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 400 }}>({gameRelations.collections.length})</span>
                       </h5>
                       <ModalScrollRow>
@@ -10040,7 +10040,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                       <h5 style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 600 }}>
                         <Layers size={16} color="#10b981" />
-                        {language === 'es' ? 'Otras Obras Relacionadas' : 'Other Related Works'}
+                        {language === 'es' ? 'Otras obras relacionadas' : 'Other Related Works'}
                         <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 400 }}>({mangaRelations.other_relations.length})</span>
                       </h5>
                       <ModalScrollRow>
@@ -11464,7 +11464,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                             )}
                             <span>
                               {language === 'es'
-                                ? (hasSpecials ? 'Todo (Regulares, Especiales y Extras)' : 'Todo (Regulares y Extras)')
+                                ? (hasSpecials ? 'Todo (regulares, especiales y extras)' : 'Todo (regulares y extras)')
                                 : (hasSpecials ? 'All (Regular, Specials & Extras)' : 'All (Regular & Extras)')
                               }
                             </span>
@@ -11687,7 +11687,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     <div style={{ display: 'flex', gap: '0.65rem', alignItems: 'center' }}>
                       <AlertCircle size={22} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
                       <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                        {language === 'es' ? 'Cambio de Estado' : 'Status Change'}
+                        {language === 'es' ? 'Cambio de estado' : 'Status Change'}
                       </h3>
                     </div>
 
@@ -12699,7 +12699,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           ? (language === 'es' ? '¿Desmarcar como Abandonado?' : 'Unmark from Dropped?')
                           : comicIssuePrompt.type === 'read_options'
                           ? (language === 'es' ? 'Opciones del número' : 'Issue options')
-                          : (language === 'es' ? 'Cambio de Estado' : 'Status Change')
+                          : (language === 'es' ? 'Cambio de estado' : 'Status Change')
                         }
                       </h3>
                       <button
@@ -12921,7 +12921,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           ? (language === 'es' ? '¿Desmarcar como Abandonado?' : 'Unmark from Dropped?')
                           : seriesEpisodePrompt.type === 'watched_options'
                           ? (language === 'es' ? 'Opciones del episodio' : 'Episode options')
-                          : (language === 'es' ? 'Cambio de Estado' : 'Status Change')
+                          : (language === 'es' ? 'Cambio de estado' : 'Status Change')
                         }
                       </h3>
                       <button
@@ -13122,7 +13122,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
               <ConfirmModal
                 isOpen={showCommentsSpoilerModal}
-                title={language === 'es' ? 'Advertencia de Spoilers' : 'Spoiler Warning'}
+                title={language === 'es' ? 'Advertencia de spoilers' : 'Spoiler Warning'}
                 message={
                   language === 'es'
                     ? 'Todavía no has consumido esta obra y los comentarios pueden contener spoilers. ¿Deseas ver los comentarios de todas formas?'

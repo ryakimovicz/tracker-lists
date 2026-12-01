@@ -1126,7 +1126,7 @@ export const Search: React.FC = () => {
     const normType = type === 'anime' ? 'series' : type;
     if (normType === 'game') {
       return [
-        { value: 'plan_to_play', label: language === 'es' ? 'Por Jugar' : 'Plan to Play' },
+        { value: 'plan_to_play', label: language === 'es' ? 'Por jugar' : 'Plan to Play' },
         { value: 'playing', label: language === 'es' ? 'Jugando' : 'Playing' },
         { value: 'completed', label: language === 'es' ? 'Terminado' : 'Completed' },
         { value: 'dropped', label: language === 'es' ? 'Abandonado' : 'Dropped' }
@@ -1134,21 +1134,21 @@ export const Search: React.FC = () => {
     }
     if (normType === 'movie') {
       return [
-        { value: 'plan_to_watch', label: language === 'es' ? 'Por Ver' : 'Plan to Watch' },
+        { value: 'plan_to_watch', label: language === 'es' ? 'Por ver' : 'Plan to Watch' },
         { value: 'completed', label: language === 'es' ? 'Visto' : 'Completed' },
         { value: 'dropped', label: language === 'es' ? 'Abandonado' : 'Dropped' }
       ];
     }
     if (normType === 'series') {
       return [
-        { value: 'plan_to_watch', label: language === 'es' ? 'Por Ver' : 'Plan to Watch' },
+        { value: 'plan_to_watch', label: language === 'es' ? 'Por ver' : 'Plan to Watch' },
         { value: 'watching', label: language === 'es' ? 'Viendo' : 'Watching' },
         { value: 'completed', label: language === 'es' ? 'Terminada' : 'Completed' },
         { value: 'dropped', label: language === 'es' ? 'Abandonado' : 'Dropped' }
       ];
     }
     return [
-      { value: 'plan_to_read', label: language === 'es' ? 'Por Leer' : 'Plan to Read' },
+      { value: 'plan_to_read', label: language === 'es' ? 'Por leer' : 'Plan to Read' },
       { value: 'reading', label: language === 'es' ? 'Leyendo' : 'Reading' },
       { value: 'read', label: language === 'es' ? 'Leído' : 'Read' },
       { value: 'dropped', label: language === 'es' ? 'Abandonado' : 'Dropped' }

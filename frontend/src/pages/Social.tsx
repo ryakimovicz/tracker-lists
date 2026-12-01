@@ -702,7 +702,7 @@ export const Social: React.FC = () => {
     },
     {
       id: 'me' as SocialTab,
-      label: isEs ? 'Mi Actividad' : 'My Activity',
+      label: isEs ? 'Mi actividad' : 'My Activity',
       icon: User,
       description: isEs ? 'Tu muro público y gestión de visibilidad' : 'Your public feed and visibility settings'
     }

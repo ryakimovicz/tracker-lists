@@ -499,7 +499,7 @@ export const Landing: React.FC = () => {
             {isEs ? 'Términos y APIs' : 'Terms & APIs'}
           </Link>
           <Link to="/privacy" style={{ color: 'var(--text-secondary)', textDecoration: 'none' }}>
-            {isEs ? 'Política de Privacidad' : 'Privacy Policy'}
+            {isEs ? 'Política de privacidad' : 'Privacy Policy'}
           </Link>
         </div>
       </footer>

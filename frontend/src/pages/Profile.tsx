@@ -1226,7 +1226,7 @@ export const Profile: React.FC = () => {
 
   const mainTabs = useMemo(() => {
     const tabs: { id: 'shelf' | 'guides' | 'music' | 'favorites' | 'activity'; label: string; color: string; step: number }[] = [
-      { id: 'shelf', label: language === 'es' ? 'Estantería' : 'My Shelf', color: 'var(--accent-primary)', step: 0 },
+      { id: 'shelf', label: language === 'es' ? 'Estantería' : 'Shelf', color: 'var(--accent-primary)', step: 0 },
       { id: 'guides', label: language === 'es' ? 'Guías' : 'Guides', color: 'var(--color-guide, #2DD4BF)', step: 1 },
     ];
     if (hasMusic) {
@@ -3364,7 +3364,7 @@ export const Profile: React.FC = () => {
       title: language === 'es' ? '¿Eliminar esta guía?' : 'Delete this guide?',
       message: language === 'es' ? 'Esta acción eliminará la guía y sus elementos de forma permanente.' : 'This action will permanently delete this guide and its items.',
       type: 'danger',
-      confirmText: language === 'es' ? 'Eliminar Guía' : 'Delete Guide',
+      confirmText: language === 'es' ? 'Eliminar guía' : 'Delete Guide',
       onConfirm: async () => {
         closeConfirmDialog(false);
         setErrorMsg('');
@@ -3393,7 +3393,7 @@ export const Profile: React.FC = () => {
   const getAllowedStatuses = (type: string) => {
     if (type === 'game') {
       return [
-        { value: 'plan_to_play', label: language === 'es' ? 'Por Jugar' : 'Plan to Play' },
+        { value: 'plan_to_play', label: language === 'es' ? 'Por jugar' : 'Plan to Play' },
         { value: 'playing', label: language === 'es' ? 'Jugando' : 'Playing' },
         { value: 'completed', label: language === 'es' ? 'Terminado' : 'Completed' },
         { value: 'dropped', label: language === 'es' ? 'Abandonado' : 'Dropped' }
@@ -3401,14 +3401,14 @@ export const Profile: React.FC = () => {
     }
     if (type === 'movie') {
       return [
-        { value: 'plan_to_watch', label: language === 'es' ? 'Por Ver' : 'Plan to Watch' },
+        { value: 'plan_to_watch', label: language === 'es' ? 'Por ver' : 'Plan to Watch' },
         { value: 'completed', label: language === 'es' ? 'Visto' : 'Completed' },
         { value: 'dropped', label: language === 'es' ? 'Abandonado' : 'Dropped' }
       ];
     }
     if (type === 'series') {
       return [
-        { value: 'plan_to_watch', label: language === 'es' ? 'Por Ver' : 'Plan to Watch' },
+        { value: 'plan_to_watch', label: language === 'es' ? 'Por ver' : 'Plan to Watch' },
         { value: 'watching', label: language === 'es' ? 'Viendo' : 'Watching' },
         { value: 'completed', label: language === 'es' ? 'Terminada' : 'Completed' },
         { value: 'dropped', label: language === 'es' ? 'Abandonado' : 'Dropped' }
@@ -3416,7 +3416,7 @@ export const Profile: React.FC = () => {
     }
     // comic, manga, book
     return [
-      { value: 'plan_to_read', label: language === 'es' ? 'Por Leer' : 'Plan to Read' },
+      { value: 'plan_to_read', label: language === 'es' ? 'Por leer' : 'Plan to Read' },
       { value: 'reading', label: language === 'es' ? 'Leyendo' : 'Reading' },
       { value: 'read', label: language === 'es' ? 'Leído' : 'Read' },
       { value: 'dropped', label: language === 'es' ? 'Abandonado' : 'Dropped' }
@@ -5078,7 +5078,7 @@ export const Profile: React.FC = () => {
                   <span><strong>{profile.following_count ?? 0}</strong> {language === 'es' ? 'Seguidos' : 'Following'}</span>
                 </>
               )}
-              <span><strong>{visualLibraryItems.length}</strong> {language === 'es' ? 'En Estantería' : 'On Shelf'}</span>
+              <span><strong>{visualLibraryItems.length}</strong> {language === 'es' ? 'En estantería' : 'On Shelf'}</span>
             </div>
             
             {/* Now Playing / Last.fm Widget (Hidden while music service is paused) */}
@@ -5666,7 +5666,7 @@ export const Profile: React.FC = () => {
                       setShelfSearchQuery(e.target.value);
                       setCurrentPage(1);
                     }}
-                    placeholder={language === 'es' ? 'Buscar en mi estantería...' : 'Search my shelf...'}
+                    placeholder={language === 'es' ? 'Buscar en la estantería...' : 'Search shelf...'}
                     style={{ width: '100%', padding: '0.5rem 1rem', fontSize: '0.9rem' }}
                   />
                 </div>
@@ -5678,8 +5678,8 @@ export const Profile: React.FC = () => {
                         type="button"
                         onClick={() => handleSetShelfViewMode('grid')}
                         className={`shelf-view-toggle-btn ${shelfViewMode === 'grid' ? 'active' : ''}`}
-                        title={language === 'es' ? 'Modo Cuadrícula' : 'Grid View'}
-                        aria-label={language === 'es' ? 'Modo Cuadrícula' : 'Grid View'}
+                        title={language === 'es' ? 'Modo cuadrícula' : 'Grid View'}
+                        aria-label={language === 'es' ? 'Modo cuadrícula' : 'Grid View'}
                         style={{ padding: '0.3rem 0.55rem', borderRadius: '6px' }}
                       >
                         <LayoutGrid size={16} />
@@ -5688,8 +5688,8 @@ export const Profile: React.FC = () => {
                         type="button"
                         onClick={() => handleSetShelfViewMode('list')}
                         className={`shelf-view-toggle-btn ${shelfViewMode === 'list' ? 'active' : ''}`}
-                        title={language === 'es' ? 'Modo Lista' : 'List View'}
-                        aria-label={language === 'es' ? 'Modo Lista' : 'List View'}
+                        title={language === 'es' ? 'Modo lista' : 'List View'}
+                        aria-label={language === 'es' ? 'Modo lista' : 'List View'}
                         style={{ padding: '0.3rem 0.55rem', borderRadius: '6px' }}
                       >
                         <List size={16} />
@@ -6401,8 +6401,8 @@ export const Profile: React.FC = () => {
                         type="button"
                         onClick={() => handleSetFavoritesViewMode('grid')}
                         className={`shelf-view-toggle-btn ${favoritesViewMode === 'grid' ? 'active' : ''}`}
-                        title={language === 'es' ? 'Modo Cuadrícula' : 'Grid View'}
-                        aria-label={language === 'es' ? 'Modo Cuadrícula' : 'Grid View'}
+                        title={language === 'es' ? 'Modo cuadrícula' : 'Grid View'}
+                        aria-label={language === 'es' ? 'Modo cuadrícula' : 'Grid View'}
                         style={{ padding: '0.3rem 0.55rem', borderRadius: '6px' }}
                       >
                         <LayoutGrid size={16} />
@@ -6411,8 +6411,8 @@ export const Profile: React.FC = () => {
                         type="button"
                         onClick={() => handleSetFavoritesViewMode('list')}
                         className={`shelf-view-toggle-btn ${favoritesViewMode === 'list' ? 'active' : ''}`}
-                        title={language === 'es' ? 'Modo Lista' : 'List View'}
-                        aria-label={language === 'es' ? 'Modo Lista' : 'List View'}
+                        title={language === 'es' ? 'Modo lista' : 'List View'}
+                        aria-label={language === 'es' ? 'Modo lista' : 'List View'}
                         style={{ padding: '0.3rem 0.55rem', borderRadius: '6px' }}
                       >
                         <List size={16} />
@@ -7593,14 +7593,14 @@ const ProfileActivityCardItem: React.FC<ProfileActivityCardItemProps> = ({
 
   const getStatusLabel = (status: string) => {
     const all = [
-      { value: 'plan_to_play', label: isEs ? 'Por Jugar' : 'Plan to Play' },
+      { value: 'plan_to_play', label: isEs ? 'Por jugar' : 'Plan to Play' },
       { value: 'playing', label: isEs ? 'Jugando' : 'Playing' },
       { value: 'completed', label: isEs ? 'Completado' : 'Completed' },
       { value: 'endless', label: isEs ? 'Infinito' : 'Endless' },
       { value: 'dropped', label: isEs ? 'Abandonado' : 'Dropped' },
-      { value: 'plan_to_watch', label: isEs ? 'Por Ver' : 'Plan to Watch' },
+      { value: 'plan_to_watch', label: isEs ? 'Por ver' : 'Plan to Watch' },
       { value: 'watching', label: isEs ? 'Viendo' : 'Watching' },
-      { value: 'plan_to_read', label: isEs ? 'Por Leer' : 'Plan to Read' },
+      { value: 'plan_to_read', label: isEs ? 'Por leer' : 'Plan to Read' },
       { value: 'reading', label: isEs ? 'Leyendo' : 'Reading' },
       { value: 'read', label: isEs ? 'Leído' : 'Read' }
     ];
@@ -8127,7 +8127,7 @@ const ProfileActivityCardItem: React.FC<ProfileActivityCardItemProps> = ({
       break;
 
     case 'social_commented':
-      msg = isEs ? 'Se comentó en la Actividad Social.' : 'Commented on Social Activity.';
+      msg = isEs ? 'Se comentó en la actividad social.' : 'Commented on Social Activity.';
       break;
 
     case 'guide_review_commented':

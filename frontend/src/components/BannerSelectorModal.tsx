@@ -239,8 +239,8 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
             <div>
               <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 {mode === 'guide'
-                  ? (isEs ? 'Portada de Guía' : 'Guide Cover')
-                  : (isEs ? 'Portada de Perfil' : 'Profile Banner')}
+                  ? (isEs ? 'Portada de guía' : 'Guide Cover')
+                  : (isEs ? 'Portada de perfil' : 'Profile Banner')}
                 <span
                   style={{
                     fontSize: '0.7rem',
@@ -820,7 +820,7 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
               }}
             >
               <Trash2 size={15} />
-              {isEs ? 'Quitar Portada' : 'Remove Banner'}
+              {isEs ? 'Quitar portada' : 'Remove Banner'}
             </button>
           ) : <div />}
 

@@ -109,7 +109,7 @@ export const VerifyEmail: React.FC = () => {
             className="btn-primary" 
             style={{ width: '100%', marginTop: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
           >
-            {isEs ? 'Ir a mi Perfil' : 'Go to my Profile'} <ArrowRight size={18} />
+            {isEs ? 'Ir a mi perfil' : 'Go to my Profile'} <ArrowRight size={18} />
           </button>
         </div>
       )}
@@ -172,7 +172,7 @@ export const VerifyEmail: React.FC = () => {
           )}
 
           <Link to="/login" style={{ fontSize: '0.9rem', color: 'var(--accent-primary)', textDecoration: 'none', marginTop: '0.5rem' }}>
-            {isEs ? '← Volver a Iniciar Sesión' : '← Back to Login'}
+            {isEs ? '← Volver a iniciar sesión' : '← Back to Login'}
           </Link>
         </div>
       )}

@@ -3374,7 +3374,7 @@ export const Home: React.FC = () => {
   if (loading) {
     return (
       <div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <PathdLoader message={language === 'es' ? 'Cargando Inicio...' : 'Loading Home...'} />
+        <PathdLoader message={language === 'es' ? 'Cargando inicio...' : 'Loading Home...'} />
       </div>
     );
   }

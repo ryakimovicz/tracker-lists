@@ -1389,7 +1389,7 @@ export const ViewGuide: React.FC = () => {
 
         <div className="view-guide-stats-grid">
           <div style={{ minWidth: 0 }}>
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Progreso Completado:' : 'Completed Progress:'}</span>
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Progreso completado:' : 'Completed Progress:'}</span>
             <h4 style={{ margin: '0.25rem 0 0 0', fontSize: '1.35rem', fontWeight: 700 }}>
               {guide.completed_count} / {Math.max(0, guide.total_count - (guide.skipped_count || 0))} ({guide.progress_percentage}%)
             </h4>

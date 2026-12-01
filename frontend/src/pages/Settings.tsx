@@ -203,7 +203,7 @@ export const SettingsPage: React.FC = () => {
       setPrivacyMsg({
         type: 'success',
         text: isEs
-          ? (newVal ? 'Tu perfil ahora es Privado. Los usuarios deberán solicitar seguirte.' : 'Tu perfil ahora es Público.')
+          ? (newVal ? 'Tu perfil ahora es privado. Los usuarios deberán solicitar seguirte.' : 'Tu perfil ahora es público.')
           : (newVal ? 'Your profile is now Private. Users must request to follow you.' : 'Your profile is now Public.')
       });
     } catch (err: any) {
@@ -313,7 +313,7 @@ export const SettingsPage: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
               <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
                 <Shield size={20} color="var(--accent-primary)" />
-                {isEs ? 'Panel de Control' : 'Control Panel'}
+                {isEs ? 'Panel de control' : 'Control Panel'}
               </h2>
               <span
                 style={{
@@ -348,7 +348,7 @@ export const SettingsPage: React.FC = () => {
               }}
             >
               <Shield size={16} />
-              <span>{isEs ? 'Abrir Panel de Control' : 'Open Control Panel'}</span>
+              <span>{isEs ? 'Abrir panel de control' : 'Open Control Panel'}</span>
             </Link>
           </div>
         )}
@@ -449,7 +449,7 @@ export const SettingsPage: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.5rem' }}>
             <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
               <Lock size={20} color="var(--accent-primary)" />
-              {isEs ? 'Privacidad del Perfil' : 'Profile Privacy'}
+              {isEs ? 'Privacidad del perfil' : 'Profile Privacy'}
             </h2>
             <span
               style={{
@@ -462,7 +462,7 @@ export const SettingsPage: React.FC = () => {
                 fontWeight: 700
               }}
             >
-              {isPrivate ? (isEs ? 'Cuenta Privada' : 'Private Account') : (isEs ? 'Cuenta Pública' : 'Public Account')}
+              {isPrivate ? (isEs ? 'Cuenta privada' : 'Private Account') : (isEs ? 'Cuenta pública' : 'Public Account')}
             </span>
           </div>
 
@@ -510,7 +510,7 @@ export const SettingsPage: React.FC = () => {
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ fontWeight: 700, fontSize: '1rem', color: !isPrivate ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
-                  {isEs ? 'Perfil Público (Recomendado)' : 'Public Profile (Recommended)'}
+                  {isEs ? 'Perfil público (recomendado)' : 'Public Profile (Recommended)'}
                 </span>
                 {!isPrivate && <CheckCircle size={18} color="var(--accent-primary)" />}
               </div>
@@ -538,7 +538,7 @@ export const SettingsPage: React.FC = () => {
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ fontWeight: 700, fontSize: '1rem', color: isPrivate ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
-                  {isEs ? 'Perfil Privado' : 'Private Profile'}
+                  {isEs ? 'Perfil privado' : 'Private Profile'}
                 </span>
                 {isPrivate && <CheckCircle size={18} color="var(--accent-primary)" />}
               </div>
@@ -781,7 +781,7 @@ export const SettingsPage: React.FC = () => {
                         fontWeight: 600
                       }}
                     >
-                      {isEs ? 'Renovación Cancelada' : 'Renewal Cancelled'}
+                      {isEs ? 'Renovación cancelada' : 'Renewal Cancelled'}
                     </span>
                     {user?.pro_expires_at && (
                       <span
@@ -818,7 +818,7 @@ export const SettingsPage: React.FC = () => {
                         fontWeight: 600
                       }}
                     >
-                      {isEs ? 'Acceso de Regalo' : 'Gifted Access'}
+                      {isEs ? 'Acceso de regalo' : 'Gifted Access'}
                     </span>
                     {user?.pro_expires_at && (
                       <span
@@ -912,7 +912,7 @@ export const SettingsPage: React.FC = () => {
                     className="btn-secondary"
                     style={{ color: '#ef4444', borderColor: 'rgba(239, 68, 68, 0.4)', fontSize: '0.85rem', padding: '0.55rem 1.1rem' }}
                   >
-                    {cancelSubLoading ? (isEs ? 'Cancelando...' : 'Cancelling...') : (isEs ? 'Cancelar Suscripción' : 'Cancel Subscription')}
+                    {cancelSubLoading ? (isEs ? 'Cancelando...' : 'Cancelling...') : (isEs ? 'Cancelar suscripción' : 'Cancel Subscription')}
                   </button>
                 </>
               )}
@@ -963,7 +963,7 @@ export const SettingsPage: React.FC = () => {
         <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
           <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: 0 }}>
             <User size={20} color="var(--accent-primary)" />
-            {isEs ? 'Nombre de Usuario' : 'Username'}
+            {isEs ? 'Nombre de usuario' : 'Username'}
           </h2>
 
           <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1.25rem' }}>
@@ -1016,7 +1016,7 @@ export const SettingsPage: React.FC = () => {
         <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
           <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: 0 }}>
             <Lock size={20} color="var(--accent-primary)" />
-            {isEs ? 'Cambiar Contraseña' : 'Change Password'}
+            {isEs ? 'Cambiar contraseña' : 'Change Password'}
           </h2>
 
           {passwordMsg && (
@@ -1157,7 +1157,7 @@ export const SettingsPage: React.FC = () => {
               className="btn-primary"
               style={{ alignSelf: 'flex-start', padding: '0.65rem 1.25rem', marginTop: '0.5rem' }}
             >
-              {isUpdatingPassword ? (isEs ? 'Actualizando...' : 'Updating...') : isEs ? 'Cambiar Contraseña' : 'Update Password'}
+              {isUpdatingPassword ? (isEs ? 'Actualizando...' : 'Updating...') : isEs ? 'Cambiar contraseña' : 'Update Password'}
             </button>
           </form>
         </div>
@@ -1166,7 +1166,7 @@ export const SettingsPage: React.FC = () => {
         <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
           <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: 0 }}>
             <FileText size={20} color="var(--accent-primary)" />
-            {isEs ? 'Legal y Términos' : 'Legal & Policies'}
+            {isEs ? 'Legal y términos' : 'Legal & Policies'}
           </h2>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1rem' }}>
             {isEs ? 'Información sobre privacidad, términos de uso y APIs externas.' : 'Information regarding privacy, terms of use, and third-party APIs.'}
@@ -1178,7 +1178,7 @@ export const SettingsPage: React.FC = () => {
               className="btn-secondary"
               style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.6rem 1rem', cursor: 'pointer' }}
             >
-              <Shield size={16} /> {isEs ? 'Política de Privacidad' : 'Privacy Policy'}
+              <Shield size={16} /> {isEs ? 'Política de privacidad' : 'Privacy Policy'}
             </button>
             <button
               type="button"
@@ -1186,7 +1186,7 @@ export const SettingsPage: React.FC = () => {
               className="btn-secondary"
               style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.6rem 1rem', cursor: 'pointer' }}
             >
-              <FileText size={16} /> {isEs ? 'Términos de Servicio y APIs' : 'Terms of Service & APIs'}
+              <FileText size={16} /> {isEs ? 'Términos de servicio y APIs' : 'Terms of Service & APIs'}
             </button>
           </div>
         </div>
@@ -1217,7 +1217,7 @@ export const SettingsPage: React.FC = () => {
             }}
           >
             <LogOut size={16} />
-            {isEs ? 'Cerrar Sesión' : 'Log Out'}
+            {isEs ? 'Cerrar sesión' : 'Log Out'}
           </button>
         </div>
 
@@ -1234,7 +1234,7 @@ export const SettingsPage: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#ef4444', marginBottom: '0.5rem' }}>
             <ShieldAlert size={22} />
             <h2 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0 }}>
-              {isEs ? 'Zona de Peligro' : 'Danger Zone'}
+              {isEs ? 'Zona de peligro' : 'Danger Zone'}
             </h2>
           </div>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
@@ -1285,7 +1285,7 @@ export const SettingsPage: React.FC = () => {
           Pathd v0.9.10
         </div>
         <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-          {isEs ? 'Seguimiento Multimedia y Guías' : 'Media Tracker & Guides'}
+          {isEs ? 'Seguimiento multimedia y guías' : 'Media Tracker & Guides'}
         </p>
       </div>
 
@@ -1449,7 +1449,7 @@ export const SettingsPage: React.FC = () => {
             ? 'No se te volverá a cobrar ningún cargo futuro y mantendrás el acceso completo a todas las funciones Premium hasta que finalice el ciclo que ya pagaste.'
             : 'You will retain full access to all Premium features until the end of your current billing period, and you will not be charged again.'
         }
-        confirmText={isEs ? 'Confirmar Cancelación' : 'Confirm Cancellation'}
+        confirmText={isEs ? 'Confirmar cancelación' : 'Confirm Cancellation'}
         cancelText={isEs ? 'Mantener Plan' : 'Keep Plan'}
         type="warning"
         isLoading={cancelSubLoading}
@@ -1466,7 +1466,7 @@ export const SettingsPage: React.FC = () => {
             ? '¿Estás seguro de que deseas cerrar tu sesión en esta cuenta?'
             : 'Are you sure you want to log out of your account?'
         }
-        confirmText={isEs ? 'Cerrar Sesión' : 'Log Out'}
+        confirmText={isEs ? 'Cerrar sesión' : 'Log Out'}
         cancelText={isEs ? 'Cancelar' : 'Cancel'}
         type="danger"
         isLoading={isLoggingOut}

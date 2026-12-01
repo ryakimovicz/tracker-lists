@@ -189,7 +189,7 @@ export const AdminPanel: React.FC = () => {
 
     const isChangingSelf = (currentUser?.id === selectedUser.id);
     openConfirmDialog({
-      title: isEs ? '¿Reasignar ID de Usuario?' : 'Reassign User ID?',
+      title: isEs ? '¿Reasignar ID de usuario?' : 'Reassign User ID?',
       message: isEs
         ? `¿Confirmas reasignar al usuario "${selectedUser.username}" del ID #${selectedUser.id} al nuevo ID #${targetId}? ${isChangingSelf ? 'Al cambiar tu propio ID se cerrará tu sesión para que inicies con tus nuevos datos.' : 'Todas sus guías, biblioteca, favoritos y progreso se reasignarán en cascada de forma segura.'}`
         : `Confirm reassigning user "${selectedUser.username}" from ID #${selectedUser.id} to new ID #${targetId}? ${isChangingSelf ? 'Changing your own ID will log you out to authenticate with new ID.' : 'All related guides, library, favorites and progress will be safely remapped in cascade.'}`,
@@ -241,12 +241,12 @@ export const AdminPanel: React.FC = () => {
 
     const isChangingSelf = (currentUser?.id === selectedUser.id);
     openConfirmDialog({
-      title: isEs ? '¿Cambiar Nombre de Usuario?' : 'Change Username?',
+      title: isEs ? '¿Cambiar nombre de usuario?' : 'Change Username?',
       message: isEs
         ? `¿Confirmas cambiar el nombre de usuario de "${selectedUser.username}" a "${trimmed}"? ${isChangingSelf ? 'Al cambiar tu propio nombre de usuario, se actualizará tu perfil.' : 'Se actualizará su perfil y menciones públicas.'}`
         : `Confirm changing username from "${selectedUser.username}" to "${trimmed}"?`,
       type: 'warning',
-      confirmText: isEs ? 'Cambiar Nombre' : 'Change Username',
+      confirmText: isEs ? 'Cambiar nombre' : 'Change Username',
       onConfirm: async () => {
         closeConfirmDialog(false);
         setActionLoading(true);
@@ -422,12 +422,12 @@ export const AdminPanel: React.FC = () => {
   const handleCancelUserSubscription = () => {
     if (!selectedUser || selectedUser.is_admin || selectedUser.is_vip) return;
     openConfirmDialog({
-      title: isEs ? '¿Cancelar Renovación?' : 'Cancel Renewal?',
+      title: isEs ? '¿Cancelar renovación?' : 'Cancel Renewal?',
       message: isEs
         ? `¿Estás seguro de que deseas cancelar la renovación automática de la suscripción de "${selectedUser.username}"? Se detendrán los cobros automáticos en Dodo Payments y mantendrá acceso hasta el fin de su período actual.`
         : `Are you sure you want to cancel auto-renewal for "${selectedUser.username}"? Auto-billing will be stopped in Dodo Payments and they keep access until the end of their current period.`,
       type: 'warning',
-      confirmText: isEs ? 'Cancelar Renovación' : 'Cancel Renewal',
+      confirmText: isEs ? 'Cancelar renovación' : 'Cancel Renewal',
       onConfirm: async () => {
         closeConfirmDialog(false);
         setActionLoading(true);
@@ -457,7 +457,7 @@ export const AdminPanel: React.FC = () => {
   const handleRevokeUserPro = () => {
     if (!selectedUser || selectedUser.is_admin || selectedUser.is_vip) return;
     openConfirmDialog({
-      title: isEs ? '¿Revocar Acceso Premium Inmediato?' : 'Revoke Premium Access Immediately?',
+      title: isEs ? '¿Revocar acceso Premium inmediato?' : 'Revoke Premium Access Immediately?',
       message: isEs
         ? `¿Estás seguro de que deseas revocar inmediatamente el acceso Premium de "${selectedUser.username}"? El usuario pasará al plan Gratuito de forma instantánea.`
         : `Are you sure you want to immediately revoke Premium access for "${selectedUser.username}"? The user will be downgraded to Free instantly.`,
@@ -593,12 +593,12 @@ export const AdminPanel: React.FC = () => {
   const handleDeleteUser = () => {
     if (!selectedUser) return;
     openConfirmDialog({
-      title: isEs ? '¿Eliminar Usuario Permanentemente?' : 'Permanently Delete User?',
+      title: isEs ? '¿Eliminar usuario permanentemente?' : 'Permanently Delete User?',
       message: isEs
         ? `¿Estás seguro de que deseas eliminar permanentemente al usuario "${selectedUser.username}"? Esta acción no se puede deshacer.`
         : `Are you sure you want to permanently delete user "${selectedUser.username}"? This cannot be undone.`,
       type: 'danger',
-      confirmText: isEs ? 'Eliminar Usuario' : 'Delete User',
+      confirmText: isEs ? 'Eliminar usuario' : 'Delete User',
       onConfirm: async () => {
         closeConfirmDialog(false);
         setActionLoading(true);
@@ -620,12 +620,12 @@ export const AdminPanel: React.FC = () => {
     if (!userToWipe) return;
 
     openConfirmDialog({
-      title: isEs ? '¿Eliminar Toda la Estantería?' : 'Delete Entire Shelf?',
+      title: isEs ? '¿Eliminar toda la estantería?' : 'Delete Entire Shelf?',
       message: isEs
         ? `¿Estás seguro de que deseas vaciar por completo la estantería de "${userToWipe.username}"? Se eliminarán todas sus obras, episodios vistos, números de cómics, progreso, valoraciones, reseñas y favoritos. La música y listas personalizadas no se verán afectadas. Esta acción no se puede deshacer.`
         : `Are you sure you want to completely clear "${userToWipe.username}"'s shelf? All shelf works, watched episodes, comic issues, progress, ratings, reviews, and favorites will be deleted. Music and custom lists will not be affected. This cannot be undone.`,
       type: 'danger',
-      confirmText: isEs ? 'Vaciar Estantería' : 'Clear Shelf',
+      confirmText: isEs ? 'Vaciar estantería' : 'Clear Shelf',
       onConfirm: async () => {
         closeConfirmDialog(false);
         setActionLoading(true);
@@ -832,7 +832,7 @@ export const AdminPanel: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
             <h1 style={{ margin: 0, fontSize: '1.8rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <ShieldAlert size={28} color="#ef4444" /> {isEs ? 'Panel de Administración' : 'Admin Dashboard'}
+              <ShieldAlert size={28} color="#ef4444" /> {isEs ? 'Panel de administración' : 'Admin Dashboard'}
             </h1>
             <p style={{ margin: '0.3rem 0 0', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
               {isEs ? 'Gestión centralizada de usuarios, privilegios VIP, Premium y moderación.' : 'Centralized management for users, VIP status, Premium perks, and moderation.'}
@@ -1034,7 +1034,7 @@ export const AdminPanel: React.FC = () => {
         <div className="glass-card" style={{ padding: '2rem', borderRadius: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem' }}>
             <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <ShieldAlert size={20} color="#ef4444" /> {isEs ? 'Reportes Pendientes de Moderación' : 'Pending Content Reports'}
+              <ShieldAlert size={20} color="#ef4444" /> {isEs ? 'Reportes pendientes de moderación' : 'Pending Content Reports'}
             </h3>
 
             {/* Sub-tabs: Obras, Reseñas, Comentarios */}
@@ -1073,7 +1073,7 @@ export const AdminPanel: React.FC = () => {
               {reports?.media && reports.media.length > 0 ? (
                 <div>
                   <h4 style={{ margin: '0 0 0.85rem', color: '#ef4444', fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <ShieldAlert size={16} /> {isEs ? 'Obras Reportadas' : 'Reported Media Works'} ({reports.media.length})
+                    <ShieldAlert size={16} /> {isEs ? 'Obras reportadas' : 'Reported Media Works'} ({reports.media.length})
                   </h4>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                     {reports.media.map((r: any) => (
@@ -1119,7 +1119,7 @@ export const AdminPanel: React.FC = () => {
                               boxShadow: '0 4px 14px rgba(239, 68, 68, 0.35)'
                             } as React.CSSProperties}
                           >
-                            <Ban size={14} /> {isEs ? 'Banear Obra' : 'Ban Media'}
+                            <Ban size={14} /> {isEs ? 'Banear obra' : 'Ban Media'}
                           </button>
                           {(r.item_type === 'comic' || r.item_type === 'manga') && (
                             <button
@@ -1129,7 +1129,7 @@ export const AdminPanel: React.FC = () => {
                               style={{ background: 'var(--accent-primary)', borderColor: 'var(--accent-primary)', color: '#fff', fontSize: '0.82rem', padding: '0.45rem 0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
                             >
                               {banningReportFranchiseId === r.report_id ? <RefreshCw size={14} className="spin" /> : <Ban size={14} />}
-                              {isEs ? 'Banear Saga Completa' : 'Ban Entire Saga'}
+                              {isEs ? 'Banear saga completa' : 'Ban Entire Saga'}
                             </button>
                           )}
                           <button
@@ -1153,7 +1153,7 @@ export const AdminPanel: React.FC = () => {
               {/* Search & Ban Sagas / Volumes / Publishers Section */}
               <div style={{ background: 'rgba(255,255,255,0.02)', padding: '1.25rem', borderRadius: 12, border: '1px solid var(--border-color)' }}>
                 <h4 style={{ margin: '0 0 0.5rem', color: 'var(--text-primary)', fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <Ban size={16} color="var(--accent-primary)" /> {isEs ? 'Buscar y Bloquear Sagas / Revistas / Editoriales' : 'Search & Ban Sagas / Magazines / Publishers'}
+                  <Ban size={16} color="var(--accent-primary)" /> {isEs ? 'Buscar y bloquear sagas / revistas / editoriales' : 'Search & Ban Sagas / Magazines / Publishers'}
                 </h4>
                 <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '0 0 1rem' }}>
                   {isEs
@@ -1233,7 +1233,7 @@ export const AdminPanel: React.FC = () => {
                             boxShadow: '0 4px 14px rgba(239, 68, 68, 0.35)'
                           } as React.CSSProperties}
                         >
-                          <Ban size={12} /> {isEs ? 'Bloquear Todo' : 'Block All'}
+                          <Ban size={12} /> {isEs ? 'Bloquear todo' : 'Block All'}
                         </button>
                       </div>
                     ))}
@@ -1274,7 +1274,7 @@ export const AdminPanel: React.FC = () => {
               {reports?.blocked_media && reports.blocked_media.length > 0 && (
                 <div>
                   <h4 style={{ margin: '0 0 0.85rem', color: 'var(--text-secondary)', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <Ban size={15} /> {isEs ? 'Obras Bloqueadas Activas (Blacklist)' : 'Active Blocked Media (Blacklist)'} ({reports.blocked_media.length})
+                    <Ban size={15} /> {isEs ? 'Obras bloqueadas activas (blacklist)' : 'Active Blocked Media (Blacklist)'} ({reports.blocked_media.length})
                   </h4>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                     {reports.blocked_media.map((b: any) => (
@@ -1316,7 +1316,7 @@ export const AdminPanel: React.FC = () => {
                         </div>
                         <div style={{ display: 'flex', gap: '0.5rem' }}>
                           <button onClick={() => handleDeleteReportItem('list', r.list_id)} className="btn-secondary" style={{ color: '#ef4444', borderColor: '#ef4444' }}>
-                            <Trash2 size={14} /> {isEs ? 'Eliminar Lista' : 'Delete List'}
+                            <Trash2 size={14} /> {isEs ? 'Eliminar lista' : 'Delete List'}
                           </button>
                         </div>
                       </div>
@@ -1333,7 +1333,7 @@ export const AdminPanel: React.FC = () => {
               {reports?.reviews && reports.reviews.length > 0 ? (
                 <div>
                   <h4 style={{ margin: '0 0 0.85rem', color: 'var(--text-primary)', fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <Star size={16} color="#f59e0b" /> {isEs ? 'Reseñas Reportadas' : 'Reported Reviews'} ({reports.reviews.length})
+                    <Star size={16} color="#f59e0b" /> {isEs ? 'Reseñas reportadas' : 'Reported Reviews'} ({reports.reviews.length})
                   </h4>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                     {reports.reviews.map((r: any) => (
@@ -1362,7 +1362,7 @@ export const AdminPanel: React.FC = () => {
                               className="btn-secondary"
                               style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
                             >
-                              <UserIcon size={14} /> {isEs ? 'Ver Usuario' : 'Inspect User'}
+                              <UserIcon size={14} /> {isEs ? 'Ver usuario' : 'Inspect User'}
                             </button>
                           )}
                           <button
@@ -1370,7 +1370,7 @@ export const AdminPanel: React.FC = () => {
                             className="btn-secondary"
                             style={{ color: '#ef4444', borderColor: '#ef4444', fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
                           >
-                            <Trash2 size={14} /> {isEs ? 'Eliminar Reseña' : 'Delete Review'}
+                            <Trash2 size={14} /> {isEs ? 'Eliminar reseña' : 'Delete Review'}
                           </button>
                           <button
                             onClick={() => handleDismissReport('review', r.report_id)}
@@ -1409,7 +1409,7 @@ export const AdminPanel: React.FC = () => {
                           <div style={{ flex: 1, minWidth: 260 }}>
                             <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-primary)' }}>
                               <MessageSquare size={15} color="var(--accent-primary)" />
-                              {isActivity ? (isEs ? 'Comentario de Social' : 'Activity Comment') : (isEs ? 'Comentario de Guía' : 'Guide Comment')} #{r.comment_id}
+                              {isActivity ? (isEs ? 'Comentario de social' : 'Activity Comment') : (isEs ? 'Comentario de guía' : 'Guide Comment')} #{r.comment_id}
                               {r.author_username && (
                                 <span style={{ fontSize: '0.8rem', color: 'var(--accent-primary)', marginLeft: '0.25rem' }}>
                                   ({isEs ? 'Autor:' : 'Author:'} @{r.author_username})
@@ -1431,7 +1431,7 @@ export const AdminPanel: React.FC = () => {
                                 className="btn-secondary"
                                 style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
                               >
-                                <UserIcon size={14} /> {isEs ? 'Ver Usuario' : 'Inspect User'}
+                                <UserIcon size={14} /> {isEs ? 'Ver usuario' : 'Inspect User'}
                               </button>
                             )}
                             <button
@@ -1439,7 +1439,7 @@ export const AdminPanel: React.FC = () => {
                               className="btn-secondary"
                               style={{ color: '#ef4444', borderColor: '#ef4444', fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
                             >
-                              <Trash2 size={14} /> {isEs ? 'Eliminar Comentario' : 'Delete Comment'}
+                              <Trash2 size={14} /> {isEs ? 'Eliminar comentario' : 'Delete Comment'}
                             </button>
                             <button
                               onClick={() => handleDismissReport(isActivity ? 'activity_comment' : 'comment', r.report_id)}
@@ -1573,7 +1573,7 @@ export const AdminPanel: React.FC = () => {
                 }}
               >
                 <ExternalLink size={14} />
-                {isEs ? 'Ver Perfil' : 'View Profile'}
+                {isEs ? 'Ver perfil' : 'View Profile'}
               </a>
             </div>
 
@@ -1604,7 +1604,7 @@ export const AdminPanel: React.FC = () => {
               {/* Action 0: Reasignar ID de Usuario */}
               <div style={{ background: 'rgba(124, 58, 237, 0.08)', padding: '1rem 1.25rem', borderRadius: 12, border: '1px solid rgba(124, 58, 237, 0.3)' }}>
                 <div style={{ fontWeight: 700, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--accent-primary)', marginBottom: '0.3rem' }}>
-                  <Sparkles size={16} /> {isEs ? 'Reasignar ID de Usuario' : 'Reassign User ID'}
+                  <Sparkles size={16} /> {isEs ? 'Reasignar ID de usuario' : 'Reassign User ID'}
                 </div>
 
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
@@ -1642,7 +1642,7 @@ export const AdminPanel: React.FC = () => {
               {/* Action 0.5: Cambiar Nombre de Usuario */}
               <div style={{ background: 'rgba(59, 130, 246, 0.08)', padding: '1rem 1.25rem', borderRadius: 12, border: '1px solid rgba(59, 130, 246, 0.3)' }}>
                 <div style={{ fontWeight: 700, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#60a5fa', marginBottom: '0.3rem' }}>
-                  <UserIcon size={16} /> {isEs ? 'Cambiar Nombre de Usuario' : 'Change Username'}
+                  <UserIcon size={16} /> {isEs ? 'Cambiar nombre de usuario' : 'Change Username'}
                 </div>
 
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
@@ -1683,7 +1683,7 @@ export const AdminPanel: React.FC = () => {
                       boxShadow: '0 4px 14px rgba(59, 130, 246, 0.35)'
                     } as React.CSSProperties}
                   >
-                    {isEs ? 'Guardar Nombre' : 'Save Username'}
+                    {isEs ? 'Guardar nombre' : 'Save Username'}
                   </button>
                 </div>
               </div>
@@ -1732,7 +1732,7 @@ export const AdminPanel: React.FC = () => {
               {/* Action 2: Regalar Premium con input numérico manual */}
               <div style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '1rem 1.25rem', borderRadius: 12, border: '1px solid var(--border-color)', opacity: (selectedUser.is_admin || selectedUser.is_vip) ? 0.7 : 1 }}>
                 <div style={{ fontWeight: 700, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#f59e0b', marginBottom: '0.3rem' }}>
-                  <Gift size={16} /> {isEs ? 'Regalar Suscripción Premium' : 'Gift Premium Access'}
+                  <Gift size={16} /> {isEs ? 'Regalar suscripción Premium' : 'Gift Premium Access'}
                 </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: (!selectedUser.is_admin && !selectedUser.is_vip) ? '0.75rem' : '0' }}>
                   {selectedUser.is_admin
@@ -1803,8 +1803,8 @@ export const AdminPanel: React.FC = () => {
                     <div style={{ fontWeight: 700, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem', color: selectedUser.is_pro_cancelled ? '#f59e0b' : '#ef4444' }}>
                       <Star size={16} fill={selectedUser.is_pro_cancelled ? '#f59e0b' : 'none'} />
                       {selectedUser.is_pro_cancelled 
-                        ? (isEs ? 'Renovación de Suscripción Cancelada' : 'Subscription Renewal Cancelled')
-                        : (isEs ? 'Suscripción Premium Activa' : 'Active Premium Subscription')}
+                        ? (isEs ? 'Renovación de suscripción cancelada' : 'Subscription Renewal Cancelled')
+                        : (isEs ? 'Suscripción Premium activa' : 'Active Premium Subscription')}
                     </div>
                     <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
                       {selectedUser.is_pro_cancelled
@@ -1837,7 +1837,7 @@ export const AdminPanel: React.FC = () => {
                         className="btn-secondary"
                         style={{ color: '#f59e0b', borderColor: '#f59e0b', fontSize: '0.8rem', padding: '0.4rem 0.8rem' }}
                       >
-                        {isEs ? 'Cancelar Renovación' : 'Cancel Renewal'}
+                        {isEs ? 'Cancelar renovación' : 'Cancel Renewal'}
                       </button>
                     )}
 
@@ -1857,7 +1857,7 @@ export const AdminPanel: React.FC = () => {
               {/* Action 3: Enviar Alerta / Advertencia */}
               <div style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '1rem 1.25rem', borderRadius: 12, border: '1px solid var(--border-color)' }}>
                 <div style={{ fontWeight: 700, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#f59e0b', marginBottom: '0.3rem' }}>
-                  <AlertTriangle size={16} /> {isEs ? 'Enviar Alerta de Moderación' : 'Send Moderation Warning'}
+                  <AlertTriangle size={16} /> {isEs ? 'Enviar alerta de moderación' : 'Send Moderation Warning'}
                 </div>
 
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
@@ -1891,7 +1891,7 @@ export const AdminPanel: React.FC = () => {
               {/* Action 4: Suspender con duración manual flexible */}
               <div style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '1rem 1.25rem', borderRadius: 12, border: '1px solid var(--border-color)' }}>
                 <div style={{ fontWeight: 700, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#ef4444', marginBottom: '0.3rem' }}>
-                  <Ban size={16} /> {isEs ? 'Suspensión de Cuenta' : 'Account Suspension'}
+                  <Ban size={16} /> {isEs ? 'Suspensión de cuenta' : 'Account Suspension'}
                 </div>
 
                 {selectedUser.is_suspended ? (
@@ -1926,7 +1926,7 @@ export const AdminPanel: React.FC = () => {
                         boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)'
                       } as React.CSSProperties}
                     >
-                      {isEs ? 'Levantar Suspensión' : 'Remove Suspension'}
+                      {isEs ? 'Levantar suspensión' : 'Remove Suspension'}
                     </button>
                   </div>
                 ) : (
@@ -1994,7 +1994,7 @@ export const AdminPanel: React.FC = () => {
               <div style={{ background: 'rgba(239, 68, 68, 0.04)', padding: '1rem 1.25rem', borderRadius: 12, border: '1px solid rgba(239, 68, 68, 0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
                 <div style={{ flex: 1, minWidth: 240 }}>
                   <div style={{ fontWeight: 700, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#ef4444' }}>
-                    <Trash2 size={16} /> {isEs ? 'Eliminar Toda la Estantería' : 'Delete Entire Shelf'}
+                    <Trash2 size={16} /> {isEs ? 'Eliminar toda la estantería' : 'Delete Entire Shelf'}
                   </div>
                   <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
                     {isEs
@@ -2019,7 +2019,7 @@ export const AdminPanel: React.FC = () => {
                     whiteSpace: 'nowrap'
                   }}
                 >
-                  <Trash2 size={14} /> {isEs ? 'Eliminar Estantería' : 'Delete Shelf'}
+                  <Trash2 size={14} /> {isEs ? 'Eliminar estantería' : 'Delete Shelf'}
                 </button>
               </div>
 

@@ -169,7 +169,7 @@ export const ReplaceSavedGuideModal: React.FC<ReplaceSavedGuideModalProps> = ({
             {isEs ? 'Cancelar' : 'Cancel'}
           </button>
           <button onClick={handleConfirm} className="btn-primary" style={{ padding: '0.6rem 1.5rem' }}>
-            {isEs ? 'Reemplazar y Seguir' : 'Replace & Follow'}
+            {isEs ? 'Reemplazar y seguir' : 'Replace & Follow'}
           </button>
         </div>
       </div>

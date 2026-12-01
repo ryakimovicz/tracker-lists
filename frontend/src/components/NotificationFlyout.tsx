@@ -432,7 +432,7 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
       case 'admin_warning':
         return (
           <span style={{ color: '#ef4444' }}>
-            <strong>{isEs ? 'Aviso de Moderación:' : 'Moderation Notice:'}</strong>{' '}
+            <strong>{isEs ? 'Aviso de moderación:' : 'Moderation Notice:'}</strong>{' '}
             {extra.message ? `"${extra.message}"` : (isEs ? 'Has recibido una advertencia administrativa.' : 'You received an administrative warning.')}
           </span>
         );

@@ -239,8 +239,8 @@ export const BackgroundSelectorModal: React.FC<BackgroundSelectorModalProps> = (
             <div>
               <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 {mode === 'guide'
-                  ? (isEs ? 'Fondo de Guía' : 'Guide Background')
-                  : (isEs ? 'Fondo de Pantalla del Perfil' : 'Profile Background Wallpaper')}
+                  ? (isEs ? 'Fondo de guía' : 'Guide Background')
+                  : (isEs ? 'Fondo de pantalla del perfil' : 'Profile Background Wallpaper')}
                 <span
                   style={{
                     fontSize: '0.7rem',
@@ -829,7 +829,7 @@ export const BackgroundSelectorModal: React.FC<BackgroundSelectorModalProps> = (
               }}
             >
               <Trash2 size={16} />
-              {isEs ? 'Quitar Fondo' : 'Remove Background'}
+              {isEs ? 'Quitar fondo' : 'Remove Background'}
             </button>
           ) : (
             <div />

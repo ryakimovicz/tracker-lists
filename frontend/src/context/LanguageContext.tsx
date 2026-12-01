@@ -13,10 +13,10 @@ interface Translations {
 const translations: Translations = {
   // Navigation
   navSearch: { en: 'Search', es: 'Buscar' },
-  navShelf: { en: 'My Shelf', es: 'Estantería' },
+  navShelf: { en: 'Shelf', es: 'Estantería' },
   navAdmin: { en: 'Admin Panel', es: 'Panel de Admin' },
   navLogout: { en: 'Log Out', es: 'Salir' },
-  navLogin: { en: 'Log In', es: 'Iniciar Sesión' },
+  navLogin: { en: 'Log In', es: 'Iniciar sesión' },
   navRegister: { en: 'Register', es: 'Registrarse' },
   navHome: { en: 'Home', es: 'Inicio' },
   navSocial: { en: 'Social', es: 'Social' },
@@ -60,17 +60,17 @@ const translations: Translations = {
   priorityEssential: { en: 'Essential', es: 'Esencial' },
 
   // Authentication & Forms
-  authEmail: { en: 'Email Address', es: 'Correo Electrónico' },
+  authEmail: { en: 'Email Address', es: 'Correo electrónico' },
   authPassword: { en: 'Password', es: 'Contraseña' },
-  authConfirmPassword: { en: 'Confirm Password', es: 'Confirmar Contraseña' },
+  authConfirmPassword: { en: 'Confirm Password', es: 'Confirmar contraseña' },
   authUsername: { en: 'Username', es: 'Nombre de usuario' },
   authForgotPassword: { en: 'Forgot Password?', es: '¿Olvidaste tu contraseña?' },
-  authResetPasswordTitle: { en: 'Reset Password', es: 'Restablecer Contraseña' },
-  authSendResetLink: { en: 'Send Reset Link', es: 'Enviar Enlace de Recuperación' },
-  authLoginButton: { en: 'Sign In', es: 'Iniciar Sesión' },
-  authRegisterButton: { en: 'Create Account', es: 'Crear Cuenta' },
+  authResetPasswordTitle: { en: 'Reset Password', es: 'Restablecer contraseña' },
+  authSendResetLink: { en: 'Send Reset Link', es: 'Enviar enlace de recuperación' },
+  authLoginButton: { en: 'Sign In', es: 'Iniciar sesión' },
+  authRegisterButton: { en: 'Create Account', es: 'Crear cuenta' },
   authOr: { en: 'Or', es: 'O' },
-  authGoogleLogin: { en: 'Sign In with Google', es: 'Iniciar Sesión con Google' },
+  authGoogleLogin: { en: 'Sign In with Google', es: 'Iniciar sesión con Google' },
   authNoAccount: { en: "Don't have an account?", es: '¿No tienes una cuenta?' },
   authHaveAccount: { en: 'Already have an account?', es: '¿Ya tienes una cuenta?' },
   authEmailPlaceholder: { en: 'enter your email', es: 'ingresa tu correo' },
@@ -120,15 +120,15 @@ const translations: Translations = {
   searchButton: { en: 'Search', es: 'Buscar' },
   searchNoResults: { en: 'No results found.', es: 'No se encontraron resultados.' },
   loadMoreResults: { en: 'Load more results', es: 'Mostrar más resultados' },
-  searchAddShelf: { en: 'Add to Shelf', es: 'Añadir a Estantería' },
+  searchAddShelf: { en: 'Add to Shelf', es: 'Añadir a estantería' },
   searchSelectStatus: { en: 'Select Status', es: 'Seleccionar Estado' },
   searchItemAdded: { en: 'Item added to your shelf!', es: '¡Elemento añadido a tu estantería!' },
   exploreNew: { en: "What's New", es: 'Novedades' },
   exploreTrending: { en: 'Trending', es: 'Tendencias' },
   exploreGuides: { en: 'Guides', es: 'Guías' },
-  guidesPopular: { en: 'Most Popular', es: 'Más Populares' },
+  guidesPopular: { en: 'Most Popular', es: 'Más populares' },
   guidesTopRated: { en: 'Top Rated', es: 'Mejor Valoradas' },
-  guidesMostSaved: { en: 'Most Saved', es: 'Más Guardadas' },
+  guidesMostSaved: { en: 'Most Saved', es: 'Más guardadas' },
   guidesNew: { en: 'Recently Added', es: 'Nuevas' },
   guidesWorksCount: { en: 'items', es: 'obras' },
   errRateLimit: { en: 'Too many search requests. Please wait a minute.', es: 'Demasiadas búsquedas. Por favor espera un minuto.' },
@@ -165,7 +165,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     document.documentElement.lang = language;
     const metaDesc = document.querySelector('meta[name="description"]');
     if (language === 'es') {
-      document.title = 'Pathd • Seguimiento Multimedia y Guías';
+      document.title = 'Pathd • Seguimiento multimedia y guías';
       if (metaDesc) {
         metaDesc.setAttribute('content', 'Organiza, descubre y lleva el seguimiento de películas, series, anime, libros, manga, cómics, juegos y música. Crea y explora guías cronológicas comunitarias.');
       }
