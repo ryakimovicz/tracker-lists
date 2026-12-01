@@ -526,6 +526,7 @@ interface ProfileBackgroundRepositionModalProps {
   imageUrl: string;
   initialPosition?: string | null;
   panelsRef?: React.RefObject<HTMLDivElement | null>;
+  panelsLabel?: string;
   language: string;
   isLight: boolean;
   accentColor?: string;
@@ -544,6 +545,7 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
   imageUrl,
   initialPosition,
   panelsRef,
+  panelsLabel,
   language,
   isLight,
   accentColor = '#8b5cf6',
@@ -981,7 +983,7 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
                 borderRadius: '7px',
               }}
             >
-              {isEs ? 'Área de paneles del perfil' : 'Profile panels area'}
+              {panelsLabel || (isEs ? 'Área de paneles del perfil' : 'Profile panels area')}
             </span>
           </div>
 

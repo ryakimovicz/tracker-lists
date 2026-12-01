@@ -38,6 +38,7 @@ import { ItemDetailsModal, RootReviewEditor } from '../components/ItemDetailsMod
 import { ReplaceSavedGuideModal } from '../components/ReplaceSavedGuideModal';
 import { ProModal } from '../components/ProModal';
 import { AdBanner } from '../components/AdBanner';
+import { resolveResponsivePosition } from '../utils/artworkPosition';
 import { renderFormattedContentWithMentions, AuthorUsername } from '../components/MentionTag';
 import { CommentSortBar } from '../components/CommentSortBar';
 import { sortRepliesOldestFirst, sortRootComments, type CommentSortMode } from '../utils/commentSort';
@@ -1141,7 +1142,11 @@ export const ViewGuide: React.FC = () => {
             zIndex: 0,
             backgroundImage: `url(${guide.section_descriptions.background_url})`,
             backgroundSize: 'cover',
-            backgroundPosition: 'center',
+            backgroundPosition: resolveResponsivePosition(
+              guide.section_descriptions?.background_position,
+              typeof window !== 'undefined' && window.innerWidth <= 768
+            ),
+            backgroundAttachment: 'fixed',
             opacity: isLight ? 0.24 : 0.14,
             pointerEvents: 'none'
           }}

@@ -9,6 +9,8 @@ import { GuideBackgroundPicker } from '../components/GuideBackgroundPicker';
 import { GuideAccentColorPicker } from '../components/GuideAccentColorPicker';
 import { BannerSelectorModal } from '../components/BannerSelectorModal';
 import { RepositionableBanner } from '../components/RepositionableBanner';
+import { ProfileBackgroundRepositionModal } from '../components/ProfileArtworkRepositioner';
+import { resolveResponsivePosition } from '../utils/artworkPosition';
 import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { canCustomizeColor } from '../utils/planPermissions';
@@ -617,6 +619,21 @@ export const CreateGuide: React.FC = () => {
   const [bannerItemType, setBannerItemType] = useState<string | null>(null);
   const [repositioningBannerKey, setRepositioningBannerKey] = useState<string | null>(null);
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
+  const [backgroundPosition, setBackgroundPosition] = useState<string>('50% 50%');
+  const guideCanvasRef = useRef<HTMLDivElement | null>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
+  );
+  const [isRepositioningBackground, setIsRepositioningBackground] = useState<boolean>(false);
+  const [showBgUnsavedPrompt, setShowBgUnsavedPrompt] = useState(false);
+  const bgHasUnsavedRef = useRef(false);
+  const bgClosingDeliberatelyRef = useRef(false);
+
+  useEffect(() => {
+    const onResize = () => setIsMobileViewport(window.innerWidth <= 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [accentColor, setAccentColor] = useState<string | null>(() =>
     canCustomizeColor(currentUser) ? (currentUser?.profile_color || 'amber') : 'amber'
   );
@@ -732,6 +749,68 @@ export const CreateGuide: React.FC = () => {
   };
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  const bgPosParam = searchParams.get('bgPos');
+  useEffect(() => {
+    if (bgPosParam === '1') {
+      bgClosingDeliberatelyRef.current = false;
+      setIsRepositioningBackground(true);
+    } else if (isRepositioningBackground) {
+      if (bgClosingDeliberatelyRef.current || !bgHasUnsavedRef.current) {
+        bgClosingDeliberatelyRef.current = false;
+        bgHasUnsavedRef.current = false;
+        setShowBgUnsavedPrompt(false);
+        setIsRepositioningBackground(false);
+      } else {
+        const restoreParams = new URLSearchParams(searchParams);
+        restoreParams.set('bgPos', '1');
+        setSearchParams(restoreParams);
+        setShowBgUnsavedPrompt(true);
+      }
+    }
+  }, [bgPosParam]);
+
+  const openBackgroundReposition = () => {
+    const next = new URLSearchParams(searchParams);
+    next.set('bgPos', '1');
+    setSearchParams(next);
+  };
+
+  const closeBackgroundRepositionParam = () => {
+    if (searchParams.get('bgPos') === '1') {
+      const next = new URLSearchParams(searchParams);
+      next.delete('bgPos');
+      setSearchParams(next, { replace: true });
+    }
+  };
+
+  const requestCloseBackgroundReposition = () => {
+    if (bgHasUnsavedRef.current) {
+      setShowBgUnsavedPrompt(true);
+      return;
+    }
+    bgClosingDeliberatelyRef.current = true;
+    setShowBgUnsavedPrompt(false);
+    setIsRepositioningBackground(false);
+    closeBackgroundRepositionParam();
+  };
+
+  const discardBackgroundReposition = () => {
+    bgClosingDeliberatelyRef.current = true;
+    bgHasUnsavedRef.current = false;
+    setShowBgUnsavedPrompt(false);
+    setIsRepositioningBackground(false);
+    closeBackgroundRepositionParam();
+  };
+
+  const handleSaveGuideBackgroundPosition = (nextPos: string) => {
+    setBackgroundPosition(nextPos);
+    bgClosingDeliberatelyRef.current = true;
+    bgHasUnsavedRef.current = false;
+    setShowBgUnsavedPrompt(false);
+    setIsRepositioningBackground(false);
+    closeBackgroundRepositionParam();
+  };
 
   // Sync ?addWork=1 query param with searchTarget so browser Back closes the modal
   useEffect(() => {
@@ -861,6 +940,7 @@ export const CreateGuide: React.FC = () => {
       setBannerPosition(savedStructure?.banner_position || '50% 50%');
       setBannerItemType(savedStructure?.banner_item_type || null);
       setBackgroundUrl(savedStructure?.background_url || null);
+      setBackgroundPosition(savedStructure?.background_position || '50% 50%');
       setAccentColor(savedStructure?.accent_color || null);
     }
   }, [guide]);
@@ -909,6 +989,7 @@ export const CreateGuide: React.FC = () => {
           banner_position: bannerPosition,
           banner_item_type: bannerItemType,
           background_url: backgroundUrl,
+          background_position: backgroundPosition,
           accent_color: accentColor
         };
         await apiClient.put(`/lists/${guide.id}`, {
@@ -924,7 +1005,7 @@ export const CreateGuide: React.FC = () => {
     }, 1500);
 
     return () => clearTimeout(delayDebounce);
-  }, [docFlow, title, description, bannerUrl, bannerPosition, bannerItemType, backgroundUrl, accentColor, guide?.id]);
+  }, [docFlow, title, description, bannerUrl, bannerPosition, bannerItemType, backgroundUrl, backgroundPosition, accentColor, guide?.id]);
 
   const handleCreateGuideSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -989,6 +1070,7 @@ export const CreateGuide: React.FC = () => {
           banner_position: bannerPosition,
           banner_item_type: bannerItemType,
           background_url: backgroundUrl,
+          background_position: backgroundPosition,
           accent_color: accentColor,
           intended_visibility: visibility
         }
@@ -1003,6 +1085,7 @@ export const CreateGuide: React.FC = () => {
         banner_position: createdGuide.section_descriptions?.banner_position ?? bannerPosition,
         banner_item_type: createdGuide.section_descriptions?.banner_item_type ?? bannerItemType,
         background_url: createdGuide.section_descriptions?.background_url ?? backgroundUrl,
+        background_position: createdGuide.section_descriptions?.background_position ?? backgroundPosition,
         accent_color: createdGuide.section_descriptions?.accent_color ?? accentColor
       };
       setGuide(createdGuide);
@@ -1035,6 +1118,7 @@ export const CreateGuide: React.FC = () => {
         banner_position: bannerPosition,
         banner_item_type: bannerItemType,
         background_url: backgroundUrl,
+        background_position: backgroundPosition,
         accent_color: accentColor
       };
       
@@ -2468,7 +2552,8 @@ export const CreateGuide: React.FC = () => {
             zIndex: 0,
             backgroundImage: `url(${backgroundUrl})`,
             backgroundSize: 'cover',
-            backgroundPosition: 'center',
+            backgroundPosition: resolveResponsivePosition(backgroundPosition, isMobileViewport),
+            backgroundAttachment: 'fixed',
             opacity: isLight ? 0.24 : 0.14,
             pointerEvents: 'none'
           }}
@@ -2551,7 +2636,11 @@ export const CreateGuide: React.FC = () => {
           <div className="create-guide-two-col-pickers">
             <GuideBackgroundPicker
               backgroundUrl={backgroundUrl}
-              onChange={(url) => setBackgroundUrl(url)}
+              onChange={(url) => {
+                setBackgroundUrl(url);
+                setBackgroundPosition('50% 50%');
+              }}
+              onReposition={openBackgroundReposition}
               currentUser={currentUser}
               language={language}
               variant="card"
@@ -2786,7 +2875,11 @@ export const CreateGuide: React.FC = () => {
                 <div className="create-guide-toolbar-appearance">
                   <GuideBackgroundPicker
                     backgroundUrl={backgroundUrl}
-                    onChange={(url) => setBackgroundUrl(url)}
+                    onChange={(url) => {
+                      setBackgroundUrl(url);
+                      setBackgroundPosition('50% 50%');
+                    }}
+                    onReposition={openBackgroundReposition}
                     currentUser={currentUser}
                     language={language}
                     compact
@@ -2916,7 +3009,7 @@ export const CreateGuide: React.FC = () => {
           </div>
 
           {/* Document Canvas Container */}
-          <div className="glass-card create-guide-canvas" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '14px', transform: 'none' }}>
+          <div ref={guideCanvasRef} className="glass-card create-guide-canvas" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '14px', transform: 'none' }}>
             
             {/* Title Block */}
             <div style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '1.25rem', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
@@ -5048,7 +5141,11 @@ export const CreateGuide: React.FC = () => {
             <div className="create-guide-settings-appearance">
               <GuideBackgroundPicker
                 backgroundUrl={backgroundUrl}
-                onChange={(url) => setBackgroundUrl(url)}
+                onChange={(url) => {
+                  setBackgroundUrl(url);
+                  setBackgroundPosition('50% 50%');
+                }}
+                onReposition={openBackgroundReposition}
                 currentUser={currentUser}
                 language={language}
                 compact
@@ -5356,6 +5453,27 @@ export const CreateGuide: React.FC = () => {
           mode="guide"
         />,
         document.body
+      )}
+      {backgroundUrl && (
+        <ProfileBackgroundRepositionModal
+          isOpen={isRepositioningBackground}
+          imageUrl={backgroundUrl}
+          initialPosition={backgroundPosition}
+          panelsRef={guideCanvasRef}
+          panelsLabel={language === 'es' ? 'Área de la guía' : 'Guide panel area'}
+          language={language}
+          isLight={isLight}
+          accentColor="#10b981"
+          showUnsavedPrompt={showBgUnsavedPrompt}
+          onDirtyChange={(dirty) => {
+            bgHasUnsavedRef.current = dirty;
+          }}
+          onRequestClose={requestCloseBackgroundReposition}
+          onCancelPrompt={() => setShowBgUnsavedPrompt(false)}
+          onDiscard={discardBackgroundReposition}
+          onSave={handleSaveGuideBackgroundPosition}
+          onClose={discardBackgroundReposition}
+        />
       )}
     </div>
   );

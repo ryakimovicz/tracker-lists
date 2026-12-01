@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
-import { Monitor, Star, Trash2 } from 'lucide-react';
+import { Monitor, Move, Star, Trash2 } from 'lucide-react';
 import { BackgroundSelectorModal } from './BackgroundSelectorModal';
 
 interface GuideBackgroundPickerProps {
   backgroundUrl: string | null;
   onChange: (url: string | null) => void;
+  onReposition?: () => void;
   currentUser: any;
   language: string;
   compact?: boolean;
@@ -16,6 +17,7 @@ interface GuideBackgroundPickerProps {
 export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
   backgroundUrl,
   onChange,
+  onReposition,
   language,
   compact = false,
   variant = 'default',
@@ -94,6 +96,30 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
             <Star size={9} fill="#f59e0b" />
           </span>
         </button>
+        {backgroundUrl && onReposition && (
+          <button
+            type="button"
+            onClick={onReposition}
+            className="guide-bg-picker-btn"
+            title={language === 'es' ? 'Encuadrar fondo' : 'Reposition background'}
+            aria-label={language === 'es' ? 'Encuadrar fondo' : 'Reposition background'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              height: '100%',
+              width: '36px',
+              padding: 0,
+              color: '#10b981',
+              background: 'transparent',
+              border: 'none',
+              borderLeft: '1px solid var(--border-color)',
+              cursor: 'pointer',
+            }}
+          >
+            <Move size={15} />
+          </button>
+        )}
         {backgroundUrl && (
           <button
             type="button"
@@ -152,34 +178,68 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
                   pointerEvents: 'none',
                 }}
               />
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onChange(null);
-                }}
-                title={language === 'es' ? 'Quitar fondo' : 'Remove background'}
-                aria-label={language === 'es' ? 'Quitar fondo' : 'Remove background'}
+              <div
                 style={{
                   position: 'absolute',
                   top: '0.5rem',
                   right: '0.5rem',
                   zIndex: 2,
-                  display: 'inline-flex',
+                  display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'center',
-                  width: '28px',
-                  height: '28px',
-                  borderRadius: '8px',
-                  border: '1px solid rgba(239, 68, 68, 0.35)',
-                  background: 'rgba(15, 23, 42, 0.72)',
-                  color: '#ef4444',
-                  cursor: 'pointer',
-                  padding: 0,
+                  gap: '0.35rem',
                 }}
               >
-                <Trash2 size={13} />
-              </button>
+                {onReposition && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReposition();
+                    }}
+                    title={language === 'es' ? 'Encuadrar fondo' : 'Reposition background'}
+                    aria-label={language === 'es' ? 'Encuadrar fondo' : 'Reposition background'}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(16, 185, 129, 0.45)',
+                      background: 'rgba(15, 23, 42, 0.78)',
+                      color: '#10b981',
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  >
+                    <Move size={13} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChange(null);
+                  }}
+                  title={language === 'es' ? 'Quitar fondo' : 'Remove background'}
+                  aria-label={language === 'es' ? 'Quitar fondo' : 'Remove background'}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: '28px',
+                    height: '28px',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(239, 68, 68, 0.35)',
+                    background: 'rgba(15, 23, 42, 0.72)',
+                    color: '#ef4444',
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
             </>
           )}
           <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem' }}>
