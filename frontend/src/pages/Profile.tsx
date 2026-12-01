@@ -127,6 +127,7 @@ interface UserProfile {
   banner_url?: string;
   banner_position?: string;
   background_url?: string;
+  background_position?: string;
   is_admin: boolean;
   created_at: string;
   created_lists: any[];
@@ -4728,7 +4729,7 @@ export const Profile: React.FC = () => {
             position: 'fixed',
             inset: 0,
             backgroundImage: `url(${getVisibleBackgroundUrl(profile)})`,
-            backgroundPosition: 'center',
+            backgroundPosition: profile?.background_position || 'center',
             backgroundSize: 'cover',
             backgroundRepeat: 'no-repeat',
             backgroundAttachment: 'fixed',
@@ -4782,7 +4783,7 @@ export const Profile: React.FC = () => {
                   position: 'absolute',
                   inset: 0,
                   backgroundImage: `url(${profile.banner_url})`,
-                  backgroundPosition: 'center',
+                  backgroundPosition: profile.banner_position || 'center',
                   backgroundSize: 'cover',
                   backgroundRepeat: 'no-repeat',
                   zIndex: 0,

@@ -14,6 +14,8 @@ class UserResponse(UserBase):
     photo_url: str | None = None
     banner_url: str | None = None
     background_url: str | None = None
+    banner_position: str | None = None
+    background_position: str | None = None
     banner_category: str | None = None
     background_category: str | None = None
     is_admin: bool = False
@@ -61,6 +63,8 @@ class UserDashboardResponse(BaseModel):
     photo_url: str | None = None
     banner_url: str | None = None
     background_url: str | None = None
+    banner_position: str | None = None
+    background_position: str | None = None
     banner_category: str | None = None
     background_category: str | None = None
     is_admin: bool = False

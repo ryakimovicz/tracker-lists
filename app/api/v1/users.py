@@ -294,6 +294,8 @@ async def get_user_dashboard(
         photo_url=current_user.photo_url,
         banner_url=current_user.banner_url,
         background_url=current_user.background_url,
+        banner_position=current_user.banner_position,
+        background_position=current_user.background_position,
         is_admin=current_user.is_admin,
         show_nsfw=current_user.show_nsfw,
         is_pro=is_pro,
@@ -1093,6 +1095,7 @@ def search_banners(
 class BannerUpdateRequest(BaseModel):
     banner_url: str | None = None
     banner_category: str | None = None
+    banner_position: str | None = None
 
 @router.put("/me/banner", response_model=UserResponse)
 def update_banner(
@@ -1102,12 +1105,20 @@ def update_banner(
 ):
     if not (current_user.is_pro or current_user.is_admin):
         raise HTTPException(status_code=403, detail="Setting a custom profile banner is a Pro feature")
+    url_changed = req.banner_url != current_user.banner_url
     current_user.banner_url = req.banner_url
-    current_user.banner_category = req.banner_category if req.banner_url else None
+    if req.banner_category is not None or not req.banner_url:
+        current_user.banner_category = req.banner_category if req.banner_url else None
+    if not req.banner_url:
+        current_user.banner_position = None
+    elif req.banner_position is not None:
+        current_user.banner_position = req.banner_position[:50]
+    elif url_changed:
+        current_user.banner_position = "50% 50%"
     db.commit()
     db.refresh(current_user)
 
-    if req.banner_url:
+    if req.banner_url and url_changed:
         from app.services.activity_service import ActivityService
         ActivityService.record_activity(
             db=db,
@@ -1123,6 +1134,7 @@ def update_banner(
 class BackgroundUpdateRequest(BaseModel):
     background_url: str | None = None
     background_category: str | None = None
+    background_position: str | None = None
 
 @router.put("/me/background", response_model=UserResponse)
 def update_background(
@@ -1132,12 +1144,20 @@ def update_background(
 ):
     if not (current_user.is_pro or current_user.is_admin):
         raise HTTPException(status_code=403, detail="Setting a custom profile background is a Pro feature")
+    url_changed = req.background_url != current_user.background_url
     current_user.background_url = req.background_url
-    current_user.background_category = req.background_category if req.background_url else None
+    if req.background_category is not None or not req.background_url:
+        current_user.background_category = req.background_category if req.background_url else None
+    if not req.background_url:
+        current_user.background_position = None
+    elif req.background_position is not None:
+        current_user.background_position = req.background_position[:50]
+    elif url_changed:
+        current_user.background_position = "50% 50%"
     db.commit()
     db.refresh(current_user)
 
-    if req.background_url:
+    if req.background_url and url_changed:
         from app.services.activity_service import ActivityService
         ActivityService.record_activity(
             db=db,
@@ -1452,6 +1472,8 @@ def get_any_user_profile(
         photo_url=user.photo_url,
         banner_url=user.banner_url if not is_private_locked else None,
         background_url=user.background_url if not is_private_locked else None,
+        banner_position=user.banner_position if not is_private_locked else None,
+        background_position=user.background_position if not is_private_locked else None,
         is_admin=user.is_admin,
         show_nsfw=user.show_nsfw,
         is_pro=is_pro,
