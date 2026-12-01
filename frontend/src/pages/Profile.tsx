@@ -4142,13 +4142,10 @@ export const Profile: React.FC = () => {
 
   const renderCreatedGuidesSlide = () => {
     if (!profile) return null;
-    const availableGuidesWidth = Math.max(0, guidesContainerWidth - 90);
-    const maxGuidesInOneRow = Math.max(1, Math.floor((availableGuidesWidth + 16) / 276));
-    const canExpandCreated = profile.created_lists.length > maxGuidesInOneRow;
-    const isCreatedTwoRows = isCreatedGuidesExpanded;
-    const totalCreatedCols = isCreatedTwoRows ? Math.ceil(profile.created_lists.length / 2) : profile.created_lists.length;
-    const totalCreatedPages = Math.max(1, Math.ceil(totalCreatedCols / maxGuidesInOneRow));
-    const currentCreatedPage = Math.min(totalCreatedPages, Math.max(1, createdGuidesPage));
+    const measuredGuidesWidth = (guidesContainerWidth || shelfContainerWidth) > 0
+      ? (guidesContainerWidth || shelfContainerWidth)
+      : (typeof window !== 'undefined' ? Math.min(1200, window.innerWidth - 64) : 1000);
+    const guideCols = Math.max(2, Math.floor((measuredGuidesWidth + 16) / 276));
 
     return (
       <div
@@ -4220,24 +4217,6 @@ export const Profile: React.FC = () => {
                 <span style={{ fontSize: '0.78rem', opacity: 0.9 }}>({profile.saved_lists.length})</span>
               </button>
             </div>
-            {canExpandCreated && (
-              <button
-                type="button"
-                onClick={handleToggleCreatedGuidesExpanded}
-                className="shelf-view-toggle-btn"
-                title={isCreatedGuidesExpanded
-                  ? (language === 'es' ? 'Contraer' : 'Collapse')
-                  : (language === 'es' ? 'Expandir' : 'Expand')
-                }
-                aria-label={isCreatedGuidesExpanded
-                  ? (language === 'es' ? 'Contraer' : 'Collapse')
-                  : (language === 'es' ? 'Expandir' : 'Expand')
-                }
-                style={{ padding: '0.3rem 0.55rem', borderRadius: '6px' }}
-              >
-                {isCreatedGuidesExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-              </button>
-            )}
           </div>
 
           {/* Created Guides Section */}
@@ -4249,141 +4228,26 @@ export const Profile: React.FC = () => {
               </div>
             ) : (
               <div style={{ position: 'relative', width: '100%' }}>
-                {/* Left fade click-blocking zone */}
-                {canCreatedGuidesScrollLeft && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: '70px',
-                      zIndex: 8,
-                      pointerEvents: 'auto',
-                      cursor: 'default'
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                )}
-
-                {/* Left Arrow Button */}
-                <button
-                  type="button"
-                  onClick={() => createdContinuousScroll.handleClick('left', isCreatedGuidesExpanded ? 480 : 360)}
-                  onMouseEnter={handleMouseEnterGuideBtn}
-                  onMouseLeave={(e) => {
-                    handleMouseLeaveGuideBtn(e);
-                    createdContinuousScroll.stopScrolling();
-                  }}
-                  onMouseDown={(e) => {
-                    handleMouseDownGuideBtn(e);
-                    createdContinuousScroll.startScrolling('left');
-                  }}
-                  onMouseUp={(e) => {
-                    handleMouseUpGuideBtn(e);
-                    createdContinuousScroll.stopScrolling();
-                  }}
-                  onTouchStart={() => createdContinuousScroll.startScrolling('left')}
-                  onTouchEnd={createdContinuousScroll.stopScrolling}
-                  onTouchCancel={createdContinuousScroll.stopScrolling}
-                  style={{
-                    ...guideBtnBaseStyle,
-                    left: '0px',
-                    opacity: canCreatedGuidesScrollLeft ? 1 : 0,
-                    visibility: canCreatedGuidesScrollLeft ? 'visible' : 'hidden',
-                    pointerEvents: canCreatedGuidesScrollLeft ? 'auto' : 'none'
-                  }}
-                  aria-label={language === 'es' ? 'Desplazar a la izquierda' : 'Scroll left'}
-                >
-                  <ChevronLeft size={20} color="currentColor" />
-                </button>
-
-                {/* Horizontal scroll container */}
+                {/* Responsive Multi-Row Grid Mode (matching Shelf and Favorites) */}
                 <div
                   ref={createdGuidesScrollRef}
-                  onScroll={updateCreatedGuidesScrollState}
+                  className="profile-guides-responsive-grid"
                   style={{
-                    display: isCreatedTwoRows ? 'grid' : 'flex',
-                    gridTemplateRows: isCreatedTwoRows ? 'repeat(2, auto)' : undefined,
-                    gridAutoFlow: isCreatedTwoRows ? 'column' : undefined,
-                    gridAutoColumns: isCreatedTwoRows ? '260px' : undefined,
+                    display: 'grid',
+                    gridTemplateColumns: `repeat(${guideCols}, minmax(0, 1fr))`,
                     gap: '1rem',
-                    overflowX: 'auto',
-                    overflowY: 'hidden',
-                    scrollSnapType: 'none',
-                    scrollBehavior: 'smooth',
-                    scrollbarWidth: 'none',
-                    msOverflowStyle: 'none',
-                    paddingTop: '8px',
-                    paddingBottom: '1rem',
-                    paddingLeft: '45px',
-                    paddingRight: '45px',
-                    WebkitMaskImage: getCreatedMaskImage(),
-                    maskImage: getCreatedMaskImage()
+                    paddingTop: '4px',
+                    paddingBottom: '0.5rem',
+                    width: '100%',
+                    boxSizing: 'border-box'
                   }}
                 >
                   {profile.created_lists.map(list => (
-                    <div key={list.id} className="profile-guide-item-wrapper" style={{ minWidth: '260px', maxWidth: '260px', flexShrink: 0 }}>
+                    <div key={list.id} className="profile-guide-item-wrapper" style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
                       {renderGuideCard(list, false)}
                     </div>
                   ))}
                 </div>
-
-                {/* Right Arrow Button */}
-                <button
-                  type="button"
-                  onClick={() => createdContinuousScroll.handleClick('right', isCreatedGuidesExpanded ? 480 : 360)}
-                  onMouseEnter={handleMouseEnterGuideBtn}
-                  onMouseLeave={(e) => {
-                    handleMouseLeaveGuideBtn(e);
-                    createdContinuousScroll.stopScrolling();
-                  }}
-                  onMouseDown={(e) => {
-                    handleMouseDownGuideBtn(e);
-                    createdContinuousScroll.startScrolling('right');
-                  }}
-                  onMouseUp={(e) => {
-                    handleMouseUpGuideBtn(e);
-                    createdContinuousScroll.stopScrolling();
-                  }}
-                  onTouchStart={() => createdContinuousScroll.startScrolling('right')}
-                  onTouchEnd={createdContinuousScroll.stopScrolling}
-                  onTouchCancel={createdContinuousScroll.stopScrolling}
-                  style={{
-                    ...guideBtnBaseStyle,
-                    right: '0px',
-                    opacity: canCreatedGuidesScrollRight ? 1 : 0,
-                    visibility: canCreatedGuidesScrollRight ? 'visible' : 'hidden',
-                    pointerEvents: canCreatedGuidesScrollRight ? 'auto' : 'none'
-                  }}
-                  aria-label={language === 'es' ? 'Desplazar a la derecha' : 'Scroll right'}
-                >
-                  <ChevronRight size={20} color="currentColor" />
-                </button>
-
-                {/* Right fade click-blocking zone */}
-                {canCreatedGuidesScrollRight && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      right: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: '70px',
-                      zIndex: 8,
-                      pointerEvents: 'auto',
-                      cursor: 'default'
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                )}
-
-                {/* Created Guides Page indicator */}
-                {totalCreatedPages > 1 && (
-                  <div style={{ textAlign: 'center', marginTop: '0.75rem', fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 500 }}>
-                    {language === 'es' ? `Página ${currentCreatedPage} de ${totalCreatedPages}` : `Page ${currentCreatedPage} of ${totalCreatedPages}`}
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -4394,13 +4258,10 @@ export const Profile: React.FC = () => {
 
   const renderSavedGuidesSlide = () => {
     if (!profile) return null;
-    const availableGuidesWidth = Math.max(0, guidesContainerWidth - 90);
-    const maxGuidesInOneRow = Math.max(1, Math.floor((availableGuidesWidth + 16) / 276));
-    const canExpandSaved = profile.saved_lists.length > maxGuidesInOneRow;
-    const isSavedTwoRows = isSavedGuidesExpanded;
-    const totalSavedCols = isSavedTwoRows ? Math.ceil(profile.saved_lists.length / 2) : profile.saved_lists.length;
-    const totalSavedPages = Math.max(1, Math.ceil(totalSavedCols / maxGuidesInOneRow));
-    const currentSavedPage = Math.min(totalSavedPages, Math.max(1, savedGuidesPage));
+    const measuredGuidesWidth = (guidesContainerWidth || shelfContainerWidth) > 0
+      ? (guidesContainerWidth || shelfContainerWidth)
+      : (typeof window !== 'undefined' ? Math.min(1200, window.innerWidth - 64) : 1000);
+    const guideCols = Math.max(2, Math.floor((measuredGuidesWidth + 16) / 276));
 
     return (
       <div
@@ -4472,24 +4333,6 @@ export const Profile: React.FC = () => {
                 <span style={{ fontSize: '0.78rem', opacity: 0.9 }}>({profile.saved_lists.length})</span>
               </button>
             </div>
-            {canExpandSaved && (
-              <button
-                type="button"
-                onClick={handleToggleSavedGuidesExpanded}
-                className="shelf-view-toggle-btn"
-                title={isSavedGuidesExpanded
-                  ? (language === 'es' ? 'Contraer' : 'Collapse')
-                  : (language === 'es' ? 'Expandir' : 'Expand')
-                }
-                aria-label={isSavedGuidesExpanded
-                  ? (language === 'es' ? 'Contraer' : 'Collapse')
-                  : (language === 'es' ? 'Expandir' : 'Expand')
-                }
-                style={{ padding: '0.3rem 0.55rem', borderRadius: '6px' }}
-              >
-                {isSavedGuidesExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-              </button>
-            )}
           </div>
 
           {/* Saved Guides Section */}
@@ -4501,141 +4344,26 @@ export const Profile: React.FC = () => {
               </div>
             ) : (
               <div style={{ position: 'relative', width: '100%' }}>
-                {/* Left fade click-blocking zone */}
-                {canSavedGuidesScrollLeft && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: '70px',
-                      zIndex: 8,
-                      pointerEvents: 'auto',
-                      cursor: 'default'
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                )}
-
-                {/* Left Arrow Button */}
-                <button
-                  type="button"
-                  onClick={() => savedContinuousScroll.handleClick('left', isSavedGuidesExpanded ? 480 : 360)}
-                  onMouseEnter={handleMouseEnterGuideBtn}
-                  onMouseLeave={(e) => {
-                    handleMouseLeaveGuideBtn(e);
-                    savedContinuousScroll.stopScrolling();
-                  }}
-                  onMouseDown={(e) => {
-                    handleMouseDownGuideBtn(e);
-                    savedContinuousScroll.startScrolling('left');
-                  }}
-                  onMouseUp={(e) => {
-                    handleMouseUpGuideBtn(e);
-                    savedContinuousScroll.stopScrolling();
-                  }}
-                  onTouchStart={() => savedContinuousScroll.startScrolling('left')}
-                  onTouchEnd={savedContinuousScroll.stopScrolling}
-                  onTouchCancel={savedContinuousScroll.stopScrolling}
-                  style={{
-                    ...guideBtnBaseStyle,
-                    left: '0px',
-                    opacity: canSavedGuidesScrollLeft ? 1 : 0,
-                    visibility: canSavedGuidesScrollLeft ? 'visible' : 'hidden',
-                    pointerEvents: canSavedGuidesScrollLeft ? 'auto' : 'none'
-                  }}
-                  aria-label={language === 'es' ? 'Desplazar a la izquierda' : 'Scroll left'}
-                >
-                  <ChevronLeft size={20} color="currentColor" />
-                </button>
-
-                {/* Horizontal scroll container */}
+                {/* Responsive Multi-Row Grid Mode (matching Shelf and Favorites) */}
                 <div
                   ref={savedGuidesScrollRef}
-                  onScroll={updateSavedGuidesScrollState}
+                  className="profile-guides-responsive-grid"
                   style={{
-                    display: isSavedTwoRows ? 'grid' : 'flex',
-                    gridTemplateRows: isSavedTwoRows ? 'repeat(2, auto)' : undefined,
-                    gridAutoFlow: isSavedTwoRows ? 'column' : undefined,
-                    gridAutoColumns: isSavedTwoRows ? '260px' : undefined,
+                    display: 'grid',
+                    gridTemplateColumns: `repeat(${guideCols}, minmax(0, 1fr))`,
                     gap: '1rem',
-                    overflowX: 'auto',
-                    overflowY: 'hidden',
-                    scrollSnapType: 'none',
-                    scrollBehavior: 'smooth',
-                    scrollbarWidth: 'none',
-                    msOverflowStyle: 'none',
-                    paddingTop: '8px',
-                    paddingBottom: '1rem',
-                    paddingLeft: '45px',
-                    paddingRight: '45px',
-                    WebkitMaskImage: getSavedMaskImage(),
-                    maskImage: getSavedMaskImage()
+                    paddingTop: '4px',
+                    paddingBottom: '0.5rem',
+                    width: '100%',
+                    boxSizing: 'border-box'
                   }}
                 >
                   {profile.saved_lists.map(list => (
-                    <div key={list.id} className="profile-guide-item-wrapper" style={{ minWidth: '260px', maxWidth: '260px', flexShrink: 0 }}>
+                    <div key={list.id} className="profile-guide-item-wrapper" style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
                       {renderGuideCard(list, true)}
                     </div>
                   ))}
                 </div>
-
-                {/* Right Arrow Button */}
-                <button
-                  type="button"
-                  onClick={() => savedContinuousScroll.handleClick('right', isSavedGuidesExpanded ? 480 : 360)}
-                  onMouseEnter={handleMouseEnterGuideBtn}
-                  onMouseLeave={(e) => {
-                    handleMouseLeaveGuideBtn(e);
-                    savedContinuousScroll.stopScrolling();
-                  }}
-                  onMouseDown={(e) => {
-                    handleMouseDownGuideBtn(e);
-                    savedContinuousScroll.startScrolling('right');
-                  }}
-                  onMouseUp={(e) => {
-                    handleMouseUpGuideBtn(e);
-                    savedContinuousScroll.stopScrolling();
-                  }}
-                  onTouchStart={() => savedContinuousScroll.startScrolling('right')}
-                  onTouchEnd={savedContinuousScroll.stopScrolling}
-                  onTouchCancel={savedContinuousScroll.stopScrolling}
-                  style={{
-                    ...guideBtnBaseStyle,
-                    right: '0px',
-                    opacity: canSavedGuidesScrollRight ? 1 : 0,
-                    visibility: canSavedGuidesScrollRight ? 'visible' : 'hidden',
-                    pointerEvents: canSavedGuidesScrollRight ? 'auto' : 'none'
-                  }}
-                  aria-label={language === 'es' ? 'Desplazar a la derecha' : 'Scroll right'}
-                >
-                  <ChevronRight size={20} color="currentColor" />
-                </button>
-
-                {/* Right fade click-blocking zone */}
-                {canSavedGuidesScrollRight && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      right: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: '70px',
-                      zIndex: 8,
-                      pointerEvents: 'auto',
-                      cursor: 'default'
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                )}
-
-                {/* Saved Guides Page indicator */}
-                {totalSavedPages > 1 && (
-                  <div style={{ textAlign: 'center', marginTop: '0.75rem', fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 500 }}>
-                    {language === 'es' ? `Página ${currentSavedPage} de ${totalSavedPages}` : `Page ${currentSavedPage} of ${totalSavedPages}`}
-                  </div>
-                )}
               </div>
             )}
           </div>
