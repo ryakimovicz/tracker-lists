@@ -900,8 +900,8 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
         />
       </div>
 
-      {/* Desktop & Mobile Safe-Zone Guides */}
-      {showGuides && (
+      {/* Desktop Safe-Zone Guides (desktop only) */}
+      {showGuides && !isMobileLayout && (
         <div
           ref={guidesContainerRef}
           style={{
@@ -921,8 +921,10 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
           <div
             style={{
               position: 'absolute',
-              inset: '14px',
-              border: '1.5px dashed rgba(255, 255, 255, 0.45)',
+              inset: isMobileLayout ? '10px' : '14px',
+              border: isMobileLayout
+                ? `2px dashed ${accentColor}`
+                : '1.5px dashed rgba(255, 255, 255, 0.45)',
               borderRadius: '16px',
             }}
           >
@@ -934,8 +936,8 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
                 fontSize: '0.75rem',
                 fontWeight: 700,
                 color: '#f8fafc',
-                background: 'rgba(15, 23, 42, 0.78)',
-                border: '1px solid rgba(255, 255, 255, 0.18)',
+                background: isMobileLayout ? accentColor : 'rgba(15, 23, 42, 0.78)',
+                border: isMobileLayout ? 'none' : '1px solid rgba(255, 255, 255, 0.18)',
                 padding: '0.2rem 0.55rem',
                 borderRadius: '8px',
                 display: 'inline-flex',
@@ -943,8 +945,8 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
                 gap: '0.3rem',
               }}
             >
-              {isPortraitViewport ? <Smartphone size={13} /> : <Monitor size={13} />}
-              {isPortraitViewport ? (isEs ? 'Móvil' : 'Mobile') : 'Desktop'}
+              {isMobileLayout ? <Smartphone size={13} /> : <Monitor size={13} />}
+              {isMobileLayout ? (isEs ? 'Móvil' : 'Mobile') : 'Desktop'}
             </span>
           </div>
 
@@ -983,8 +985,8 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
             </span>
           </div>
 
-          {/* Inner complementary device frame */}
-          {!isPortraitViewport ? (
+          {/* Inner draggable Mobile (9:20) frame — desktop only */}
+          {!isMobileLayout && !isPortraitViewport && (
             <div
               style={{
                 position: 'fixed',
@@ -1101,39 +1103,6 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
                 </div>
               </div>
             </div>
-          ) : (
-            <div
-              style={{
-                position: 'relative',
-                width: 'calc(100% - 28px)',
-                aspectRatio: '16 / 9',
-                maxHeight: '72vh',
-                border: `2px dashed ${accentColor}`,
-                borderRadius: '14px',
-                background: `color-mix(in srgb, ${accentColor} 7%, transparent)`,
-                boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.25)',
-              }}
-            >
-              <span
-                style={{
-                  position: 'absolute',
-                  top: '8px',
-                  right: '8px',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  color: '#ffffff',
-                  background: accentColor,
-                  padding: '0.2rem 0.5rem',
-                  borderRadius: '8px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.3rem',
-                }}
-              >
-                <Monitor size={12} />
-                {isEs ? 'Zona desktop (16:9)' : 'Desktop zone (16:9)'}
-              </span>
-            </div>
           )}
         </div>
       )}
@@ -1181,28 +1150,30 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
           backdropFilter: 'blur(10px)',
         }}
       >
-        <button
-          type="button"
-          onClick={() => setShowGuides((v) => !v)}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.4rem',
-            minHeight: '40px',
-            padding: '0.5rem 1rem',
-            borderRadius: '10px',
-            border: '1px solid rgba(255, 255, 255, 0.24)',
-            background: 'rgba(15, 23, 42, 0.9)',
-            color: '#f1f5f9',
-            fontSize: '0.88rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
-        >
-          {showGuides ? <EyeOff size={16} /> : <Eye size={16} />}
-          {isEs ? 'Guías' : 'Guides'}
-        </button>
+        {!isMobileLayout && (
+          <button
+            type="button"
+            onClick={() => setShowGuides((v) => !v)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.4rem',
+              minHeight: '40px',
+              padding: '0.5rem 1rem',
+              borderRadius: '10px',
+              border: '1px solid rgba(255, 255, 255, 0.24)',
+              background: 'rgba(15, 23, 42, 0.9)',
+              color: '#f1f5f9',
+              fontSize: '0.88rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            {showGuides ? <EyeOff size={16} /> : <Eye size={16} />}
+            {isEs ? 'Guías' : 'Guides'}
+          </button>
+        )}
 
         {!isCentered && (
           <button
@@ -1237,7 +1208,7 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
         <button
           type="button"
           onClick={() => {
-            if (onRequestClose) onRequestClose();
+            if (onDiscard) onDiscard();
             else onClose();
           }}
           disabled={isSaving}
