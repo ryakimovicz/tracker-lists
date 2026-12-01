@@ -5,18 +5,13 @@ import {
   Star,
   Compass,
   Layers,
-  Music,
-  Film,
-  Tv,
-  Gamepad2,
-  BookOpen,
-  Book,
-  MessageSquare,
-  MessageCircle,
+  Users,
   ArrowRight,
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
+import { getCategoryIcon } from '../utils/categoryOrder';
+import { GuideIcon } from '../components/CreateGuideIcon';
 import { AdBanner } from '../components/AdBanner';
 
 export const Landing: React.FC = () => {
@@ -31,43 +26,50 @@ export const Landing: React.FC = () => {
   };
 
   const categories = [
-    { key: 'movie', label: isEs ? 'Películas' : 'Movies', icon: <Film size={15} />, color: 'var(--color-movie, #10b981)' },
-    { key: 'series', label: isEs ? 'Series' : 'TV Shows', icon: <Tv size={15} />, color: 'var(--color-series, #3b82f6)' },
-    { key: 'anime', label: isEs ? 'Anime' : 'Anime', icon: <Star size={15} />, color: 'var(--color-anime, #f59e0b)' },
-    { key: 'book', label: isEs ? 'Libros' : 'Books', icon: <BookOpen size={15} />, color: 'var(--color-book, #06b6d4)' },
-    { key: 'comic', label: isEs ? 'Cómics' : 'Comics', icon: <Book size={15} />, color: 'var(--color-comic, #8b5cf6)' },
-    { key: 'manga', label: isEs ? 'Manga' : 'Manga', icon: <Book size={15} />, color: 'var(--color-manga, #ec4899)' },
-    { key: 'game', label: isEs ? 'Juegos' : 'Games', icon: <Gamepad2 size={15} />, color: 'var(--color-game, #8b5cf6)' }
+    { key: 'movie', label: isEs ? 'Películas' : 'Movies' },
+    { key: 'series', label: isEs ? 'Series' : 'TV Shows' },
+    { key: 'anime', label: 'Anime' },
+    { key: 'book', label: isEs ? 'Libros' : 'Books' },
+    { key: 'comic', label: isEs ? 'Cómics' : 'Comics' },
+    { key: 'manga', label: isEs ? 'Mangas' : 'Manga' },
+    { key: 'game', label: isEs ? 'Juegos' : 'Games' }
   ];
 
   const planComparison = [
     {
-      feature: isEs ? 'Categorías incluidas' : 'Included categories',
-      free: isEs ? 'Todas (ilimitadas)' : 'All (unlimited)',
-      streaming: isEs ? 'Películas, Series, Anime' : 'Movies, TV Shows, Anime',
-      reading: isEs ? 'Libros, Cómics, Manga' : 'Books, Comics, Manga',
+      feature: isEs ? 'Seguimiento en todas las categorías' : 'Tracking across all categories',
+      free: isEs ? 'Ilimitado' : 'Unlimited',
+      streaming: isEs ? 'Ilimitado' : 'Unlimited',
+      reading: isEs ? 'Ilimitado' : 'Unlimited',
+      premium: isEs ? 'Ilimitado' : 'Unlimited'
+    },
+    {
+      feature: isEs ? 'Mejoras aplicadas a' : 'Upgrades applied to',
+      free: '—',
+      streaming: isEs ? 'Películas, Series y Anime' : 'Movies, TV Shows & Anime',
+      reading: isEs ? 'Libros, Cómics y Mangas' : 'Books, Comics & Manga',
       premium: isEs ? 'Todas (incl. Juegos)' : 'All (incl. Games)'
     },
     {
       feature: isEs ? 'Obras destacadas en tu perfil' : 'Featured works on your profile',
       free: isEs ? '1 por categoría' : '1 per category',
-      streaming: isEs ? '10 en Streaming' : '10 in Streaming',
-      reading: isEs ? '10 en Lectura' : '10 in Reading',
+      streaming: isEs ? '10 por cat. de Streaming' : '10 per Streaming cat.',
+      reading: isEs ? '10 por cat. de Lectura' : '10 per Reading cat.',
       premium: isEs ? '10 en todas las categorías' : '10 in all categories'
     },
     {
       feature: isEs ? 'Reordenar categorías en la app' : 'Reorder categories across the app',
-      free: isEs ? 'Orden estándar' : 'Standard order',
-      streaming: isEs ? 'Categorías de Streaming' : 'Streaming categories',
-      reading: isEs ? 'Categorías de Lectura' : 'Reading categories',
-      premium: isEs ? 'Todas las categorías' : 'All categories'
+      free: '—',
+      streaming: isEs ? 'Mover las de Streaming' : 'Move Streaming ones',
+      reading: isEs ? 'Mover las de Lectura' : 'Move Reading ones',
+      premium: isEs ? 'Mover todas' : 'Move all'
     },
     {
-      feature: isEs ? 'Protección anti-spoilers' : 'Anti-spoiler protection',
-      free: isEs ? 'Estándar' : 'Standard',
-      streaming: isEs ? 'Habilitado' : 'Enabled',
-      reading: isEs ? 'Estándar' : 'Standard',
-      premium: isEs ? 'Habilitado' : 'Enabled'
+      feature: isEs ? 'Desenfoque anti-spoilers (episodios)' : 'Anti-spoiler blur (episodes)',
+      free: '—',
+      streaming: isEs ? 'Incluido' : 'Included',
+      reading: '—',
+      premium: isEs ? 'Incluido' : 'Included'
     },
     {
       feature: isEs ? 'Historial de re-consumo' : 'Re-consumption history',
@@ -77,8 +79,8 @@ export const Landing: React.FC = () => {
       premium: isEs ? 'Todas las categorías' : 'All categories'
     },
     {
-      feature: isEs ? 'Personalización de perfil (portadas y fondos)' : 'Profile customization (banners & wallpapers)',
-      free: isEs ? 'Fondo predeterminado' : 'Default background',
+      feature: isEs ? 'Personalización de perfil' : 'Profile customization',
+      free: '—',
       streaming: isEs ? 'Con obras de Streaming' : 'With Streaming works',
       reading: isEs ? 'Con obras de Lectura' : 'With Reading works',
       premium: isEs ? 'Con todas las categorías' : 'With all categories'
@@ -91,17 +93,24 @@ export const Landing: React.FC = () => {
       premium: isEs ? 'Incluido' : 'Included'
     },
     {
+      feature: isEs ? 'Guías seguidas simultáneamente' : 'Simultaneously followed guides',
+      free: isEs ? 'Hasta 3' : 'Up to 3',
+      streaming: isEs ? 'Hasta 3' : 'Up to 3',
+      reading: isEs ? 'Hasta 3' : 'Up to 3',
+      premium: isEs ? 'Ilimitadas' : 'Unlimited'
+    },
+    {
       feature: isEs ? 'Guías privadas y no listadas' : 'Private & unlisted guides',
-      free: isEs ? 'Solo públicas' : 'Public only',
-      streaming: isEs ? 'Solo públicas' : 'Public only',
-      reading: isEs ? 'Solo públicas' : 'Public only',
-      premium: isEs ? 'Públicas, Privadas y No Listadas' : 'Public, Private & Unlisted'
+      free: '—',
+      streaming: '—',
+      reading: '—',
+      premium: isEs ? 'Incluido' : 'Included'
     },
     {
       feature: isEs ? 'Insignia en perfil y comentarios' : 'Badge on profile & comments',
-      free: isEs ? 'Estándar' : 'Standard',
-      streaming: isEs ? 'Estándar' : 'Standard',
-      reading: isEs ? 'Estándar' : 'Standard',
+      free: '—',
+      streaming: '—',
+      reading: '—',
       premium: isEs ? 'Insignia Premium' : 'Premium badge'
     }
   ];
@@ -110,14 +119,26 @@ export const Landing: React.FC = () => {
     {
       q: isEs ? '¿Pathd es completamente gratis?' : 'Is Pathd completely free?',
       a: isEs
-        ? 'Sí. Puedes registrarte y realizar el seguimiento ilimitado de todas tus películas, series, animes, libros, mangas, cómics, juegos y música sin necesidad de ingresar una tarjeta de crédito ni pagar nada.'
-        : 'Yes. You can sign up and track unlimited movies, TV shows, anime, books, manga, comics, games, and music without entering a credit card or paying anything.'
+        ? 'Sí. Puedes registrarte y llevar el seguimiento ilimitado de todas tus películas, series, anime, libros, cómics, mangas y juegos completamente gratis, para siempre.'
+        : 'Yes. You can sign up and track unlimited movies, TV shows, anime, books, comics, manga, and games completely free, forever.'
     },
     {
-      q: isEs ? '¿Qué son las Guías y en qué se diferencian de una lista normal?' : 'What are Guides and how do they differ from a normal list?',
+      q: isEs ? '¿Qué son las Guías de Pathd?' : 'What are Pathd Guides?',
       a: isEs
-        ? 'A diferencia de una simple lista de reproducción, las guías de Pathd te permiten combinar múltiples formatos (por ejemplo: un libro, luego una película, después una serie y un juego) para organizar sagas y universos completos en su orden cronológico o narrativo real.'
-        : 'Unlike a simple watchlist, Pathd guides let you combine multiple formats (for instance: a book, followed by a movie, then a TV show and a game) to organize entire sagas and universes in their true chronological or narrative order.'
+        ? 'Son listas de la comunidad que cualquiera puede crear y compartir, organizadas en secciones y bloques donde puedes mezclar cualquier tipo de obra (películas, series, anime, libros, cómics, mangas y juegos) en orden cronológico o temático, y marcar tu progreso paso a paso sin perder el hilo de ninguna saga o universo.'
+        : 'They are community-created lists that anyone can build and share, organized into sections and blocks where you can mix any kind of work (movies, TV shows, anime, books, comics, manga, and games) in chronological or thematic order, and track your progress step by step without losing track of any saga or universe.'
+    },
+    {
+      q: isEs ? '¿Para qué sirven los packs de Streaming y Lectura si todas las categorías son gratis?' : 'What are the Streaming and Reading packs for if all categories are free?',
+      a: isEs
+        ? 'El seguimiento de obras en las 7 categorías es gratis para todos. Los packs son opcionales y desbloquean funciones extra, como más obras destacadas, historial detallado de re-consumo, desenfoque anti-spoilers y personalización de perfil con portadas y fondos, enfocados en las categorías que más usas.'
+        : 'Tracking works across all 7 categories is free for everyone. Packs are optional upgrades that unlock extra perks, such as more featured works, detailed re-consumption history, anti-spoiler blur, and profile customization with banners and backgrounds, focused on the categories you use most.'
+    },
+    {
+      q: isEs ? '¿Puedo cancelar un pack cuando quiera y conservar mis datos?' : 'Can I cancel a pack anytime and keep my data?',
+      a: isEs
+        ? 'Sí. Puedes cancelar tu suscripción en cualquier momento desde Ajustes sin complicaciones. Tu estantería, progreso, reseñas y guías nunca se pierden.'
+        : 'Yes. You can cancel your subscription anytime from Settings with no hassle. Your shelf, progress, reviews, and guides are never lost.'
     },
     {
       q: isEs ? '¿Puedo mantener mi perfil y estantería en privado?' : 'Can I keep my profile and shelf private?',
@@ -126,7 +147,7 @@ export const Landing: React.FC = () => {
         : 'Absolutely. From Settings you can toggle your account to Private at any time. Only followers you personally approve will be able to see your shelf and progress.'
     },
     {
-      q: isEs ? '¿De dónde provienen las carátulas, sinopsis y fechas?' : 'Where do posters, synopses, and dates come from?',
+      q: isEs ? '¿De dónde proviene el catálogo de obras y su información?' : 'Where do the catalog of works and their information come from?',
       a: isEs
         ? 'Pathd se conecta dinámicamente con las mejores bases de datos comunitarias y profesionales del mundo: Trakt y Fanart.tv para películas, TVMaze para series y anime, Open Library e Inventaire para libros, Metron para cómics, AniList para manga, e IGDB/Twitch para videojuegos, complementadas con datos y tendencias de Wikipedia y Wikidata.'
         : 'Pathd connects dynamically to industry-leading open and community databases: Trakt and Fanart.tv for movies, TVMaze for TV shows and anime, Open Library and Inventaire for books, Metron for comics, AniList for manga, and IGDB/Twitch for games, enriched with data and trends from Wikipedia and Wikidata.'
@@ -159,7 +180,7 @@ export const Landing: React.FC = () => {
           </Link>
         </div>
         <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-          {isEs ? '100% gratuito · Sin tarjeta de crédito · Registro en 30 segundos' : '100% Free · No credit card required · 30-second signup'}
+          {isEs ? '100% gratuito · Registro en 30 segundos' : '100% Free · 30-second signup'}
         </span>
       </section>
 
@@ -183,7 +204,7 @@ export const Landing: React.FC = () => {
               boxShadow: '0 2px 6px rgba(0,0,0,0.1)'
             }}
           >
-            <span style={{ color: cat.color, display: 'inline-flex' }}>{cat.icon}</span>
+            <span style={{ display: 'inline-flex' }}>{getCategoryIcon(cat.key, { size: 15 })}</span>
             <span>{cat.label}</span>
           </div>
         ))}
@@ -204,8 +225,8 @@ export const Landing: React.FC = () => {
 
         {/* Card 2: Guías y Universos */}
         <div className="glass-card" style={{ padding: '1.8rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-          <div style={{ color: '#3b82f6', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <Compass size={26} />
+          <div style={{ color: 'var(--color-guide, #2DD4BF)', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            <GuideIcon size={26} />
             <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>{t('featSearchTitle')}</h3>
           </div>
           <p style={{ color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0, fontSize: '0.92rem' }}>
@@ -216,7 +237,7 @@ export const Landing: React.FC = () => {
         {/* Card 3: Comunidad y Reseñas */}
         <div className="glass-card" style={{ padding: '1.8rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
           <div style={{ color: '#ec4899', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <MessageCircle size={26} />
+            <Users size={26} />
             <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>{t('featModsTitle')}</h3>
           </div>
           <p style={{ color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0, fontSize: '0.92rem' }}>
@@ -314,7 +335,7 @@ export const Landing: React.FC = () => {
             <div className="plan-mobile-summary-card" style={{ borderColor: 'color-mix(in srgb, var(--color-movie) 35%, transparent)', background: 'color-mix(in srgb, var(--color-movie) 6%, transparent)' }}>
               <span className="plan-mobile-summary-name" style={{ color: 'var(--color-movie)' }}>{isEs ? 'Pack Streaming' : 'Streaming Pack'}</span>
               <span className="plan-mobile-summary-price">$1.99 <span style={{ fontSize: '0.68rem', fontWeight: 500 }}>/ {isEs ? 'mes' : 'mo'}</span></span>
-              <span className="plan-mobile-summary-sub">{isEs ? 'Pelis, Series, Anime' : 'Movies, TV, Anime'}</span>
+              <span className="plan-mobile-summary-sub">{isEs ? 'Películas, Series, Anime' : 'Movies, TV, Anime'}</span>
             </div>
             <div className="plan-mobile-summary-card" style={{ borderColor: 'color-mix(in srgb, var(--color-manga) 35%, transparent)', background: 'color-mix(in srgb, var(--color-manga) 6%, transparent)' }}>
               <span className="plan-mobile-summary-name" style={{ color: 'var(--color-manga)' }}>{isEs ? 'Pack Lectura' : 'Reading Pack'}</span>

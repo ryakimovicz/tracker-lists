@@ -34,19 +34,19 @@ const translations: Translations = {
   // Landing Page
   heroTitleLine1: { en: 'Everything you watch, read, and play.', es: 'Todo lo que ves, lees y juegas.' },
   heroTitleLine2: { en: 'In a single place.', es: 'En un solo lugar.' },
-  heroSubtitle: { en: 'Your home for movies, TV shows, anime, books, manga, comics, and games. Track your progress, rate with stars, build chronological universes, and discover your next obsession.', es: 'Tu espacio para películas, series, anime, libros, manga, cómics y juegos. Registra tu progreso, puntúa con estrellas, crea universos cronológicos y descubre tu próxima obsesión.' },
+  heroSubtitle: { en: 'Your home for movies, TV shows, anime, books, comics, manga, and games. Track your progress, rate with stars, build chronological universes, and discover your next obsession.', es: 'Tu espacio para películas, series, anime, libros, cómics, mangas y juegos. Registra tu progreso, califica con estrellas, crea universos cronológicos y descubre tu próxima obsesión.' },
   btnStartCollection: { en: 'Get Started for Free', es: 'Empezar gratis' },
   btnExploreGuides: { en: 'Explore Guides', es: 'Explorar guías' },
   
   // Features
-  featTrackerTitle: { en: 'Universal Tracker', es: 'Tracker todo en uno' },
-  featTrackerDesc: { en: 'Track movies, TV shows, anime, books, manga, comics, and games. Log your consumption, rate with stars, record your progress, and view detailed statistics.', es: 'Lleva el control de películas, series, anime, libros, manga, cómics y juegos. Registra tu consumo, califica con estrellas, lleva el registro de tu progreso y visualiza tus estadísticas.' },
+  featTrackerTitle: { en: 'All-in-one tracking', es: 'Seguimiento todo en uno' },
+  featTrackerDesc: { en: 'Leave spreadsheets and five different apps behind. Track movies, TV shows, anime, books, comics, manga, and games from one profile, with your progress and upcoming releases always up to date.', es: 'Deja atrás las hojas de cálculo y las 5 apps distintas. Lleva el seguimiento de películas, series, anime, libros, cómics, mangas y juegos desde un mismo perfil, con tu progreso y próximos estrenos siempre al día.' },
   
-  featSearchTitle: { en: 'Guides & Cross-Media Universes', es: 'Guías y universos cronológicos' },
-  featSearchDesc: { en: 'Create and explore chronological or thematic lists combining any format. Organize complex sagas and franchises interleaving books, movies, shows, and games.', es: 'Crea y explora listas cronológicas o temáticas combinando cualquier formato. La herramienta ideal para organizar sagas y franquicias complejas intercalando libros, películas, series y juegos.' },
+  featSearchTitle: { en: 'Guides to never get lost in any universe', es: 'Guías para no perderte en ningún universo' },
+  featSearchDesc: { en: 'Follow or build chronological and thematic orders mixing any format: from a comic to a movie, from a book to a series or a game. Ideal for massive sagas and connected universes.', es: 'Sigue o crea órdenes cronológicos y temáticos mezclando formatos: de un cómic a una película, de un libro a una serie o un juego. Ideal para sagas enormes y universos conectados.' },
   
-  featModsTitle: { en: 'Community & Reviews', es: 'Comunidad y reseñas' },
-  featModsDesc: { en: 'Follow your friends\' progress, discover new profiles, share your reviews, and reply in comments with GIFs, reactions, and clips.', es: 'Sigue el progreso de tus amigos, descubre nuevos perfiles, comparte tus reseñas y participa en comentarios con GIFs, reacciones y clips.' },
+  featModsTitle: { en: 'Share what you love', es: 'Comparte lo que te apasiona' },
+  featModsDesc: { en: 'Follow your friends, discover profiles with your same tastes, post reviews, and join the conversation with reactions and GIFs.', es: 'Sigue a tus amigos, descubre perfiles con tus mismos gustos, publica reseñas y conversa en comunidad con reacciones y GIFs.' },
 
   featMusicStatsTitle: { en: 'Music & Listening Stats', es: 'Música y estadísticas' },
   featMusicStatsDesc: { en: 'Connect your Last.fm profile, explore artists and albums, and see your real-time scrobbles directly in your unified profile.', es: 'Conecta tu cuenta de Last.fm, explora artistas y álbumes, y visualiza tus scrobbles en tiempo real junto al resto de tu entretenimiento.' },
