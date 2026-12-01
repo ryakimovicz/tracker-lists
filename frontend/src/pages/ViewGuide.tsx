@@ -9,6 +9,7 @@ import { getProfileTheme } from '../utils/profileThemes';
 import { getGuideImportanceStyle } from '../utils/guideImportance';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
 import { GuideSeriesAccordion } from '../components/GuideSeriesAccordion';
+import { getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 import {
   ChevronDown,
   ChevronRight,
@@ -1762,6 +1763,11 @@ export const ViewGuide: React.FC = () => {
                                 {item.metadata_label}
                               </span>
                             )}
+                            {item.item_type && (
+                              <span style={{ fontSize: '0.7rem', color: getCategoryColor(item.item_type), fontWeight: 600, display: 'block', marginTop: '0.12rem' }}>
+                                {getCategorySingularLabel(item.item_type, language)}
+                              </span>
+                            )}
                           </div>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
                             {renderSkipIconButton(
@@ -1951,6 +1957,11 @@ export const ViewGuide: React.FC = () => {
                                         {item.metadata_label}
                                       </span>
                                     )}
+                                    {item.item_type && (
+                                      <span style={{ fontSize: '0.7rem', color: getCategoryColor(item.item_type), fontWeight: 600, display: 'block', marginTop: '0.12rem' }}>
+                                        {getCategorySingularLabel(item.item_type, language)}
+                                      </span>
+                                    )}
                                   </div>
                                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
                                     {renderSkipIconButton(
@@ -2115,6 +2126,11 @@ export const ViewGuide: React.FC = () => {
                                                 {item.metadata_label}
                                               </span>
                                             )}
+                                            {item.item_type && (
+                                              <span style={{ fontSize: '0.68rem', color: getCategoryColor(item.item_type), fontWeight: 600, display: 'block', marginTop: '0.1rem' }}>
+                                                {getCategorySingularLabel(item.item_type, language)}
+                                              </span>
+                                            )}
                                           </div>
                                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
                                             {renderSkipIconButton(
@@ -2213,6 +2229,11 @@ export const ViewGuide: React.FC = () => {
                                           {item.metadata_label && (
                                             <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.12rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.metadata_label}>
                                               {item.metadata_label}
+                                            </span>
+                                          )}
+                                          {item.item_type && (
+                                            <span style={{ fontSize: '0.7rem', color: getCategoryColor(item.item_type), fontWeight: 600, display: 'block', marginTop: '0.12rem' }}>
+                                              {getCategorySingularLabel(item.item_type, language)}
                                             </span>
                                           )}
                                         </div>

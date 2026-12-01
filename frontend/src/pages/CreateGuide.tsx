@@ -47,6 +47,7 @@ import { canCreatePrivateGuides, getUserPlanTier } from '../utils/planPermission
 import { AdBanner } from '../components/AdBanner';
 import { GuideSeriesAccordion } from '../components/GuideSeriesAccordion';
 import type { GuideEpisodeConfig } from '../utils/guideSeriesEpisodes';
+import { getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 
 // ============================================================================
 // FEATURE FLAG: SECCIÓN EN DESARROLLO
@@ -3739,7 +3740,7 @@ export const CreateGuide: React.FC = () => {
                                         {item.metadata_label}
                                       </span>
                                     )}
-                                    <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', textTransform: 'capitalize', display: 'block', marginTop: '0.15rem' }}>{item.item_type}</span>
+                                    <span style={{ fontSize: '0.7rem', color: getCategoryColor(item.item_type), fontWeight: 600, display: 'block', marginTop: '0.15rem' }}>{getCategorySingularLabel(item.item_type, language)}</span>
                                   </div>
                                 </div>
                                 <GuideSeriesAccordion
@@ -4160,7 +4161,7 @@ export const CreateGuide: React.FC = () => {
                                             {item.metadata_label}
                                           </span>
                                         )}
-                                        <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', textTransform: 'capitalize', display: 'block', marginTop: '0.1rem' }}>{item.item_type}</span>
+                                        <span style={{ fontSize: '0.7rem', color: getCategoryColor(item.item_type), fontWeight: 600, display: 'block', marginTop: '0.1rem' }}>{getCategorySingularLabel(item.item_type, language)}</span>
                                       </div>
                                     </div>
                                     <GuideSeriesAccordion
@@ -4422,7 +4423,7 @@ export const CreateGuide: React.FC = () => {
                                                   {item.metadata_label}
                                                 </span>
                                               )}
-                                              <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', textTransform: 'capitalize', display: 'block', marginTop: '0.15rem' }}>{item.item_type}</span>
+                                              <span style={{ fontSize: '0.7rem', color: getCategoryColor(item.item_type), fontWeight: 600, display: 'block', marginTop: '0.15rem' }}>{getCategorySingularLabel(item.item_type, language)}</span>
                                             </div>
                                           </div>
                                           <GuideSeriesAccordion

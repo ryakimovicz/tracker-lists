@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Search as SearchIcon, Plus } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { sortFilterTabs, getCategoryIcon } from '../utils/categoryOrder';
+import { sortFilterTabs, getCategoryIcon, getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 
 interface SearchPanelProps {
   id: string;
@@ -291,8 +291,8 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                             </div>
                           );
                         })()}
-                        <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', textTransform: 'capitalize', fontWeight: 600 }}>
-                          {media.item_type === 'comic' ? (language === 'es' ? 'Cómic' : 'Comic') : media.item_type === 'manga' ? 'Manga' : t('media' + media.item_type.charAt(0).toUpperCase() + media.item_type.slice(1))}
+                        <span style={{ fontSize: '0.7rem', color: getCategoryColor(media.item_type), fontWeight: 600 }}>
+                          {getCategorySingularLabel(media.item_type, language)}
                         </span>
                         
                         <div style={{ display: 'flex', gap: '1rem', marginTop: '0.25rem' }}>

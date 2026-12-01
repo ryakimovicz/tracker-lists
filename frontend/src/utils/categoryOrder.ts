@@ -222,3 +222,34 @@ export function getCategoryIcon(
   }
 }
 
+export function getCategoryColor(category?: string | null): string {
+  const c = String(category || '').toLowerCase();
+  if (c === 'episode' || c === 'season' || c === 'series') return 'var(--color-series)';
+  if (c === 'movie') return 'var(--color-movie)';
+  if (c === 'anime') return 'var(--color-anime)';
+  if (c === 'book') return 'var(--color-book)';
+  if (c === 'comic') return 'var(--color-comic)';
+  if (c === 'manga') return 'var(--color-manga)';
+  if (c === 'game') return 'var(--color-game)';
+  if (c === 'music') return 'var(--color-music, #1DB954)';
+  return 'var(--text-secondary)';
+}
+
+export function getCategorySingularLabel(category?: string | null, language: string = 'es'): string {
+  const c = String(category || '').toLowerCase();
+  const isEs = language === 'es';
+  switch (c) {
+    case 'movie': return isEs ? 'Película' : 'Movie';
+    case 'series': return isEs ? 'Serie' : 'TV Show';
+    case 'episode': return isEs ? 'Episodio' : 'Episode';
+    case 'season': return isEs ? 'Temporada' : 'Season';
+    case 'anime': return 'Anime';
+    case 'book': return isEs ? 'Libro' : 'Book';
+    case 'comic': return isEs ? 'Cómic' : 'Comic';
+    case 'manga': return 'Manga';
+    case 'game': return isEs ? 'Juego' : 'Game';
+    case 'manual': return isEs ? 'Manual' : 'Manual';
+    default: return category ? String(category) : '';
+  }
+}
+
