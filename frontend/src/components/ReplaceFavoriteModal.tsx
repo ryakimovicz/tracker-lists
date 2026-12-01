@@ -88,18 +88,18 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
         <div>
           <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.25rem' }}>
             {isPro 
-              ? (isEs ? 'Límite de 10 destacados alcanzado' : '10 Favorites Limit Reached')
-              : (isEs ? '¿Reemplazar obra destacada?' : 'Replace Featured Favorite?')
+              ? (isEs ? 'Límite de 10 favoritos alcanzado' : '10 Favorites Limit Reached')
+              : (isEs ? '¿Reemplazar obra favorita?' : 'Replace Favorite?')
             }
           </h3>
           <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
             {isPro
               ? (isEs 
-                  ? `Ya tienes 10 ${t('media' + newItem.item_type.charAt(0).toUpperCase() + newItem.item_type.slice(1))} destacadas. Selecciona cuál deseas reemplazar por "${newItem.title}":`
-                  : `You already have 10 featured items in this category. Choose which one to replace with "${newItem.title}":`)
+                  ? `Ya tienes 10 ${t('media' + newItem.item_type.charAt(0).toUpperCase() + newItem.item_type.slice(1))} en favoritos. Selecciona cuál deseas reemplazar por "${newItem.title}":`
+                  : `You already have 10 favorites in this category. Choose which one to replace with "${newItem.title}":`)
               : (isEs 
-                  ? `En el plan gratuito puedes tener 1 obra destacada por categoría. Si continúas, se actualizará tu destacado en tu perfil.`
-                  : `Free plan allows 1 featured item per category. If you continue, your featured profile item will be updated.`)
+                  ? `En el plan gratuito puedes tener 1 favorito por categoría. Si continúas, se actualizará tu favorito en tu perfil.`
+                  : `Free plan allows 1 favorite per category. If you continue, your profile favorite will be updated.`)
             }
           </p>
         </div>
@@ -194,7 +194,7 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
               <div style={{ fontSize: '0.82rem', textAlign: 'left', lineHeight: 1.3 }}>
                 <strong style={{ color: '#f59e0b' }}>{isEs ? '¿Quieres mantener ambas?' : 'Want to keep both?'}</strong>
                 <span style={{ color: 'var(--text-secondary)', display: 'block' }}>
-                  {isEs ? 'Pásate a Pathd Premium para destacar hasta 10 obras por categoría.' : 'Upgrade to Pathd Premium to feature up to 10 items per category.'}
+                  {isEs ? 'Pásate a Pathd Premium para guardar hasta 10 favoritos por categoría.' : 'Upgrade to Pathd Premium to save up to 10 favorites per category.'}
                 </span>
               </div>
             </div>

@@ -6970,10 +6970,10 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                         onClick={handleToggleFavoriteClick}
                         className={`btn-favorite-heart ${itemIsFavorite ? 'is-favorite' : ''}`}
                         title={isUnconsumed && !itemIsFavorite
-                          ? (language === 'es' ? 'Empieza a consumir la obra para poder destacarla' : 'Start consuming this item to feature it')
+                          ? (language === 'es' ? 'Empieza a consumir la obra para poder agregarla a favoritos' : 'Start consuming this item to add it to favorites')
                           : itemIsFavorite
-                          ? (language === 'es' ? 'Quitar Destacado' : 'Remove Featured')
-                          : (language === 'es' ? 'Destacar (Favorito)' : 'Feature (Favorite)')
+                          ? (language === 'es' ? 'Quitar de favoritos' : 'Remove from Favorites')
+                          : (language === 'es' ? 'Agregar a favoritos' : 'Add to Favorites')
                         }
                         style={{
                           width: '34px',

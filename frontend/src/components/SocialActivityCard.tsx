@@ -1098,7 +1098,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
                   <>
                     <span style={{ marginRight: '0.35rem' }}>{isEs ? 'Agregó' : 'Added'}</span>
                     {titleNode}
-                    <span style={{ marginLeft: '0.35rem' }}>{isEs ? 'a sus destacados.' : 'to favorites.'}</span>
+                    <span style={{ marginLeft: '0.35rem' }}>{isEs ? 'a sus favoritos.' : 'to favorites.'}</span>
                   </>
                 );
               }

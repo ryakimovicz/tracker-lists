@@ -295,7 +295,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
             <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.28rem', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
               {(isEs ? [
                 'Categorías: Películas, Series y Anime',
-                'Hasta 10 destacados en esas categorías',
+                'Hasta 10 favoritos en esas categorías',
                 'Reordenar libremente esas categorías',
                 'Protección anti-spoilers (desenfoque de episodios)',
                 'Historial completo de re-consumo en Streaming',
@@ -339,7 +339,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
             <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.28rem', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
               {(isEs ? [
                 'Categorías: Libros, Cómics y Manga',
-                'Hasta 10 destacados en esas categorías',
+                'Hasta 10 favoritos en esas categorías',
                 'Reordenar libremente esas categorías',
                 'Historial completo de re-consumo en Lectura',
                 'Portadas y fondos de perfil con obras de Lectura'
@@ -435,7 +435,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
             <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.28rem', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
               {(isEs ? [
                 'Todas las categorías (incluye Juegos)',
-                'Hasta 10 destacados en todas las categorías',
+                'Hasta 10 favoritos en todas las categorías',
                 'Reordenar libremente todas las categorías',
                 'Protección anti-spoilers habilitada',
                 'Historial completo de re-consumo en todas las categorías',

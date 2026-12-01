@@ -51,7 +51,7 @@ export const Landing: React.FC = () => {
       premium: isEs ? 'Todas (incl. Juegos)' : 'All (incl. Games)'
     },
     {
-      feature: isEs ? 'Obras destacadas en tu perfil' : 'Featured works on your profile',
+      feature: isEs ? 'Obras favoritas en tu perfil' : 'Favorite works on your profile',
       free: isEs ? '1 por categoría' : '1 per category',
       streaming: isEs ? '10 por cat. de Streaming' : '10 per Streaming cat.',
       reading: isEs ? '10 por cat. de Lectura' : '10 per Reading cat.',
@@ -131,8 +131,8 @@ export const Landing: React.FC = () => {
     {
       q: isEs ? '¿Para qué sirven los packs de Streaming y Lectura si todas las categorías son gratis?' : 'What are the Streaming and Reading packs for if all categories are free?',
       a: isEs
-        ? 'El seguimiento de obras en las 7 categorías es gratis para todos. Los packs son opcionales y desbloquean funciones extra, como más obras destacadas, historial detallado de re-consumo, desenfoque anti-spoilers y personalización de perfil con portadas y fondos, enfocados en las categorías que más usas.'
-        : 'Tracking works across all 7 categories is free for everyone. Packs are optional upgrades that unlock extra perks, such as more featured works, detailed re-consumption history, anti-spoiler blur, and profile customization with banners and backgrounds, focused on the categories you use most.'
+        ? 'El seguimiento de obras en las 7 categorías es gratis para todos. Los packs son opcionales y desbloquean funciones extra, como más obras favoritas, historial detallado de re-consumo, desenfoque anti-spoilers y personalización de perfil con portadas y fondos, enfocados en las categorías que más usas.'
+        : 'Tracking works across all 7 categories is free for everyone. Packs are optional upgrades that unlock extra perks, such as more favorite works, detailed re-consumption history, anti-spoiler blur, and profile customization with banners and backgrounds, focused on the categories you use most.'
     },
     {
       q: isEs ? '¿Puedo cancelar un pack cuando quiera y conservar mis datos?' : 'Can I cancel a pack anytime and keep my data?',

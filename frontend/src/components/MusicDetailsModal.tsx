@@ -756,8 +756,8 @@ const MusicDetailsModalInner: React.FC<MusicDetailsModalProps> = ({
                       transition: 'all 0.2s ease'
                     }}
                     title={isCurrentArtistFavorite
-                      ? (isEs ? 'Quitar Destacado' : 'Remove Featured')
-                      : (isEs ? 'Destacar Artista' : 'Feature Artist')
+                      ? (isEs ? 'Quitar de favoritos' : 'Remove from Favorites')
+                      : (isEs ? 'Agregar artista a favoritos' : 'Add Artist to Favorites')
                     }
                   >
                     <Heart size={16} fill={isCurrentArtistFavorite ? 'var(--color-user, #F472B6)' : 'none'} />

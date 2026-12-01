@@ -1332,8 +1332,8 @@ export const Search: React.FC = () => {
       const isUnconsumed = !isDlcOrExpansion && ['plan_to_watch', 'plan_to_read', 'plan_to_play'].includes(targetItem.status);
       if (isUnconsumed) {
         setErrorMsg(language === 'es' 
-          ? 'Solo puedes destacar elementos que hayas empezado a consumir o completado.' 
-          : 'You can only feature items that you have started or completed.');
+          ? 'Solo puedes agregar a favoritos obras que hayas empezado a consumir o completado.' 
+          : 'You can only add items to favorites once you have started or completed them.');
         setTimeout(() => setErrorMsg(''), 5000);
         return;
       }
@@ -1352,7 +1352,7 @@ export const Search: React.FC = () => {
     }
 
     try {
-      await apiClient.put(`/library/${itemId}`, { is_favorite: !currentFav, status: targetItem?.status });
+      await apiClient.put(`/library/${itemId}`, { is_favorite: !currentFav });
       const updatedItem = { ...(targetItem || {}), id: itemId, is_favorite: !currentFav };
       setShelfItems(prev => {
         const updated = prev.map(item => item.id === itemId ? { ...item, is_favorite: !currentFav } : item);
@@ -1372,8 +1372,8 @@ export const Search: React.FC = () => {
       window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updatedItem } }));
 
       setSuccessMsg(!currentFav 
-        ? (language === 'es' ? 'Elemento añadido a destacados.' : 'Item added to favorites.')
-        : (language === 'es' ? 'Elemento quitado de destacados.' : 'Item removed from favorites.')
+        ? (language === 'es' ? 'Obra agregada a favoritos.' : 'Item added to favorites.')
+        : (language === 'es' ? 'Obra quitada de favoritos.' : 'Item removed from favorites.')
       );
       setTimeout(() => setSuccessMsg(''), 3000);
     } catch (err: any) {
@@ -1414,10 +1414,10 @@ export const Search: React.FC = () => {
       }));
       window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: favStub ? { ...favStub, is_favorite: true } : undefined } }));
 
-      setSuccessMsg(language === 'es' ? 'Obra destacada actualizada correctamente.' : 'Featured item updated successfully.');
+      setSuccessMsg(language === 'es' ? 'Favorito actualizado correctamente.' : 'Favorite updated successfully.');
       setTimeout(() => setSuccessMsg(''), 4000);
     } catch (err: any) {
-      setErrorMsg(err.response?.data?.detail || 'Error updating featured item');
+      setErrorMsg(err.response?.data?.detail || 'Error updating favorite');
       setTimeout(() => setErrorMsg(''), 4000);
     }
   };

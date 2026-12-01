@@ -6,7 +6,7 @@
 - **7 Media Categories in One Place:** Track Movies, TV Shows, Anime, Books, Comics, Manga, and Video Games with a unified shelf, ratings, reviews, upcoming release calendar, and progress tracking.
 - **Cross-Media Guides:** Community-created lists organized into sections, blocks, and subblocks that combine multiple formats (e.g., comics, movies, TV shows, books, and games) in chronological or thematic order with step-by-step progress tracking and importance levels (Extra, Optional, Recommended, Important, Essential).
 - **Social & Community:** Follow friends, explore community activity and reviews, comment with reactions and GIFs, and keep your profile public or private.
-- **Free Forever Core:** Unlimited tracking across all 7 categories is completely free. Optional Streaming ($1.99/mo), Reading ($1.99/mo), and Premium ($3.99/mo or $29.99/yr) packs add extra featured works, category reordering, episode anti-spoiler blur, detailed re-consumption history, profile & guide customization, private/unlisted guides, and unlimited followed guides.
+- **Free Forever Core:** Unlimited tracking across all 7 categories is completely free. Optional Streaming ($1.99/mo), Reading ($1.99/mo), and Premium ($3.99/mo or $29.99/yr) packs add extra favorite works, category reordering, episode anti-spoiler blur, detailed re-consumption history, profile & guide customization, private/unlisted guides, and unlimited followed guides.
 
 ## Key URLs
 - [Home / Landing](https://pathd.net/): Overview, features, plan comparison, and FAQs.

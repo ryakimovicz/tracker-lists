@@ -294,10 +294,10 @@ const ShelfCardItem = React.memo<ShelfCardItemProps>(({
             color: isEffectiveFav ? 'var(--color-user, #F472B6)' : 'var(--text-secondary)'
           }}
           title={isUnconsumed && !isEffectiveFav
-            ? (language === 'es' ? 'Empieza a consumir esta obra para poder destacarla' : 'Start consuming this item to feature it')
+            ? (language === 'es' ? 'Empieza a consumir esta obra para poder agregarla a favoritos' : 'Start consuming this item to add it to favorites')
             : (isEffectiveFav
-              ? (language === 'es' ? 'Quitar Destacado' : 'Remove Featured')
-              : (language === 'es' ? 'Destacar' : 'Favorite'))
+              ? (language === 'es' ? 'Quitar de favoritos' : 'Remove from Favorites')
+              : (language === 'es' ? 'Agregar a favoritos' : 'Add to Favorites'))
           }
         >
           <Heart size={16} fill={isEffectiveFav ? 'var(--color-user, #F472B6)' : 'none'} />
@@ -613,10 +613,10 @@ const ShelfListItemRow = React.memo<ShelfListItemRowProps>(({
             color: isEffectiveFav ? 'var(--color-user, #F472B6)' : 'var(--text-secondary)'
           }}
           title={isUnconsumed && !isEffectiveFav
-            ? (language === 'es' ? 'Empieza a consumir esta obra para poder destacarla' : 'Start consuming this item to feature it')
+            ? (language === 'es' ? 'Empieza a consumir esta obra para poder agregarla a favoritos' : 'Start consuming this item to add it to favorites')
             : (isEffectiveFav
-              ? (language === 'es' ? 'Quitar Destacado' : 'Remove Featured')
-              : (language === 'es' ? 'Destacar' : 'Favorite'))
+              ? (language === 'es' ? 'Quitar de favoritos' : 'Remove from Favorites')
+              : (language === 'es' ? 'Agregar a favoritos' : 'Add to Favorites'))
           }
         >
           <Heart size={16} fill={isEffectiveFav ? 'var(--color-user, #F472B6)' : 'none'} />
@@ -1232,7 +1232,7 @@ export const Profile: React.FC = () => {
     if (hasMusic) {
       tabs.push({ id: 'music', label: language === 'es' ? 'Música' : 'Music', color: 'var(--color-music, #1DB954)', step: 3 });
     }
-    tabs.push({ id: 'favorites', label: language === 'es' ? 'Destacados' : 'Favorites', color: '#F472B6', step: hasMusic ? 6 : 3 });
+    tabs.push({ id: 'favorites', label: language === 'es' ? 'Favoritos' : 'Favorites', color: '#F472B6', step: hasMusic ? 6 : 3 });
     tabs.push({ id: 'activity', label: language === 'es' ? 'Actividad' : 'Activity', color: 'var(--accent-primary)', step: hasMusic ? 7 : 4 });
     return tabs;
   }, [language, hasMusic]);
@@ -3073,8 +3073,8 @@ export const Profile: React.FC = () => {
       const isUnconsumed = ['plan_to_watch', 'plan_to_read', 'plan_to_play'].includes(targetItem.status);
       if (isUnconsumed) {
         showErrorMessage(null, language === 'es' 
-          ? 'Solo puedes destacar elementos que hayas empezado a consumir o completado.' 
-          : 'You can only feature items that you have started or completed.');
+          ? 'Solo puedes agregar a favoritos obras que hayas empezado a consumir o completado.' 
+          : 'You can only add items to favorites once you have started or completed them.');
         return;
       }
 
@@ -3149,7 +3149,7 @@ export const Profile: React.FC = () => {
       // Rollback on failure
       setLibraryItems(prevLibraryItems);
       setFavorites(prevFavorites);
-      const fallback = language === 'es' ? 'Error al actualizar destacado' : 'Failed to update favorite';
+      const fallback = language === 'es' ? 'Error al actualizar favorito' : 'Failed to update favorite';
       showErrorMessage(err, fallback);
     }
   };
@@ -3210,7 +3210,7 @@ export const Profile: React.FC = () => {
         return [{ ...finalNewItem, is_favorite: true, favorited_at: nowIso, favorite_order: 0 }, ...shifted];
       });
 
-      showSuccessMessage(language === 'es' ? 'Obra destacada actualizada correctamente.' : 'Featured item updated successfully.', 4000);
+      showSuccessMessage(language === 'es' ? 'Favorito actualizado correctamente.' : 'Favorite updated successfully.', 4000);
 
       const favStub = { ...finalNewItem, is_favorite: true };
       const unFavStub = { ...newItemObj, id: itemToReplaceId, is_favorite: false };
@@ -3232,7 +3232,7 @@ export const Profile: React.FC = () => {
       const actRes = await apiClient.get(targetActivityUrl);
       setActivities(actRes.data);
     } catch(err: any) {
-      const fallback = language === 'es' ? 'Error al reemplazar destacado' : 'Failed to replace favorite';
+      const fallback = language === 'es' ? 'Error al reemplazar favorito' : 'Failed to replace favorite';
       showErrorMessage(err, fallback);
     }
   };
@@ -3317,7 +3317,7 @@ export const Profile: React.FC = () => {
       // Rollback on error
       setLibraryItems(prevLibraryItems);
       setFavorites(prevFavorites);
-      const fallback = language === 'es' ? 'Error al destacar artista' : 'Failed to feature artist';
+      const fallback = language === 'es' ? 'Error al agregar artista a favoritos' : 'Failed to add artist to favorites';
       showErrorMessage(err, fallback);
     }
   };
@@ -4600,8 +4600,8 @@ export const Profile: React.FC = () => {
                     }}
                     className={`btn-favorite-heart profile-music-fav-btn ${isArtistFav ? 'is-favorite' : ''}`}
                     title={isArtistFav
-                      ? (language === 'es' ? 'Quitar Destacado' : 'Remove Featured')
-                      : (language === 'es' ? 'Destacar Artista' : 'Feature Artist')
+                      ? (language === 'es' ? 'Quitar de favoritos' : 'Remove from Favorites')
+                      : (language === 'es' ? 'Agregar artista a favoritos' : 'Add Artist to Favorites')
                     }
                   >
                     <Heart size={16} fill={isArtistFav ? 'var(--color-user, #F472B6)' : 'none'} />
@@ -6149,7 +6149,7 @@ export const Profile: React.FC = () => {
             if (displayedFavorites.length === 0) {
               return (
                 <div className="glass-card" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                  {language === 'es' ? 'Marca obras en tu estantería como favoritas (con el ícono de corazón) para destacarlas aquí.' : 'Mark items on your shelf as favorites (with the heart icon) to highlight them here.'}
+                  {language === 'es' ? 'Marca obras en tu estantería como favoritas (con el ícono de corazón) para verlas aquí.' : 'Mark items on your shelf as favorites (with the heart icon) to see them here.'}
                 </div>
               );
             }
@@ -6157,7 +6157,7 @@ export const Profile: React.FC = () => {
             if (filteredFavorites.length === 0) {
               return (
                 <div className="glass-card" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                  {language === 'es' ? 'No hay elementos destacados en esta categoría.' : 'No featured items in this category.'}
+                  {language === 'es' ? 'No hay favoritos en esta categoría.' : 'No favorites in this category.'}
                 </div>
               );
             }
@@ -6345,7 +6345,7 @@ export const Profile: React.FC = () => {
                       color: 'var(--color-user, #F472B6)',
                       border: '1px solid rgba(244, 114, 182, 0.3)'
                     }}>
-                      {displayedFavorites.length} / {profile?.is_pro ? '70' : '7'} {language === 'es' ? 'destacados' : 'featured'}
+                      {displayedFavorites.length} / {profile?.is_pro ? '70' : '7'} {language === 'es' ? 'favoritos' : 'favorites'}
                     </span>
 
                     {isOwnProfile && favoritesMediaFilter === 'all' && displayedFavorites.length > 1 && (
@@ -6386,7 +6386,7 @@ export const Profile: React.FC = () => {
                           <div className="fav-reorder-tooltip home-desktop-only">
                             <div className="fav-reorder-tooltip-arrow" />
                             <span>
-                              {language === 'es' ? 'Arrastrá una obra para reordenar tus destacados' : 'Drag an item to reorder your featured favorites'}
+                              {language === 'es' ? 'Arrastra una obra para reordenar tus favoritos' : 'Drag an item to reorder your favorites'}
                             </span>
                           </div>
                         )}
@@ -6609,7 +6609,7 @@ export const Profile: React.FC = () => {
                                     cursor: 'pointer',
                                     color: 'var(--color-user, #F472B6)'
                                   }}
-                                  title={language === 'es' ? 'Quitar Destacado' : 'Remove Featured'}
+                                  title={language === 'es' ? 'Quitar de favoritos' : 'Remove from Favorites'}
                                 >
                                   <Heart size={16} fill="var(--color-user, #F472B6)" />
                                 </button>
@@ -6875,7 +6875,7 @@ export const Profile: React.FC = () => {
                                   cursor: 'pointer',
                                   color: 'var(--color-user, #F472B6)'
                                 }}
-                                title={language === 'es' ? 'Quitar Destacado' : 'Remove Featured'}
+                                title={language === 'es' ? 'Quitar de favoritos' : 'Remove from Favorites'}
                               >
                                 <Heart size={16} fill="var(--color-user, #F472B6)" />
                               </button>
@@ -6927,7 +6927,7 @@ export const Profile: React.FC = () => {
                   {favPointerDrag.item.title}
                 </span>
                 <span style={{ fontSize: '0.7rem', color: 'var(--color-user, #F472B6)', fontWeight: 600 }}>
-                  {language === 'es' ? 'Moviendo destacado' : 'Moving favorite'}
+                  {language === 'es' ? 'Moviendo favorito' : 'Moving favorite'}
                 </span>
               </div>
             </div>
@@ -6948,7 +6948,7 @@ export const Profile: React.FC = () => {
                   {favPointerDrag.item.title}
                 </span>
                 <span style={{ fontSize: '0.76rem', color: 'var(--color-user, #F472B6)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <span>{language === 'es' ? 'Moviendo destacado...' : 'Moving favorite...'}</span>
+                  <span>{language === 'es' ? 'Moviendo favorito...' : 'Moving favorite...'}</span>
                 </span>
               </div>
             </div>
@@ -7490,8 +7490,8 @@ export const Profile: React.FC = () => {
         >
           <span>
             {language === 'es'
-              ? 'Mantené presionada una obra para reordenar tus destacados'
-              : 'Hold down an item to reorder your featured favorites'}
+              ? 'Mantén presionada una obra para reordenar tus favoritos'
+              : 'Hold down an item to reorder your favorites'}
           </span>
         </div>
       )}
@@ -8076,7 +8076,7 @@ const ProfileActivityCardItem: React.FC<ProfileActivityCardItemProps> = ({
 
     case 'item_favorited':
     case 'shelf_favorite':
-      msg = isEs ? <>Se destacó {renderTitle(rawTitle)}.</> : <>Featured {renderTitle(rawTitle)}.</>;
+      msg = isEs ? <>Se agregó {renderTitle(rawTitle)} a favoritos.</> : <>Added {renderTitle(rawTitle)} to favorites.</>;
       break;
 
     case 'user_followed':

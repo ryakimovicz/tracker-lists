@@ -1312,7 +1312,7 @@ def update_library_item(
             if lib_item.status in (UserLibraryStatusEnum.PLAN_TO_WATCH, UserLibraryStatusEnum.PLAN_TO_READ, UserLibraryStatusEnum.PLAN_TO_PLAY):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Solo puedes destacar elementos que hayas empezado a consumir o completado."
+                    detail="Solo puedes agregar a favoritos obras que hayas empezado a consumir o completado."
                 )
 
             # Check limits per category: 1 for free, 10 for pro/admin/vip
@@ -1329,10 +1329,10 @@ def update_library_item(
                     category_name = str(lib_item.item_type).capitalize()
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Premium limit reached: Maximum 10 featured items allowed for {category_name}."
+                        detail=f"Premium limit reached: Maximum 10 favorites allowed for {category_name}."
                     )
             else:
-                # For free users: smoothly swap the active featured favorite
+                # For free users: smoothly swap the active favorite
                 for old_fav in existing_favs:
                     old_fav.is_favorite = False
                     

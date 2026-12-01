@@ -622,8 +622,8 @@ export const AdminPanel: React.FC = () => {
     openConfirmDialog({
       title: isEs ? '¿Eliminar Toda la Estantería?' : 'Delete Entire Shelf?',
       message: isEs
-        ? `¿Estás seguro de que deseas vaciar por completo la estantería de "${userToWipe.username}"? Se eliminarán todas sus obras, episodios vistos, números de cómics, progreso, valoraciones, reseñas y destacados. La música y listas personalizadas no se verán afectadas. Esta acción no se puede deshacer.`
-        : `Are you sure you want to completely clear "${userToWipe.username}"'s shelf? All shelf works, watched episodes, comic issues, progress, ratings, reviews, and featured items will be deleted. Music and custom lists will not be affected. This cannot be undone.`,
+        ? `¿Estás seguro de que deseas vaciar por completo la estantería de "${userToWipe.username}"? Se eliminarán todas sus obras, episodios vistos, números de cómics, progreso, valoraciones, reseñas y favoritos. La música y listas personalizadas no se verán afectadas. Esta acción no se puede deshacer.`
+        : `Are you sure you want to completely clear "${userToWipe.username}"'s shelf? All shelf works, watched episodes, comic issues, progress, ratings, reviews, and favorites will be deleted. Music and custom lists will not be affected. This cannot be undone.`,
       type: 'danger',
       confirmText: isEs ? 'Vaciar Estantería' : 'Clear Shelf',
       onConfirm: async () => {
@@ -1998,8 +1998,8 @@ export const AdminPanel: React.FC = () => {
                   </div>
                   <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
                     {isEs
-                      ? 'Elimina por completo todas las obras de su estantería, episodios vistos, números de cómics, progreso, reseñas, valoraciones y destacados. La música y listas personalizadas se mantienen intactas.'
-                      : 'Permanently deletes all shelf works, watched episodes, comic issues, progress, reviews, ratings, and featured items. Music and custom lists remain untouched.'}
+                      ? 'Elimina por completo todas las obras de su estantería, episodios vistos, números de cómics, progreso, reseñas, valoraciones y favoritos. La música y listas personalizadas se mantienen intactas.'
+                      : 'Permanently deletes all shelf works, watched episodes, comic issues, progress, reviews, ratings, and favorites. Music and custom lists remain untouched.'}
                   </div>
                 </div>
 

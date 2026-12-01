@@ -889,7 +889,7 @@ export const SettingsPage: React.FC = () => {
                     ? `Tienes acceso de regalo activo hasta el ${user?.pro_expires_at ? new Date(user.pro_expires_at).toLocaleDateString() : 'fin del período'}. Puedes activar tu suscripción ahora y el primer cobro se realizará recién al vencer el regalo.`
                     : `You have gifted access active until ${user?.pro_expires_at ? new Date(user.pro_expires_at).toLocaleDateString() : 'end of period'}. You can subscribe now and your first billing will occur only after the gift expires.`)
                   : (isEs
-                    ? 'Elige entre Pack de Streaming ($1.99/mes), Pack de Lectura ($1.99/mes) o Pack Premium ($3.99/mes o $29.99/año con prueba gratis de 7 días) para desbloquear más destacados, personalización, anti-spoiler e historial.'
+                    ? 'Elige entre Pack de Streaming ($1.99/mes), Pack de Lectura ($1.99/mes) o Pack Premium ($3.99/mes o $29.99/año con prueba gratis de 7 días) para desbloquear más favoritos, personalización, anti-spoiler e historial.'
                     : 'Choose between Streaming Pack ($1.99/mo), Reading Pack ($1.99/mo), or Premium Pack ($3.99/mo or $29.99/yr with a 7-day free trial) to unlock more favorites, customization, anti-spoiler, and history.')}
               </p>
             </div>
