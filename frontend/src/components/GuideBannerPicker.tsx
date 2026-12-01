@@ -124,7 +124,7 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
               </span>
             </div>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              {language === 'es' ? 'Opcional · Podés cambiarla en cualquier momento' : 'Optional · You can change it anytime'}
+              {language === 'es' ? 'Opcional · Puedes cambiarla en cualquier momento' : 'Optional · You can change it anytime'}
             </span>
           </button>
         )}

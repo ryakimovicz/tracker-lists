@@ -909,11 +909,11 @@ export const Guides: React.FC = () => {
             >
               <Bookmark size={38} style={{ opacity: 0.45, color: 'var(--color-guide, #2DD4BF)' }} />
               <div style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                {language === 'es' ? 'Todavía no seguís ninguna guía' : "You aren't following any guides yet"}
+                {language === 'es' ? 'Todavía no sigues ninguna guía' : "You aren't following any guides yet"}
               </div>
               <p style={{ margin: 0, maxWidth: '420px', fontSize: '0.9rem' }}>
                 {language === 'es'
-                  ? 'Seguí guías de la comunidad para llevar el seguimiento de tus sagas, universos y listas paso a paso.'
+                  ? 'Sigue guías de la comunidad para llevar el seguimiento de tus sagas, universos y listas paso a paso.'
                   : 'Follow community guides to track your sagas, universes, and reading or watch orders step by step.'}
               </p>
               <button
@@ -978,7 +978,7 @@ export const Guides: React.FC = () => {
               </div>
               <p style={{ margin: 0, maxWidth: '420px', fontSize: '0.9rem' }}>
                 {language === 'es'
-                  ? 'Armá órdenes cronológicos, sagas o listas temáticas combinando películas, series, anime, libros, cómics, mangas y juegos.'
+                  ? 'Crea órdenes cronológicos, sagas o listas temáticas combinando películas, series, anime, libros, cómics, mangas y juegos.'
                   : 'Build chronological orders, sagas, or themed lists combining movies, TV shows, anime, books, comics, manga, and games.'}
               </p>
               <button
@@ -1141,7 +1141,7 @@ export const Guides: React.FC = () => {
             </h3>
             <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
               {language === 'es'
-                ? `¿Seguro que querés eliminar "${guideToDelete.title}"? Esta acción no se puede deshacer.`
+                ? `¿Seguro que quieres eliminar "${guideToDelete.title}"? Esta acción no se puede deshacer.`
                 : `Are you sure you want to delete "${guideToDelete.title}"? This action cannot be undone.`}
             </p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>

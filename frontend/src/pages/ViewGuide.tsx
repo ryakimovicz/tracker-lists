@@ -2241,7 +2241,7 @@ export const ViewGuide: React.FC = () => {
             </span>
             <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-secondary)', maxWidth: '460px', lineHeight: 1.5 }}>
               {language === 'es'
-                ? 'Esta sección puede contener spoilers sobre las obras incluidas en esta guía. ¿Estás seguro de que querés ver los comentarios?'
+                ? 'Esta sección puede contener spoilers sobre las obras incluidas en esta guía. ¿Estás seguro de que quieres ver los comentarios?'
                 : 'This section may contain spoilers about the works included in this guide. Are you sure you want to view the comments?'}
             </p>
             <button

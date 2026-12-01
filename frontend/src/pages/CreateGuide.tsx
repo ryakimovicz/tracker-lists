@@ -2332,7 +2332,7 @@ export const CreateGuide: React.FC = () => {
             </h2>
             <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
               {language === 'es'
-                ? 'Elegí una portada, título y apariencia básica. Después vas a poder agregar secciones, bloques y obras.'
+                ? 'Elige una portada, título y apariencia básica. Después podrás agregar secciones, bloques y obras.'
                 : 'Choose a cover, title, and basic appearance. Next you can add sections, blocks, and media items.'}
             </p>
           </div>

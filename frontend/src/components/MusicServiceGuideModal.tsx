@@ -299,7 +299,7 @@ export const MusicServiceGuideModal: React.FC<MusicServiceGuideModalProps> = ({ 
                   <span style={{ fontWeight: 700, color: 'var(--accent-primary)' }}>3.</span>
                   <span>
                     {isEs
-                      ? 'Inicia sesión con tu cuenta de Spotify y autoriza los permisos. Toda tu música escuchada en PC, celular o consola se reflejará en Pathd automáticamente.'
+                      ? 'Inicia sesión con tu cuenta de Spotify y autoriza los permisos. Toda tu música escuchada en PC, teléfono o consola se reflejará en Pathd automáticamente.'
                       : 'Log in with your Spotify account and accept permissions. Everything you play on PC, mobile or console will sync to Pathd.'}
                   </span>
                 </div>
@@ -345,7 +345,7 @@ export const MusicServiceGuideModal: React.FC<MusicServiceGuideModalProps> = ({ 
 
                 <div style={{ background: 'var(--bg-tertiary)', padding: '1rem', borderRadius: '10px' }}>
                   <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem' }}>
-                    {isEs ? 'En Navegador Web (music.apple.com)' : 'On Web Browser (music.apple.com)'}
+                    {isEs ? 'En navegador web (music.apple.com)' : 'On Web Browser (music.apple.com)'}
                   </div>
                   <p style={{ margin: 0 }}>
                     {isEs
@@ -366,7 +366,7 @@ export const MusicServiceGuideModal: React.FC<MusicServiceGuideModalProps> = ({ 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 <div style={{ background: 'var(--bg-tertiary)', padding: '1rem', borderRadius: '10px' }}>
                   <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem' }}>
-                    {isEs ? 'En Computadora (Navegador Web)' : 'On PC / Mac (Web Browser)'}
+                    {isEs ? 'En PC / Mac (navegador web)' : 'On PC / Mac (Web Browser)'}
                   </div>
                   <ol style={{ margin: 0, paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                     <li>
@@ -396,7 +396,7 @@ export const MusicServiceGuideModal: React.FC<MusicServiceGuideModalProps> = ({ 
 
                   <div style={{ background: 'var(--bg-tertiary)', padding: '1rem', borderRadius: '10px' }}>
                     <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem' }}>
-                      {isEs ? 'En Celulares Android' : 'On Android Phones'}
+                      {isEs ? 'En teléfonos Android' : 'On Android Phones'}
                     </div>
                     <p style={{ margin: 0 }}>
                       {isEs
