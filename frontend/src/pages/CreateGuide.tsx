@@ -3787,15 +3787,17 @@ export const CreateGuide: React.FC = () => {
                             handlePaste={handlePaste} 
                           />
 
-                          <button
-                            type="button"
-                            onClick={() => openSearchModal(element.id)}
-                            className="btn-primary create-guide-add-work-btn"
-                            title={language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}
-                          >
-                            <SearchIcon size={15} />
-                            <span>{language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}</span>
-                          </button>
+                          {(element.subblocks || []).length === 0 && (
+                            <button
+                              type="button"
+                              onClick={() => openSearchModal(element.id)}
+                              className="btn-primary create-guide-add-work-btn"
+                              title={language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}
+                            >
+                              <SearchIcon size={15} />
+                              <span>{language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}</span>
+                            </button>
+                          )}
                         </div>
 
                         {/* Nested Subblocks */}
@@ -4471,15 +4473,17 @@ export const CreateGuide: React.FC = () => {
                                 handlePaste={handlePaste}
                               />
 
-                              <button
-                                type="button"
-                                onClick={() => openSearchModal(element.id, afterKey)}
-                                className="btn-primary create-guide-add-work-btn"
-                                title={language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}
-                              >
-                                <SearchIcon size={15} />
-                                <span>{language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}</span>
-                              </button>
+                              {subIndex === (element.subblocks || []).length - 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => openSearchModal(element.id, afterKey)}
+                                  className="btn-primary create-guide-add-work-btn"
+                                  title={language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}
+                                >
+                                  <SearchIcon size={15} />
+                                  <span>{language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}</span>
+                                </button>
+                              )}
                             </div>
                           );
                         })()}
