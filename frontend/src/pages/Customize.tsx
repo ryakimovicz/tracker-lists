@@ -39,7 +39,16 @@ import { DEFAULT_CATEGORY_ORDER, getOrderedCategories, getCategoryIcon, getCateg
 import { AvatarSelectorModal } from '../components/AvatarSelectorModal';
 import { BannerSelectorModal } from '../components/BannerSelectorModal';
 import { BackgroundSelectorModal } from '../components/BackgroundSelectorModal';
-import { ProfileBannerRepositionOverlay, ProfileBackgroundRepositionModal } from '../components/ProfileArtworkRepositioner';
+import {
+  ProfileBannerRepositionOverlay,
+  ProfileBannerRepositionToolbar,
+  ProfileBackgroundRepositionModal,
+} from '../components/ProfileArtworkRepositioner';
+import {
+  parseResponsivePosition,
+  serializeResponsivePosition,
+  resolveResponsivePosition,
+} from '../utils/artworkPosition';
 import { ProModal } from '../components/ProModal';
 import { isCategoryInPlan, canCustomizeColor, hasPremiumBadge, getVisibleBannerUrl, getVisibleBackgroundUrl } from '../utils/planPermissions';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -56,10 +65,10 @@ export const CustomizePage: React.FC = () => {
   const isEs = language === 'es';
   const isLight = theme === 'light';
 
-  // Modal parameter handling: 'avatar' | 'banner' | 'background' | 'music-guide' | 'disconnect-lastfm'
+  // Modal parameter handling: 'avatar' | 'banner' | 'background' | 'background-position' | 'music-guide' | 'disconnect-lastfm'
   const modalParam = searchParams.get('modal');
 
-  const openModal = (modalName: 'avatar' | 'banner' | 'background' | 'music-guide' | 'disconnect-lastfm') => {
+  const openModal = (modalName: 'avatar' | 'banner' | 'background' | 'background-position' | 'music-guide' | 'disconnect-lastfm') => {
     const newParams = new URLSearchParams(searchParams);
     newParams.set('modal', modalName);
     setSearchParams(newParams);
@@ -100,9 +109,88 @@ export const CustomizePage: React.FC = () => {
   const bannerBgLayerRef = useRef<HTMLDivElement | null>(null);
   const headerPreviewRef = useRef<HTMLDivElement | null>(null);
   const [isRepositioningBanner, setIsRepositioningBanner] = useState(false);
+  const [draftBannerPositions, setDraftBannerPositions] = useState<{ desktop: string; mobile: string }>({
+    desktop: '50% 50%',
+    mobile: '50% 50%',
+  });
+  const [showBannerGuides, setShowBannerGuides] = useState(true);
   const [bannerPreviewDevice, setBannerPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
-  const [isRepositioningBackground, setIsRepositioningBackground] = useState(false);
+  const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
+  );
+  const [isRepositioningBackground, setIsRepositioningBackground] = useState<boolean>(() => modalParam === 'background-position');
+  const [showBgUnsavedPrompt, setShowBgUnsavedPrompt] = useState(false);
+  const bgHasUnsavedRef = useRef(false);
+  const bgClosingDeliberatelyRef = useRef(false);
   const [isSavingArtworkPosition, setIsSavingArtworkPosition] = useState(false);
+
+  useEffect(() => {
+    if (modalParam === 'background-position') {
+      bgClosingDeliberatelyRef.current = false;
+      setIsRepositioningBackground(true);
+    } else if (isRepositioningBackground) {
+      if (bgClosingDeliberatelyRef.current || !bgHasUnsavedRef.current) {
+        bgClosingDeliberatelyRef.current = false;
+        bgHasUnsavedRef.current = false;
+        setShowBgUnsavedPrompt(false);
+        setIsRepositioningBackground(false);
+      } else {
+        // User pressed browser Back with unsaved changes: keep view open and ask to save
+        const restoreParams = new URLSearchParams(searchParams);
+        restoreParams.set('modal', 'background-position');
+        setSearchParams(restoreParams);
+        setShowBgUnsavedPrompt(true);
+      }
+    }
+  }, [modalParam]);
+
+  const requestCloseBackgroundReposition = () => {
+    if (bgHasUnsavedRef.current) {
+      setShowBgUnsavedPrompt(true);
+      return;
+    }
+    bgClosingDeliberatelyRef.current = true;
+    setShowBgUnsavedPrompt(false);
+    setIsRepositioningBackground(false);
+    if (modalParam === 'background-position') {
+      closeModal();
+    }
+  };
+
+  const discardBackgroundReposition = () => {
+    bgClosingDeliberatelyRef.current = true;
+    bgHasUnsavedRef.current = false;
+    setShowBgUnsavedPrompt(false);
+    setIsRepositioningBackground(false);
+    if (modalParam === 'background-position') {
+      closeModal();
+    }
+  };
+
+  useEffect(() => {
+    const onResize = () => setIsNarrowViewport(window.innerWidth <= 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const activeDraftBannerPosition = draftBannerPositions[bannerPreviewDevice];
+
+  const startBannerReposition = () => {
+    setDraftBannerPositions(parseResponsivePosition(profile?.banner_position));
+    setBannerPreviewDevice(isNarrowViewport ? 'mobile' : 'desktop');
+    setIsRepositioningBanner(true);
+    headerPreviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const cancelBannerReposition = () => {
+    const saved = parseResponsivePosition(profile?.banner_position);
+    setDraftBannerPositions(saved);
+    if (bannerBgLayerRef.current) {
+      bannerBgLayerRef.current.style.backgroundPosition = isNarrowViewport ? saved.mobile : saved.desktop;
+    }
+    setIsRepositioningBanner(false);
+    setBannerPreviewDevice('desktop');
+  };
 
   const handleSaveBannerPosition = async (position: string) => {
     if (!profile?.banner_url) return;
@@ -136,7 +224,13 @@ export const CustomizePage: React.FC = () => {
       setProfile((prev: any) => (prev ? { ...prev, background_position: position } : prev));
       try { sessionStorage.removeItem('pathd_me_cache'); } catch (_) {}
       refreshProfile();
+      bgClosingDeliberatelyRef.current = true;
+      bgHasUnsavedRef.current = false;
+      setShowBgUnsavedPrompt(false);
       setIsRepositioningBackground(false);
+      if (modalParam === 'background-position') {
+        closeModal();
+      }
     } catch (e) {
       console.error('Failed to save background position:', e);
     } finally {
@@ -492,7 +586,7 @@ export const CustomizePage: React.FC = () => {
             position: 'fixed',
             inset: 0,
             backgroundImage: `url(${getVisibleBackgroundUrl(profile)})`,
-            backgroundPosition: profile.background_position || 'center',
+            backgroundPosition: resolveResponsivePosition(profile?.background_position, isNarrowViewport),
             backgroundSize: 'cover',
             backgroundRepeat: 'no-repeat',
             backgroundAttachment: 'fixed',
@@ -518,7 +612,7 @@ export const CustomizePage: React.FC = () => {
       {profile && (
         <div
           ref={headerPreviewRef}
-          className="glass-card profile-header-card"
+          className={`glass-card profile-header-card${isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? ' mobile-preview-mode' : ''}`}
           style={{
             position: 'relative',
             display: 'flex',
@@ -530,8 +624,8 @@ export const CustomizePage: React.FC = () => {
             overflow: 'hidden',
             minHeight: '220px',
             width: '100%',
-            maxWidth: isRepositioningBanner && bannerPreviewDevice === 'mobile' ? '390px' : '100%',
-            margin: isRepositioningBanner && bannerPreviewDevice === 'mobile' ? '0 auto' : undefined,
+            maxWidth: isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? '540px' : '100%',
+            margin: isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? '0 auto' : undefined,
             transition: 'max-width 0.25s ease',
             border: profile.is_pro && profile.banner_url 
               ? (isLight ? '1px solid rgba(0, 0, 0, 0.1)' : '1px solid rgba(255, 255, 255, 0.12)') 
@@ -551,7 +645,9 @@ export const CustomizePage: React.FC = () => {
                   position: 'absolute',
                   inset: 0,
                   backgroundImage: `url(${profile.banner_url})`,
-                  backgroundPosition: profile.banner_position || 'center',
+                  backgroundPosition: isRepositioningBanner
+                    ? activeDraftBannerPosition
+                    : resolveResponsivePosition(profile.banner_position, isNarrowViewport),
                   backgroundSize: 'cover',
                   backgroundRepeat: 'no-repeat',
                   zIndex: 0,
@@ -571,23 +667,26 @@ export const CustomizePage: React.FC = () => {
               {isRepositioningBanner && (
                 <ProfileBannerRepositionOverlay
                   imageUrl={profile.banner_url}
-                  initialPosition={profile.banner_position}
+                  position={activeDraftBannerPosition}
                   targetBgRef={bannerBgLayerRef}
                   previewDevice={bannerPreviewDevice}
-                  onPreviewDeviceChange={setBannerPreviewDevice}
+                  showGuides={showBannerGuides}
+                  isNarrowViewport={isNarrowViewport}
                   language={language}
-                  isSaving={isSavingArtworkPosition}
-                  onSave={handleSaveBannerPosition}
-                  onCancel={() => {
-                    setIsRepositioningBanner(false);
-                    setBannerPreviewDevice('desktop');
-                  }}
+                  onCommitPosition={(nextPos) =>
+                    setDraftBannerPositions((prev) => ({
+                      ...prev,
+                      [bannerPreviewDevice]: nextPos,
+                    }))
+                  }
+                  onCancel={cancelBannerReposition}
                 />
               )}
             </>
           )}
 
           {/* Button to go back to Profile */}
+          {!isRepositioningBanner && (
           <button
             onClick={() => navigate('/profile')}
             className="btn-secondary"
@@ -616,6 +715,7 @@ export const CustomizePage: React.FC = () => {
             <ArrowLeft size={16} />
             <span>{isEs ? 'Ver Perfil' : 'View Profile'}</span>
           </button>
+          )}
 
           {/* Top user row on mobile / Left avatar on desktop */}
           <div className="profile-header-top-row" style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', width: '100%', position: 'relative', zIndex: 2 }}>
@@ -848,6 +948,36 @@ export const CustomizePage: React.FC = () => {
         </div>
       )}
 
+      {profile && isRepositioningBanner && profile.is_pro && profile.banner_url && (
+        <div style={{ marginTop: '-1.5rem' }}>
+          <ProfileBannerRepositionToolbar
+            position={activeDraftBannerPosition}
+            previewDevice={bannerPreviewDevice}
+            onPreviewDeviceChange={setBannerPreviewDevice}
+            showGuides={showBannerGuides}
+            onToggleGuides={() => setShowBannerGuides((v) => !v)}
+            isNarrowViewport={isNarrowViewport}
+            language={language}
+            isSaving={isSavingArtworkPosition}
+            onReset={() => {
+              setDraftBannerPositions((prev) => ({
+                ...prev,
+                [bannerPreviewDevice]: '50% 50%',
+              }));
+              if (bannerBgLayerRef.current) {
+                bannerBgLayerRef.current.style.backgroundPosition = '50% 50%';
+              }
+            }}
+            onCancel={cancelBannerReposition}
+            onSave={() =>
+              handleSaveBannerPosition(
+                serializeResponsivePosition(draftBannerPositions.desktop, draftBannerPositions.mobile)
+              )
+            }
+          />
+        </div>
+      )}
+
       {/* ================= SECCIONES DE PERSONALIZACIÓN ================= */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
 
@@ -1001,8 +1131,7 @@ export const CustomizePage: React.FC = () => {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setIsRepositioningBanner(true);
-                      headerPreviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      startBannerReposition();
                     }}
                     title={isEs ? 'Encuadrar portada' : 'Reposition banner'}
                     aria-label={isEs ? 'Encuadrar portada' : 'Reposition banner'}
@@ -1113,7 +1242,7 @@ export const CustomizePage: React.FC = () => {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setIsRepositioningBackground(true);
+                      openModal('background-position');
                     }}
                     title={isEs ? 'Encuadrar fondo' : 'Reposition background'}
                     aria-label={isEs ? 'Encuadrar fondo' : 'Reposition background'}
@@ -1764,11 +1893,19 @@ export const CustomizePage: React.FC = () => {
           isOpen={isRepositioningBackground}
           imageUrl={getVisibleBackgroundUrl(profile)!}
           initialPosition={profile?.background_position}
+          panelsRef={headerPreviewRef}
           language={language}
           isLight={isLight}
           isSaving={isSavingArtworkPosition}
+          showUnsavedPrompt={showBgUnsavedPrompt}
+          onDirtyChange={(dirty) => {
+            bgHasUnsavedRef.current = dirty;
+          }}
+          onRequestClose={requestCloseBackgroundReposition}
+          onCancelPrompt={() => setShowBgUnsavedPrompt(false)}
+          onDiscard={discardBackgroundReposition}
           onSave={handleSaveBackgroundPosition}
-          onClose={() => setIsRepositioningBackground(false)}
+          onClose={discardBackgroundReposition}
         />
       )}
 

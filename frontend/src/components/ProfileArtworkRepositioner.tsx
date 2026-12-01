@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Eye, EyeOff, Monitor, Move, RotateCcw, Smartphone, X } from 'lucide-react';
+import { parseResponsivePosition, serializeResponsivePosition } from '../utils/artworkPosition';
 
 const parsePosition = (pos?: string | null): { x: number; y: number } => {
   if (!pos || typeof pos !== 'string') return { x: 50, y: 50 };
@@ -51,38 +52,36 @@ const useImageNaturalSize = (src?: string | null) => {
 
 interface ProfileBannerRepositionOverlayProps {
   imageUrl: string;
-  initialPosition?: string | null;
+  position: string;
   targetBgRef: React.RefObject<HTMLDivElement | null>;
   previewDevice: 'desktop' | 'mobile';
-  onPreviewDeviceChange: (device: 'desktop' | 'mobile') => void;
+  showGuides: boolean;
+  isNarrowViewport: boolean;
   language: string;
   accentColor?: string;
-  isSaving?: boolean;
-  onSave: (position: string) => void;
+  onCommitPosition: (position: string) => void;
   onCancel: () => void;
 }
 
 export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOverlayProps> = ({
   imageUrl,
-  initialPosition,
+  position,
   targetBgRef,
   previewDevice,
-  onPreviewDeviceChange,
+  showGuides,
+  isNarrowViewport,
   language,
   accentColor = '#8b5cf6',
-  isSaving = false,
-  onSave,
+  onCommitPosition,
   onCancel,
 }) => {
   const isEs = language === 'es';
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const naturalSizeRef = useImageNaturalSize(imageUrl);
-  const initialParsed = parsePosition(initialPosition);
-  const initialFormatted = formatPosition(initialParsed.x, initialParsed.y);
-  const livePosRef = useRef<string>(initialFormatted);
-  const [committedPos, setCommittedPos] = useState<string>(initialFormatted);
+  const parsed = parsePosition(position);
+  const formatted = formatPosition(parsed.x, parsed.y);
+  const livePosRef = useRef<string>(formatted);
   const [isDragging, setIsDragging] = useState(false);
-  const [showGuides, setShowGuides] = useState(true);
 
   const dragStateRef = useRef<{
     pointerId: number;
@@ -94,21 +93,22 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
     overflowY: number;
   } | null>(null);
 
-  const parsedCurrent = parsePosition(committedPos);
-  const isCentered = Math.abs(parsedCurrent.x - 50) < 0.2 && Math.abs(parsedCurrent.y - 50) < 0.2;
+  useEffect(() => {
+    livePosRef.current = formatted;
+    if (targetBgRef.current && !dragStateRef.current) {
+      targetBgRef.current.style.backgroundPosition = formatted;
+    }
+  }, [formatted, targetBgRef]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (targetBgRef.current) {
-          targetBgRef.current.style.backgroundPosition = initialFormatted;
-        }
         onCancel();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [initialFormatted, onCancel, targetBgRef]);
+  }, [onCancel]);
 
   const applyPosition = (pos: string) => {
     livePosRef.current = pos;
@@ -187,7 +187,7 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
     } catch {
       // ignore
     }
-    setCommittedPos(livePosRef.current);
+    onCommitPosition(livePosRef.current);
   };
 
   return (
@@ -206,15 +206,10 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
         cursor: isDragging ? 'grabbing' : 'grab',
         borderRadius: 'inherit',
         boxShadow: `inset 0 0 0 2px ${accentColor}`,
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        padding: '0.75rem',
       }}
     >
-      {/* Safe-Zone Device Guides */}
-      {showGuides && (
+      {/* Safe-Zone Device Guides (cleanly shown without blocking buttons) */}
+      {showGuides && !isNarrowViewport && (
         <div
           style={{
             position: 'absolute',
@@ -224,12 +219,11 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
             borderRadius: 'inherit',
           }}
         >
-          {/* Outer frame label */}
           <div
             style={{
               position: 'absolute',
               inset: '6px',
-              border: '1.5px dashed rgba(255, 255, 255, 0.45)',
+              border: '1.5px dashed rgba(255, 255, 255, 0.4)',
               borderRadius: '14px',
             }}
           >
@@ -240,7 +234,6 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
                 left: '10px',
                 fontSize: '0.68rem',
                 fontWeight: 700,
-                letterSpacing: '0.03em',
                 color: '#f8fafc',
                 background: 'rgba(15, 23, 42, 0.72)',
                 padding: '0.15rem 0.45rem',
@@ -255,7 +248,6 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
             </span>
           </div>
 
-          {/* Inner Mobile safe-zone box when viewing in Desktop width */}
           {previewDevice === 'desktop' && (
             <div
               style={{
@@ -264,10 +256,12 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
                 bottom: '6px',
                 left: '50%',
                 transform: 'translateX(-50%)',
-                width: 'min(390px, 46%)',
+                height: 'calc(100% - 12px)',
+                aspectRatio: '2.25 / 1',
+                maxWidth: '58%',
                 border: `2px dashed ${accentColor}`,
                 borderRadius: '12px',
-                background: 'rgba(139, 92, 246, 0.06)',
+                background: 'rgba(139, 92, 246, 0.05)',
               }}
             >
               <span
@@ -293,131 +287,167 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
           )}
         </div>
       )}
+    </div>
+  );
+};
 
-      {/* Top instruction pill */}
+interface ProfileBannerRepositionToolbarProps {
+  position: string;
+  previewDevice: 'desktop' | 'mobile';
+  onPreviewDeviceChange: (device: 'desktop' | 'mobile') => void;
+  showGuides: boolean;
+  onToggleGuides: () => void;
+  isNarrowViewport: boolean;
+  language: string;
+  accentColor?: string;
+  isSaving?: boolean;
+  onReset: () => void;
+  onCancel: () => void;
+  onSave: () => void;
+}
+
+export const ProfileBannerRepositionToolbar: React.FC<ProfileBannerRepositionToolbarProps> = ({
+  position,
+  previewDevice,
+  onPreviewDeviceChange,
+  showGuides,
+  onToggleGuides,
+  isNarrowViewport,
+  language,
+  accentColor = '#8b5cf6',
+  isSaving = false,
+  onReset,
+  onCancel,
+  onSave,
+}) => {
+  const isEs = language === 'es';
+  const parsed = parsePosition(position);
+  const isCentered = Math.abs(parsed.x - 50) < 0.2 && Math.abs(parsed.y - 50) < 0.2;
+
+  return (
+    <div
+      className="glass-card"
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '0.65rem',
+        padding: '0.75rem 1rem',
+        borderRadius: '14px',
+        border: `1px solid ${accentColor}`,
+        background: 'var(--bg-secondary)',
+      }}
+    >
       <div
         style={{
-          position: 'relative',
-          zIndex: 2,
-          pointerEvents: 'none',
           display: 'inline-flex',
           alignItems: 'center',
-          gap: '0.4rem',
-          padding: '0.35rem 0.8rem',
-          borderRadius: '999px',
-          background: 'rgba(15, 23, 42, 0.84)',
-          border: '1px solid rgba(255, 255, 255, 0.2)',
-          backdropFilter: 'blur(6px)',
-          color: '#f8fafc',
-          fontSize: '0.8rem',
+          gap: '0.45rem',
+          color: 'var(--text-primary)',
+          fontSize: '0.84rem',
           fontWeight: 600,
-          boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
         }}
       >
-        <Move size={14} />
-        <span>{isEs ? 'Arrastra para encuadrar la portada' : 'Drag to reposition banner'}</span>
+        <Move size={15} color={accentColor} />
+        <span>
+          {isEs ? 'Arrastra la portada arriba para encuadrarla' : 'Drag the banner above to reposition'}
+        </span>
       </div>
 
-      {/* Bottom controls */}
       <div
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
         style={{
-          position: 'relative',
-          zIndex: 2,
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'center',
           flexWrap: 'wrap',
           gap: '0.5rem',
+          marginLeft: 'auto',
         }}
       >
-        {/* Desktop / Mobile preview switch */}
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            borderRadius: '10px',
-            overflow: 'hidden',
-            border: '1px solid rgba(255, 255, 255, 0.22)',
-            background: 'rgba(15, 23, 42, 0.88)',
-            backdropFilter: 'blur(6px)',
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => onPreviewDeviceChange('desktop')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.3rem',
-              minHeight: '38px',
-              padding: '0.45rem 0.75rem',
-              border: 'none',
-              background: previewDevice === 'desktop' ? accentColor : 'transparent',
-              color: '#ffffff',
-              fontSize: '0.82rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            <Monitor size={14} />
-            Desktop
-          </button>
-          <button
-            type="button"
-            onClick={() => onPreviewDeviceChange('mobile')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.3rem',
-              minHeight: '38px',
-              padding: '0.45rem 0.75rem',
-              border: 'none',
-              borderLeft: '1px solid rgba(255, 255, 255, 0.16)',
-              background: previewDevice === 'mobile' ? accentColor : 'transparent',
-              color: '#ffffff',
-              fontSize: '0.82rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            <Smartphone size={14} />
-            {isEs ? 'Móvil' : 'Mobile'}
-          </button>
-        </div>
+        {!isNarrowViewport && (
+          <>
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                borderRadius: '10px',
+                overflow: 'hidden',
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-tertiary)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => onPreviewDeviceChange('desktop')}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  minHeight: '38px',
+                  padding: '0.45rem 0.75rem',
+                  border: 'none',
+                  background: previewDevice === 'desktop' ? accentColor : 'transparent',
+                  color: previewDevice === 'desktop' ? '#ffffff' : 'var(--text-primary)',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <Monitor size={14} />
+                Desktop
+              </button>
+              <button
+                type="button"
+                onClick={() => onPreviewDeviceChange('mobile')}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  minHeight: '38px',
+                  padding: '0.45rem 0.75rem',
+                  border: 'none',
+                  borderLeft: '1px solid var(--border-color)',
+                  background: previewDevice === 'mobile' ? accentColor : 'transparent',
+                  color: previewDevice === 'mobile' ? '#ffffff' : 'var(--text-primary)',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <Smartphone size={14} />
+                {isEs ? 'Móvil' : 'Mobile'}
+              </button>
+            </div>
 
-        <button
-          type="button"
-          onClick={() => setShowGuides((v) => !v)}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.35rem',
-            minHeight: '38px',
-            padding: '0.45rem 0.85rem',
-            borderRadius: '10px',
-            border: '1px solid rgba(255, 255, 255, 0.22)',
-            background: 'rgba(15, 23, 42, 0.88)',
-            backdropFilter: 'blur(6px)',
-            color: '#f1f5f9',
-            fontSize: '0.84rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
-        >
-          {showGuides ? <EyeOff size={15} /> : <Eye size={15} />}
-          {isEs ? 'Guías' : 'Guides'}
-        </button>
+            <button
+              type="button"
+              onClick={onToggleGuides}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.35rem',
+                minHeight: '38px',
+                padding: '0.45rem 0.85rem',
+                borderRadius: '10px',
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-tertiary)',
+                color: 'var(--text-primary)',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {showGuides ? <EyeOff size={15} /> : <Eye size={15} />}
+              {isEs ? 'Guías' : 'Guides'}
+            </button>
+          </>
+        )}
 
         {!isCentered && (
           <button
             type="button"
-            onClick={() => {
-              applyPosition('50% 50%');
-              setCommittedPos('50% 50%');
-            }}
+            onClick={onReset}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -426,10 +456,9 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
               minHeight: '38px',
               padding: '0.45rem 0.95rem',
               borderRadius: '10px',
-              border: '1px solid rgba(255, 255, 255, 0.22)',
-              background: 'rgba(15, 23, 42, 0.88)',
-              backdropFilter: 'blur(6px)',
-              color: '#f1f5f9',
+              border: '1px solid var(--border-color)',
+              background: 'var(--bg-tertiary)',
+              color: 'var(--text-primary)',
               fontSize: '0.86rem',
               fontWeight: 600,
               cursor: 'pointer',
@@ -442,10 +471,7 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
 
         <button
           type="button"
-          onClick={() => {
-            applyPosition(initialFormatted);
-            onCancel();
-          }}
+          onClick={onCancel}
           disabled={isSaving}
           style={{
             display: 'inline-flex',
@@ -455,10 +481,9 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
             minHeight: '38px',
             padding: '0.45rem 0.95rem',
             borderRadius: '10px',
-            border: '1px solid rgba(255, 255, 255, 0.22)',
-            background: 'rgba(15, 23, 42, 0.88)',
-            backdropFilter: 'blur(6px)',
-            color: '#cbd5e1',
+            border: '1px solid var(--border-color)',
+            background: 'var(--bg-tertiary)',
+            color: 'var(--text-secondary)',
             fontSize: '0.86rem',
             fontWeight: 600,
             cursor: 'pointer',
@@ -470,7 +495,7 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
 
         <button
           type="button"
-          onClick={() => onSave(livePosRef.current)}
+          onClick={onSave}
           disabled={isSaving}
           style={{
             display: 'inline-flex',
@@ -478,15 +503,14 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
             justifyContent: 'center',
             gap: '0.4rem',
             minHeight: '38px',
-            padding: '0.45rem 1.15rem',
+            padding: '0.45rem 1.2rem',
             borderRadius: '10px',
-            border: '1px solid rgba(255, 255, 255, 0.25)',
+            border: 'none',
             background: accentColor,
             color: '#ffffff',
             fontSize: '0.88rem',
             fontWeight: 700,
             cursor: isSaving ? 'wait' : 'pointer',
-            boxShadow: '0 4px 14px rgba(0, 0, 0, 0.4)',
           }}
         >
           <Check size={16} />
@@ -501,10 +525,16 @@ interface ProfileBackgroundRepositionModalProps {
   isOpen: boolean;
   imageUrl: string;
   initialPosition?: string | null;
+  panelsRef?: React.RefObject<HTMLDivElement | null>;
   language: string;
   isLight: boolean;
   accentColor?: string;
   isSaving?: boolean;
+  showUnsavedPrompt?: boolean;
+  onDirtyChange?: (isDirty: boolean) => void;
+  onRequestClose?: () => void;
+  onCancelPrompt?: () => void;
+  onDiscard?: () => void;
   onSave: (position: string) => void;
   onClose: () => void;
 }
@@ -513,27 +543,47 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
   isOpen,
   imageUrl,
   initialPosition,
+  panelsRef,
   language,
   isLight,
   accentColor = '#8b5cf6',
   isSaving = false,
+  showUnsavedPrompt = false,
+  onDirtyChange,
+  onRequestClose,
+  onCancelPrompt,
+  onDiscard,
   onSave,
   onClose,
 }) => {
   const isEs = language === 'es';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const bgLayerRef = useRef<HTMLDivElement | null>(null);
+  const guidesContainerRef = useRef<HTMLDivElement | null>(null);
+  const mobileZoneRef = useRef<HTMLDivElement | null>(null);
   const naturalSizeRef = useImageNaturalSize(isOpen ? imageUrl : null);
 
-  const initialParsed = parsePosition(initialPosition);
-  const initialFormatted = formatPosition(initialParsed.x, initialParsed.y);
-  const livePosRef = useRef<string>(initialFormatted);
-  const [committedPos, setCommittedPos] = useState<string>(initialFormatted);
-  const [isDragging, setIsDragging] = useState(false);
-  const [showGuides, setShowGuides] = useState(true);
   const [isPortraitViewport, setIsPortraitViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false
   );
+  const [isMobileLayout, setIsMobileLayout] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
+  );
+  const initialDevices = parseResponsivePosition(initialPosition);
+  const activeDeviceKey: 'desktop' | 'mobile' = isMobileLayout ? 'mobile' : 'desktop';
+  const initialParsed = parsePosition(initialDevices[activeDeviceKey]);
+  const initialFormatted = formatPosition(initialParsed.x, initialParsed.y);
+  const initialMobileParsed = parsePosition(initialDevices.mobile);
+  const initialMobileX = initialMobileParsed.x;
+  const initialMobileY = initialMobileParsed.y;
+  const livePosRef = useRef<string>(initialFormatted);
+  const [committedPos, setCommittedPos] = useState<string>(initialFormatted);
+  const mobileZoneLiveXRef = useRef<number>(initialMobileX);
+  const [mobileZoneX, setMobileZoneX] = useState<number>(initialMobileX);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isDraggingMobileZone, setIsDraggingMobileZone] = useState(false);
+  const [showGuides, setShowGuides] = useState(true);
+  const [measuredPanelsRect, setMeasuredPanelsRect] = useState<{ left: number; width: number } | null>(null);
 
   const dragStateRef = useRef<{
     pointerId: number;
@@ -545,18 +595,57 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
     overflowY: number;
   } | null>(null);
 
+  const mobileZoneDragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startX: number;
+    maxTravel: number;
+  } | null>(null);
+
+  const onRequestCloseRef = useRef(onRequestClose);
+  const onCloseRef = useRef(onClose);
+  const onDirtyChangeRef = useRef(onDirtyChange);
+  onRequestCloseRef.current = onRequestClose;
+  onCloseRef.current = onClose;
+  onDirtyChangeRef.current = onDirtyChange;
+
   useEffect(() => {
     if (!isOpen) return;
     livePosRef.current = initialFormatted;
     setCommittedPos(initialFormatted);
+    mobileZoneLiveXRef.current = initialMobileX;
+    setMobileZoneX(initialMobileX);
+    onDirtyChangeRef.current?.(false);
+  }, [isOpen, initialFormatted, initialMobileX]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const measurePanels = () => {
+      const el = panelsRef?.current;
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0) {
+          setMeasuredPanelsRect({ left: rect.left, width: rect.width });
+          return;
+        }
+      }
+      setMeasuredPanelsRect(null);
+    };
+    measurePanels();
+
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const handleResize = () => {
       setIsPortraitViewport(window.innerHeight > window.innerWidth);
+      setIsMobileLayout(window.innerWidth <= 768);
+      measurePanels();
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (onRequestCloseRef.current) onRequestCloseRef.current();
+        else onCloseRef.current();
+      }
     };
     window.addEventListener('resize', handleResize);
     window.addEventListener('keydown', handleKeyDown);
@@ -565,17 +654,126 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, initialFormatted, onClose]);
+  }, [isOpen, panelsRef]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const isMobileZoneDirty = !isMobileLayout && Math.abs(mobileZoneX - initialMobileX) >= 0.2;
+    const isDirty = committedPos !== initialFormatted || isMobileZoneDirty;
+    onDirtyChangeRef.current?.(isDirty);
+  }, [isOpen, committedPos, initialFormatted, isMobileLayout, mobileZoneX, initialMobileX]);
 
   if (!isOpen) return null;
 
   const parsedCurrent = parsePosition(committedPos);
-  const isCentered = Math.abs(parsedCurrent.x - 50) < 0.2 && Math.abs(parsedCurrent.y - 50) < 0.2;
+  const isCentered =
+    Math.abs(parsedCurrent.x - 50) < 0.2 &&
+    Math.abs(parsedCurrent.y - 50) < 0.2 &&
+    (isMobileLayout || Math.abs(mobileZoneX - 50) < 0.2);
+
+  const buildSerializedSavePosition = () => {
+    if (isMobileLayout) {
+      return serializeResponsivePosition(initialDevices.desktop, livePosRef.current);
+    }
+    const nextMobile = formatPosition(mobileZoneLiveXRef.current, initialMobileY);
+    return serializeResponsivePosition(livePosRef.current, nextMobile);
+  };
+
+  const computeMobileBoxMetrics = (desktopPosStr: string) => {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
+    const { width: nw, height: nh } = naturalSizeRef.current;
+    const desktopParsed = parsePosition(desktopPosStr);
+
+    let rw = vw;
+    let imgLeft = 0;
+    if (nw > 0 && nh > 0) {
+      const scale = Math.max(vw / nw, vh / nh);
+      rw = nw * scale;
+      const overflowX = Math.max(0, rw - vw);
+      imgLeft = -(overflowX * desktopParsed.x) / 100;
+    }
+
+    const boxHeight = Math.max(120, vh - 28);
+    const boxWidth = Math.min(vw * 0.88, boxHeight * (9 / 20));
+    const travel = Math.max(1, rw - boxWidth);
+    return { vw, vh, rw, imgLeft, boxWidth, boxHeight, travel };
+  };
+
+  const getMobileBoxLeftPx = (mX: number, desktopPosStr: string) => {
+    const { imgLeft, travel } = computeMobileBoxMetrics(desktopPosStr);
+    return imgLeft + (mX / 100) * travel;
+  };
+
+  const applyMobileZoneX = (x: number, desktopPosStr: string = livePosRef.current) => {
+    const clamped = Math.round(Math.max(0, Math.min(100, x)) * 10) / 10;
+    mobileZoneLiveXRef.current = clamped;
+    if (mobileZoneRef.current) {
+      const leftPx = getMobileBoxLeftPx(clamped, desktopPosStr);
+      mobileZoneRef.current.style.left = `${leftPx}px`;
+    }
+  };
+
+  const handleMobileZonePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.stopPropagation();
+    const { travel } = computeMobileBoxMetrics(livePosRef.current);
+
+    mobileZoneDragRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startX: mobileZoneLiveXRef.current,
+      maxTravel: travel,
+    };
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    setIsDraggingMobileZone(true);
+    e.preventDefault();
+  };
+
+  const handleMobileZonePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = mobileZoneDragRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const dx = e.clientX - state.startClientX;
+    const rawNextX = state.startX + (dx / state.maxTravel) * 100;
+    // Keep box within visible area to the right of the 250px sidebar on desktop
+    const { vw, imgLeft, boxWidth, travel } = computeMobileBoxMetrics(livePosRef.current);
+    const minLeftPx = isMobileLayout ? 0 : 250;
+    const maxLeftPx = Math.max(minLeftPx, vw - boxWidth);
+    const minX = Math.max(0, ((minLeftPx - imgLeft) / travel) * 100);
+    const maxX = Math.min(100, ((maxLeftPx - imgLeft) / travel) * 100);
+    const boundedX = Math.max(minX, Math.min(maxX, rawNextX));
+    applyMobileZoneX(boundedX);
+  };
+
+  const endMobileZoneDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = mobileZoneDragRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    mobileZoneDragRef.current = null;
+    setIsDraggingMobileZone(false);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    setMobileZoneX(mobileZoneLiveXRef.current);
+  };
 
   const applyPosition = (pos: string) => {
     livePosRef.current = pos;
     if (bgLayerRef.current) {
       bgLayerRef.current.style.backgroundPosition = pos;
+    }
+    if (!isMobileLayout && mobileZoneRef.current) {
+      mobileZoneRef.current.style.left = `${getMobileBoxLeftPx(mobileZoneLiveXRef.current, pos)}px`;
     }
   };
 
@@ -662,7 +860,7 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 10000,
+        zIndex: 80,
         touchAction: 'none',
         userSelect: 'none',
         cursor: isDragging ? 'grabbing' : 'grab',
@@ -670,7 +868,10 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
         flexDirection: 'column',
         justifyContent: 'space-between',
         alignItems: 'center',
-        padding: '1.25rem',
+        paddingTop: isMobileLayout ? 'calc(56px + env(safe-area-inset-top, 0px) + 14px)' : '1.25rem',
+        paddingBottom: isMobileLayout ? 'calc(60px + env(safe-area-inset-bottom, 0px) + 14px)' : '1.25rem',
+        paddingLeft: isMobileLayout ? '1rem' : 'calc(250px + 1.25rem)',
+        paddingRight: '1.25rem',
         background: isLight ? '#f1f5f9' : '#090d16',
       }}
     >
@@ -684,6 +885,7 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
           backgroundPosition: committedPos,
           backgroundSize: 'cover',
           backgroundRepeat: 'no-repeat',
+          backgroundAttachment: 'fixed',
           pointerEvents: 'none',
         }}
       >
@@ -701,9 +903,13 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
       {/* Desktop & Mobile Safe-Zone Guides */}
       {showGuides && (
         <div
+          ref={guidesContainerRef}
           style={{
             position: 'absolute',
-            inset: 0,
+            top: isMobileLayout ? 'calc(56px + env(safe-area-inset-top, 0px))' : 0,
+            bottom: isMobileLayout ? 'calc(60px + env(safe-area-inset-bottom, 0px))' : 0,
+            left: isMobileLayout ? 0 : '250px',
+            right: 0,
             pointerEvents: 'none',
             display: 'flex',
             alignItems: 'center',
@@ -742,39 +948,158 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
             </span>
           </div>
 
+          {/* Profile Panels Coverage Guide (measured directly from real profile card layout) */}
+          <div
+            style={{
+              position: 'fixed',
+              top: isMobileLayout ? 'calc(56px + env(safe-area-inset-top, 0px) + 16px)' : '28px',
+              bottom: isMobileLayout ? 'calc(60px + env(safe-area-inset-bottom, 0px) + 16px)' : '28px',
+              left: measuredPanelsRect ? `${measuredPanelsRect.left}px` : '50%',
+              transform: measuredPanelsRect ? undefined : 'translateX(-50%)',
+              width: measuredPanelsRect
+                ? `${measuredPanelsRect.width}px`
+                : (isMobileLayout ? 'calc(100% - 2rem)' : 'min(1168px, calc(100% - 250px - 5rem))'),
+              border: '1.5px dashed rgba(255, 255, 255, 0.28)',
+              borderRadius: '18px',
+              background: isLight ? 'rgba(241, 245, 249, 0.18)' : 'rgba(9, 13, 22, 0.26)',
+              pointerEvents: 'none',
+            }}
+          >
+            <span
+              style={{
+                position: 'absolute',
+                bottom: '10px',
+                left: '12px',
+                fontSize: '0.7rem',
+                fontWeight: 600,
+                color: 'rgba(248, 250, 252, 0.85)',
+                background: 'rgba(15, 23, 42, 0.72)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                padding: '0.18rem 0.5rem',
+                borderRadius: '7px',
+              }}
+            >
+              {isEs ? 'Área de paneles del perfil' : 'Profile panels area'}
+            </span>
+          </div>
+
           {/* Inner complementary device frame */}
           {!isPortraitViewport ? (
             <div
               style={{
-                position: 'relative',
-                height: 'calc(100% - 28px)',
-                aspectRatio: '9 / 16',
-                maxWidth: '88vw',
-                border: `2px dashed ${accentColor}`,
-                borderRadius: '22px',
-                background: 'rgba(139, 92, 246, 0.05)',
-                boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.25)',
+                position: 'fixed',
+                top: '14px',
+                bottom: '14px',
+                left: 0,
+                right: 0,
+                pointerEvents: 'none',
               }}
             >
-              <span
+              <div
+                ref={mobileZoneRef}
+                onPointerDown={handleMobileZonePointerDown}
+                onPointerMove={handleMobileZonePointerMove}
+                onPointerUp={endMobileZoneDrag}
+                onPointerCancel={endMobileZoneDrag}
                 style={{
                   position: 'absolute',
-                  top: '10px',
-                  right: '10px',
-                  fontSize: '0.74rem',
-                  fontWeight: 700,
-                  color: '#ffffff',
-                  background: accentColor,
-                  padding: '0.2rem 0.55rem',
-                  borderRadius: '8px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.3rem',
+                  top: 0,
+                  bottom: 0,
+                  left: `${getMobileBoxLeftPx(mobileZoneX, committedPos)}px`,
+                  height: '100%',
+                  aspectRatio: '9 / 20',
+                  maxWidth: '88vw',
+                  border: `2px dashed ${accentColor}`,
+                  borderRadius: '26px',
+                  background: 'rgba(139, 92, 246, 0.06)',
+                  boxShadow: isDraggingMobileZone
+                    ? `0 0 0 2px ${accentColor}, 0 0 24px rgba(139, 92, 246, 0.35)`
+                    : '0 0 0 1px rgba(0, 0, 0, 0.25)',
+                  overflow: 'hidden',
+                  pointerEvents: 'auto',
+                  touchAction: 'none',
+                  cursor: isDraggingMobileZone ? 'grabbing' : 'ew-resize',
                 }}
               >
-                <Smartphone size={13} />
-                {isEs ? 'Zona móvil (9:16)' : 'Mobile zone (9:16)'}
-              </span>
+                {/* Mobile Header zone (~56px of 844px ≈ 6.8%) */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: '6.8%',
+                    borderBottom: '1.5px dashed rgba(255, 255, 255, 0.45)',
+                    background: 'rgba(15, 23, 42, 0.28)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '0.64rem',
+                      fontWeight: 600,
+                      letterSpacing: '0.02em',
+                      color: 'rgba(248, 250, 252, 0.82)',
+                    }}
+                  >
+                    {isEs ? 'Barra superior' : 'Top bar'}
+                  </span>
+                </div>
+
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: 'calc(6.8% + 8px)',
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    whiteSpace: 'nowrap',
+                    fontSize: '0.7rem',
+                    fontWeight: 700,
+                    color: '#ffffff',
+                    background: accentColor,
+                    padding: '0.2rem 0.55rem',
+                    borderRadius: '8px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.28rem',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <Smartphone size={12} />
+                  {isEs ? 'Móvil (9:20) · Arrastra' : 'Mobile (9:20) · Drag'}
+                </span>
+
+                {/* Mobile Bottom Navbar zone (~60px of 844px ≈ 7.2%) */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    height: '7.2%',
+                    borderTop: '1.5px dashed rgba(255, 255, 255, 0.45)',
+                    background: 'rgba(15, 23, 42, 0.28)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '0.64rem',
+                      fontWeight: 600,
+                      letterSpacing: '0.02em',
+                      color: 'rgba(248, 250, 252, 0.82)',
+                    }}
+                  >
+                    {isEs ? 'Barra inferior' : 'Bottom bar'}
+                  </span>
+                </div>
+              </div>
             </div>
           ) : (
             <div
@@ -885,6 +1210,8 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
             onClick={() => {
               applyPosition('50% 50%');
               setCommittedPos('50% 50%');
+              applyMobileZoneX(50);
+              setMobileZoneX(50);
             }}
             style={{
               display: 'inline-flex',
@@ -909,7 +1236,10 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
 
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => {
+            if (onRequestClose) onRequestClose();
+            else onClose();
+          }}
           disabled={isSaving}
           style={{
             display: 'inline-flex',
@@ -933,7 +1263,7 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
 
         <button
           type="button"
-          onClick={() => onSave(livePosRef.current)}
+          onClick={() => onSave(buildSerializedSavePosition())}
           disabled={isSaving}
           style={{
             display: 'inline-flex',
@@ -956,6 +1286,113 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
           {isSaving ? (isEs ? 'Guardando...' : 'Saving...') : (isEs ? 'Listo' : 'Done')}
         </button>
       </div>
+
+      {/* Unsaved changes confirmation dialog */}
+      {showUnsavedPrompt && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onCancelPrompt?.();
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10050,
+            background: 'rgba(0, 0, 0, 0.65)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+            cursor: 'default',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '400px',
+              borderRadius: '16px',
+              background: isLight ? '#ffffff' : '#111827',
+              border: isLight ? '1px solid rgba(15, 23, 42, 0.12)' : '1px solid rgba(255, 255, 255, 0.14)',
+              padding: '1.35rem',
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.5)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.9rem',
+            }}
+          >
+            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: isLight ? '#0f172a' : '#f8fafc' }}>
+              {isEs ? '¿Guardar los cambios?' : 'Save changes?'}
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.9rem', lineHeight: 1.45, color: isLight ? '#475569' : '#94a3b8' }}>
+              {isEs
+                ? 'Cambiaste el encuadre del fondo. ¿Quieres guardar la nueva posición antes de salir?'
+                : 'You changed the background position. Do you want to save before leaving?'}
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.25rem' }}>
+              <button
+                type="button"
+                onClick={onCancelPrompt}
+                disabled={isSaving}
+                style={{
+                  minHeight: '38px',
+                  padding: '0.45rem 0.9rem',
+                  borderRadius: '10px',
+                  border: isLight ? '1px solid #cbd5e1' : '1px solid rgba(255, 255, 255, 0.16)',
+                  background: 'transparent',
+                  color: isLight ? '#334155' : '#cbd5e1',
+                  fontSize: '0.86rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {isEs ? 'Seguir editando' : 'Keep editing'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onDiscard) onDiscard();
+                  else onClose();
+                }}
+                disabled={isSaving}
+                style={{
+                  minHeight: '38px',
+                  padding: '0.45rem 0.95rem',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(239, 68, 68, 0.45)',
+                  background: 'rgba(239, 68, 68, 0.14)',
+                  color: '#ef4444',
+                  fontSize: '0.86rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {isEs ? 'Descartar' : 'Discard'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onSave(buildSerializedSavePosition())}
+                disabled={isSaving}
+                style={{
+                  minHeight: '38px',
+                  padding: '0.45rem 1.05rem',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: accentColor,
+                  color: '#ffffff',
+                  fontSize: '0.88rem',
+                  fontWeight: 700,
+                  cursor: isSaving ? 'wait' : 'pointer',
+                }}
+              >
+                {isSaving ? (isEs ? 'Guardando...' : 'Saving...') : (isEs ? 'Guardar y salir' : 'Save & exit')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>,
     document.body
   );

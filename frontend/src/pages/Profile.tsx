@@ -22,6 +22,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { PathdLoader } from '../components/PathdLoader';
 import { getOrderedCategories, getCategoryIcon } from '../utils/categoryOrder';
 import { getMaxFavoritesForCategory, hasPremiumBadge, getVisibleBannerUrl, getVisibleBackgroundUrl } from '../utils/planPermissions';
+import { resolveResponsivePosition } from '../utils/artworkPosition';
 import { useContinuousScroll } from '../hooks/useContinuousScroll';
 import { SwipeViewPager } from '../components/SwipeViewPager';
 
@@ -754,6 +755,15 @@ export const Profile: React.FC = () => {
   const mobileToastTimerRef = useRef<any>(null);
   const [mobileToastDragX, setMobileToastDragX] = useState(0);
   const [isMobileToastDragging, setIsMobileToastDragging] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsMobileViewport(window.innerWidth <= 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const mobileToastTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -4729,7 +4739,7 @@ export const Profile: React.FC = () => {
             position: 'fixed',
             inset: 0,
             backgroundImage: `url(${getVisibleBackgroundUrl(profile)})`,
-            backgroundPosition: profile?.background_position || 'center',
+            backgroundPosition: resolveResponsivePosition(profile?.background_position, isMobileViewport),
             backgroundSize: 'cover',
             backgroundRepeat: 'no-repeat',
             backgroundAttachment: 'fixed',
@@ -4783,7 +4793,7 @@ export const Profile: React.FC = () => {
                   position: 'absolute',
                   inset: 0,
                   backgroundImage: `url(${profile.banner_url})`,
-                  backgroundPosition: profile.banner_position || 'center',
+                  backgroundPosition: resolveResponsivePosition(profile.banner_position, isMobileViewport),
                   backgroundSize: 'cover',
                   backgroundRepeat: 'no-repeat',
                   zIndex: 0,
