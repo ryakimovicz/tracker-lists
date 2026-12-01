@@ -3149,7 +3149,7 @@ def bulk_toggle_season(
                             ItemProgress.user_id == current_user.id,
                             (
                                 (ItemProgress.list_item_id == item.id) |
-                                (ItemProgress.external_id.in_([ext_id, clean_ext, f"cv_issue_{clean_ext}", f"cv_{clean_ext}", f"tvm-ep-{clean_ext}"]))
+                                (ItemProgress.external_id.in_([ext_id, clean_ext, f"metron_issue_{clean_ext}", f"cv_issue_{clean_ext}", f"cv_{clean_ext}", f"tvm-ep-{clean_ext}"]))
                             )
                         ).first()
                         if progress:
@@ -3414,16 +3414,21 @@ def bulk_toggle_all_seasons(
         seen_ext_ids = set()
         
         for ep in episodes_list:
-            ep_id = ep.get('id')
+            ep_id = ep.get('external_id') or ep.get('id')
             if not ep_id:
                 continue
             raw_ep_str = str(ep_id)
-            if is_comic or raw_ep_str.startswith('cv_') or raw_ep_str.startswith('cv-'):
-                ext_id = raw_ep_str if raw_ep_str.startswith('cv_issue_') else f"cv_issue_{raw_ep_str.replace('cv_vol_', '').replace('cv_', '')}"
+            if is_comic or raw_ep_str.startswith('metron_') or raw_ep_str.startswith('cv_') or raw_ep_str.startswith('cv-'):
+                if raw_ep_str.startswith('metron_issue_') or raw_ep_str.startswith('cv_issue_'):
+                    ext_id = raw_ep_str
+                elif raw_ep_str.startswith('metron_'):
+                    ext_id = f"metron_issue_{raw_ep_str.replace('metron_', '')}"
+                else:
+                    ext_id = f"cv_issue_{raw_ep_str.replace('cv_vol_', '').replace('cv_', '')}"
                 media_item_type = ItemTypeEnum.COMIC
                 sec_name = "Volumen"
             else:
-                ext_id = f"tvm-ep-{ep_id}"
+                ext_id = raw_ep_str if raw_ep_str.startswith('tvm-ep-') else f"tvm-ep-{ep_id}"
                 media_item_type = ItemTypeEnum.SERIES
                 sec_name = f"Season {ep.get('season_number', 1)}"
 
@@ -3771,16 +3776,21 @@ def bulk_toggle_episodes(
         seen_ext_ids = set()
 
         for ep in episodes_list:
-            ep_id = ep.get('id')
+            ep_id = ep.get('external_id') or ep.get('id')
             if not ep_id:
                 continue
             raw_ep_str = str(ep_id)
-            if is_comic or raw_ep_str.startswith('cv_') or raw_ep_str.startswith('cv-'):
-                ext_id = raw_ep_str if raw_ep_str.startswith('cv_issue_') else f"cv_issue_{raw_ep_str.replace('cv_vol_', '').replace('cv_', '')}"
+            if is_comic or raw_ep_str.startswith('metron_') or raw_ep_str.startswith('cv_') or raw_ep_str.startswith('cv-'):
+                if raw_ep_str.startswith('metron_issue_') or raw_ep_str.startswith('cv_issue_'):
+                    ext_id = raw_ep_str
+                elif raw_ep_str.startswith('metron_'):
+                    ext_id = f"metron_issue_{raw_ep_str.replace('metron_', '')}"
+                else:
+                    ext_id = f"cv_issue_{raw_ep_str.replace('cv_vol_', '').replace('cv_', '')}"
                 media_item_type = ItemTypeEnum.COMIC
                 sec_name = "Volumen"
             else:
-                ext_id = f"tvm-ep-{ep_id}"
+                ext_id = raw_ep_str if raw_ep_str.startswith('tvm-ep-') else f"tvm-ep-{ep_id}"
                 media_item_type = ItemTypeEnum.SERIES
                 sec_name = f"Season {ep.get('season_number', 1)}"
 
@@ -3814,8 +3824,9 @@ def bulk_toggle_episodes(
 
         all_ext_variations = set(seen_ext_ids)
         for eid in seen_ext_ids:
-            clean = eid.replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
+            clean = eid.replace("metron_issue_", "").replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
             all_ext_variations.add(clean)
+            all_ext_variations.add(f"metron_issue_{clean}")
             all_ext_variations.add(f"cv_issue_{clean}")
             all_ext_variations.add(f"cv_{clean}")
             all_ext_variations.add(f"tvm-ep-{clean}")
@@ -3833,8 +3844,9 @@ def bulk_toggle_episodes(
         for p in user_progs:
             if p.external_id:
                 progs_by_ext[p.external_id] = p
-                clean_p_ext = p.external_id.replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
+                clean_p_ext = p.external_id.replace("metron_issue_", "").replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
                 progs_by_ext[clean_p_ext] = p
+                progs_by_ext[f"metron_issue_{clean_p_ext}"] = p
                 progs_by_ext[f"cv_issue_{clean_p_ext}"] = p
                 progs_by_ext[f"cv_{clean_p_ext}"] = p
                 progs_by_ext[f"tvm-ep-{clean_p_ext}"] = p
@@ -3843,7 +3855,7 @@ def bulk_toggle_episodes(
 
         newly_completed_units = []
         for ext_id, item, media_item_type in processed_eps:
-            clean_ext = ext_id.replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
+            clean_ext = ext_id.replace("metron_issue_", "").replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
             progress = progs_by_ext.get(ext_id) or progs_by_ext.get(clean_ext) or progs_by_item_id.get(item.id)
             media_type_str = (media_item_type.value if hasattr(media_item_type, 'value') else str(media_item_type)).lower()
             
@@ -3852,7 +3864,7 @@ def bulk_toggle_episodes(
                     ItemProgress.user_id == current_user.id,
                     (
                         (ItemProgress.list_item_id == item.id) |
-                        (ItemProgress.external_id.in_([ext_id, clean_ext, f"cv_issue_{clean_ext}", f"cv_{clean_ext}", f"tvm-ep-{clean_ext}"]))
+                        (ItemProgress.external_id.in_([ext_id, clean_ext, f"metron_issue_{clean_ext}", f"cv_issue_{clean_ext}", f"cv_{clean_ext}", f"tvm-ep-{clean_ext}"]))
                     )
                 ).first()
 
@@ -3883,7 +3895,7 @@ def bulk_toggle_episodes(
                             ItemProgress.user_id == current_user.id,
                             (
                                 (ItemProgress.list_item_id == item.id) |
-                                (ItemProgress.external_id.in_([ext_id, clean_ext, f"cv_issue_{clean_ext}", f"cv_{clean_ext}", f"tvm-ep-{clean_ext}"]))
+                                (ItemProgress.external_id.in_([ext_id, clean_ext, f"metron_issue_{clean_ext}", f"cv_issue_{clean_ext}", f"cv_{clean_ext}", f"tvm-ep-{clean_ext}"]))
                             )
                         ).first()
                         if progress:

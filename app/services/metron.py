@@ -679,14 +679,96 @@ class MetronService:
                 else:
                     break
 
-        # Sort chronologically by publication date, then numerically by issue number
-        def _issue_chronological_key(x: dict):
-            d = str(x.get("store_date") or x.get("cover_date") or "9999-12-31").strip()[:10]
-            if not d or d == "None":
-                d = "9999-12-31"
-            return (d, _parse_issue_num(x.get("number")))
+        # Hybrid sort:
+        # 1. Regular numbered issues (#0, #1, #2, ..., #10, #11, #12...) stay in strict
+        #    ascending numeric order (immune to wrong store_date typos in Metron).
+        # 2. Special / non-sequential issues (Annuals, Specials, One-Shots, #1/2, #-1,
+        #    #1000000, unnumbered extras) are interleaved chronologically by publication date
+        #    against the sanitized timeline of the regular issues.
+        _SPECIAL_RE = re.compile(
+            r'\b(annual|special|one[- ]?shot|preview|secret\s+files|giant[- ]?size|king[- ]?size|holiday|fcbd|free\s+comic\s+book\s+day|prologue|epilogue|rebirth|directors?\s+cut|ashcan)\b',
+            re.IGNORECASE,
+        )
+        _FRAC_RE = re.compile(r'(?:^|[\s#])(?:1/2|½)(?:\s|$|-)', re.IGNORECASE)
 
-        sorted_issues = sorted(raw_issues, key=_issue_chronological_key)
+        def _extract_date_str(x: dict) -> Optional[str]:
+            d = str(x.get("store_date") or x.get("cover_date") or "").strip()[:10]
+            if not d or d == "None" or len(d) < 8:
+                return None
+            return d
+
+        def _extract_strict_num(x: dict) -> Optional[float]:
+            raw_num = str(x.get("number") or "").strip()
+            if not raw_num:
+                return None
+            try:
+                return float(raw_num)
+            except Exception:
+                return None
+
+        def _is_special_issue(x: dict, strict_num: Optional[float]) -> bool:
+            label = f"{x.get('issue') or ''} {x.get('title') or ''} {x.get('number') or ''}"
+            if _SPECIAL_RE.search(label) or _FRAC_RE.search(label):
+                return True
+            if strict_num is None or strict_num < 0 or strict_num >= 100000:
+                return True
+            return False
+
+        regulars = []
+        specials = []
+        for orig_idx, itm in enumerate(raw_issues):
+            s_num = _extract_strict_num(itm)
+            d_str = _extract_date_str(itm)
+            if _is_special_issue(itm, s_num):
+                specials.append((itm, s_num, d_str, orig_idx))
+            else:
+                regulars.append((itm, s_num, d_str, orig_idx))
+
+        regulars.sort(key=lambda t: (t[1] if t[1] is not None else 999999.0, t[2] or "9999-12-31", t[3]))
+        specials.sort(key=lambda t: (t[2] or "9999-12-31", t[1] if t[1] is not None else 999999.0, t[3]))
+
+        if not specials:
+            sorted_issues = [t[0] for t in regulars]
+        elif not regulars:
+            sorted_issues = [t[0] for t in specials]
+        else:
+            # Sanitize regular dates so a single typo (e.g. #11 in 2017 between #10 and #12 in 2016)
+            # doesn't misplace interleaved specials.
+            eff_dates: List[Optional[str]] = [t[2] for t in regulars]
+            for i in range(len(regulars)):
+                curr = eff_dates[i]
+                prev_d = eff_dates[i - 1] if i > 0 else None
+                next_d = None
+                for j in range(i + 1, len(regulars)):
+                    if regulars[j][2] is not None:
+                        next_d = regulars[j][2]
+                        break
+                if curr is not None and prev_d is not None and next_d is not None and prev_d <= next_d:
+                    if curr < prev_d or curr > next_d:
+                        eff_dates[i] = prev_d
+                elif curr is None and prev_d is not None:
+                    eff_dates[i] = prev_d
+
+            buckets: List[List[dict]] = [[] for _ in range(len(regulars) + 1)]
+            undated_specials: List[dict] = []
+            for sp_itm, _sp_num, sp_date, _sp_idx in specials:
+                if not sp_date:
+                    undated_specials.append(sp_itm)
+                    continue
+                insert_pos = 0
+                for i, reg_d in enumerate(eff_dates):
+                    if reg_d is not None and reg_d <= sp_date:
+                        insert_pos = i + 1
+                    elif reg_d is not None and reg_d > sp_date:
+                        break
+                buckets[insert_pos].append(sp_itm)
+
+            sorted_issues = []
+            for i, reg_tuple in enumerate(regulars):
+                sorted_issues.extend(buckets[i])
+                sorted_issues.append(reg_tuple[0])
+            sorted_issues.extend(buckets[len(regulars)])
+            sorted_issues.extend(undated_specials)
 
         episodes = []
         for idx, itm in enumerate(sorted_issues, start=1):

@@ -21,6 +21,7 @@ import { isKlipyFavorite, toggleKlipyFavorite } from '../utils/klipyFavorites';
 import { renderFormattedContentWithMentions, AuthorUsername } from './MentionTag';
 import { ConfirmModal } from './ConfirmModal';
 import { MobileProgressPickerModal } from './MobileProgressPickerModal';
+import { sortComicIssues } from '../utils/comicOrder';
 
 
 
@@ -1707,13 +1708,15 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     };
 
     if (isComic) {
+      const stripComicPrefix = (val: any) =>
+        String(val || '')
+          .replace('cv_issue_metron_issue_', '')
+          .replace('cv_issue_', '')
+          .replace('metron_issue_', '')
+          .replace('cv_', '')
+          .replace('metron_', '');
       const targetEpNum = getIssueNum(ep);
-      const cleanEpId = String(ep.id || ep.external_id || '').replace('cv_issue_', '').replace('cv_', '');
-
-      // Issue #1 never has preceding missing issues
-      if (targetEpNum === 1 || (targetEpNum < 0 && cleanEpId === '1')) {
-        return [];
-      }
+      const cleanEpId = stripComicPrefix(ep.id || ep.external_id);
 
       // Build fast lookup set of completed issue numbers and IDs for O(1) lookups
       const completedExtIds = new Set<string>();
@@ -1721,19 +1724,23 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
       Object.keys(globalProgress).forEach(k => {
         if (globalProgress[k]) {
-          const cleanK = k.replace('cv_issue_', '').replace('cv_', '');
+          const cleanK = stripComicPrefix(k);
           completedExtIds.add(k);
-          completedExtIds.add(cleanK);
-          completedExtIds.add(`cv_issue_${cleanK}`);
+          if (cleanK) {
+            completedExtIds.add(cleanK);
+            completedExtIds.add(`cv_issue_${cleanK}`);
+            completedExtIds.add(`metron_issue_${cleanK}`);
+          }
         }
       });
 
       (episodes || []).forEach((x: any) => {
         if (x.is_completed || x.completed_at) {
-          const cleanX = String(x.external_id || x.id || '').replace('cv_issue_', '').replace('cv_', '');
+          const cleanX = stripComicPrefix(x.external_id || x.id);
           if (cleanX) {
             completedExtIds.add(cleanX);
             completedExtIds.add(`cv_issue_${cleanX}`);
+            completedExtIds.add(`metron_issue_${cleanX}`);
           }
           if (x.external_id) completedExtIds.add(x.external_id);
           const xNum = getIssueNum(x);
@@ -1741,51 +1748,55 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         }
       });
 
-      // Sort issues by issue_number ascending
-      const sortedIssues = [...allEps].sort((a: any, b: any) => {
-        const numA = getIssueNum(a);
-        const numB = getIssueNum(b);
-        if (numA >= 0 && numB >= 0 && numA !== numB) return numA - numB;
-        if (numA >= 0 && numB < 0) return -1;
-        if (numA < 0 && numB >= 0) return 1;
-        return (a.id || 0) - (b.id || 0);
-      });
+      // Sort issues using the exact same hybrid order displayed in the modal
+      const sortedIssues = sortComicIssues(allEps);
 
       const isIssueCompleted = (itemEp: any) => {
-        const rawId = String(itemEp.id || itemEp.external_id || '').replace('cv_issue_', '').replace('cv_', '');
-        const extKey = `cv_issue_${rawId}`;
+        const rawId = stripComicPrefix(itemEp.id || itemEp.external_id);
+        const extKey = itemEp.external_id || (String(itemEp.id || '').startsWith('metron_') || String(itemEp.id || '').startsWith('cv_') ? String(itemEp.id) : `metron_issue_${rawId}`);
         const itemEpNum = getIssueNum(itemEp);
 
-        if (completedExtIds.has(extKey) || completedExtIds.has(rawId) || (itemEp.id && completedExtIds.has(String(itemEp.id))) || (itemEp.external_id && completedExtIds.has(itemEp.external_id))) {
+        if (
+          completedExtIds.has(extKey) ||
+          completedExtIds.has(rawId) ||
+          completedExtIds.has(`cv_issue_${rawId}`) ||
+          completedExtIds.has(`metron_issue_${rawId}`) ||
+          (itemEp.id && completedExtIds.has(String(itemEp.id))) ||
+          (itemEp.external_id && completedExtIds.has(itemEp.external_id))
+        ) {
           return true;
         }
         if (itemEpNum >= 0 && completedIssueNums.has(itemEpNum)) {
           return true;
         }
 
-        const cachedState = getCachedSeries(`issue_state_${extKey}`) || getCachedSeries(`issue_state_cv_issue_${rawId}`);
+        const cachedState =
+          getCachedSeries(`issue_state_${extKey}`) ||
+          getCachedSeries(`issue_state_metron_issue_${rawId}`) ||
+          getCachedSeries(`issue_state_cv_issue_${rawId}`);
         if (cachedState && (cachedState.status === 'read' || cachedState.is_completed)) return true;
 
         return false;
       };
 
-      // Filter all preceding issues (issues strictly before target)
+      // Use the exact visual order in sortedIssues so "mark previous" always matches the list
+      const targetIndex = sortedIssues.findIndex((itemEp: any) => {
+        const cleanItemId = stripComicPrefix(itemEp.id || itemEp.external_id);
+        return (
+          (cleanEpId && cleanItemId && cleanEpId === cleanItemId) ||
+          (ep.external_id && itemEp.external_id && ep.external_id === itemEp.external_id) ||
+          String(itemEp.id) === String(ep.id)
+        );
+      });
+
       let precedingIssues: any[] = [];
-      if (targetEpNum > 0) {
+      if (targetIndex > 0) {
+        precedingIssues = sortedIssues.slice(0, targetIndex);
+      } else if (targetIndex < 0 && targetEpNum > 0) {
         precedingIssues = sortedIssues.filter((itemEp: any) => {
           const n = getIssueNum(itemEp);
           return n >= 0 && n < targetEpNum;
         });
-      }
-
-      if (precedingIssues.length === 0) {
-        const targetIndex = sortedIssues.findIndex((itemEp: any) => {
-          const cleanItemId = String(itemEp.id || itemEp.external_id || '').replace('cv_issue_', '').replace('cv_', '');
-          return (cleanEpId && cleanItemId && cleanEpId === cleanItemId) || String(itemEp.id) === String(ep.id);
-        });
-        if (targetIndex > 0) {
-          precedingIssues = sortedIssues.slice(0, targetIndex);
-        }
       }
 
       if (precedingIssues.length === 0) {
@@ -3015,18 +3026,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       if (isComic) {
         Object.keys(grouped).forEach(k => {
           const key = parseInt(k);
-          grouped[key].sort((a: any, b: any) => {
-            const dateA = a.air_date || a.airdate || '';
-            const dateB = b.air_date || b.airdate || '';
-            if (dateA && dateB && dateA !== dateB) {
-              return new Date(dateA).getTime() - new Date(dateB).getTime();
-            }
-            if (dateA && !dateB) return -1;
-            if (!dateA && dateB) return 1;
-            const numA = parseFloat(a.issue_number || a.episode_number || '0');
-            const numB = parseFloat(b.issue_number || b.episode_number || '0');
-            return numA - numB;
-          });
+          grouped[key] = sortComicIssues(grouped[key]);
         });
       }
       setSeasonEpisodes(prev => ({ ...prev, ...grouped }));
@@ -3078,20 +3078,10 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     };
 
     const sortEpisodesChronologically = (eps: any[]) => {
+      if (isComic) {
+        return sortComicIssues(eps);
+      }
       return [...eps].sort((a: any, b: any) => {
-        if (isComic) {
-          const dateA = a.air_date || a.airdate || '';
-          const dateB = b.air_date || b.airdate || '';
-          if (dateA && dateB && dateA !== dateB) {
-            return new Date(dateA).getTime() - new Date(dateB).getTime();
-          }
-          if (dateA && !dateB) return -1;
-          if (!dateA && dateB) return 1;
-          const numA = parseFloat(a.issue_number || a.episode_number || '0');
-          const numB = parseFloat(b.issue_number || b.episode_number || '0');
-          if (numA !== numB) return numA - numB;
-          return (a.id || 0) - (b.id || 0);
-        }
         const aIsSpecial = isSpecialEpisode(a);
         const bIsSpecial = isSpecialEpisode(b);
         const aAir = a.airdate || a.air_date || (a.airstamp ? a.airstamp.substring(0, 10) : null);
@@ -3496,19 +3486,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
           // Sort episodes in each season chronologically by air date / episode number
           Object.keys(grouped).forEach(k => {
             const key = parseInt(k);
+            if (isComic) {
+              grouped[key] = sortComicIssues(grouped[key]);
+              return;
+            }
             grouped[key].sort((a: any, b: any) => {
-              if (isComic) {
-                const dateA = a.air_date || a.airdate || '';
-                const dateB = b.air_date || b.airdate || '';
-                if (dateA && dateB && dateA !== dateB) {
-                  return new Date(dateA).getTime() - new Date(dateB).getTime();
-                }
-                if (dateA && !dateB) return -1;
-                if (!dateA && dateB) return 1;
-                const numA = parseFloat(a.issue_number || a.episode_number || '0');
-                const numB = parseFloat(b.issue_number || b.episode_number || '0');
-                return numA - numB;
-              }
               if (a.air_date && b.air_date) {
                 const diff = new Date(a.air_date).getTime() - new Date(b.air_date).getTime();
                 if (diff !== 0) return diff;
@@ -6396,36 +6378,47 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const handleExecuteBulkToggle = async (episodesToMark: any[]) => {
     if (!episodesToMark || episodesToMark.length === 0) return;
 
+    const isComic = selectedItem?.item_type === 'comic' || String(selectedItem?.external_id || '').startsWith('cv_vol_') || String(selectedItem?.external_id || '').startsWith('metron_series_') || String(selectedItem?.external_id || '').startsWith('metron_issue_');
+
+    const newProg: Record<string, boolean> = {};
+    episodesToMark.forEach((ep: any) => {
+      const rawEp = String(ep.external_id || ep.id || '');
+      const cleanEpId = rawEp
+        .replace('cv_issue_metron_issue_', '')
+        .replace('metron_issue_', '')
+        .replace('cv_issue_', '')
+        .replace('cv_', '')
+        .replace('metron_', '');
+      const idKey = isComic
+        ? (rawEp.startsWith('metron_issue_') || rawEp.startsWith('cv_issue_') ? rawEp : `metron_issue_${cleanEpId}`)
+        : (rawEp.startsWith('tvm-ep-') ? rawEp : `tvm-ep-${rawEp}`);
+      newProg[idKey] = true;
+      if (isComic) {
+        if (cleanEpId) {
+          newProg[cleanEpId] = true;
+          newProg[`metron_issue_${cleanEpId}`] = true;
+          newProg[`cv_issue_${cleanEpId}`] = true;
+        }
+        if (ep.id) newProg[String(ep.id)] = true;
+        if (ep.external_id) newProg[ep.external_id] = true;
+        const issueState = {
+          status: 'read',
+          is_completed: true,
+          pages_read: ep.page_count || ep.total_pages || 0,
+          total_pages: ep.page_count || ep.total_pages || 0
+        };
+        setCachedSeries(`issue_state_cv_issue_${cleanEpId}`, issueState);
+        setCachedSeries(`issue_state_metron_issue_${cleanEpId}`, issueState);
+        setCachedSeries(`issue_state_${idKey}`, issueState);
+      }
+    });
+    setGlobalProgress(prev => ({ ...prev, ...newProg }));
+
     let effectiveListId = selectedItem.tracking_list_id;
     if (!effectiveListId) {
-      const isComic = selectedItem.item_type === 'comic' || String(selectedItem.external_id || '').startsWith('cv_vol_');
       const tracked = await ensureTracked(isComic ? 'reading' : 'watching');
       if (!tracked) return;
       effectiveListId = typeof tracked === 'number' ? tracked : tracked.tracking_list_id;
-    }
-
-    const isComic = selectedItem?.item_type === 'comic' || String(selectedItem?.external_id || '').startsWith('cv_vol_');
-
-    if (episodesToMark.length > 0) {
-      const newProg: Record<string, boolean> = {};
-      episodesToMark.forEach((ep: any) => {
-        const cleanEpId = String(ep.id || ep.external_id || '').replace('cv_issue_', '').replace('cv_', '');
-        const idKey = isComic ? `cv_issue_${cleanEpId}` : (String(ep.id).startsWith('tvm-ep-') ? ep.id : `tvm-ep-${ep.id}`);
-        newProg[idKey] = true;
-        if (isComic) {
-          if (cleanEpId) newProg[cleanEpId] = true;
-          if (ep.id) newProg[String(ep.id)] = true;
-          if (ep.external_id) newProg[ep.external_id] = true;
-          const issueState = {
-            status: 'read',
-            pages_read: ep.page_count || ep.total_pages || 0,
-            total_pages: ep.page_count || ep.total_pages || 0
-          };
-          setCachedSeries(`issue_state_cv_issue_${cleanEpId}`, issueState);
-          setCachedSeries(`issue_state_${idKey}`, issueState);
-        }
-      });
-      setGlobalProgress(prev => ({ ...prev, ...newProg }));
     }
 
     try {
@@ -6436,20 +6429,31 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       const listRes = await apiClient.get(`/lists/${effectiveListId}`);
       const updatedList = listRes.data.items || [];
       setEpisodes(updatedList);
+      setCachedSeries(`list_${effectiveListId}`, updatedList);
       const extProgMap: Record<string, boolean> = {};
       updatedList.forEach((it: any) => {
         if (it.external_id) {
-          const cleanEid = String(it.external_id).replace('cv_issue_', '').replace('cv_', '').replace('tvm-ep-', '');
-          extProgMap[it.external_id] = !!it.is_completed;
-          extProgMap[cleanEid] = !!it.is_completed;
-          if (isComic) {
-            extProgMap[`cv_issue_${cleanEid}`] = !!it.is_completed;
-          } else {
-            extProgMap[`tvm-ep-${cleanEid}`] = !!it.is_completed;
+          const isDone = !!it.is_completed;
+          const cleanEid = String(it.external_id)
+            .replace('cv_issue_metron_issue_', '')
+            .replace('metron_issue_', '')
+            .replace('cv_issue_', '')
+            .replace('cv_', '')
+            .replace('metron_', '')
+            .replace('tvm-ep-', '');
+          extProgMap[it.external_id] = !!(extProgMap[it.external_id] || isDone);
+          if (cleanEid) {
+            extProgMap[cleanEid] = !!(extProgMap[cleanEid] || isDone);
+            if (isComic) {
+              extProgMap[`metron_issue_${cleanEid}`] = !!(extProgMap[`metron_issue_${cleanEid}`] || isDone);
+              extProgMap[`cv_issue_${cleanEid}`] = !!(extProgMap[`cv_issue_${cleanEid}`] || isDone);
+            } else {
+              extProgMap[`tvm-ep-${cleanEid}`] = !!(extProgMap[`tvm-ep-${cleanEid}`] || isDone);
+            }
           }
         }
       });
-      setGlobalProgress(prev => ({ ...prev, ...extProgMap }));
+      setGlobalProgress(prev => ({ ...prev, ...extProgMap, ...newProg }));
       if (returnedStatus === 'read' || returnedStatus === 'completed' || !returnedStatus) {
         await checkCompletionStatus(effectiveListId, updatedList);
       }
@@ -6606,13 +6610,23 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         (selectedItem.rawEpisodeId && String(selectedItem.rawEpisodeId) === String(ep.id))
       );
 
-      const cleanEpId = String(ep.id || ep.external_id || '').replace('cv_issue_', '').replace('cv_', '');
-      const targetKeyProg = isComic ? `cv_issue_${cleanEpId}` : `tvm-ep-${ep.id}`;
+      const rawEp = String(ep.external_id || ep.id || '');
+      const cleanEpId = rawEp
+        .replace('cv_issue_metron_issue_', '')
+        .replace('metron_issue_', '')
+        .replace('cv_issue_', '')
+        .replace('cv_', '')
+        .replace('metron_', '');
+      const targetKeyProg = isComic
+        ? (rawEp.startsWith('metron_issue_') || rawEp.startsWith('cv_issue_') ? rawEp : `metron_issue_${cleanEpId}`)
+        : `tvm-ep-${ep.id}`;
       setGlobalProgress(prev => ({
         ...prev,
         [targetKeyProg]: !!res.data.is_completed,
         ...(isComic ? {
           [cleanEpId]: !!res.data.is_completed,
+          [`metron_issue_${cleanEpId}`]: !!res.data.is_completed,
+          [`cv_issue_${cleanEpId}`]: !!res.data.is_completed,
           [String(ep.id)]: !!res.data.is_completed,
           ...(ep.external_id ? { [ep.external_id]: !!res.data.is_completed } : {})
         } : {})
@@ -6621,10 +6635,13 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       if (isComic) {
         const issueState = {
           status: res.data.is_completed ? 'read' : '',
+          is_completed: !!res.data.is_completed,
           pages_read: res.data.is_completed ? (ep.page_count || ep.total_pages || 0) : 0,
           total_pages: ep.page_count || ep.total_pages || 0
         };
         setCachedSeries(`issue_state_cv_issue_${cleanEpId}`, issueState);
+        setCachedSeries(`issue_state_metron_issue_${cleanEpId}`, issueState);
+        setCachedSeries(`issue_state_${targetKeyProg}`, issueState);
         setCachedSeries(`issue_state_${targetKeyProg}`, issueState);
         if (ep.external_id) setCachedSeries(`issue_state_${ep.external_id}`, issueState);
       }
@@ -8651,7 +8668,12 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                   );
 
                                   const dbEp = (episodes || []).find(x => {
-                                    const xClean = String(x.external_id || '').replace('cv_issue_', '').replace('cv_', '');
+                                    const xClean = String(x.external_id || '')
+                                      .replace('cv_issue_metron_issue_', '')
+                                      .replace('cv_issue_', '')
+                                      .replace('metron_issue_', '')
+                                      .replace('cv_', '')
+                                      .replace('metron_', '');
                                     if (xClean && cleanEpId && xClean === cleanEpId) return true;
                                     if (x.external_id && (x.external_id === extIdKey || x.external_id === ep.external_id || x.external_id === cleanEpId)) return true;
                                     const xNum = parseEpNum(x);
@@ -8659,8 +8681,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                     return false;
                                   });
 
-                                  const cachedIssueState = getCachedSeries(`issue_state_${extIdKey}`) || getCachedSeries(`issue_state_cv_issue_${cleanEpId}`);
-                                  const isCompleted = !!globalProgress[extIdKey] || !!globalProgress[cleanEpId] || !!dbEp?.is_completed || !!dbEp?.completed_at || (cachedIssueState && (cachedIssueState.status === 'read' || cachedIssueState.is_completed));
+                                  const cachedIssueState =
+                                    getCachedSeries(`issue_state_${extIdKey}`) ||
+                                    getCachedSeries(`issue_state_metron_issue_${cleanEpId}`) ||
+                                    getCachedSeries(`issue_state_cv_issue_${cleanEpId}`);
+                                  const isCompleted = !!globalProgress[extIdKey] || !!globalProgress[cleanEpId] || !!globalProgress[`metron_issue_${cleanEpId}`] || !!globalProgress[`cv_issue_${cleanEpId}`] || !!dbEp?.is_completed || !!dbEp?.completed_at || (cachedIssueState && (cachedIssueState.status === 'read' || cachedIssueState.is_completed));
                                   const isTargetRow = isCandidateNext || (!comicNextCandidate && targetIndex >= 0 && displayedIssues[targetIndex]?.id === ep.id);
 
                                   return (
@@ -12536,10 +12561,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           const prompt = pendingPreviousPrompt;
                           setPendingPreviousPrompt(null);
                           if (prompt.type === 'episode') {
-                            const isComic = selectedItem?.item_type === 'comic' || String(selectedItem?.external_id || '').startsWith('cv_vol_');
-                            const cleanEpId = String(prompt.targetEp.id || prompt.targetEp.external_id || '').replace('cv_issue_', '').replace('cv_', '');
-                            const progKey = isComic ? `cv_issue_${cleanEpId}` : `tvm-ep-${prompt.targetEp.id}`;
-                            setGlobalProgress(prev => ({ ...prev, [progKey]: true, ...(isComic ? { [cleanEpId]: true } : {}) }));
+                            const isComic = selectedItem?.item_type === 'comic' || String(selectedItem?.external_id || '').startsWith('cv_vol_') || String(selectedItem?.external_id || '').startsWith('metron_series_') || String(selectedItem?.external_id || '').startsWith('metron_issue_');
+                            const rawEp = String(prompt.targetEp.id || prompt.targetEp.external_id || '');
+                            const cleanEpId = rawEp.replace('metron_issue_', '').replace('cv_issue_', '').replace('cv_', '');
+                            const progKey = isComic ? (rawEp.startsWith('metron_issue_') || rawEp.startsWith('cv_issue_') ? rawEp : `cv_issue_${cleanEpId}`) : `tvm-ep-${prompt.targetEp.id}`;
+                            setGlobalProgress(prev => ({ ...prev, [progKey]: true, ...(isComic ? { [cleanEpId]: true, [`metron_issue_${cleanEpId}`]: true, [`cv_issue_${cleanEpId}`]: true } : {}) }));
                             await handleToggleEpisode(selectedItem.tracking_list_id, prompt.targetEp);
                           } else if (prompt.type === 'season') {
                             const s = prompt.targetSeason;

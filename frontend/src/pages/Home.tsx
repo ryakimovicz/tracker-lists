@@ -8,6 +8,7 @@ import { getGuideImportanceStyle, type ImportanceBadgeStyle } from '../utils/gui
 import { useEffectiveSearchParams } from '../hooks/useEffectiveSearchParams';
 import { getCachedSeries, setCachedSeries, clearCachedSeriesMatching, getCachedSeriesMetadata, setCachedSeriesMetadata } from '../utils/seriesCache';
 import { updateCachedShelfItem, getCachedShelfItems } from '../utils/shelfCache';
+import { sortComicIssues } from '../utils/comicOrder';
 import { ItemDetailsModal } from '../components/ItemDetailsModal';
 import { MediaPoster } from '../components/MediaPoster';
 import { AdBanner } from '../components/AdBanner';
@@ -976,13 +977,10 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
   };
 
   const sortEpisodesChronologically = (eps: any[]) => {
+    if (isComic) {
+      return sortComicIssues(eps);
+    }
     return [...eps].sort((a: any, b: any) => {
-      if (isComic) {
-        const numA = parseFloat(a.issue_number || a.episode_number || '0');
-        const numB = parseFloat(b.issue_number || b.episode_number || '0');
-        if (numA !== numB) return numA - numB;
-        return (a.id || 0) - (b.id || 0);
-      }
       const aIsSpecial = isSpecialEpisode(a);
       const bIsSpecial = isSpecialEpisode(b);
       const aAir = a.airdate || a.air_date || (a.airstamp ? a.airstamp.substring(0, 10) : null);
