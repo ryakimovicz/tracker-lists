@@ -1094,6 +1094,7 @@ export const ViewGuide: React.FC = () => {
         (el.items || []).forEach((item: any) => ids.push(item.id));
         (el.subblocks || []).forEach((sub: any) => {
           (sub.items || []).forEach((item: any) => ids.push(item.id));
+          (sub.after_items || []).forEach((item: any) => ids.push(item.id));
         });
       }
     }
@@ -1105,6 +1106,7 @@ export const ViewGuide: React.FC = () => {
     (blockEl.items || []).forEach((item: any) => ids.push(item.id));
     (blockEl.subblocks || []).forEach((sub: any) => {
       (sub.items || []).forEach((item: any) => ids.push(item.id));
+      (sub.after_items || []).forEach((item: any) => ids.push(item.id));
     });
     return ids;
   };
@@ -1592,6 +1594,18 @@ export const ViewGuide: React.FC = () => {
                           }
                         }
                         if (nextPendingId !== null) break;
+                        for (const ai of (sub.after_items || [])) {
+                          const fullItem = itemsById.get(ai.id);
+                          if (fullItem && !fullItem.is_completed && !fullItem.is_skipped) {
+                            const rank = fullItem.importance_rank ?? fullItem.inherited_importance_rank ?? el.importance_rank ?? 0;
+                            if (minImportanceFilter === null || rank >= minImportanceFilter) {
+                              nextPendingId = fullItem.id;
+                              parentIdsToExpand = [currentSecId, el.id].filter(Boolean) as string[];
+                              break;
+                            }
+                          }
+                        }
+                        if (nextPendingId !== null) break;
                       }
                       if (nextPendingId !== null) break;
                     }
@@ -1967,7 +1981,16 @@ export const ViewGuide: React.FC = () => {
                               const rank = item.importance_rank ?? item.inherited_importance_rank ?? sub.importance_rank ?? el.importance_rank ?? 0;
                               return rank >= minImportanceFilter;
                             });
-                          if (minImportanceFilter !== null && subItems.length === 0 && (sub.importance_rank ?? el.importance_rank ?? 0) < minImportanceFilter) {
+                          const afterItems = ((sub.after_items || []).map((i: any) => i.id))
+                            .map((id: number) => itemsById.get(id))
+                            .filter(Boolean)
+                            .filter((item: any) => {
+                              if (minImportanceFilter === null) return true;
+                              const rank = item.importance_rank ?? item.inherited_importance_rank ?? el.importance_rank ?? 0;
+                              return rank >= minImportanceFilter;
+                            });
+                          const hideSubblockItself = minImportanceFilter !== null && subItems.length === 0 && (sub.importance_rank ?? el.importance_rank ?? 0) < minImportanceFilter;
+                          if (hideSubblockItself && afterItems.length === 0) {
                             return null;
                           }
                           const allSubblockIds = getSubblockItemIds(sub);
@@ -1980,7 +2003,9 @@ export const ViewGuide: React.FC = () => {
                           const subPriorityLabel = showSubPriority ? getPriorityLabel(sub.importance_rank, language) : null;
 
                           return (
-                            <div id={sub.id} key={sub.id} className="view-guide-subblock" style={{ borderLeft: '2px dashed var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.5rem', transition: 'background-color 2.5s ease-out', borderRadius: '8px' }}>
+                            <React.Fragment key={sub.id}>
+                            {!hideSubblockItself && (
+                            <div id={sub.id} className="view-guide-subblock" style={{ borderLeft: '2px dashed var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.5rem', transition: 'background-color 2.5s ease-out', borderRadius: '8px' }}>
                               <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                                 <button
                                   onClick={() => toggleNodeCollapse(sub.id)}
@@ -2094,6 +2119,89 @@ export const ViewGuide: React.FC = () => {
                                 </div>
                               )}
                             </div>
+                            )}
+
+                            {/* Block-level items placed below this subblock */}
+                            {afterItems.length > 0 && (
+                              <div className="view-guide-block-items" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                {afterItems.map((item: any) => {
+                                  const flowItem = (sub.after_items || []).find((i: any) => i.id === item.id);
+                                  const itemImportance = item.importance_rank ?? flowItem?.importance_rank ?? blockImportance;
+                                  const showItemPriority = itemImportance !== blockImportance;
+                                  const itemPriorityLabel = showItemPriority ? getPriorityLabel(itemImportance, language) : null;
+
+                                  return (
+                                    <div
+                                      key={item.id}
+                                      data-guide-item-id={item.id}
+                                      onClick={() => handleOpenItemDetails(item)}
+                                      style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.85rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
+                                    >
+                                      <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                                        {item.image_url && (
+                                          <img
+                                            src={item.image_url}
+                                            alt={item.title}
+                                            loading="lazy"
+                                            decoding="async"
+                                            onClick={(e) => { e.stopPropagation(); setZoomedImage(item.image_url); }}
+                                            style={{ width: '32px', height: '48px', objectFit: 'cover', borderRadius: '4px', cursor: 'zoom-in', flexShrink: 0 }}
+                                          />
+                                        )}
+                                        <div style={{ flex: 1, minWidth: 0 }}>
+                                          {(() => {
+                                            const match = (item.title || '').match(/^(.*?)\s*-\s*S(\d+)E(\d+)(.*)$/i);
+                                            if (match) {
+                                              const series = match[1].trim();
+                                              const s = match[2];
+                                              const e = match[3];
+                                              const epName = match[4].replace(/^\s*-\s*/, '').trim();
+                                              const formattedSE = language === 'es' ? `T${s} | E${e}` : `S${s} | E${e}`;
+                                              return (
+                                                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                                    <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)' }}>{series}</span>
+                                                    {itemPriorityLabel && renderImportanceTag(itemImportance, '0.72rem')}
+                                                  </div>
+                                                  <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent-primary)' }}>{formattedSE}</span>
+                                                  {epName && <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-secondary)' }}>{epName}</span>}
+                                                </div>
+                                              );
+                                            }
+                                            return (
+                                              <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                                <h5 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 600 }}>{item.title}</h5>
+                                                {itemPriorityLabel && renderImportanceTag(itemImportance, '0.72rem')}
+                                              </div>
+                                            );
+                                          })()}
+                                          {item.metadata_label && (
+                                            <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.12rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.metadata_label}>
+                                              {item.metadata_label}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                                          {renderSkipIconButton(
+                                            Boolean(item.is_skipped),
+                                            () => handleToggleItemSkip(item.id),
+                                            24,
+                                            item.is_skipped ? (language === 'es' ? 'Dejar de saltear' : 'Unskip') : (language === 'es' ? 'Saltear obra' : 'Skip')
+                                          )}
+                                          {renderTickButton(
+                                            Boolean(item.is_completed),
+                                            () => handleToggleItemProgress(item.id),
+                                            24,
+                                            item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed')
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            </React.Fragment>
                           );
                         })}
                       </>

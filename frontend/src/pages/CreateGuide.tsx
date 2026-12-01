@@ -51,7 +51,7 @@ import { AdBanner } from '../components/AdBanner';
 // Cambiar a `false` cuando se desee habilitar "Crear Guía" para todos los usuarios.
 // Si está en `true`, solo los administradores pueden acceder y crear guías.
 // ============================================================================
-export const IS_CREATE_GUIDE_IN_DEVELOPMENT = true;
+export const IS_CREATE_GUIDE_IN_DEVELOPMENT = false;
 
 
 interface CreatedGuide {
@@ -75,8 +75,12 @@ interface DocElement {
   banner_url?: string | null;
   importance_rank?: number | null;
   items?: any[]; // For blocks/subblocks containing media items
+  after_items?: any[]; // Block-level items placed immediately after a subblock
   subblocks?: DocElement[]; // Nested subblocks (only inside blocks)
 }
+
+const isAfterSubblockKey = (key?: string): boolean => Boolean(key && key.startsWith('after:'));
+const stripAfterSubblockKey = (key: string): string => key.slice(6);
 
 interface ClipboardState {
   action: 'cut' | 'copy';
@@ -863,6 +867,9 @@ export const CreateGuide: React.FC = () => {
           (sub.items || []).forEach(item => {
             if (item.external_id) ids.push(item.external_id);
           });
+          (sub.after_items || []).forEach(item => {
+            if (item.external_id) ids.push(item.external_id);
+          });
         });
       }
     });
@@ -1096,18 +1103,25 @@ export const CreateGuide: React.FC = () => {
     setDocFlow(prev => prev.map(el => {
       if (subblockId) {
         if (el.id === blockId && el.type === 'block') {
+          const isAfter = isAfterSubblockKey(subblockId);
+          const actualSubId = isAfter ? stripAfterSubblockKey(subblockId) : subblockId;
           return {
             ...el,
             subblocks: (el.subblocks || []).map(sub => {
-              if (sub.id === subblockId) {
+              if (sub.id === actualSubId) {
+                if (isAfter) {
+                  return {
+                    ...sub,
+                    after_items: (sub.after_items || []).map(item =>
+                      item.id === itemId ? { ...item, importance_rank: rank } : item
+                    )
+                  };
+                }
                 return {
                   ...sub,
-                  items: (sub.items || []).map(item => {
-                    if (item.id === itemId) {
-                      return { ...item, importance_rank: rank };
-                    }
-                    return item;
-                  })
+                  items: (sub.items || []).map(item =>
+                    item.id === itemId ? { ...item, importance_rank: rank } : item
+                  )
                 };
               }
               return sub;
@@ -1169,9 +1183,29 @@ export const CreateGuide: React.FC = () => {
       if (subblockId) {
         return prev.map(el => {
           if (el.id === id && el.type === 'block') {
+            const subs = el.subblocks || [];
+            const subIdx = subs.findIndex(s => s.id === subblockId);
+            const removedSub = subIdx >= 0 ? subs[subIdx] : null;
+            const trailing = removedSub?.after_items || [];
+            const nextSubs = subs.filter(sub => sub.id !== subblockId);
+            // Preserve block-level items that were placed below the deleted subblock
+            if (trailing.length > 0) {
+              if (subIdx > 0 && nextSubs[subIdx - 1]) {
+                nextSubs[subIdx - 1] = {
+                  ...nextSubs[subIdx - 1],
+                  after_items: [...(nextSubs[subIdx - 1].after_items || []), ...trailing]
+                };
+                return { ...el, subblocks: nextSubs };
+              }
+              return {
+                ...el,
+                items: [...(el.items || []), ...trailing],
+                subblocks: nextSubs
+              };
+            }
             return {
               ...el,
-              subblocks: (el.subblocks || []).filter(sub => sub.id !== subblockId)
+              subblocks: nextSubs
             };
           }
           return el;
@@ -1210,7 +1244,7 @@ export const CreateGuide: React.FC = () => {
 
     if (targetEl.type === 'block') {
       const directItems = (targetEl.items || []).length;
-      const subItems = (targetEl.subblocks || []).reduce((acc, s) => acc + (s.items || []).length, 0);
+      const subItems = (targetEl.subblocks || []).reduce((acc, s) => acc + (s.items || []).length + (s.after_items || []).length, 0);
       const totalWorks = directItems + subItems;
       const subCount = (targetEl.subblocks || []).length;
       if (totalWorks > 0 || subCount > 0) {
@@ -1299,12 +1333,18 @@ export const CreateGuide: React.FC = () => {
               }
             } else if (el.subblocks) {
               el.subblocks.forEach(sub => {
-                if (sub.id === selectedElements.parentId && sub.items) {
+                const isAfterSel = isAfterSubblockKey(selectedElements.parentId || undefined);
+                const actualSubId = isAfterSel && selectedElements.parentId ? stripAfterSubblockKey(selectedElements.parentId) : selectedElements.parentId;
+                if (sub.id === actualSubId) {
                   const block = newFlow.find(b => b.id === el.id);
                   if (block && block.subblocks) {
                     const newSub = block.subblocks.find(s => s.id === sub.id);
-                    if (newSub && newSub.items) {
-                      newSub.items = newSub.items.filter(i => i.id !== selId);
+                    if (newSub) {
+                      if (isAfterSel && newSub.after_items) {
+                        newSub.after_items = newSub.after_items.filter(i => i.id !== selId);
+                      } else if (!isAfterSel && newSub.items) {
+                        newSub.items = newSub.items.filter(i => i.id !== selId);
+                      }
                     }
                   }
                 }
@@ -1543,6 +1583,21 @@ export const CreateGuide: React.FC = () => {
             }
             return { parentId: pId, grandparentId: gpId, index: targetIdx };
           });
+        } else {
+          // Support dropping an item into any block/subblock/post-subblock drop zone (even when empty)
+          const zoneEl = elements.map(el => el.closest('[data-drop-zone-parent-id]')).find(Boolean) as HTMLElement | undefined;
+          if (zoneEl) {
+            const pId = zoneEl.getAttribute('data-drop-zone-parent-id') || '';
+            const gpId = zoneEl.getAttribute('data-drop-zone-grandparent-id') || undefined;
+            const zIdx = parseInt(zoneEl.getAttribute('data-drop-zone-index') || '0', 10);
+
+            setDragOverTarget(prev => {
+              if (prev && prev.parentId === pId && prev.grandparentId === gpId && prev.index === zIdx) {
+                return prev;
+              }
+              return { parentId: pId, grandparentId: gpId, index: zIdx };
+            });
+          }
         }
       }
     };
@@ -1720,11 +1775,14 @@ export const CreateGuide: React.FC = () => {
       if (source.grandparentId) {
         const block = newFlow.find(b => b.id === source.parentId);
         if (block && block.subblocks) {
-          const sub = block.subblocks.find(s => s.id === source.grandparentId);
-          if (sub && sub.items) {
-            const idx = sub.items.findIndex(i => i.id === source.id);
+          const isSrcAfter = isAfterSubblockKey(source.grandparentId);
+          const actualSrcSubId = isSrcAfter ? stripAfterSubblockKey(source.grandparentId) : source.grandparentId;
+          const sub = block.subblocks.find(s => s.id === actualSrcSubId);
+          const srcArr = isSrcAfter ? sub?.after_items : sub?.items;
+          if (srcArr) {
+            const idx = srcArr.findIndex(i => i.id === source.id);
             if (idx !== -1) {
-              [movedItem] = sub.items.splice(idx, 1);
+              [movedItem] = srcArr.splice(idx, 1);
               if (source.parentId === targetParentId && source.grandparentId === targetGrandparentId && idx < finalTargetIndex) {
                 finalTargetIndex = finalTargetIndex - 1;
               }
@@ -1750,11 +1808,19 @@ export const CreateGuide: React.FC = () => {
       if (targetGrandparentId) {
         const block = newFlow.find(b => b.id === targetParentId);
         if (block && block.subblocks) {
-          const sub = block.subblocks.find(s => s.id === targetGrandparentId);
+          const isTgtAfter = isAfterSubblockKey(targetGrandparentId);
+          const actualTgtSubId = isTgtAfter ? stripAfterSubblockKey(targetGrandparentId) : targetGrandparentId;
+          const sub = block.subblocks.find(s => s.id === actualTgtSubId);
           if (sub) {
-            if (!sub.items) sub.items = [];
-            const safeIdx = Math.min(Math.max(0, finalTargetIndex), sub.items.length);
-            sub.items.splice(safeIdx, 0, movedItem);
+            if (isTgtAfter) {
+              if (!sub.after_items) sub.after_items = [];
+              const safeIdx = Math.min(Math.max(0, finalTargetIndex), sub.after_items.length);
+              sub.after_items.splice(safeIdx, 0, movedItem);
+            } else {
+              if (!sub.items) sub.items = [];
+              const safeIdx = Math.min(Math.max(0, finalTargetIndex), sub.items.length);
+              sub.items.splice(safeIdx, 0, movedItem);
+            }
           }
         }
       } else {
@@ -1922,9 +1988,15 @@ export const CreateGuide: React.FC = () => {
             if (clipboardItem.sourceGrandparentId) {
               const block = newFlow.find(el => el.id === clipboardItem.sourceParentId);
               if (block && block.subblocks) {
-                const sub = block.subblocks.find(s => s.id === clipboardItem.sourceGrandparentId);
-                if (sub && sub.items) {
-                  sub.items = sub.items.filter(item => item.id !== clipboardItem.sourceId);
+                const isSrcAfter = isAfterSubblockKey(clipboardItem.sourceGrandparentId);
+                const actualSubId = isSrcAfter ? stripAfterSubblockKey(clipboardItem.sourceGrandparentId) : clipboardItem.sourceGrandparentId;
+                const sub = block.subblocks.find(s => s.id === actualSubId);
+                if (sub) {
+                  if (isSrcAfter && sub.after_items) {
+                    sub.after_items = sub.after_items.filter(item => item.id !== clipboardItem.sourceId);
+                  } else if (!isSrcAfter && sub.items) {
+                    sub.items = sub.items.filter(item => item.id !== clipboardItem.sourceId);
+                  }
                 }
               }
             } else {
@@ -2049,28 +2121,36 @@ export const CreateGuide: React.FC = () => {
       } else if (targetType === 'subblock' && clipboard.type === 'item') {
         for (const block of newFlow) {
           if (block.type === 'block' && block.subblocks) {
-            const sub = block.subblocks.find(s => s.id === targetId);
+            const isAfter = isAfterSubblockKey(targetId);
+            const actualSubId = isAfter && targetId ? stripAfterSubblockKey(targetId) : targetId;
+            const sub = block.subblocks.find(s => s.id === actualSubId);
             if (sub) {
-              if (!sub.items) sub.items = [];
+              if (isAfter) {
+                if (!sub.after_items) sub.after_items = [];
+              } else {
+                if (!sub.items) sub.items = [];
+              }
+              const targetArr = isAfter ? sub.after_items! : sub.items!;
               let finalInsertIndex = insertIndex;
               if (insertIndex !== undefined && clipboard.action === 'cut') {
                 let prevSub: any = null;
                 for (const pb of prev) {
                   if (pb.subblocks) {
-                    const found = pb.subblocks.find(s => s.id === targetId);
+                    const found = pb.subblocks.find(s => s.id === actualSubId);
                     if (found) { prevSub = found; break; }
                   }
                 }
-                if (prevSub && prevSub.items) {
+                const prevArr = isAfter ? prevSub?.after_items : prevSub?.items;
+                if (prevArr) {
                   const cutIds = new Set(clipboard.items.filter((i: any) => i.sourceGrandparentId === targetId).map((i: any) => i.sourceId));
                   let removedCount = 0;
-                  for (let i = 0; i < Math.min(insertIndex, prevSub.items.length); i++) {
-                    if (cutIds.has(prevSub.items[i].id)) removedCount++;
+                  for (let i = 0; i < Math.min(insertIndex, prevArr.length); i++) {
+                    if (cutIds.has(prevArr[i].id)) removedCount++;
                   }
                   finalInsertIndex = Math.max(0, insertIndex - removedCount);
                 }
               }
-              insertOrPush(sub.items, pasteDatas, finalInsertIndex);
+              insertOrPush(targetArr, pasteDatas, finalInsertIndex);
               break;
             }
           }
@@ -2095,9 +2175,13 @@ export const CreateGuide: React.FC = () => {
     setSuccessMsg('');
     try {
       const targetBlock = docFlow.find(b => b.id === searchTarget.elementId);
+      const isAfterSub = isAfterSubblockKey(searchTarget.subblockId);
+      const actualSubId = searchTarget.subblockId
+        ? (isAfterSub ? stripAfterSubblockKey(searchTarget.subblockId) : searchTarget.subblockId)
+        : undefined;
       let targetImportance = targetBlock?.importance_rank ?? 3;
-      if (searchTarget.subblockId && targetBlock && targetBlock.subblocks) {
-        const targetSub = targetBlock.subblocks.find(s => s.id === searchTarget.subblockId);
+      if (actualSubId && !isAfterSub && targetBlock && targetBlock.subblocks) {
+        const targetSub = targetBlock.subblocks.find(s => s.id === actualSubId);
         targetImportance = targetSub?.importance_rank ?? targetImportance;
       }
 
@@ -2123,15 +2207,20 @@ export const CreateGuide: React.FC = () => {
 
       const newItem = { ...response.data, importance_rank: targetImportance, metadata_label: response.data.metadata_label ?? metadataLabel };
 
-      // Insert item into the correct block/subblock in docFlow state
+      // Insert item into the correct block/subblock/post-subblock in docFlow state
       setDocFlow(prev => prev.map(el => {
-        if (searchTarget.subblockId) {
-          // Inside subblock
+        if (actualSubId) {
           if (el.id === searchTarget.elementId && el.type === 'block') {
             return {
               ...el,
               subblocks: (el.subblocks || []).map(sub => {
-                if (sub.id === searchTarget.subblockId) {
+                if (sub.id === actualSubId) {
+                  if (isAfterSub) {
+                    return {
+                      ...sub,
+                      after_items: [...(sub.after_items || []), newItem]
+                    };
+                  }
                   return {
                     ...sub,
                     items: [...(sub.items || []), newItem]
@@ -2142,7 +2231,7 @@ export const CreateGuide: React.FC = () => {
             };
           }
         } else {
-          // Inside block
+          // Inside block (before subblocks)
           if (el.id === searchTarget.elementId && el.type === 'block') {
             return {
               ...el,
@@ -2165,10 +2254,18 @@ export const CreateGuide: React.FC = () => {
     setDocFlow(prev => prev.map(el => {
       if (subblockId) {
         if (el.id === blockId && el.type === 'block') {
+          const isAfter = isAfterSubblockKey(subblockId);
+          const actualSubId = isAfter ? stripAfterSubblockKey(subblockId) : subblockId;
           return {
             ...el,
             subblocks: (el.subblocks || []).map(sub => {
-              if (sub.id === subblockId) {
+              if (sub.id === actualSubId) {
+                if (isAfter) {
+                  return {
+                    ...sub,
+                    after_items: (sub.after_items || []).filter(item => item.id !== itemId)
+                  };
+                }
                 return {
                   ...sub,
                   items: (sub.items || []).filter(item => item.id !== itemId)
@@ -3398,7 +3495,11 @@ export const CreateGuide: React.FC = () => {
                         />
 
                         {/* List of Media items in Block */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        <div
+                          data-drop-zone-parent-id={element.id}
+                          data-drop-zone-index={(element.items || []).length}
+                          style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+                        >
                           {(element.items || []).map((item, itemIndex) => {
                             const isDropTargetTop = dragOverTarget?.parentId === element.id && !dragOverTarget.grandparentId && dragOverTarget.index === itemIndex;
                             const isBeingDragged = pointerDrag?.item.id === item.id;
@@ -3806,7 +3907,12 @@ export const CreateGuide: React.FC = () => {
                             />
 
                             {/* Subblock Items list */}
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                            <div
+                              data-drop-zone-parent-id={element.id}
+                              data-drop-zone-grandparent-id={sub.id}
+                              data-drop-zone-index={(sub.items || []).length}
+                              style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}
+                            >
                               {(sub.items || []).map((item, itemIndex) => {
                                 const isDropTargetTop = pointerDrag?.dragType === 'item' && dragOverTarget?.parentId === element.id && dragOverTarget.grandparentId === sub.id && dragOverTarget.index === itemIndex && pointerDrag?.item.id !== item.id;
                                 const isBeingDragged = pointerDrag?.item.id === item.id;
@@ -4061,6 +4167,261 @@ export const CreateGuide: React.FC = () => {
                           </div>
                         );
                       })()}
+
+                        {/* Block-level items placed immediately below this subblock (outside the subblock, inside the block) */}
+                        {(() => {
+                          const afterKey = `after:${sub.id}`;
+                          const afterItems = sub.after_items || [];
+                          return (
+                            <div
+                              data-drop-zone-parent-id={element.id}
+                              data-drop-zone-grandparent-id={afterKey}
+                              data-drop-zone-index={afterItems.length}
+                              style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+                            >
+                              {afterItems.map((item, itemIndex) => {
+                                const isDropTargetTop =
+                                  pointerDrag?.dragType === 'item' &&
+                                  dragOverTarget?.parentId === element.id &&
+                                  dragOverTarget.grandparentId === afterKey &&
+                                  dragOverTarget.index === itemIndex;
+                                const isBeingDragged = pointerDrag?.item.id === item.id;
+
+                                return (
+                                  <React.Fragment key={item.id}>
+                                    <PasteZone
+                                      type="item"
+                                      actionTargetType="subblock"
+                                      targetId={afterKey}
+                                      index={itemIndex}
+                                      label={language === 'es' ? 'Pegar aquí' : 'Paste Here'}
+                                      canPaste={clipboard?.type === 'item'}
+                                      handlePaste={handlePaste}
+                                    />
+
+                                    {isDropTargetTop && !isBeingDragged && (
+                                      <div
+                                        style={{
+                                          height: '48px',
+                                          borderRadius: '8px',
+                                          border: '2px dashed var(--accent-primary)',
+                                          background: 'rgba(129, 140, 248, 0.15)',
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          color: 'var(--accent-primary)',
+                                          fontSize: '0.85rem',
+                                          fontWeight: 600,
+                                          margin: '0.25rem 0',
+                                          transition: 'all 0.15s ease'
+                                        }}
+                                      >
+                                        <span>{language === 'es' ? '⬇ Soltar aquí' : '⬇ Drop here'}</span>
+                                      </div>
+                                    )}
+
+                                    {(() => {
+                                      const isItemCut =
+                                        clipboard &&
+                                        clipboard.action === 'cut' &&
+                                        clipboard.type === 'item' &&
+                                        clipboard.items.some((i: any) => i.sourceId === item.id || i.id === item.id || i.data?.id === item.id);
+
+                                      return (
+                                        <div
+                                          data-card-item-id={item.id}
+                                          data-card-parent-id={element.id}
+                                          data-card-grandparent-id={afterKey}
+                                          data-card-index={itemIndex}
+                                          style={{
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            gap: '0.75rem',
+                                            background: isItemCut
+                                              ? 'rgba(245, 158, 11, 0.08)'
+                                              : (isBeingDragged ? 'rgba(30, 41, 59, 0.4)' : 'var(--bg-secondary)'),
+                                            padding: '0.7rem 0.85rem',
+                                            borderRadius: '10px',
+                                            border: isItemCut
+                                              ? '1px dashed #f59e0b'
+                                              : (isBeingDragged ? '1px dashed var(--accent-primary)' : '1px solid var(--border-color)'),
+                                            opacity: (isBeingDragged || isItemCut) ? 0.35 : 1,
+                                            transform: isBeingDragged ? 'scale(0.98)' : 'none',
+                                            transition: 'all 0.15s ease'
+                                          }}
+                                        >
+                                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                              <ElementActionBar
+                                                checked={selectedElements.type === 'item' && selectedElements.ids.includes(item.id)}
+                                                checkboxDisabled={selectedElements.ids.length > 0 && (selectedElements.type !== 'item' || selectedElements.parentId !== afterKey)}
+                                                onToggleSelect={() => toggleSelection('item', item.id, afterKey)}
+                                                onCopy={() => handleCopy('item', item)}
+                                                onCut={() => handleCut('item', item, item.id, element.id, afterKey)}
+                                                onDelete={() => removeMediaItem(element.id, item.id, afterKey)}
+                                                selectTitle={language === 'es' ? 'Seleccionar' : 'Select'}
+                                                copyTitle={language === 'es' ? 'Copiar' : 'Copy'}
+                                                cutTitle={language === 'es' ? 'Cortar' : 'Cut'}
+                                                deleteTitle={language === 'es' ? 'Eliminar' : 'Delete'}
+                                              />
+                                              {isItemCut && (
+                                                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.15)', padding: '0.15rem 0.5rem', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                                                  <Scissors size={12} />
+                                                  {language === 'es' ? 'Cortado' : 'Cut'}
+                                                </span>
+                                              )}
+                                            </div>
+
+                                            <div className="create-guide-importance-wrap create-guide-item-importance-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                              <span className="create-guide-importance-label-desktop" style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                                                {language === 'es' ? 'Importancia:' : 'Importance:'}
+                                              </span>
+                                              <select
+                                                className="create-guide-importance-select"
+                                                value={item.importance_rank ?? element.importance_rank ?? 3}
+                                                onChange={(e) => updateItemImportance(element.id, item.id, e.target.value ? parseInt(e.target.value) : null, afterKey)}
+                                                style={{
+                                                  padding: '0.15rem 0.35rem',
+                                                  fontSize: '0.72rem',
+                                                  background: 'var(--bg-primary)',
+                                                  border: '1px solid var(--border-color)',
+                                                  color: (item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                                  fontWeight: (item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 700 : 400,
+                                                  borderRadius: '4px'
+                                                }}
+                                              >
+                                                <option value="1">1 - {language === 'es' ? 'Extra' : 'Extra'}</option>
+                                                <option value="2">2 - {language === 'es' ? 'Opcional' : 'Optional'}</option>
+                                                <option value="3">3 - {language === 'es' ? 'Recomendado' : 'Recommended'}</option>
+                                                <option value="4">4 - {language === 'es' ? 'Importante' : 'Important'}</option>
+                                                <option value="5">5 - {language === 'es' ? 'Esencial' : 'Essential'}</option>
+                                              </select>
+                                              <button
+                                                type="button"
+                                                className={`create-guide-importance-mobile-btn ${(item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 'is-custom' : ''}`}
+                                                onClick={() => setImportanceSheet({
+                                                  title: item.title || (language === 'es' ? 'Importancia de la obra' : 'Item importance'),
+                                                  value: item.importance_rank ?? element.importance_rank ?? 3,
+                                                  allowNone: false,
+                                                  onSelect: (val) => updateItemImportance(element.id, item.id, val, afterKey),
+                                                })}
+                                              >
+                                                <span className="create-guide-importance-dot" />
+                                                <span>{getImportanceOptionLabel(item.importance_rank ?? element.importance_rank ?? 3, false)}</span>
+                                              </button>
+                                            </div>
+                                          </div>
+
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%' }}>
+                                            <div
+                                              onPointerDown={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                setPointerDrag({
+                                                  dragType: 'item',
+                                                  item,
+                                                  sourceParentId: element.id,
+                                                  sourceGrandparentId: afterKey,
+                                                  sourceIndex: itemIndex,
+                                                  currentX: e.clientX,
+                                                  currentY: e.clientY
+                                                });
+                                              }}
+                                              style={{ cursor: 'grab', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', padding: '0.25rem', touchAction: 'none' }}
+                                              title={language === 'es' ? 'Mantén presionado para mover y desplazar' : 'Hold to drag and scroll'}
+                                            >
+                                              <Menu size={18} />
+                                            </div>
+
+                                            {item.image_url && (
+                                              <img
+                                                src={item.image_url}
+                                                alt={item.title}
+                                                style={{ width: '36px', height: '54px', objectFit: 'cover', borderRadius: '4px', flexShrink: 0 }}
+                                              />
+                                            )}
+
+                                            <div style={{ flex: 1, minWidth: 0 }}>
+                                              {(() => {
+                                                const match = (item.title || '').match(/^(.*?)\s*-\s*S(\d+)E(\d+)(.*)$/i);
+                                                if (match) {
+                                                  const series = match[1].trim();
+                                                  const s = match[2];
+                                                  const e = match[3];
+                                                  const epName = match[4].replace(/^\s*-\s*/, '').trim();
+                                                  const formattedSE = language === 'es' ? `T${s} | E${e}` : `S${s} | E${e}`;
+                                                  return (
+                                                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                                      <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{series}</span>
+                                                      <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent-primary)', marginTop: '0.1rem' }}>{formattedSE}</span>
+                                                      {epName && <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-secondary)', marginTop: '0.1rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{epName}</span>}
+                                                    </div>
+                                                  );
+                                                }
+                                                return <h5 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.title}</h5>;
+                                              })()}
+                                              {item.metadata_label && (
+                                                <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.12rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.metadata_label}>
+                                                  {item.metadata_label}
+                                                </span>
+                                              )}
+                                              <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', textTransform: 'capitalize', display: 'block', marginTop: '0.15rem' }}>{item.item_type}</span>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    })()}
+                                  </React.Fragment>
+                                );
+                              })}
+
+                              {/* Animated Drop Slot at bottom of post-subblock block items */}
+                              {pointerDrag?.dragType === 'item' &&
+                                dragOverTarget?.parentId === element.id &&
+                                dragOverTarget.grandparentId === afterKey &&
+                                dragOverTarget.index === afterItems.length && (
+                                  <div
+                                    style={{
+                                      height: '48px',
+                                      borderRadius: '8px',
+                                      border: '2px dashed var(--accent-primary)',
+                                      background: 'rgba(129, 140, 248, 0.15)',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      color: 'var(--accent-primary)',
+                                      fontSize: '0.85rem',
+                                      fontWeight: 600,
+                                      margin: '0.25rem 0',
+                                      transition: 'all 0.15s ease'
+                                    }}
+                                  >
+                                    <span>{language === 'es' ? '⬇ Soltar aquí' : '⬇ Drop here'}</span>
+                                  </div>
+                                )}
+
+                              <PasteZone
+                                type="item"
+                                actionTargetType="subblock"
+                                targetId={afterKey}
+                                index={afterItems.length}
+                                label={language === 'es' ? 'Pegar aquí' : 'Paste Here'}
+                                canPaste={clipboard?.type === 'item'}
+                                handlePaste={handlePaste}
+                              />
+
+                              <button
+                                type="button"
+                                onClick={() => openSearchModal(element.id, afterKey)}
+                                className="btn-primary create-guide-add-work-btn"
+                                title={language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}
+                              >
+                                <SearchIcon size={15} />
+                                <span>{language === 'es' ? 'Buscar y añadir obra' : 'Search & add item'}</span>
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </React.Fragment>
                         ))}
                         <PasteZone 

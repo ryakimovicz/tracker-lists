@@ -122,7 +122,10 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
   }, [isOpen, currentBannerUrl]);
 
   const handleSearchSubmit = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     fetchBanners(query);
   };
 
@@ -807,6 +810,7 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
         >
           {currentBannerUrl ? (
             <button
+              type="button"
               onClick={handleResetToDefault}
               disabled={isSaving}
               className="btn-secondary"
@@ -825,10 +829,11 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
           ) : <div />}
 
           <div style={{ display: 'flex', gap: '0.75rem', marginLeft: 'auto', alignItems: 'center' }}>
-            <button onClick={onClose} className="btn-secondary" disabled={isSaving}>
+            <button type="button" onClick={onClose} className="btn-secondary" disabled={isSaving}>
               {isEs ? 'Cancelar' : 'Cancel'}
             </button>
             <button
+              type="button"
               onClick={handleSaveBanner}
               disabled={isSaving || !selectedUrl || selectedUrl === currentBannerUrl}
               className="btn-primary"

@@ -122,7 +122,10 @@ export const BackgroundSelectorModal: React.FC<BackgroundSelectorModalProps> = (
   }, [isOpen, currentBackgroundUrl]);
 
   const handleSearchSubmit = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     fetchBackgrounds(query);
   };
 
@@ -815,6 +818,7 @@ export const BackgroundSelectorModal: React.FC<BackgroundSelectorModalProps> = (
         >
           {currentBackgroundUrl ? (
             <button
+              type="button"
               onClick={handleRemoveBackground}
               disabled={isSaving}
               className="btn-secondary"
@@ -837,6 +841,7 @@ export const BackgroundSelectorModal: React.FC<BackgroundSelectorModalProps> = (
 
           <div style={{ display: 'flex', gap: '0.75rem', marginLeft: 'auto', alignItems: 'center' }}>
             <button
+              type="button"
               onClick={onClose}
               disabled={isSaving}
               className="btn-secondary"
@@ -845,6 +850,7 @@ export const BackgroundSelectorModal: React.FC<BackgroundSelectorModalProps> = (
               {isEs ? 'Cancelar' : 'Cancel'}
             </button>
             <button
+              type="button"
               onClick={handleSaveBackground}
               disabled={isSaving || !selectedUrl || selectedUrl === currentBackgroundUrl}
               className="btn-primary"
