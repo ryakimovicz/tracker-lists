@@ -888,7 +888,7 @@ export const ViewGuide: React.FC = () => {
         if (seriesTarget) {
           try {
             const flowItem = findFlowItemByExternalId(targetItem.external_id);
-            const allEps = await fetchGuideSeriesEpisodes(seriesTarget.seriesId);
+            const allEps = await fetchGuideSeriesEpisodes(seriesTarget.seriesId, seriesTarget.kind);
             const included = filterIncludedGuideEpisodes(
               allEps,
               seriesTarget,

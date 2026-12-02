@@ -1,8 +1,9 @@
 import { apiClient } from '../api/client';
 import { getCachedSeries, setCachedSeries } from './seriesCache';
+import { sortComicIssues } from './comicOrder';
 
 export interface GuideSeriesTarget {
-  kind: 'series' | 'season' | 'extras';
+  kind: 'series' | 'season' | 'extras' | 'comic_volume';
   seriesId: string;
   seasonNumber?: number;
 }
@@ -18,6 +19,7 @@ export interface GuideEpisode {
   external_id: string;
   season_number: number;
   episode_number: number;
+  issue_number?: string | number | null;
   name: string;
   air_date?: string | null;
   still_path?: string | null;
@@ -71,7 +73,30 @@ export function parseGuideSeriesTarget(item: any): GuideSeriesTarget | null {
     };
   }
 
+  // Comic volume (not an individual comic issue)
+  if (itemType === 'comic') {
+    if (extId.startsWith('cv_issue_') || extId.startsWith('metron_issue_')) {
+      return null;
+    }
+    return {
+      kind: 'comic_volume',
+      seriesId: extId,
+    };
+  }
+
   return null;
+}
+
+export function getComicIssueExternalId(ep: any): string {
+  if (ep?.external_id && String(ep.external_id).trim()) {
+    return String(ep.external_id).trim();
+  }
+  const rawIdStr = String(ep?.id ?? '').trim();
+  if (rawIdStr.startsWith('metron_') || rawIdStr.startsWith('cv_')) {
+    return rawIdStr;
+  }
+  const stripped = rawIdStr.replace(/^(metron_issue_|cv_issue_|metron_|cv_)/, '');
+  return `metron_issue_${stripped}`;
 }
 
 export function getEpisodeExternalId(ep: { id: number | string; external_id?: string }): string {
@@ -98,9 +123,43 @@ export function isSignificantSpecialGuideEpisode(ep: any): boolean {
 
 const inFlightRequests = new Map<string, Promise<GuideEpisode[]>>();
 
-export async function fetchGuideSeriesEpisodes(seriesId: string): Promise<GuideEpisode[]> {
+export async function fetchGuideSeriesEpisodes(
+  seriesId: string,
+  kind: GuideSeriesTarget['kind'] = 'series'
+): Promise<GuideEpisode[]> {
   if (!seriesId) return [];
   const cleanId = String(seriesId).trim();
+
+  if (kind === 'comic_volume') {
+    const cacheKey = `${cleanId}_comic_issues_v1`;
+    const legacyKey = `${cleanId}_all_episodes`;
+    const cached = getCachedSeries(cacheKey) || getCachedSeries(legacyKey);
+    if (Array.isArray(cached) && cached.length > 0) {
+      return normalizeComicIssues(cached);
+    }
+
+    const flightKey = `comic:${cleanId}`;
+    const existing = inFlightRequests.get(flightKey);
+    if (existing) return existing;
+
+    const promise = apiClient
+      .get(`/search/comic/volume/${encodeURIComponent(cleanId)}/issues`)
+      .then((res) => {
+        const raw = Array.isArray(res.data) ? res.data : [];
+        if (raw.length > 0) {
+          setCachedSeries(cacheKey, raw);
+          setCachedSeries(legacyKey, raw);
+        }
+        return normalizeComicIssues(raw);
+      })
+      .finally(() => {
+        inFlightRequests.delete(flightKey);
+      });
+
+    inFlightRequests.set(flightKey, promise);
+    return promise;
+  }
+
   const cacheKey = `${cleanId}_all_episodes_v2`;
   const legacyKey = `${cleanId}_all_episodes`;
   const cached = getCachedSeries(cacheKey) || getCachedSeries(legacyKey);
@@ -127,6 +186,24 @@ export async function fetchGuideSeriesEpisodes(seriesId: string): Promise<GuideE
 
   inFlightRequests.set(cleanId, promise);
   return promise;
+}
+
+function normalizeComicIssues(rawList: any[]): GuideEpisode[] {
+  const sorted = sortComicIssues(rawList);
+  return sorted.map((ep: any, idx: number) => {
+    const rawNum = ep.issue_number ?? ep.episode_number ?? null;
+    const parsedNum = rawNum !== null && rawNum !== undefined && rawNum !== '' ? parseFloat(String(rawNum)) : idx + 1;
+    return {
+      id: ep.id ?? getComicIssueExternalId(ep),
+      external_id: getComicIssueExternalId(ep),
+      season_number: 1,
+      episode_number: Number.isFinite(parsedNum) ? parsedNum : idx + 1,
+      issue_number: rawNum !== null && rawNum !== undefined && String(rawNum).trim() !== '' ? rawNum : null,
+      name: ep.name || ep.title || (rawNum ? `#${rawNum}` : `Issue #${idx + 1}`),
+      air_date: ep.air_date || ep.store_date || ep.cover_date || null,
+      still_path: ep.still_path || ep.image_url || ep.image || null,
+    };
+  });
 }
 
 function normalizeEpisodes(rawList: any[]): GuideEpisode[] {
@@ -175,6 +252,14 @@ export function filterIncludedGuideEpisodes(
   const excludedSeasons = new Set<number>(ignoreExclusions ? [] : (config?.excluded_seasons || []));
   const excludedEpIds = new Set<string>(ignoreExclusions ? [] : (config?.excluded_episode_ids || []));
 
+  if (target.kind === 'comic_volume') {
+    const filteredIssues = allEpisodes.filter((ep) => {
+      if (!ignoreExclusions && excludedEpIds.has(ep.external_id)) return false;
+      return true;
+    });
+    return sortComicIssues(filteredIssues);
+  }
+
   const filtered = allEpisodes.filter((ep) => {
     const isExtra = isExtraGuideEpisode(ep);
     if (target.kind === 'extras') {
@@ -210,6 +295,12 @@ export function groupGuideEpisodesBySeason(episodes: GuideEpisode[]): Array<{ se
 }
 
 export function formatEpisodeCode(ep: GuideEpisode, language: string): string {
+  if (ep.issue_number !== undefined) {
+    if (ep.issue_number !== null && String(ep.issue_number).trim() !== '') {
+      return `#${ep.issue_number}`;
+    }
+    return language === 'es' ? 'Número' : 'Issue';
+  }
   const s = String(ep.season_number).padStart(2, '0');
   const e = String(ep.episode_number).padStart(2, '0');
   if (ep.season_number === 0) {

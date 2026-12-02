@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Check, EyeOff, RotateCcw, Tv } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Check, EyeOff, RotateCcw, Tv } from 'lucide-react';
 import { apiClient } from '../api/client';
 import {
   fetchGuideSeriesEpisodes,
@@ -67,15 +67,17 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     let cancelled = false;
     setIsLoading(true);
     setLoadError(false);
-    fetchGuideSeriesEpisodes(targetSeriesId)
+    fetchGuideSeriesEpisodes(targetSeriesId, targetKind || 'series')
       .then((eps) => {
         if (cancelled) return;
         setAllEpisodes(eps);
-        // Auto-expand single season or season target
+        // Auto-expand single season, comic volume, or season target
         if (targetKind === 'season' && targetSeasonNumber != null) {
           setExpandedSeasons({ [targetSeasonNumber]: true });
         } else if (targetKind === 'extras') {
           setExpandedSeasons({ 0: true });
+        } else if (targetKind === 'comic_volume') {
+          setExpandedSeasons({ 1: true });
         } else if (target) {
           const seasons = groupGuideEpisodesBySeason(
             filterIncludedGuideEpisodes(eps, target, config, mode === 'editor')
@@ -215,7 +217,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
       await apiClient.post('/lists/progress/bulk-set-episodes', {
         external_ids: extIds,
         completed: targetCompleted,
-        item_type: item.item_type === 'anime' ? 'anime' : 'series',
+        item_type: target.kind === 'comic_volume' ? 'comic' : (item.item_type === 'anime' ? 'anime' : 'series'),
       });
 
       // Sync parent guide item completion automatically
@@ -238,8 +240,14 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     }
   };
 
+  const isComicVolume = target.kind === 'comic_volume';
+
   const toggleLabel =
-    target.kind === 'series'
+    target.kind === 'comic_volume'
+      ? language === 'es'
+        ? 'Números'
+        : 'Issues'
+      : target.kind === 'series'
       ? language === 'es'
         ? 'Temporadas y episodios'
         : 'Seasons & episodes'
@@ -286,7 +294,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
           }}
         >
           {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          <Tv size={13} style={{ opacity: 0.8 }} />
+          {isComicVolume ? <BookOpen size={13} style={{ opacity: 0.85 }} /> : <Tv size={13} style={{ opacity: 0.8 }} />}
           <span>{toggleLabel}</span>
           {mode === 'viewer' && allEpisodes && includedEpisodes.length > 0 && (
             <span
@@ -351,11 +359,17 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
         <div className="guide-series-accordion-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', paddingLeft: '0.35rem' }}>
           {isLoading ? (
             <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '0.35rem 0' }}>
-              {language === 'es' ? 'Cargando episodios...' : 'Loading episodes...'}
+              {isComicVolume
+                ? (language === 'es' ? 'Cargando números...' : 'Loading issues...')
+                : (language === 'es' ? 'Cargando episodios...' : 'Loading episodes...')}
             </div>
           ) : loadError ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '0.35rem 0' }}>
-              <span>{language === 'es' ? 'No se pudieron cargar los episodios.' : 'Could not load episodes.'}</span>
+              <span>
+                {isComicVolume
+                  ? (language === 'es' ? 'No se pudieron cargar los números.' : 'Could not load issues.')
+                  : (language === 'es' ? 'No se pudieron cargar los episodios.' : 'Could not load episodes.')}
+              </span>
               <button
                 type="button"
                 onClick={() => {
@@ -378,12 +392,15 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
             </div>
           ) : groupedSeasons.length === 0 ? (
             <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '0.35rem 0' }}>
-              {language === 'es' ? 'No se encontraron episodios.' : 'No episodes found.'}
+              {isComicVolume
+                ? (language === 'es' ? 'No se encontraron números.' : 'No issues found.')
+                : (language === 'es' ? 'No se encontraron episodios.' : 'No episodes found.')}
             </div>
           ) : (
             groupedSeasons.map(({ seasonNumber, episodes }) => {
               const isSeasonExcluded = mode === 'editor' && excludedSeasonsSet.has(seasonNumber);
-              const isSingleDirectSeason = target.kind === 'season' || target.kind === 'extras';
+              const isSingleDirectSeason =
+                target.kind === 'season' || target.kind === 'extras' || target.kind === 'comic_volume';
               const isSeasonOpen = isSingleDirectSeason || Boolean(expandedSeasons[seasonNumber]);
               const seasonLabel =
                 seasonNumber === 0
@@ -414,6 +431,55 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                     opacity: isSeasonExcluded ? 0.5 : 1,
                   }}
                 >
+                  {isSingleDirectSeason && mode === 'viewer' && isAuthenticated && episodes.length > 1 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        padding: '0.35rem 0.55rem',
+                        borderRadius: '7px',
+                        background: 'rgba(148, 163, 184, 0.06)',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                        {seasonCompletedCount}/{episodes.length}{' '}
+                        {isComicVolume
+                          ? (language === 'es' ? 'números' : 'issues')
+                          : (language === 'es' ? 'episodios' : 'episodes')}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busyKey === `season-${seasonNumber}`}
+                        onClick={() =>
+                          handleToggleEpisodesProgress(episodes, !isSeasonAllCompleted, `season-${seasonNumber}`)
+                        }
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.35rem',
+                          padding: '0.26rem 0.65rem',
+                          borderRadius: '7px',
+                          border: isSeasonAllCompleted
+                            ? '1px solid rgba(16, 185, 129, 0.45)'
+                            : '1px solid var(--border-color)',
+                          background: isSeasonAllCompleted
+                            ? 'rgba(16, 185, 129, 0.14)'
+                            : 'var(--bg-secondary)',
+                          color: isSeasonAllCompleted ? '#10b981' : 'var(--text-primary)',
+                          fontSize: '0.76rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Check size={13} />
+                        {isSeasonAllCompleted
+                          ? (language === 'es' ? 'Desmarcar todos' : 'Unmark all')
+                          : (language === 'es' ? 'Marcar todos' : 'Mark all')}
+                      </button>
+                    </div>
+                  )}
                   {!isSingleDirectSeason && (
                     <div
                       className="guide-series-season-header"
