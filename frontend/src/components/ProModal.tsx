@@ -682,6 +682,16 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
 
                 {/* Visual Category Chips + Mini Premium Preview */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.35rem' }}>
+                  <span
+                    style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 600,
+                      color: 'var(--text-muted)',
+                      marginRight: '0.15rem'
+                    }}
+                  >
+                    {isEs ? 'Mejoras en:' : 'Upgrades for:'}
+                  </span>
                   {planMeta.categories.map((c) => (
                     <span
                       key={c.key}

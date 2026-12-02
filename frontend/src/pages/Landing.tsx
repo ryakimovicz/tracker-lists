@@ -728,7 +728,7 @@ export const Landing: React.FC = () => {
                         {tab.label}
                       </span>
                       <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>
-                        {tab.key === 'free' ? (isEs ? 'Gratis' : 'Free') : `${tab.sub}/${isEs ? 'mes' : 'mo'}`}
+                        {tab.key === 'free' ? tab.sub : `${tab.sub}/${isEs ? 'mes' : 'mo'}`}
                       </span>
                     </button>
                   );
@@ -857,29 +857,41 @@ export const Landing: React.FC = () => {
                   </div>
                 )}
 
-                {/* Visual Category Chips */}
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.35rem' }}>
-                  {planMeta.categories.map((c) => (
+                {/* Visual Category Chips (only for paid plans, labeled as upgrades) */}
+                {selectedLandingPlan !== 'free' && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.35rem' }}>
                     <span
-                      key={c.key}
                       style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.3rem',
-                        padding: '0.24rem 0.58rem',
-                        borderRadius: '999px',
-                        background: 'var(--bg-secondary)',
-                        border: '1px solid var(--border-color)',
                         fontSize: '0.74rem',
                         fontWeight: 600,
-                        color: 'var(--text-primary)'
+                        color: 'var(--text-muted)',
+                        marginRight: '0.15rem'
                       }}
                     >
-                      {getCategoryIcon(c.key, { size: 12 })}
-                      <span>{c.label}</span>
+                      {isEs ? 'Mejoras en:' : 'Upgrades for:'}
                     </span>
-                  ))}
-                </div>
+                    {planMeta.categories.map((c) => (
+                      <span
+                        key={c.key}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.3rem',
+                          padding: '0.24rem 0.58rem',
+                          borderRadius: '999px',
+                          background: 'var(--bg-secondary)',
+                          border: '1px solid var(--border-color)',
+                          fontSize: '0.74rem',
+                          fontWeight: 600,
+                          color: 'var(--text-primary)'
+                        }}
+                      >
+                        {getCategoryIcon(c.key, { size: 12 })}
+                        <span>{c.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 {/* Live Premium Badge + Interactive Color Picker */}
                 {selectedLandingPlan === 'premium' && (
