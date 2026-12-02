@@ -1652,7 +1652,7 @@ export const ViewGuide: React.FC = () => {
                       for (const bi of (el.items || [])) {
                         const fullItem = itemsById.get(bi.id);
                         if (fullItem && !fullItem.is_completed && !fullItem.is_skipped) {
-                          const rank = fullItem.importance_rank ?? fullItem.inherited_importance_rank ?? el.importance_rank ?? 0;
+                          const rank = bi.importance_rank ?? fullItem.importance_rank ?? fullItem.inherited_importance_rank ?? el.importance_rank ?? 0;
                           if (minImportanceFilter === null || rank >= minImportanceFilter) {
                             nextPendingId = fullItem.id;
                             parentIdsToExpand = [currentSecId, el.id].filter(Boolean) as string[];
@@ -1665,7 +1665,7 @@ export const ViewGuide: React.FC = () => {
                         for (const si of (sub.items || [])) {
                           const fullItem = itemsById.get(si.id);
                           if (fullItem && !fullItem.is_completed && !fullItem.is_skipped) {
-                            const rank = fullItem.importance_rank ?? fullItem.inherited_importance_rank ?? sub.importance_rank ?? el.importance_rank ?? 0;
+                            const rank = si.importance_rank ?? fullItem.importance_rank ?? fullItem.inherited_importance_rank ?? sub.importance_rank ?? el.importance_rank ?? 0;
                             if (minImportanceFilter === null || rank >= minImportanceFilter) {
                               nextPendingId = fullItem.id;
                               parentIdsToExpand = [currentSecId, el.id, sub.id].filter(Boolean) as string[];
@@ -1677,7 +1677,7 @@ export const ViewGuide: React.FC = () => {
                         for (const ai of (sub.after_items || [])) {
                           const fullItem = itemsById.get(ai.id);
                           if (fullItem && !fullItem.is_completed && !fullItem.is_skipped) {
-                            const rank = fullItem.importance_rank ?? fullItem.inherited_importance_rank ?? el.importance_rank ?? 0;
+                            const rank = ai.importance_rank ?? fullItem.importance_rank ?? fullItem.inherited_importance_rank ?? el.importance_rank ?? 0;
                             if (minImportanceFilter === null || rank >= minImportanceFilter) {
                               nextPendingId = fullItem.id;
                               parentIdsToExpand = [currentSecId, el.id].filter(Boolean) as string[];
@@ -1928,7 +1928,8 @@ export const ViewGuide: React.FC = () => {
                   .filter(Boolean)
                   .filter((item: any) => {
                     if (minImportanceFilter === null) return true;
-                    const rank = item.importance_rank ?? item.inherited_importance_rank ?? el.importance_rank ?? 0;
+                    const fi = (el.items || []).find((i: any) => i.id === item.id);
+                    const rank = fi?.importance_rank ?? item.importance_rank ?? item.inherited_importance_rank ?? el.importance_rank ?? 0;
                     return rank >= minImportanceFilter;
                   });
                 if (minImportanceFilter !== null && blockItems.length === 0 && (el.importance_rank ?? 0) < minImportanceFilter) {
@@ -1981,7 +1982,7 @@ export const ViewGuide: React.FC = () => {
                           {blockItems.map((item: any) => {
                             const flowItem = (el.items || []).find((i: any) => i.id === item.id);
                             const blockImportance = el.importance_rank ?? 3;
-                            const itemImportance = item.importance_rank ?? flowItem?.importance_rank ?? blockImportance;
+                            const itemImportance = flowItem?.importance_rank ?? item.importance_rank ?? blockImportance;
                             const showItemPriority = itemImportance !== blockImportance;
                             const itemPriorityLabel = showItemPriority ? getPriorityLabel(itemImportance, language) : null;
 
@@ -2085,7 +2086,8 @@ export const ViewGuide: React.FC = () => {
                             .filter(Boolean)
                             .filter((item: any) => {
                               if (minImportanceFilter === null) return true;
-                              const rank = item.importance_rank ?? item.inherited_importance_rank ?? sub.importance_rank ?? el.importance_rank ?? 0;
+                              const fi = (sub.items || []).find((i: any) => i.id === item.id);
+                              const rank = fi?.importance_rank ?? item.importance_rank ?? item.inherited_importance_rank ?? sub.importance_rank ?? el.importance_rank ?? 0;
                               return rank >= minImportanceFilter;
                             });
                           const afterItems = ((sub.after_items || []).map((i: any) => i.id))
@@ -2093,7 +2095,8 @@ export const ViewGuide: React.FC = () => {
                             .filter(Boolean)
                             .filter((item: any) => {
                               if (minImportanceFilter === null) return true;
-                              const rank = item.importance_rank ?? item.inherited_importance_rank ?? el.importance_rank ?? 0;
+                              const fi = (sub.after_items || []).find((i: any) => i.id === item.id);
+                              const rank = fi?.importance_rank ?? item.importance_rank ?? item.inherited_importance_rank ?? el.importance_rank ?? 0;
                               return rank >= minImportanceFilter;
                             });
                           const hideSubblockItself = minImportanceFilter !== null && subItems.length === 0 && (sub.importance_rank ?? el.importance_rank ?? 0) < minImportanceFilter;
@@ -2150,7 +2153,7 @@ export const ViewGuide: React.FC = () => {
                                   {subItems.map((item: any) => {
                                     const flowItem = (sub.items || []).find((i: any) => i.id === item.id);
                                     const subImportance = sub.importance_rank ?? blockImportance;
-                                    const itemImportance = item.importance_rank ?? flowItem?.importance_rank ?? subImportance;
+                                    const itemImportance = flowItem?.importance_rank ?? item.importance_rank ?? subImportance;
                                     const showItemPriority = itemImportance !== subImportance;
                                     const itemPriorityLabel = showItemPriority ? getPriorityLabel(itemImportance, language) : null;
 
@@ -2255,7 +2258,7 @@ export const ViewGuide: React.FC = () => {
                               <div className="view-guide-block-items" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                 {afterItems.map((item: any) => {
                                   const flowItem = (sub.after_items || []).find((i: any) => i.id === item.id);
-                                  const itemImportance = item.importance_rank ?? flowItem?.importance_rank ?? blockImportance;
+                                  const itemImportance = flowItem?.importance_rank ?? item.importance_rank ?? blockImportance;
                                   const showItemPriority = itemImportance !== blockImportance;
                                   const itemPriorityLabel = showItemPriority ? getPriorityLabel(itemImportance, language) : null;
 
