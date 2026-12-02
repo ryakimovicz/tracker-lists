@@ -329,7 +329,7 @@ def create_list(
         if existing_created >= 2:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Los usuarios gratuitos pueden crear un máximo de 2 guías. Pásate a Pathd Premium para crear guías ilimitadas."
+                detail="Free users can create up to 2 guides. Upgrade to Pathd Premium for unlimited guides."
             )
         # Free users can only create public guides
         intended = "public"
@@ -821,7 +821,7 @@ def update_list(
         if reading_list.creator_id != current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Solo el creador puede modificar esta guía"
+                detail="Only the creator can modify this guide"
             )
         if not check_user_is_pro(current_user):
             # Check if this list is among the first 2 created
@@ -829,7 +829,7 @@ def update_list(
             if reading_list.id not in user_lists_ids:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Esta guía está en modo solo lectura. Pasa a Premium para editarla."
+                    detail="This guide is read-only. Upgrade to Premium to edit it."
                 )
             # Free users cannot switch to private or unlisted
             if list_in.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.UNLISTED):
@@ -908,7 +908,7 @@ def delete_list(
     if not is_admin and reading_list.creator_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Solo el creador puede eliminar esta guía"
+            detail="Only the creator can delete this guide"
         )
         
     # Clean up all activities related to this guide
@@ -963,7 +963,7 @@ def add_item_to_list(
             if reading_list.id not in user_lists_ids:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Esta guía está en modo solo lectura. Pasa a Premium para editarla."
+                    detail="This guide is read-only. Upgrade to Premium to edit it."
                 )
         
     new_item = ListItem(
@@ -1021,7 +1021,7 @@ def delete_item_from_list(
             if reading_list.id not in user_lists_ids:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Esta guía está en modo solo lectura. Pasa a Premium para editarla."
+                    detail="This guide is read-only. Upgrade to Premium to edit it."
                 )
         
     item = db.query(ListItem).filter(
@@ -1094,7 +1094,7 @@ def save_list_to_library(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail={
                         "code": "FOLLOW_LIMIT_REACHED",
-                        "message": f"Has alcanzado el límite de 3 guías seguidas de otros usuarios. Si continúas, se intercambiará por '{third_title}'.",
+                        "message": f"You have reached the limit of 3 followed guides from other users. If you continue, it will replace '{third_title}'.",
                         "replace_guide_id": third_saved.list_id,
                         "replace_guide_title": third_title
                     }

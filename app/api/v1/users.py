@@ -1195,7 +1195,7 @@ def update_category_order(
     db: Session = Depends(get_db)
 ):
     if not (current_user.is_pro or current_user.is_admin or current_user.is_vip):
-        raise HTTPException(status_code=403, detail="Personalizar el orden de las categorías es una función Pro")
+        raise HTTPException(status_code=403, detail="Customizing category order requires a paid pack or Premium.")
     current_user.category_order = req.category_order
     db.commit()
     db.refresh(current_user)
@@ -1223,7 +1223,7 @@ def update_user_settings(
 
     if req.blur_unwatched_episodes is not None:
         if not check_user_is_pro(current_user):
-            raise HTTPException(status_code=403, detail="Esta función requiere una membresía Premium.")
+            raise HTTPException(status_code=403, detail="This feature requires a Premium membership.")
         current_user.blur_unwatched_episodes = req.blur_unwatched_episodes
 
     if req.is_pro is not None:

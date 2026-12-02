@@ -278,7 +278,7 @@ async def cancel_my_subscription(
         db.commit()
         db.refresh(current_user)
         return {
-            "message": "Tu suscripción ha sido cancelada. Mantendrás todos los beneficios Premium hasta que finalice tu período ya abonado y no se te volverá a cobrar.",
+            "message": "Your subscription has been cancelled. You will retain all your subscription benefits until the end of your paid billing period, and you will not be charged again.",
             "status": "cancelled_at_period_end",
             "is_pro_cancelled": True,
             "pro_expires_at": current_user.pro_expires_at
@@ -295,7 +295,7 @@ async def cancel_my_subscription(
         current_user.blur_unwatched_episodes = False
         db.commit()
         return {
-            "message": "Suscripción Premium cancelada con éxito.",
+            "message": "Subscription cancelled successfully.",
             "status": "cancelled",
             "is_pro_cancelled": False,
             "pro_expires_at": None

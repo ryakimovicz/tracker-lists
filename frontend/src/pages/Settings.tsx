@@ -86,11 +86,23 @@ export const SettingsPage: React.FC = () => {
     setCancelSubError(null);
     try {
       const res = await apiClient.post('/payments/cancel-subscription');
-      setCancelSubMsg(res.data.message || (isEs ? 'Suscripción cancelada con éxito.' : 'Subscription cancelled successfully.'));
+      if (res.data?.status === 'cancelled_at_period_end') {
+        setCancelSubMsg(
+          isEs
+            ? 'Tu suscripción ha sido cancelada. Mantendrás todos los beneficios de tu plan hasta que finalice tu período ya abonado y no se te volverá a cobrar.'
+            : 'Your subscription has been cancelled. You will retain all your plan benefits until the end of your paid billing period, and you will not be charged again.'
+        );
+      } else {
+        setCancelSubMsg(
+          isEs
+            ? 'Suscripción cancelada con éxito.'
+            : 'Subscription cancelled successfully.'
+        );
+      }
       await refreshProfile();
       closeModal();
     } catch (err: any) {
-      setCancelSubError(err.response?.data?.detail || 'Error cancelling subscription');
+      setCancelSubError(err.response?.data?.detail || (isEs ? 'Error al cancelar la suscripción.' : 'Error cancelling subscription.'));
     } finally {
       setCancelSubLoading(false);
     }

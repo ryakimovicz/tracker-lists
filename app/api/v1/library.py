@@ -447,7 +447,7 @@ def mark_library_item_consumed(
     if not is_user_pro and existing_count >= 2:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Los usuarios gratuitos solo pueden registrar hasta 2 visualizaciones/lecturas. ¡Pásate a Premium para registros ilimitados e historial detallado!"
+            detail="Free users can only log up to 2 watches/reads. Upgrade to Premium for unlimited logs and full history."
         )
         
     # If item was already completed earlier and has completed_at, but no history record exists, backfill it first
@@ -1684,4 +1684,4 @@ def report_media_item(
     )
     db.add(report)
     db.commit()
-    return {"success": True, "message": "Reporte enviado para revisión por los administradores."}
+    return {"success": True, "message": "Report submitted for administrator review."}
