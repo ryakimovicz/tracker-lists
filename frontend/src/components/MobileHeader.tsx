@@ -1,15 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
-import { Shield, Bell, Settings, Crown, Home, LogIn } from 'lucide-react';
+import { Bell, Settings, Crown, Home, LogIn, Sun, Moon, Monitor } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
+import { useTheme } from '../context/ThemeContext';
 import { BrandLogo } from './BrandLogo';
 import { NotificationFlyout } from './NotificationFlyout';
 import { apiClient } from '../api/client';
 
 export const MobileHeader: React.FC = () => {
   const { user, isAuthenticated, isLoading } = useAuth();
-  const { language, t } = useTranslation();
+  const { language, setLanguage, t } = useTranslation();
+  const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -69,25 +71,67 @@ export const MobileHeader: React.FC = () => {
         {/* Right Slot: Premium, Notifications, Auth Actions & Settings */}
         <div className="mobile-header-right">
           {!showAuthControls && (
-            location.pathname === '/' ? (
-              <Link
-                to="/login"
-                className="mobile-header-pill-btn primary"
-                title={language === 'es' ? 'Iniciar sesión' : 'Login'}
+            <>
+              <button
+                type="button"
+                onClick={() => setLanguage(language === 'es' ? 'en' : 'es')}
+                className="mobile-header-icon-btn"
+                title={language === 'es' ? 'Switch to English' : 'Cambiar a Español'}
+                aria-label={language === 'es' ? 'Switch to English' : 'Cambiar a Español'}
+                style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-secondary)', letterSpacing: '0.03em' }}
               >
-                <LogIn size={15} />
-                <span>{language === 'es' ? 'Iniciar sesión' : 'Login'}</span>
-              </Link>
-            ) : (
-              <Link
-                to="/"
-                className="mobile-header-pill-btn"
-                title={language === 'es' ? 'Inicio' : 'Home'}
+                {language === 'es' ? 'ES' : 'EN'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark';
+                  setTheme(next);
+                }}
+                className="mobile-header-icon-btn"
+                title={
+                  theme === 'system'
+                    ? (language === 'es' ? 'Tema: Automático (sistema)' : 'Theme: System')
+                    : theme === 'light'
+                      ? (language === 'es' ? 'Tema: Claro' : 'Theme: Light')
+                      : (language === 'es' ? 'Tema: Oscuro' : 'Theme: Dark')
+                }
+                aria-label={
+                  theme === 'system'
+                    ? (language === 'es' ? 'Tema: Automático (sistema)' : 'Theme: System')
+                    : theme === 'light'
+                      ? (language === 'es' ? 'Tema: Claro' : 'Theme: Light')
+                      : (language === 'es' ? 'Tema: Oscuro' : 'Theme: Dark')
+                }
               >
-                <Home size={15} />
-                <span>{language === 'es' ? 'Inicio' : 'Home'}</span>
-              </Link>
-            )
+                {theme === 'system' ? (
+                  <Monitor size={19} color="var(--text-secondary)" />
+                ) : theme === 'light' ? (
+                  <Sun size={19} color="var(--text-secondary)" />
+                ) : (
+                  <Moon size={19} color="var(--text-secondary)" />
+                )}
+              </button>
+              {location.pathname === '/' ? (
+                <Link
+                  to="/login"
+                  className="mobile-header-pill-btn primary"
+                  title={language === 'es' ? 'Iniciar sesión' : 'Login'}
+                >
+                  <LogIn size={15} />
+                  <span>{language === 'es' ? 'Iniciar sesión' : 'Login'}</span>
+                </Link>
+              ) : (
+                <Link
+                  to="/"
+                  className="mobile-header-pill-btn"
+                  title={language === 'es' ? 'Inicio' : 'Home'}
+                >
+                  <Home size={15} />
+                  <span>{language === 'es' ? 'Inicio' : 'Home'}</span>
+                </Link>
+              )}
+            </>
           )}
           {isUserLoggedIn && !(user?.is_admin || user?.is_vip || (user?.is_pro && (!user?.plan_tier || String(user.plan_tier).toLowerCase() === 'premium'))) && (() => {
             const hasLowerPack = Boolean(user?.is_pro && user?.plan_tier && ['streaming', 'reading'].includes(String(user.plan_tier).toLowerCase()));
@@ -147,54 +191,56 @@ export const MobileHeader: React.FC = () => {
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              if (showNotifFlyout) {
-                // Notifications are open!
-                if (isSettingsActive) {
-                  // We are already on /settings, so just close notifications to reveal settings!
-                  const newParams = new URLSearchParams(searchParams);
-                  newParams.delete('notifications');
-                  newParams.delete('notif_tab');
-                  setSearchParams(newParams, { replace: true, state: location.state });
+          {showAuthControls && (
+            <button
+              type="button"
+              onClick={() => {
+                if (showNotifFlyout) {
+                  // Notifications are open!
+                  if (isSettingsActive) {
+                    // We are already on /settings, so just close notifications to reveal settings!
+                    const newParams = new URLSearchParams(searchParams);
+                    newParams.delete('notifications');
+                    newParams.delete('notif_tab');
+                    setSearchParams(newParams, { replace: true, state: location.state });
+                  } else {
+                    // We were somewhere else, close notifications and navigate to settings!
+                    const newParams = new URLSearchParams(searchParams);
+                    newParams.delete('notifications');
+                    newParams.delete('notif_tab');
+                    const cleanSearch = newParams.toString();
+                    const cleanCurrentLoc = {
+                      ...location,
+                      search: cleanSearch ? `?${cleanSearch}` : ''
+                    };
+                    navigate('/settings', {
+                      state: { from: cleanCurrentLoc }
+                    });
+                  }
+                } else if (isSettingsActive) {
+                  // Settings is open and notifications are NOT open: return to previous screen
+                  const fromLocation = (location.state as any)?.from;
+                  if (fromLocation) {
+                    navigate(fromLocation);
+                  } else if (window.history.length > 1) {
+                    navigate(-1);
+                  } else {
+                    navigate('/');
+                  }
                 } else {
-                  // We were somewhere else, close notifications and navigate to settings!
-                  const newParams = new URLSearchParams(searchParams);
-                  newParams.delete('notifications');
-                  newParams.delete('notif_tab');
-                  const cleanSearch = newParams.toString();
-                  const cleanCurrentLoc = {
-                    ...location,
-                    search: cleanSearch ? `?${cleanSearch}` : ''
-                  };
+                  // Navigate to /settings remembering the current page
                   navigate('/settings', {
-                    state: { from: cleanCurrentLoc }
+                    state: { from: location }
                   });
                 }
-              } else if (isSettingsActive) {
-                // Settings is open and notifications are NOT open: return to previous screen
-                const fromLocation = (location.state as any)?.from;
-                if (fromLocation) {
-                  navigate(fromLocation);
-                } else if (window.history.length > 1) {
-                  navigate(-1);
-                } else {
-                  navigate('/');
-                }
-              } else {
-                // Navigate to /settings remembering the current page
-                navigate('/settings', {
-                  state: { from: location }
-                });
-              }
-            }}
-            className={`mobile-header-icon-btn ${isSettingsActive && !showNotifFlyout ? 'active' : ''}`}
-            title="Ajustes"
-            aria-label="Ajustes"
-          >
-            <Settings size={22} color={isSettingsActive && !showNotifFlyout ? 'var(--accent-primary)' : 'var(--text-secondary)'} />
-          </button>
+              }}
+              className={`mobile-header-icon-btn ${isSettingsActive && !showNotifFlyout ? 'active' : ''}`}
+              title="Ajustes"
+              aria-label="Ajustes"
+            >
+              <Settings size={22} color={isSettingsActive && !showNotifFlyout ? 'var(--accent-primary)' : 'var(--text-secondary)'} />
+            </button>
+          )}
         </div>
       </header>
 
