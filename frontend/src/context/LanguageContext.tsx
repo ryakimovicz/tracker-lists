@@ -39,8 +39,8 @@ const translations: Translations = {
   btnExploreGuides: { en: 'Explore Guides', es: 'Explorar guías' },
   
   // Features
-  featTrackerTitle: { en: 'All-in-one tracking', es: 'Seguimiento todo en uno' },
-  featTrackerDesc: { en: 'Leave spreadsheets and five different apps behind. Track movies, TV shows, anime, books, comics, manga, and games from one profile, with your progress and upcoming releases always up to date.', es: 'Deja atrás las hojas de cálculo y las 5 apps distintas. Lleva el seguimiento de películas, series, anime, libros, cómics, mangas y juegos desde un mismo perfil, con tu progreso y próximos estrenos siempre al día.' },
+  featTrackerTitle: { en: 'All your progress, unified', es: 'Todo tu progreso, unificado' },
+  featTrackerDesc: { en: 'Leave spreadsheets and five different apps behind. Track all your entertainment from one profile, with your progress and upcoming releases always up to date.', es: 'Deja atrás las hojas de cálculo y las 5 apps distintas. Lleva el seguimiento de todo tu entretenimiento desde un mismo perfil, con tu progreso y próximos estrenos siempre al día.' },
   
   featSearchTitle: { en: 'Guides to never get lost in any universe', es: 'Guías para no perderte en ningún universo' },
   featSearchDesc: { en: 'Follow or build chronological and thematic orders mixing any format: from a comic to a movie, from a book to a series or a game. Ideal for massive sagas and connected universes.', es: 'Sigue o crea órdenes cronológicos y temáticos mezclando formatos: de un cómic a una película, de un libro a una serie o un juego. Ideal para sagas enormes y universos conectados.' },

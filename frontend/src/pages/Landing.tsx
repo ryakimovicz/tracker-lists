@@ -8,7 +8,9 @@ import {
   Users,
   ArrowRight,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  CheckCircle2,
+  X
 } from 'lucide-react';
 import { getCategoryIcon } from '../utils/categoryOrder';
 import { GuideIcon } from '../components/CreateGuideIcon';
@@ -20,6 +22,8 @@ export const Landing: React.FC = () => {
 
   // FAQ Accordion State
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [guideShotTab, setGuideShotTab] = useState<'content' | 'header'>('content');
+  const [zoomedShot, setZoomedShot] = useState<{ src: string; alt: string } | null>(null);
 
   const toggleFaq = (idx: number) => {
     setOpenFaq(prev => (prev === idx ? null : idx));
@@ -180,7 +184,7 @@ export const Landing: React.FC = () => {
           </Link>
         </div>
         <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-          {isEs ? '100% gratuito · Registro en 30 segundos' : '100% Free · 30-second signup'}
+          {isEs ? 'Seguimiento gratis para siempre · Registro en 30 segundos' : 'Free tracking forever · 30-second signup'}
         </span>
       </section>
 
@@ -210,7 +214,44 @@ export const Landing: React.FC = () => {
         ))}
       </section>
 
-      {/* 3. Feature Highlights (4 Responsive Cards) */}
+      {/* 2.5 Hero App Preview (Desktop + Mobile) */}
+      <section style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', alignItems: 'center', width: '100%' }}>
+        <div className="landing-device-stage has-mobile">
+          <div
+            className="landing-desktop-frame"
+            onClick={() => setZoomedShot({
+              src: '/landing/home-desktop.jpg',
+              alt: isEs ? 'Vista principal de Pathd en escritorio' : 'Pathd Home view on desktop'
+            })}
+            title={isEs ? 'Haz clic para ampliar' : 'Click to zoom'}
+          >
+            <img
+              src="/landing/home-desktop.jpg"
+              alt={isEs ? 'Vista principal de Pathd en escritorio mostrando obras en curso por categoría' : 'Pathd desktop Home view showing in-progress works by category'}
+            />
+          </div>
+          <div
+            className="landing-mobile-overlay"
+            onClick={() => setZoomedShot({
+              src: '/landing/home-mobile.jpg',
+              alt: isEs ? 'Vista principal de Pathd en móvil' : 'Pathd Home view on mobile'
+            })}
+            title={isEs ? 'Haz clic para ampliar' : 'Click to zoom'}
+          >
+            <img
+              src="/landing/home-mobile.jpg"
+              alt={isEs ? 'Vista principal de Pathd en móvil' : 'Pathd mobile Home view'}
+            />
+          </div>
+        </div>
+        <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textAlign: 'center', maxWidth: '720px' }}>
+          {isEs
+            ? 'Retoma cualquier obra exactamente donde la dejaste, desde escritorio o móvil.'
+            : 'Pick up any work right where you left off, across desktop and mobile.'}
+        </span>
+      </section>
+
+      {/* 3. Feature Highlights (3 Responsive Cards) */}
       <section className="landing-features-grid">
         {/* Card 1: Tracker todo en uno */}
         <div className="glass-card" style={{ padding: '1.8rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
@@ -243,6 +284,187 @@ export const Landing: React.FC = () => {
           <p style={{ color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0, fontSize: '0.92rem' }}>
             {t('featModsDesc')}
           </p>
+        </div>
+      </section>
+
+      {/* 3.5 Interactive Visual Showcase (Guides & Profile) */}
+      <section style={{ display: 'flex', flexDirection: 'column', gap: '4rem' }}>
+        {/* Row 1: Multi-category Guides */}
+        <div className="landing-showcase-row">
+          <div className="landing-showcase-copy" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <span style={{
+              alignSelf: 'flex-start',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              letterSpacing: '0.04em',
+              textTransform: 'uppercase',
+              color: 'var(--color-guide, #2DD4BF)',
+              background: 'rgba(45, 212, 191, 0.1)',
+              border: '1px solid rgba(45, 212, 191, 0.25)',
+              padding: '0.28rem 0.7rem',
+              borderRadius: '999px'
+            }}>
+              {isEs ? 'Guías interactivas' : 'Interactive Guides'}
+            </span>
+            <h2 style={{ fontSize: 'clamp(1.55rem, 3vw, 2rem)', fontWeight: 800, margin: 0, color: 'var(--text-primary)', lineHeight: 1.2 }}>
+              {isEs ? 'Sigue sagas completas en un solo orden' : 'Follow complete sagas in one unified order'}
+            </h2>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.96rem', lineHeight: 1.6, margin: 0 }}>
+              {isEs
+                ? 'Combina todos tus formatos dentro de secciones y bloques anidados, con niveles de importancia para decidir qué es esencial y qué es opcional.'
+                : 'Mix all your formats inside sections and nested blocks, with importance tags to separate essential entries from optional extras.'}
+            </p>
+            <ul style={{ listStyle: 'none', padding: 0, margin: '0.25rem 0 0 0', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+              {(isEs
+                ? [
+                    'Filtros de importancia: Esencial, Importante, Recomendado, Opcional y Extra',
+                    'Temporadas, episodios y números de cómics desplegables con progreso sincronizado',
+                    'Botón para saltar al siguiente pendiente y barra de progreso global'
+                  ]
+                : [
+                    'Importance filters: Essential, Important, Recommended, Optional, and Extra',
+                    'Expandable seasons, episodes, and comic issues with synced progress',
+                    'Jump-to-next-pending shortcut and live overall progress bar'
+                  ]
+              ).map((point, i) => (
+                <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem', color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.45 }}>
+                  <CheckCircle2 size={16} style={{ color: 'var(--color-guide, #2DD4BF)', flexShrink: 0, marginTop: '0.18rem' }} />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+            <div style={{ display: 'inline-flex', gap: '0.45rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setGuideShotTab('content')}
+                style={{
+                  padding: '0.42rem 0.85rem',
+                  borderRadius: '999px',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  border: guideShotTab === 'content' ? '1px solid var(--color-guide, #2DD4BF)' : '1px solid var(--border-color)',
+                  background: guideShotTab === 'content' ? 'rgba(45, 212, 191, 0.14)' : 'var(--bg-secondary)',
+                  color: guideShotTab === 'content' ? 'var(--color-guide, #2DD4BF)' : 'var(--text-secondary)'
+                }}
+              >
+                {isEs ? 'Bloques y obras' : 'Blocks & works'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setGuideShotTab('header')}
+                style={{
+                  padding: '0.42rem 0.85rem',
+                  borderRadius: '999px',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  border: guideShotTab === 'header' ? '1px solid var(--color-guide, #2DD4BF)' : '1px solid var(--border-color)',
+                  background: guideShotTab === 'header' ? 'rgba(45, 212, 191, 0.14)' : 'var(--bg-secondary)',
+                  color: guideShotTab === 'header' ? 'var(--color-guide, #2DD4BF)' : 'var(--text-secondary)'
+                }}
+              >
+                {isEs ? 'Portada y filtros' : 'Header & filters'}
+              </button>
+            </div>
+          </div>
+
+          <div className="landing-showcase-media">
+            <div
+              className="landing-desktop-frame"
+              onClick={() => setZoomedShot({
+                src: guideShotTab === 'content' ? '/landing/guide-content.jpg' : '/landing/guide-header.jpg',
+                alt: isEs ? 'Ejemplo de guía multi-categoría en Pathd' : 'Multi-category guide example in Pathd'
+              })}
+              title={isEs ? 'Haz clic para ampliar' : 'Click to zoom'}
+            >
+              <img
+                src={guideShotTab === 'content' ? '/landing/guide-content.jpg' : '/landing/guide-header.jpg'}
+                alt={isEs ? 'Ejemplo de guía multi-categoría en Pathd' : 'Multi-category guide example in Pathd'}
+                loading="lazy"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Row 2: Customizable Profile & Shelf */}
+        <div className="landing-showcase-row reversed">
+          <div className="landing-showcase-copy" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <span style={{
+              alignSelf: 'flex-start',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              letterSpacing: '0.04em',
+              textTransform: 'uppercase',
+              color: '#f59e0b',
+              background: 'rgba(245, 158, 11, 0.1)',
+              border: '1px solid rgba(245, 158, 11, 0.25)',
+              padding: '0.28rem 0.7rem',
+              borderRadius: '999px'
+            }}>
+              {isEs ? 'Perfil y estantería' : 'Profile & Shelf'}
+            </span>
+            <h2 style={{ fontSize: 'clamp(1.55rem, 3vw, 2rem)', fontWeight: 800, margin: 0, color: 'var(--text-primary)', lineHeight: 1.2 }}>
+              {isEs ? 'Tu estantería personal, a tu estilo' : 'Your personal shelf, styled your way'}
+            </h2>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.96rem', lineHeight: 1.6, margin: 0 }}>
+              {isEs
+                ? 'Reúne todo lo que ves, lees y juegas en un solo perfil con filtros por categoría, favoritos, guías guardadas y personalización visual de portada y fondo para escritorio y móvil.'
+                : 'Bring everything you watch, read, and play into one profile with category filters, favorites, saved guides, and custom banner and background framing for desktop and mobile.'}
+            </p>
+            <ul style={{ listStyle: 'none', padding: 0, margin: '0.25rem 0 0 0', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+              {(isEs
+                ? [
+                    'Estantería unificada con contadores y buscador instantáneo',
+                    'Encuadre independiente de portada y fondo en escritorio y móvil',
+                    'Destaca tus favoritos y comparte tu actividad o mantén tu perfil privado'
+                  ]
+                : [
+                    'Unified shelf with category counts and instant search',
+                    'Independent banner and background framing for desktop and mobile',
+                    'Highlight your favorites and share your activity or keep your profile private'
+                  ]
+              ).map((point, i) => (
+                <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem', color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.45 }}>
+                  <CheckCircle2 size={16} style={{ color: '#f59e0b', flexShrink: 0, marginTop: '0.18rem' }} />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="landing-showcase-media">
+            <div className="landing-device-stage has-mobile">
+              <div
+                className="landing-desktop-frame"
+                onClick={() => setZoomedShot({
+                  src: '/landing/profile-desktop.jpg',
+                  alt: isEs ? 'Perfil personalizado de Pathd en escritorio' : 'Customized Pathd profile on desktop'
+                })}
+                title={isEs ? 'Haz clic para ampliar' : 'Click to zoom'}
+              >
+                <img
+                  src="/landing/profile-desktop.jpg"
+                  alt={isEs ? 'Perfil personalizado de Pathd en escritorio' : 'Customized Pathd profile on desktop'}
+                  loading="lazy"
+                />
+              </div>
+              <div
+                className="landing-mobile-overlay"
+                onClick={() => setZoomedShot({
+                  src: '/landing/profile-mobile.jpg',
+                  alt: isEs ? 'Perfil personalizado de Pathd en móvil' : 'Customized Pathd profile on mobile'
+                })}
+                title={isEs ? 'Haz clic para ampliar' : 'Click to zoom'}
+              >
+                <img
+                  src="/landing/profile-mobile.jpg"
+                  alt={isEs ? 'Perfil personalizado de Pathd en móvil' : 'Customized Pathd profile on mobile'}
+                  loading="lazy"
+                />
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -340,7 +562,7 @@ export const Landing: React.FC = () => {
             <div className="plan-mobile-summary-card" style={{ borderColor: 'color-mix(in srgb, var(--color-manga) 35%, transparent)', background: 'color-mix(in srgb, var(--color-manga) 6%, transparent)' }}>
               <span className="plan-mobile-summary-name" style={{ color: 'var(--color-manga)' }}>{isEs ? 'Pack Lectura' : 'Reading Pack'}</span>
               <span className="plan-mobile-summary-price">$1.99 <span style={{ fontSize: '0.68rem', fontWeight: 500 }}>/ {isEs ? 'mes' : 'mo'}</span></span>
-              <span className="plan-mobile-summary-sub">{isEs ? 'Libros, Cómics, Manga' : 'Books, Comics, Manga'}</span>
+              <span className="plan-mobile-summary-sub">{isEs ? 'Libros, Cómics, Mangas' : 'Books, Comics, Manga'}</span>
             </div>
             <div className="plan-mobile-summary-card premium">
               <span className="plan-mobile-summary-name">
@@ -457,7 +679,7 @@ export const Landing: React.FC = () => {
         }}
       >
         <h2 style={{ fontSize: 'clamp(1.8rem, 3.5vw, 2.4rem)', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>
-          {isEs ? 'Todo tu entretenimiento esperando ser organizado' : 'All your entertainment waiting to be organized'}
+          {isEs ? 'Tu entretenimiento, por fin en orden' : 'Your entertainment, finally in order'}
         </h2>
         <p style={{ color: 'var(--text-secondary)', fontSize: '1.05rem', maxWidth: '640px', margin: 0, lineHeight: 1.5 }}>
           {isEs
@@ -482,27 +704,86 @@ export const Landing: React.FC = () => {
           paddingTop: '2rem',
           borderTop: '1px solid var(--border-color)',
           display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
+          flexDirection: 'column',
           gap: '1rem',
           fontSize: '0.85rem',
           color: 'var(--text-muted)'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-          <img src="/logo-transparent.svg" alt="Pathd" style={{ width: 22, height: 22 }} />
-          <span>© {new Date().getFullYear()} Pathd (pathd.net). {isEs ? 'Todos los derechos reservados.' : 'All rights reserved.'}</span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <img src="/logo-transparent.svg" alt="Pathd" style={{ width: 22, height: 22 }} />
+            <span>© {new Date().getFullYear()} Pathd (pathd.net). {isEs ? 'Todos los derechos reservados.' : 'All rights reserved.'}</span>
+          </div>
+          <div style={{ display: 'flex', gap: '1.5rem' }}>
+            <Link to="/terms" style={{ color: 'var(--text-secondary)', textDecoration: 'none' }}>
+              {isEs ? 'Términos y APIs' : 'Terms & APIs'}
+            </Link>
+            <Link to="/privacy" style={{ color: 'var(--text-secondary)', textDecoration: 'none' }}>
+              {isEs ? 'Política de privacidad' : 'Privacy Policy'}
+            </Link>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: '1.5rem' }}>
-          <Link to="/terms" style={{ color: 'var(--text-secondary)', textDecoration: 'none' }}>
-            {isEs ? 'Términos y APIs' : 'Terms & APIs'}
-          </Link>
-          <Link to="/privacy" style={{ color: 'var(--text-secondary)', textDecoration: 'none' }}>
-            {isEs ? 'Política de privacidad' : 'Privacy Policy'}
-          </Link>
-        </div>
+        <p style={{ margin: 0, fontSize: '0.76rem', lineHeight: 1.5, color: 'var(--text-muted)', opacity: 0.85 }}>
+          {isEs
+            ? 'Todas las marcas registradas, títulos, portadas, pósters y recursos visuales de obras mostrados en las capturas pertenecen a sus respectivos propietarios y se exhiben únicamente con fines ilustrativos. Pathd no está afiliado ni respaldado por ninguno de los estudios, editoriales o titulares de dichas obras.'
+            : 'All trademarks, titles, covers, posters, and visual artwork shown in the screenshots belong to their respective owners and are displayed for illustrative purposes only. Pathd is not affiliated with or endorsed by any of the studios, publishers, or rights holders of these works.'}
+        </p>
       </footer>
+
+      {zoomedShot && (
+        <div
+          onClick={() => setZoomedShot(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.88)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1.5rem',
+            zIndex: 3000,
+            cursor: 'zoom-out'
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setZoomedShot(null)}
+            aria-label={isEs ? 'Cerrar vista previa' : 'Close preview'}
+            style={{
+              position: 'fixed',
+              top: '1.25rem',
+              right: '1.25rem',
+              width: '40px',
+              height: '40px',
+              borderRadius: '50%',
+              border: '1px solid rgba(255,255,255,0.2)',
+              background: 'rgba(15, 23, 42, 0.85)',
+              color: '#fff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer'
+            }}
+          >
+            <X size={20} />
+          </button>
+          <img
+            src={zoomedShot.src}
+            alt={zoomedShot.alt}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: '94vw',
+              maxHeight: '90vh',
+              borderRadius: '14px',
+              boxShadow: '0 24px 64px rgba(0, 0, 0, 0.75)',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              cursor: 'default'
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 };

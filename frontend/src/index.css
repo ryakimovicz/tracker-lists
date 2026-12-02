@@ -5172,6 +5172,102 @@ h1, h2, h3, h4, h5, h6 {
   }
 }
 
+/* Landing Page Visual Showcase */
+.landing-device-stage {
+  position: relative;
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding-bottom: 1.5rem;
+}
+
+.landing-desktop-frame {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #0b0e14;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(245, 158, 11, 0.08);
+  cursor: zoom-in;
+  transition: transform 0.25s ease, border-color 0.25s ease;
+}
+
+.landing-desktop-frame:hover {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.landing-desktop-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.landing-mobile-overlay {
+  display: none;
+}
+
+@media (min-width: 760px) {
+  .landing-device-stage.has-mobile {
+    padding-right: 3.5rem;
+    padding-bottom: 2.25rem;
+  }
+
+  .landing-mobile-overlay {
+    display: block;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 22%;
+    min-width: 155px;
+    max-width: 215px;
+    border-radius: 22px;
+    overflow: hidden;
+    border: 3px solid #1e2430;
+    background: #0b0e14;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.12);
+    cursor: zoom-in;
+    transition: transform 0.25s ease, border-color 0.25s ease;
+    z-index: 2;
+  }
+
+  .landing-mobile-overlay:hover {
+    transform: translateY(-4px);
+    border-color: rgba(245, 158, 11, 0.55);
+  }
+
+  .landing-mobile-overlay img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+}
+
+.landing-showcase-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2rem;
+  align-items: center;
+}
+
+@media (min-width: 880px) {
+  .landing-showcase-row {
+    grid-template-columns: 0.92fr 1.28fr;
+    gap: 2.5rem;
+  }
+
+  .landing-showcase-row.reversed {
+    grid-template-columns: 1.28fr 0.92fr;
+  }
+
+  .landing-showcase-row.reversed .landing-showcase-copy {
+    order: 2;
+  }
+
+  .landing-showcase-row.reversed .landing-showcase-media {
+    order: 1;
+  }
+}
+
 /* Landing Page Plan Comparison Responsive */
 .plan-comparison-desktop {
   display: block;

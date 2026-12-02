@@ -93,7 +93,7 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({ onClose, isModal
           </h1>
         </div>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '2rem' }}>
-          {isEs ? 'Última actualización: 25 de septiembre de 2026' : 'Last updated: September 25, 2026'}
+          {isEs ? 'Última actualización: 2 de diciembre de 2026' : 'Last updated: December 2, 2026'}
         </p>
 
         <section style={{ marginBottom: '2rem' }}>
@@ -126,12 +126,12 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({ onClose, isModal
 
         <section style={{ marginBottom: '2rem' }}>
           <h2 style={{ fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-primary)' }}>
-            <CreditCard size={20} /> {isEs ? '3. Suscripciones Premium, Facturación y Cancelaciones' : '3. Premium Subscriptions, Billing & Cancellations'}
+            <CreditCard size={20} /> {isEs ? '3. Suscripciones, Facturación y Cancelaciones' : '3. Subscriptions, Billing & Cancellations'}
           </h2>
           <p style={{ color: 'var(--text-secondary)' }}>
             {isEs
-              ? 'Pathd ofrece acceso opcional a suscripciones Premium que desbloquean funciones avanzadas de personalización y navegación libre de publicidad:'
-              : 'Pathd offers optional Premium subscriptions unlocking advanced customization features and an ad-free experience:'}
+              ? 'Pathd ofrece acceso opcional a suscripciones de pago (Pack de Streaming, Pack de Lectura y Pack Premium) que desbloquean funciones avanzadas de personalización y seguimiento:'
+              : 'Pathd offers optional paid subscriptions (Streaming Pack, Reading Pack, and Premium Pack) that unlock advanced customization and tracking features:'}
           </p>
           <ul style={{ color: 'var(--text-secondary)', paddingLeft: '1.5rem', marginTop: '0.5rem' }}>
             <li>
@@ -146,13 +146,13 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({ onClose, isModal
             </li>
             <li>
               <strong>{isEs ? 'Cancelación en Cualquier Momento:' : 'Cancel Anytime:'}</strong> {isEs
-                ? 'Puedes desactivar la renovación automática en cualquier momento desde la sección de Ajustes de tu cuenta. Mantendrás el acceso completo a los beneficios Premium hasta el fin del ciclo de facturación abonado, sin cargos adicionales.'
-                : 'You can disable auto-renewal at any time directly from your account Settings. You will retain full access to Premium benefits until the end of your paid billing cycle without additional charges.'}
+                ? 'Puedes desactivar la renovación automática en cualquier momento desde la sección de Ajustes de tu cuenta. Mantendrás el acceso completo a los beneficios de tu suscripción hasta el fin del ciclo de facturación abonado, sin cargos adicionales.'
+                : 'You can disable auto-renewal at any time directly from your account Settings. You will retain full access to your subscription benefits until the end of your paid billing cycle without additional charges.'}
             </li>
             <li>
               <strong>{isEs ? 'Derecho de Desistimiento y Servicios Digitales:' : 'Right of Withdrawal & Digital Services:'}</strong> {isEs
-                ? 'De conformidad con la legislación de protección al consumidor aplicable (incluida la normativa de la Unión Europea), el derecho legal de desistimiento de 14 días no es aplicable al suministro de contenido y servicios digitales cuya ejecución comience inmediatamente tras la compra. Al suscribirte y obtener acceso inmediato a las funciones Premium, consientes expresamente la prestación instantánea del servicio y reconoces la pérdida de tu derecho de desistimiento.'
-                : 'Under applicable consumer protection laws (including European Union directives), the statutory 14-day right of withdrawal does not apply to digital content or online services that begin immediately upon payment. By subscribing and receiving instant access to Premium features, you expressly consent to immediate service execution and acknowledge the waiver of your right of withdrawal.'}
+                ? 'De conformidad con la legislación de protección al consumidor aplicable (incluida la normativa de la Unión Europea), el derecho legal de desistimiento de 14 días no es aplicable al suministro de contenido y servicios digitales cuya ejecución comience inmediatamente tras la compra. Al suscribirte y obtener acceso inmediato a las funciones de tu plan, consientes expresamente la prestación instantánea del servicio y reconoces la pérdida de tu derecho de desistimiento.'
+                : 'Under applicable consumer protection laws (including European Union directives), the statutory 14-day right of withdrawal does not apply to digital content or online services that begin immediately upon payment. By subscribing and receiving instant access to your plan features, you expressly consent to immediate service execution and acknowledge the waiver of your right of withdrawal.'}
             </li>
             <li>
               <strong>{isEs ? 'Reembolsos:' : 'Refunds:'}</strong> {isEs
