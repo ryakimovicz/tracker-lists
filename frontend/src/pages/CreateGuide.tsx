@@ -219,8 +219,9 @@ const MobileBottomSheet: React.FC<{
   zIndex: number;
   className?: string;
   accentVars?: React.CSSProperties;
+  respectMobileNavbar?: boolean;
   children: React.ReactNode;
-}> = ({ onClose, zIndex, className, accentVars, children }) => {
+}> = ({ onClose, zIndex, className, accentVars, respectMobileNavbar = false, children }) => {
   const [dragY, setDragY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const startYRef = useRef<number | null>(null);
@@ -260,7 +261,10 @@ const MobileBottomSheet: React.FC<{
       style={{
         ...accentVars,
         position: 'fixed',
-        inset: 0,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: respectMobileNavbar ? 'calc(60px + env(safe-area-inset-bottom, 0px))' : 0,
         zIndex,
         background: `rgba(0, 0, 0, ${backdropAlpha.toFixed(2)})`,
         backdropFilter: 'blur(4px)',
@@ -283,7 +287,7 @@ const MobileBottomSheet: React.FC<{
           border: '1px solid var(--border-color)',
           borderBottom: 'none',
           borderRadius: '18px 18px 0 0',
-          padding: '0 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px)) 1rem',
+          padding: respectMobileNavbar ? '0 1rem 1.1rem 1rem' : '0 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px)) 1rem',
           display: 'flex',
           flexDirection: 'column',
           gap: '0.85rem',
@@ -671,8 +675,7 @@ export const CreateGuide: React.FC = () => {
     });
   };
 
-  // Mobile Guide Settings bottom-sheet state (Fondo, Color, Visibilidad)
-  const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
+  // Mobile Guide Settings bottom-sheet state is derived directly from ?guideOpts=1 below
 
   // Delete confirmation modal & quick Undo toast
   const [pendingDelete, setPendingDelete] = useState<{
@@ -749,6 +752,21 @@ export const CreateGuide: React.FC = () => {
   };
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  // Derive mobileSettingsOpen directly from ?guideOpts=1 (single source of truth, no race conditions)
+  const mobileSettingsOpen = searchParams.get('guideOpts') === '1';
+  const setMobileSettingsOpen = (open: boolean) => {
+    const next = new URLSearchParams(window.location.search);
+    if (open) {
+      if (next.get('guideOpts') !== '1') {
+        next.set('guideOpts', '1');
+        setSearchParams(next);
+      }
+    } else if (next.get('guideOpts') === '1') {
+      next.delete('guideOpts');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   const bgPosParam = searchParams.get('bgPos');
   useEffect(() => {
@@ -847,25 +865,7 @@ export const CreateGuide: React.FC = () => {
     };
   }, [searchTarget, importanceSheet, mobileSettingsOpen]);
 
-  // Sync ?guideOpts=1 query param with mobileSettingsOpen so Back button closes it
-  useEffect(() => {
-    const hasOpts = searchParams.get('guideOpts') === '1';
-    if (mobileSettingsOpen && !hasOpts) {
-      const next = new URLSearchParams(searchParams);
-      next.set('guideOpts', '1');
-      setSearchParams(next);
-    } else if (!mobileSettingsOpen && hasOpts) {
-      const next = new URLSearchParams(searchParams);
-      next.delete('guideOpts');
-      setSearchParams(next, { replace: true });
-    }
-  }, [mobileSettingsOpen]);
-
-  useEffect(() => {
-    if (searchParams.get('guideOpts') !== '1' && mobileSettingsOpen) {
-      setMobileSettingsOpen(false);
-    }
-  }, [searchParams]);
+  // ?guideOpts=1 is derived directly above (no useEffect sync needed)
 
   // Sync ?imp=1 query param with importanceSheet so browser/device Back closes it
   useEffect(() => {
@@ -2767,8 +2767,9 @@ export const CreateGuide: React.FC = () => {
           <div
             className="glass-card create-guide-toolbar"
             style={{
-              opacity: (pointerDrag || guide?.can_edit === false) ? 0.75 : 1,
-              pointerEvents: (pointerDrag || guide?.can_edit === false) ? 'none' : 'auto',
+              opacity: isRepositioningBackground ? 0 : ((pointerDrag || guide?.can_edit === false) ? 0.75 : 1),
+              pointerEvents: (isRepositioningBackground || pointerDrag || guide?.can_edit === false) ? 'none' : 'auto',
+              visibility: isRepositioningBackground ? 'hidden' : 'visible',
               transition: 'opacity 0.2s ease'
             }}
           >
@@ -5104,7 +5105,8 @@ export const CreateGuide: React.FC = () => {
       {mobileSettingsOpen && (
         <MobileBottomSheet
           onClose={() => setMobileSettingsOpen(false)}
-          zIndex={1800}
+          zIndex={900}
+          respectMobileNavbar
           className="create-guide-settings-sheet"
           accentVars={activeGuideAccentVars}
         >
@@ -5145,7 +5147,18 @@ export const CreateGuide: React.FC = () => {
                   setBackgroundUrl(url);
                   setBackgroundPosition('50% 50%');
                 }}
-                onReposition={openBackgroundReposition}
+                onOpenModal={() => {
+                  const next = new URLSearchParams(window.location.search);
+                  next.delete('guideOpts');
+                  next.set('bg', '1');
+                  setSearchParams(next);
+                }}
+                onReposition={() => {
+                  const next = new URLSearchParams(window.location.search);
+                  next.delete('guideOpts');
+                  next.set('bgPos', '1');
+                  setSearchParams(next);
+                }}
                 currentUser={currentUser}
                 language={language}
                 compact

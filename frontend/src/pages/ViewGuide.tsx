@@ -22,7 +22,7 @@ import {
   BookOpen,
   EyeOff,
   Languages,
-  Heart,
+  Plus,
   Star,
   MessageSquare,
   Send,
@@ -305,10 +305,10 @@ export const ViewGuide: React.FC = () => {
       if (errData && typeof errData === 'object' && errData.code === 'FOLLOW_LIMIT_REACHED') {
         setReplaceGuideModal({
           isOpen: true,
-          guideToReplaceTitle: errData.replace_guide_title || (language === 'es' ? 'tu última guía seguida' : 'your last followed guide')
+          guideToReplaceTitle: errData.replace_guide_title || (language === 'es' ? 'tu última guía guardada' : 'your last saved guide')
         });
       } else {
-        setErrorMsg(typeof errData === 'string' ? errData : (language === 'es' ? 'Error al actualizar el seguimiento de la guía' : 'Failed to toggle guide follow'));
+        setErrorMsg(typeof errData === 'string' ? errData : (language === 'es' ? 'Error al guardar la guía' : 'Failed to save guide'));
         setTimeout(() => setErrorMsg(''), 5000);
       }
     } finally {
@@ -1338,12 +1338,13 @@ export const ViewGuide: React.FC = () => {
               type="button"
               onClick={() => handleToggleSaveGuide(false)}
               disabled={isTogglingSave}
-
-              title={isSaved ? (language === 'es' ? 'Dejar de seguir guía' : 'Unfollow guide') : (language === 'es' ? 'Seguir guía' : 'Follow guide')}
+              title={isSaved ? (language === 'es' ? 'Quitar de guardadas' : 'Remove from saved') : (language === 'es' ? 'Guardar guía' : 'Save guide')}
+              aria-label={isSaved ? (language === 'es' ? 'Quitar de guardadas' : 'Remove from saved') : (language === 'es' ? 'Guardar guía' : 'Save guide')}
+              aria-pressed={isSaved}
               style={{
-                background: isSaved ? 'rgba(239, 68, 68, 0.15)' : 'var(--bg-secondary)',
-                border: isSaved ? '1px solid rgba(239, 68, 68, 0.4)' : '1px solid var(--border-color)',
-                color: isSaved ? '#ef4444' : 'var(--text-secondary)',
+                background: isSaved ? 'var(--accent-primary)' : 'var(--bg-secondary)',
+                border: isSaved ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                color: isSaved ? 'var(--accent-text, #0f172a)' : 'var(--text-secondary)',
                 borderRadius: '50%',
                 width: '42px',
                 height: '42px',
@@ -1353,14 +1354,14 @@ export const ViewGuide: React.FC = () => {
                 justifyContent: 'center',
                 cursor: 'pointer',
                 transition: 'all 0.2s ease',
-                boxShadow: isSaved ? '0 0 14px rgba(239, 68, 68, 0.35)' : 'none',
+                boxShadow: isSaved ? '0 0 14px color-mix(in srgb, var(--accent-primary) 45%, transparent)' : 'none',
                 flexShrink: 0
               }}
               onMouseEnter={(e) => {
                 if (!isSaved) {
-                  (e.currentTarget as HTMLElement).style.color = '#ef4444';
-                  (e.currentTarget as HTMLElement).style.borderColor = 'rgba(239, 68, 68, 0.4)';
-                  (e.currentTarget as HTMLElement).style.background = 'rgba(239, 68, 68, 0.1)';
+                  (e.currentTarget as HTMLElement).style.color = 'var(--accent-primary)';
+                  (e.currentTarget as HTMLElement).style.borderColor = 'var(--accent-primary)';
+                  (e.currentTarget as HTMLElement).style.background = 'color-mix(in srgb, var(--accent-primary) 12%, transparent)';
                 }
               }}
               onMouseLeave={(e) => {
@@ -1371,7 +1372,7 @@ export const ViewGuide: React.FC = () => {
                 }
               }}
             >
-              <Heart size={22} fill={isSaved ? '#ef4444' : 'none'} />
+              <Plus size={22} strokeWidth={2.5} />
             </button>
             <button
               type="button"

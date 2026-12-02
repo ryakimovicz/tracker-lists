@@ -161,7 +161,7 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
           >
             {(guide.saves_count || 0) > 0 && (
               <span
-                title={language === 'es' ? 'Seguidores de la guía' : 'Guide followers'}
+                title={language === 'es' ? 'Guardados de la guía' : 'Guide saves'}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -763,7 +763,7 @@ export const Guides: React.FC = () => {
             <Bookmark size={17} />
           </span>
           <span className="explore-subtab-label">
-            {language === 'es' ? 'Seguidas' : 'Followed'}
+            {language === 'es' ? 'Guardadas' : 'Saved'}
             {savedGuides.length > 0 ? ` (${savedGuides.length})` : ''}
           </span>
         </button>
@@ -909,12 +909,12 @@ export const Guides: React.FC = () => {
             >
               <Bookmark size={38} style={{ opacity: 0.45, color: 'var(--color-guide, #2DD4BF)' }} />
               <div style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                {language === 'es' ? 'Todavía no sigues ninguna guía' : "You aren't following any guides yet"}
+                {language === 'es' ? 'Todavía no guardaste ninguna guía' : "You haven't saved any guides yet"}
               </div>
               <p style={{ margin: 0, maxWidth: '420px', fontSize: '0.9rem' }}>
                 {language === 'es'
-                  ? 'Sigue guías de la comunidad para llevar el seguimiento de tus sagas, universos y listas paso a paso.'
-                  : 'Follow community guides to track your sagas, universes, and reading or watch orders step by step.'}
+                  ? 'Guarda guías de la comunidad para llevar el seguimiento de tus sagas, universos y listas paso a paso.'
+                  : 'Save community guides to track your sagas, universes, and reading or watch orders step by step.'}
               </p>
               <button
                 type="button"

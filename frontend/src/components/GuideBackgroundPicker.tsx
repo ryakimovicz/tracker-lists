@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { Monitor, Move, Star, Trash2 } from 'lucide-react';
@@ -8,6 +8,7 @@ interface GuideBackgroundPickerProps {
   backgroundUrl: string | null;
   onChange: (url: string | null) => void;
   onReposition?: () => void;
+  onOpenModal?: () => void;
   currentUser: any;
   language: string;
   compact?: boolean;
@@ -18,42 +19,44 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
   backgroundUrl,
   onChange,
   onReposition,
+  onOpenModal,
   language,
   compact = false,
   variant = 'default',
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [isOpen, setIsOpen] = useState(() => searchParams.get('bg') === '1');
+  const isOpen = !onOpenModal && searchParams.get('bg') === '1';
 
-  useEffect(() => {
-    const hasBgParam = searchParams.get('bg') === '1';
-    if (isOpen && !hasBgParam) {
-      const next = new URLSearchParams(searchParams);
-      next.set('bg', '1');
-      setSearchParams(next);
-    } else if (!isOpen && hasBgParam) {
+  const handleTriggerOpen = () => {
+    if (onOpenModal) {
+      onOpenModal();
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    next.set('bg', '1');
+    setSearchParams(next);
+  };
+
+  const handleCloseModal = () => {
+    if (searchParams.get('bg') === '1') {
       const next = new URLSearchParams(searchParams);
       next.delete('bg');
       setSearchParams(next, { replace: true });
     }
-  }, [isOpen]);
+  };
 
-  useEffect(() => {
-    if (searchParams.get('bg') !== '1' && isOpen) {
-      setIsOpen(false);
-    }
-  }, [searchParams]);
-
-  const modalPortal = createPortal(
-    <BackgroundSelectorModal
-      isOpen={isOpen}
-      onClose={() => setIsOpen(false)}
-      currentBackgroundUrl={backgroundUrl}
-      onBackgroundUpdated={(newUrl) => onChange(newUrl)}
-      mode="guide"
-    />,
-    document.body
-  );
+  const modalPortal = onOpenModal
+    ? null
+    : createPortal(
+        <BackgroundSelectorModal
+          isOpen={isOpen}
+          onClose={handleCloseModal}
+          currentBackgroundUrl={backgroundUrl}
+          onBackgroundUpdated={(newUrl) => onChange(newUrl)}
+          mode="guide"
+        />,
+        document.body
+      );
 
   if (compact) {
     return (
@@ -71,7 +74,7 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
       >
         <button
           type="button"
-          onClick={() => setIsOpen(true)}
+          onClick={handleTriggerOpen}
           className="guide-bg-picker-btn"
           title={backgroundUrl
             ? (language === 'es' ? 'Cambiar fondo de la guía' : 'Change guide background')
@@ -155,8 +158,8 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
         <div
           role="button"
           tabIndex={0}
-          onClick={() => setIsOpen(true)}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setIsOpen(true); }}
+          onClick={handleTriggerOpen}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleTriggerOpen(); }}
           className="create-guide-picker-card create-guide-picker-card-bg"
           style={{
             position: 'relative',
@@ -276,7 +279,7 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
         <button
           type="button"
-          onClick={() => setIsOpen(true)}
+          onClick={handleTriggerOpen}
           className="btn-secondary"
           style={{ fontSize: '0.82rem', padding: '0.35rem 0.85rem' }}
         >
