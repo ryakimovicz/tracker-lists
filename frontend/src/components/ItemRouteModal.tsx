@@ -180,6 +180,15 @@ export const ItemRouteModal: React.FC<ItemRouteModalProps> = ({ onClose, onUpdat
             const merged: any = { ...base };
             for (const [k, v] of Object.entries(next)) {
               if (v !== null && v !== undefined && v !== '') {
+                if (k === 'release_date' && typeof merged[k] === 'string' && typeof v === 'string') {
+                  const prevClean = merged[k].trim();
+                  const nextClean = v.trim();
+                  const prevIsFull = /^\d{4}-\d{2}-\d{2}/.test(prevClean);
+                  const nextIsFull = /^\d{4}-\d{2}-\d{2}/.test(nextClean);
+                  if (prevIsFull && !nextIsFull) {
+                    continue;
+                  }
+                }
                 merged[k] = v;
               } else if (!(k in merged)) {
                 merged[k] = v;

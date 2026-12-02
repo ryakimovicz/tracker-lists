@@ -2925,26 +2925,119 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     });
   };
 
-  const formatReleaseDate = (dateStr: string) => {
+  const getDateSpecificity = (raw?: string | null): number => {
+    if (!raw) return 0;
+    const s = String(raw).trim();
+    if (!s) return 0;
+    const lower = s.toLowerCase();
+    if (['n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'desconocida', 'desconocido', '-', '--'].includes(lower)) return 0;
+    if (/^(tba|tbd|to be announced|to be determined|por anunciar|por confirmar)$/i.test(s)) return 1;
+    const clean = s.includes('T') ? s.split('T')[0] : s;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) return 4;
+    if (/^\d{4}-\d{2}$/.test(clean)) return 3;
+    if (/^\d{4}$/.test(clean)) return 2;
+    if (/[a-zA-Z]{3,}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[a-zA-Z]{3,}\s+\d{4}/.test(clean)) return 4;
+    if (/[a-zA-Z]{3,}\s+\d{4}/.test(clean)) return 3;
+    if (/\b(1\d{3}|20\d{2}|2100)\b/.test(clean)) return 2;
+    return 0;
+  };
+
+  const preferMoreSpecificDate = (a?: string | null, b?: string | null): string | undefined => {
+    const scoreA = getDateSpecificity(a);
+    const scoreB = getDateSpecificity(b);
+    if (scoreA === 0 && scoreB === 0) return undefined;
+    return scoreB > scoreA ? (b || undefined) : (a || undefined);
+  };
+
+  const formatReleaseDate = (dateStr?: string | null) => {
     if (!dateStr) return '';
-    if (/^\d{4}$/.test(dateStr)) return dateStr;
+    const raw = String(dateStr).trim();
+    if (!raw) return '';
+
+    const lower = raw.toLowerCase();
+    if (['n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'desconocida', 'desconocido', '-', '--'].includes(lower)) {
+      return '';
+    }
+    if (/^(tba|tbd|to be announced|to be determined|por anunciar|por confirmar)$/i.test(raw)) {
+      return language === 'es' ? 'Por anunciar' : 'TBA';
+    }
+
+    const locale = language === 'es' ? 'es-ES' : 'en-US';
+    const formatMonthYear = (year: number, monthIdx: number) => {
+      const d = new Date(year, monthIdx, 1);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleDateString(locale, { year: 'numeric', month: 'long' });
+    };
+
     try {
-      const cleanStr = dateStr.includes('T') ? dateStr.split('T')[0] : dateStr;
-      const parts = cleanStr.split('-');
-      if (parts.length === 3) {
-        const year = parseInt(parts[0]);
-        const month = parseInt(parts[1]) - 1;
-        const day = parseInt(parts[2]);
-        const date = new Date(year, month, day);
-        if (!isNaN(date.getTime())) {
-          return formatDate(date);
+      const cleanStr = raw.includes('T') ? raw.split('T')[0] : raw;
+
+      // 1. Full ISO date: YYYY-MM-DD
+      const fullIso = cleanStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (fullIso) {
+        const year = parseInt(fullIso[1], 10);
+        const month = parseInt(fullIso[2], 10) - 1;
+        const day = parseInt(fullIso[3], 10);
+        if (month >= 0 && month <= 11 && day >= 1 && day <= 31) {
+          const date = new Date(year, month, day);
+          if (!isNaN(date.getTime())) return formatDate(date);
         }
       }
-      const date = new Date(cleanStr + 'T00:00:00');
-      if (isNaN(date.getTime())) return dateStr;
-      return formatDate(date);
+
+      // 2. Year + Month ISO: YYYY-MM
+      const ymIso = cleanStr.match(/^(\d{4})-(\d{2})$/);
+      if (ymIso) {
+        const year = parseInt(ymIso[1], 10);
+        const month = parseInt(ymIso[2], 10) - 1;
+        if (month >= 0 && month <= 11) {
+          return formatMonthYear(year, month);
+        }
+      }
+
+      // 3. Exact 4-digit year: YYYY
+      if (/^(1\d{3}|20\d{2}|2100)$/.test(cleanStr)) {
+        return cleanStr;
+      }
+
+      // 4. Natural month + day + year (e.g. "May 1, 1991" or "1 May 1991")
+      const hasDayAndMonth = /[a-zA-Z]{3,}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[a-zA-Z]{3,}\s+\d{4}/.test(cleanStr);
+      if (hasDayAndMonth) {
+        const parsed = new Date(cleanStr);
+        if (!isNaN(parsed.getTime())) return formatDate(parsed);
+      }
+
+      // 5. Natural month + year (e.g. "May 1991", "November 2026")
+      const monthNamesEn: Record<string, number> = {
+        jan: 0, january: 0, ene: 0, enero: 0,
+        feb: 1, february: 1, febrero: 1,
+        mar: 2, march: 2, marzo: 2,
+        apr: 3, april: 3, abr: 3, abril: 3,
+        may: 4, mayo: 4,
+        jun: 5, june: 5, junio: 5,
+        jul: 6, july: 6, julio: 6,
+        aug: 7, august: 7, ago: 7, agosto: 7,
+        sep: 8, sept: 8, september: 8, septiembre: 8,
+        oct: 9, october: 9, octubre: 9,
+        nov: 10, november: 10, noviembre: 10,
+        dec: 11, december: 11, dic: 11, diciembre: 11
+      };
+      const natMonthYear = cleanStr.match(/^([a-zA-Z]+)\.?\s+(?:de\s+)?(1\d{3}|20\d{2}|2100)$/i);
+      if (natMonthYear) {
+        const mIdx = monthNamesEn[natMonthYear[1].toLowerCase()];
+        if (mIdx !== undefined) {
+          return formatMonthYear(parseInt(natMonthYear[2], 10), mIdx);
+        }
+      }
+
+      // 6. Fallback: extract valid 4-digit year (e.g. "c1991", "1994?")
+      const yearFallback = cleanStr.match(/\b(1\d{3}|20\d{2}|2100)\b/);
+      if (yearFallback) {
+        return yearFallback[1];
+      }
+
+      return '';
     } catch (e) {
-      return dateStr;
+      return '';
     }
   };
 
@@ -3863,7 +3956,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                 title: prev.title || volData.name || volData.volume_name,
                 image_url: prev.image_url || volData.image_url,
                 description: prev.description || volData.overview,
-                release_date: prev.release_date || volData.first_air_date,
+                release_date: preferMoreSpecificDate(prev.release_date, volData.first_air_date),
                 start_year: volData.start_year,
                 is_ended: isEndedVal,
                 series_status: statusVal
@@ -3893,7 +3986,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
               title: prev.title || cachedMeta.name || cachedMeta.volume_name,
               image_url: prev.image_url || cachedMeta.image_url,
               description: prev.description || cachedMeta.overview,
-              release_date: prev.release_date || cachedMeta.first_air_date,
+              release_date: preferMoreSpecificDate(prev.release_date, cachedMeta.first_air_date),
               start_year: cachedMeta.start_year,
               is_ended: isEndedVal,
               series_status: statusVal
@@ -7352,16 +7445,21 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           </div>
                         )}
                         <div style={{ display: 'flex', gap: '2rem' }}>
-                          {(selectedItem.release_date || notes.release_date) && (
-                            <div>
-                              <h5 style={{ margin: '0 0 0.25rem 0', color: 'var(--text-secondary)' }}>
-                                {language === 'es' ? 'Fecha de lanzamiento:' : 'Release Date:'}
-                              </h5>
-                              <span style={{ fontSize: '0.88rem', color: 'var(--text-primary)' }}>
-                                {formatReleaseDate(selectedItem.release_date || notes.release_date)}
-                              </span>
-                            </div>
-                          )}
+                          {(() => {
+                            const bestRawDate = preferMoreSpecificDate(selectedItem.release_date, notes.release_date);
+                            const formattedDate = formatReleaseDate(bestRawDate);
+                            if (!formattedDate) return null;
+                            return (
+                              <div>
+                                <h5 style={{ margin: '0 0 0.25rem 0', color: 'var(--text-secondary)' }}>
+                                  {language === 'es' ? 'Fecha de lanzamiento:' : 'Release Date:'}
+                                </h5>
+                                <span style={{ fontSize: '0.88rem', color: 'var(--text-primary)' }}>
+                                  {formattedDate}
+                                </span>
+                              </div>
+                            );
+                          })()}
                           {selectedItem.item_type === 'movie' && (selectedItem.total_pages || selectedItem.page_count) && (
                             <div>
                               <h5 style={{ margin: '0 0 0.25rem 0', color: 'var(--text-secondary)' }}>
@@ -8794,11 +8892,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                         <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={ep.name || 'Untitled'}>
                                           {ep.name || (ep.issue_number ? `#${ep.issue_number}` : 'Untitled')}
                                         </span>
-                                        {ep.air_date && (
-                                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', flexShrink: 0 }}>
-                                            ({formatReleaseDate(ep.air_date)})
-                                          </span>
-                                        )}
+                                        {(() => {
+                                          const formattedAir = formatReleaseDate(ep.air_date);
+                                          return formattedAir ? (
+                                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', flexShrink: 0 }}>
+                                              ({formattedAir})
+                                            </span>
+                                          ) : null;
+                                        })()}
                                       </div>
 
                                       {/* Right side: Read Completion Checkmark */}
@@ -9048,11 +9149,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                       <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={ep.name || 'Untitled'}>
                                         {ep.name || 'Untitled'}
                                       </span>
-                                      {ep.air_date && (
-                                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', flexShrink: 0 }}>
-                                          ({formatReleaseDate(ep.air_date)})
-                                        </span>
-                                      )}
+                                      {(() => {
+                                        const formattedAir = formatReleaseDate(ep.air_date);
+                                        return formattedAir ? (
+                                          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', flexShrink: 0 }}>
+                                            ({formattedAir})
+                                          </span>
+                                        ) : null;
+                                      })()}
                                     </div>
                                     <div style={{ position: 'relative', flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
                                       <button

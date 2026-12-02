@@ -193,6 +193,44 @@ const stripHtml = (html: string) => {
   return txt.value;
 };
 
+const formatExploreCardDate = (raw: string | undefined, language: string, yearOnly: boolean = false): string => {
+  if (!raw) return '';
+  const clean = String(raw).trim();
+  if (!clean) return '';
+
+  const yearMatch = clean.match(/^(\d{4})/);
+  if (yearOnly && yearMatch) {
+    return yearMatch[1];
+  }
+
+  const shortMonthsEs = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const shortMonthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const months = language === 'es' ? shortMonthsEs : shortMonthsEn;
+
+  const fullMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (fullMatch) {
+    const year = fullMatch[1];
+    const monthIdx = parseInt(fullMatch[2], 10) - 1;
+    const day = parseInt(fullMatch[3], 10);
+    if (monthIdx >= 0 && monthIdx < 12 && day >= 1 && day <= 31) {
+      return language === 'es'
+        ? `${day} ${months[monthIdx]} ${year}`
+        : `${months[monthIdx]} ${day}, ${year}`;
+    }
+  }
+
+  const ymMatch = clean.match(/^(\d{4})-(\d{2})$/);
+  if (ymMatch) {
+    const year = ymMatch[1];
+    const monthIdx = parseInt(ymMatch[2], 10) - 1;
+    if (monthIdx >= 0 && monthIdx < 12) {
+      return `${months[monthIdx]} ${year}`;
+    }
+  }
+
+  return clean;
+};
+
 interface ExploreSectionProps {
   subTab?: string;
   loading: boolean;
@@ -333,7 +371,7 @@ const ExploreSection = React.memo<ExploreSectionProps>(({
               })()}
               {item.release_date && (
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-                  {item.release_date}
+                  {formatExploreCardDate(item.release_date, language, subTab === 'trending')}
                 </div>
               )}
             </>
@@ -356,14 +394,14 @@ const ExploreSection = React.memo<ExploreSectionProps>(({
                   </div>
                   {item.release_date && (
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-                      {item.release_date}
+                      {formatExploreCardDate(item.release_date, language, subTab === 'trending')}
                     </div>
                   )}
                 </>
               ) : (
                 (() => {
                   const authorStr = item.creator || '';
-                  const dateStr = item.release_date || '';
+                  const dateStr = formatExploreCardDate(item.release_date, language, subTab === 'trending');
 
                   if (authorStr || dateStr) {
                     return (
@@ -1305,20 +1343,7 @@ export const Search: React.FC = () => {
   };
 
   const formatReleaseDate = (raw: string | undefined) => {
-    if (!raw) return '';
-    const clean = raw.trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
-      const [year, month, day] = clean.split('-');
-      const date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
-      if (isNaN(date.getTime())) return clean;
-      const months = language === 'es'
-        ? ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
-        : ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-      return language === 'es'
-        ? `${parseInt(day)} de ${months[date.getMonth()]} de ${year}`
-        : `${months[date.getMonth()]} ${parseInt(day)}, ${year}`;
-    }
-    return clean;
+    return formatExploreCardDate(raw, language, true);
   };
 
   const filteredResults = activeTab === 'all'
