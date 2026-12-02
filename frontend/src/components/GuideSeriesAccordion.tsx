@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, ChevronDown, ChevronRight, Check, EyeOff, RotateCcw, SkipForward, Tv } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Check, EyeOff, RotateCcw, Search, SkipForward, Tv, X } from 'lucide-react';
 import { apiClient } from '../api/client';
 import {
   fetchGuideSeriesEpisodes,
@@ -57,6 +57,9 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     return {};
   });
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const EPISODES_PAGE_SIZE = 40;
+  const [visibleCountBySeason, setVisibleCountBySeason] = useState<Record<number, number>>({});
+  const [seasonFilterQuery, setSeasonFilterQuery] = useState<Record<number, string>>({});
 
   const config: GuideEpisodeConfig = useMemo(
     () => ({
@@ -71,6 +74,8 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
   useEffect(() => {
     setAllEpisodes(null);
     setLoadError(false);
+    setVisibleCountBySeason({});
+    setSeasonFilterQuery({});
   }, [targetSeriesId]);
 
   // Fetch episodes on demand when expanded
@@ -755,19 +760,124 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                     </div>
                   )}
 
-                  {isSeasonOpen && !isSeasonExcluded && (
-                    <div
-                      className="guide-series-episodes-list"
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.35rem',
-                        maxHeight: '320px',
-                        overflowY: 'auto',
-                        paddingRight: '0.2rem',
-                      }}
-                    >
-                      {episodes.map((ep) => {
+                  {isSeasonOpen && !isSeasonExcluded && (() => {
+                    const showQuickFilter = episodes.length > EPISODES_PAGE_SIZE;
+                    const rawFilter = (seasonFilterQuery[seasonNumber] || '').trim().toLowerCase();
+                    const filteredEps = rawFilter
+                      ? episodes.filter((ep) => {
+                          const codeStr = formatEpisodeCode(ep, language).toLowerCase();
+                          const epNumStr = String(ep.episode_number ?? '');
+                          const issueNumStr = ep.issue_number != null ? String(ep.issue_number).toLowerCase() : '';
+                          const nameStr = (ep.name || '').toLowerCase();
+                          return (
+                            codeStr.includes(rawFilter) ||
+                            epNumStr.includes(rawFilter) ||
+                            issueNumStr.includes(rawFilter) ||
+                            nameStr.includes(rawFilter)
+                          );
+                        })
+                      : episodes;
+                    const visibleLimit = visibleCountBySeason[seasonNumber] || EPISODES_PAGE_SIZE;
+                    const displayedEps = filteredEps.slice(0, visibleLimit);
+                    const hasMoreEps = filteredEps.length > displayedEps.length;
+                    const remainingCount = filteredEps.length - displayedEps.length;
+
+                    const loadMoreEps = () => {
+                      setVisibleCountBySeason((prev) => ({
+                        ...prev,
+                        [seasonNumber]: (prev[seasonNumber] || EPISODES_PAGE_SIZE) + EPISODES_PAGE_SIZE,
+                      }));
+                    };
+
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                        {showQuickFilter && (
+                          <div
+                            style={{
+                              position: 'relative',
+                              display: 'flex',
+                              alignItems: 'center',
+                            }}
+                          >
+                            <Search
+                              size={13}
+                              style={{
+                                position: 'absolute',
+                                left: '0.55rem',
+                                color: 'var(--text-muted)',
+                                pointerEvents: 'none',
+                              }}
+                            />
+                            <input
+                              type="text"
+                              value={seasonFilterQuery[seasonNumber] || ''}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setSeasonFilterQuery((prev) => ({ ...prev, [seasonNumber]: val }));
+                                setVisibleCountBySeason((prev) => ({ ...prev, [seasonNumber]: EPISODES_PAGE_SIZE }));
+                              }}
+                              placeholder={
+                                isComicVolume
+                                  ? (language === 'es' ? 'Filtrar por número o título...' : 'Filter by issue or title...')
+                                  : (language === 'es' ? 'Filtrar por episodio o título...' : 'Filter by episode or title...')
+                              }
+                              style={{
+                                width: '100%',
+                                padding: '0.32rem 1.8rem 0.32rem 1.75rem',
+                                fontSize: '0.78rem',
+                                borderRadius: '7px',
+                                border: '1px solid var(--border-color)',
+                                background: 'var(--bg-primary)',
+                                color: 'var(--text-primary)',
+                                outline: 'none',
+                              }}
+                            />
+                            {seasonFilterQuery[seasonNumber] && (
+                              <button
+                                type="button"
+                                onClick={() => setSeasonFilterQuery((prev) => ({ ...prev, [seasonNumber]: '' }))}
+                                aria-label={language === 'es' ? 'Limpiar filtro' : 'Clear filter'}
+                                style={{
+                                  position: 'absolute',
+                                  right: '0.35rem',
+                                  background: 'transparent',
+                                  border: 'none',
+                                  color: 'var(--text-secondary)',
+                                  cursor: 'pointer',
+                                  padding: '0.15rem',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                }}
+                              >
+                                <X size={13} />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        <div
+                          className="guide-series-episodes-list"
+                          onScroll={(e) => {
+                            if (!hasMoreEps) return;
+                            const el = e.currentTarget;
+                            if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) {
+                              loadMoreEps();
+                            }
+                          }}
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.35rem',
+                            maxHeight: '320px',
+                            overflowY: 'auto',
+                            paddingRight: '0.2rem',
+                          }}
+                        >
+                          {displayedEps.length === 0 ? (
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '0.4rem 0.25rem' }}>
+                              {language === 'es' ? 'Sin resultados para ese filtro.' : 'No matches for that filter.'}
+                            </div>
+                          ) : (
+                          displayedEps.map((ep) => {
                         const isEpExcluded = mode === 'editor' && excludedEpSet.has(ep.external_id);
                         const isEpDone = mode === 'viewer' && Boolean(episodeProgress[ep.external_id]);
                         const isEpSkipped = mode === 'viewer' && Boolean(skippedEpisodes[ep.external_id]);
@@ -970,9 +1080,33 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                             ) : null}
                           </div>
                         );
-                      })}
-                    </div>
-                  )}
+                      }))}
+                      {hasMoreEps && (
+                        <button
+                          type="button"
+                          onClick={loadMoreEps}
+                          style={{
+                            width: '100%',
+                            padding: '0.42rem 0.75rem',
+                            borderRadius: '7px',
+                            border: '1px solid var(--border-color)',
+                            background: 'var(--bg-secondary)',
+                            color: 'var(--accent-primary)',
+                            fontSize: '0.78rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            textAlign: 'center',
+                          }}
+                        >
+                          {language === 'es'
+                            ? `Mostrar ${Math.min(EPISODES_PAGE_SIZE, remainingCount)} más (${displayedEps.length} de ${filteredEps.length})`
+                            : `Show ${Math.min(EPISODES_PAGE_SIZE, remainingCount)} more (${displayedEps.length} of ${filteredEps.length})`}
+                        </button>
+                      )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })
