@@ -14,6 +14,7 @@ import { resolveResponsivePosition } from '../utils/artworkPosition';
 import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { canCustomizeColor } from '../utils/planPermissions';
+import { getGuideImportanceStyle } from '../utils/guideImportance';
 import {
   ArrowRight,
   PlusCircle,
@@ -726,6 +727,53 @@ export const CreateGuide: React.FC = () => {
       case 5: return `5 - ${language === 'es' ? 'Esencial' : 'Essential'}`;
       default: return `${rank}`;
     }
+  };
+
+  const getImportanceControlStyle = (rank: number | null | undefined): React.CSSProperties => {
+    const st = getGuideImportanceStyle(rank, language, isLight);
+    if (!st) {
+      return {
+        background: 'var(--bg-secondary)',
+        border: '1px solid var(--border-color)',
+        color: 'var(--text-secondary)',
+        fontWeight: 500,
+      };
+    }
+    return {
+      background: st.bg,
+      border: `1px solid ${st.border}`,
+      color: st.color,
+      fontWeight: 700,
+    };
+  };
+
+  const getImportanceDotColor = (rank: number | null | undefined): string => {
+    return getGuideImportanceStyle(rank, language, isLight)?.color || 'var(--text-muted)';
+  };
+
+  const renderImportanceOptions = (allowNone: boolean, noneLabel?: string) => {
+    const optBg = isLight ? '#ffffff' : '#111827';
+    return (
+      <>
+        {allowNone && (
+          <option value="" style={{ color: isLight ? '#64748b' : '#94a3b8', backgroundColor: optBg, fontWeight: 500 }}>
+            {noneLabel || (language === 'es' ? 'Sin importancia' : 'No importance')}
+          </option>
+        )}
+        {[1, 2, 3, 4, 5].map((rank) => {
+          const st = getGuideImportanceStyle(rank, language, isLight);
+          return (
+            <option
+              key={rank}
+              value={String(rank)}
+              style={{ color: st?.color || 'inherit', backgroundColor: optBg, fontWeight: 600 }}
+            >
+              {getImportanceOptionLabel(rank, false)}
+            </option>
+          );
+        })}
+      </>
+    );
   };
 
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null);
@@ -3668,18 +3716,14 @@ export const CreateGuide: React.FC = () => {
                               className="create-guide-importance-select"
                               value={element.importance_rank || ''}
                               onChange={(e) => updateDocElement(element.id, { importance_rank: e.target.value ? parseInt(e.target.value) : null })}
-                              style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', borderRadius: '6px' }}
+                              style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem', borderRadius: '6px', ...getImportanceControlStyle(element.importance_rank) }}
                             >
-                              <option value="">{language === 'es' ? 'Sin importancia' : 'No importance'}</option>
-                              <option value="1">1 - {language === 'es' ? 'Extra' : 'Extra'}</option>
-                              <option value="2">2 - {language === 'es' ? 'Opcional' : 'Optional'}</option>
-                              <option value="3">3 - {language === 'es' ? 'Recomendado' : 'Recommended'}</option>
-                              <option value="4">4 - {language === 'es' ? 'Importante' : 'Important'}</option>
-                              <option value="5">5 - {language === 'es' ? 'Esencial' : 'Essential'}</option>
+                              {renderImportanceOptions(true)}
                             </select>
                             <button
                               type="button"
                               className="create-guide-importance-mobile-btn"
+                              style={getImportanceControlStyle(element.importance_rank)}
                               onClick={() => setImportanceSheet({
                                 title: element.title || (language === 'es' ? 'Importancia del bloque' : 'Block importance'),
                                 value: element.importance_rank ?? null,
@@ -3687,7 +3731,7 @@ export const CreateGuide: React.FC = () => {
                                 onSelect: (val) => updateDocElement(element.id, { importance_rank: val }),
                               })}
                             >
-                              <span className="create-guide-importance-dot" />
+                              <span className="create-guide-importance-dot" style={{ background: getImportanceDotColor(element.importance_rank) }} />
                               <span>{getImportanceOptionLabel(element.importance_rank, true)}</span>
                             </button>
                           </div>
@@ -3804,24 +3848,18 @@ export const CreateGuide: React.FC = () => {
                                       value={item.importance_rank ?? element.importance_rank ?? 3}
                                       onChange={(e) => updateItemImportance(element.id, item.id, e.target.value ? parseInt(e.target.value) : null)}
                                       style={{
-                                        padding: '0.12rem 0.35rem',
+                                        padding: '0.14rem 0.4rem',
                                         fontSize: '0.72rem',
-                                        background: 'var(--bg-primary)',
-                                        border: '1px solid var(--border-color)',
-                                        color: (item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                        fontWeight: (item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 700 : 400,
-                                        borderRadius: '4px'
+                                        borderRadius: '5px',
+                                        ...getImportanceControlStyle(item.importance_rank ?? element.importance_rank ?? 3),
                                       }}
                                     >
-                                      <option value="1">1 - {language === 'es' ? 'Extra' : 'Extra'}</option>
-                                      <option value="2">2 - {language === 'es' ? 'Opcional' : 'Optional'}</option>
-                                      <option value="3">3 - {language === 'es' ? 'Recomendado' : 'Recommended'}</option>
-                                      <option value="4">4 - {language === 'es' ? 'Importante' : 'Important'}</option>
-                                      <option value="5">5 - {language === 'es' ? 'Esencial' : 'Essential'}</option>
+                                      {renderImportanceOptions(false)}
                                     </select>
                                     <button
                                       type="button"
                                       className={`create-guide-importance-mobile-btn ${(item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 'is-custom' : ''}`}
+                                      style={getImportanceControlStyle(item.importance_rank ?? element.importance_rank ?? 3)}
                                       onClick={() => setImportanceSheet({
                                         title: item.title || (language === 'es' ? 'Importancia de la obra' : 'Item importance'),
                                         value: item.importance_rank ?? element.importance_rank ?? 3,
@@ -3829,7 +3867,7 @@ export const CreateGuide: React.FC = () => {
                                         onSelect: (val) => updateItemImportance(element.id, item.id, val),
                                       })}
                                     >
-                                      <span className="create-guide-importance-dot" />
+                                      <span className="create-guide-importance-dot" style={{ background: getImportanceDotColor(item.importance_rank ?? element.importance_rank ?? 3) }} />
                                       <span>{getImportanceOptionLabel(item.importance_rank ?? element.importance_rank ?? 3, false)}</span>
                                     </button>
                                   </div>
@@ -4088,18 +4126,14 @@ export const CreateGuide: React.FC = () => {
                                   className="create-guide-importance-select"
                                   value={sub.importance_rank || ''}
                                   onChange={(e) => updateDocElement(element.id, { importance_rank: e.target.value ? parseInt(e.target.value) : null }, sub.id)}
-                                  style={{ padding: '0.2rem 0.45rem', fontSize: '0.75rem', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', borderRadius: '6px' }}
+                                  style={{ padding: '0.2rem 0.45rem', fontSize: '0.75rem', borderRadius: '6px', ...getImportanceControlStyle(sub.importance_rank) }}
                                 >
-                                  <option value="">--</option>
-                                  <option value="1">1 - {language === 'es' ? 'Extra' : 'Extra'}</option>
-                                  <option value="2">2 - {language === 'es' ? 'Opcional' : 'Optional'}</option>
-                                  <option value="3">3 - {language === 'es' ? 'Recomendado' : 'Recommended'}</option>
-                                  <option value="4">4 - {language === 'es' ? 'Importante' : 'Important'}</option>
-                                  <option value="5">5 - {language === 'es' ? 'Esencial' : 'Essential'}</option>
+                                  {renderImportanceOptions(true, '--')}
                                 </select>
                                 <button
                                   type="button"
                                   className="create-guide-importance-mobile-btn"
+                                  style={getImportanceControlStyle(sub.importance_rank)}
                                   onClick={() => setImportanceSheet({
                                     title: sub.title || (language === 'es' ? 'Importancia del subbloque' : 'Subblock importance'),
                                     value: sub.importance_rank ?? null,
@@ -4107,7 +4141,7 @@ export const CreateGuide: React.FC = () => {
                                     onSelect: (val) => updateDocElement(element.id, { importance_rank: val }, sub.id),
                                   })}
                                 >
-                                  <span className="create-guide-importance-dot" />
+                                  <span className="create-guide-importance-dot" style={{ background: getImportanceDotColor(sub.importance_rank) }} />
                                   <span>{getImportanceOptionLabel(sub.importance_rank, true)}</span>
                                 </button>
                               </div>
@@ -4225,24 +4259,18 @@ export const CreateGuide: React.FC = () => {
                                           value={item.importance_rank ?? sub.importance_rank ?? element.importance_rank ?? 3}
                                           onChange={(e) => updateItemImportance(element.id, item.id, e.target.value ? parseInt(e.target.value) : null, sub.id)}
                                           style={{
-                                            padding: '0.1rem 0.3rem',
+                                            padding: '0.12rem 0.35rem',
                                             fontSize: '0.7rem',
-                                            background: 'var(--bg-primary)',
-                                            border: '1px solid var(--border-color)',
-                                            color: (item.importance_rank && item.importance_rank !== (sub.importance_rank ?? element.importance_rank ?? 3)) ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                            fontWeight: (item.importance_rank && item.importance_rank !== (sub.importance_rank ?? element.importance_rank ?? 3)) ? 700 : 400,
-                                            borderRadius: '4px'
+                                            borderRadius: '5px',
+                                            ...getImportanceControlStyle(item.importance_rank ?? sub.importance_rank ?? element.importance_rank ?? 3),
                                           }}
                                         >
-                                          <option value="1">1 - {language === 'es' ? 'Extra' : 'Extra'}</option>
-                                          <option value="2">2 - {language === 'es' ? 'Opcional' : 'Optional'}</option>
-                                          <option value="3">3 - {language === 'es' ? 'Recomendado' : 'Recommended'}</option>
-                                          <option value="4">4 - {language === 'es' ? 'Importante' : 'Important'}</option>
-                                          <option value="5">5 - {language === 'es' ? 'Esencial' : 'Essential'}</option>
+                                          {renderImportanceOptions(false)}
                                         </select>
                                         <button
                                           type="button"
                                           className={`create-guide-importance-mobile-btn ${(item.importance_rank && item.importance_rank !== (sub.importance_rank ?? element.importance_rank ?? 3)) ? 'is-custom' : ''}`}
+                                          style={getImportanceControlStyle(item.importance_rank ?? sub.importance_rank ?? element.importance_rank ?? 3)}
                                           onClick={() => setImportanceSheet({
                                             title: item.title || (language === 'es' ? 'Importancia de la obra' : 'Item importance'),
                                             value: item.importance_rank ?? sub.importance_rank ?? element.importance_rank ?? 3,
@@ -4250,7 +4278,7 @@ export const CreateGuide: React.FC = () => {
                                             onSelect: (val) => updateItemImportance(element.id, item.id, val, sub.id),
                                           })}
                                         >
-                                          <span className="create-guide-importance-dot" />
+                                          <span className="create-guide-importance-dot" style={{ background: getImportanceDotColor(item.importance_rank ?? sub.importance_rank ?? element.importance_rank ?? 3) }} />
                                           <span>{getImportanceOptionLabel(item.importance_rank ?? sub.importance_rank ?? element.importance_rank ?? 3, false)}</span>
                                         </button>
                                       </div>
@@ -4506,24 +4534,18 @@ export const CreateGuide: React.FC = () => {
                                                 value={item.importance_rank ?? element.importance_rank ?? 3}
                                                 onChange={(e) => updateItemImportance(element.id, item.id, e.target.value ? parseInt(e.target.value) : null, afterKey)}
                                                 style={{
-                                                  padding: '0.15rem 0.35rem',
+                                                  padding: '0.15rem 0.4rem',
                                                   fontSize: '0.72rem',
-                                                  background: 'var(--bg-primary)',
-                                                  border: '1px solid var(--border-color)',
-                                                  color: (item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                                  fontWeight: (item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 700 : 400,
-                                                  borderRadius: '4px'
+                                                  borderRadius: '5px',
+                                                  ...getImportanceControlStyle(item.importance_rank ?? element.importance_rank ?? 3),
                                                 }}
                                               >
-                                                <option value="1">1 - {language === 'es' ? 'Extra' : 'Extra'}</option>
-                                                <option value="2">2 - {language === 'es' ? 'Opcional' : 'Optional'}</option>
-                                                <option value="3">3 - {language === 'es' ? 'Recomendado' : 'Recommended'}</option>
-                                                <option value="4">4 - {language === 'es' ? 'Importante' : 'Important'}</option>
-                                                <option value="5">5 - {language === 'es' ? 'Esencial' : 'Essential'}</option>
+                                                {renderImportanceOptions(false)}
                                               </select>
                                               <button
                                                 type="button"
                                                 className={`create-guide-importance-mobile-btn ${(item.importance_rank && item.importance_rank !== (element.importance_rank ?? 3)) ? 'is-custom' : ''}`}
+                                                style={getImportanceControlStyle(item.importance_rank ?? element.importance_rank ?? 3)}
                                                 onClick={() => setImportanceSheet({
                                                   title: item.title || (language === 'es' ? 'Importancia de la obra' : 'Item importance'),
                                                   value: item.importance_rank ?? element.importance_rank ?? 3,
@@ -4531,7 +4553,7 @@ export const CreateGuide: React.FC = () => {
                                                   onSelect: (val) => updateItemImportance(element.id, item.id, val, afterKey),
                                                 })}
                                               >
-                                                <span className="create-guide-importance-dot" />
+                                                <span className="create-guide-importance-dot" style={{ background: getImportanceDotColor(item.importance_rank ?? element.importance_rank ?? 3) }} />
                                                 <span>{getImportanceOptionLabel(item.importance_rank ?? element.importance_rank ?? 3, false)}</span>
                                               </button>
                                             </div>
@@ -5271,6 +5293,7 @@ export const CreateGuide: React.FC = () => {
               { value: 5 as number | null, label: `5 - ${language === 'es' ? 'Esencial' : 'Essential'}` },
             ].map((opt) => {
               const isSelected = importanceSheet.value === opt.value;
+              const optStyle = getGuideImportanceStyle(opt.value, language, isLight);
               return (
                 <button
                   key={String(opt.value)}
@@ -5283,19 +5306,33 @@ export const CreateGuide: React.FC = () => {
                     width: '100%',
                     padding: '0.78rem 1rem',
                     borderRadius: '11px',
-                    border: isSelected ? '1.5px solid var(--accent-primary)' : '1px solid var(--border-color)',
-                    background: isSelected ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-primary)',
-                    color: isSelected ? 'var(--accent-primary)' : 'var(--text-primary)',
+                    border: isSelected
+                      ? `1.5px solid ${optStyle?.border || 'var(--accent-primary)'}`
+                      : `1px solid ${optStyle ? optStyle.border : 'var(--border-color)'}`,
+                    background: optStyle ? optStyle.bg : (isSelected ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-primary)'),
+                    color: optStyle ? optStyle.color : (isSelected ? 'var(--accent-primary)' : 'var(--text-secondary)'),
                     fontSize: '0.94rem',
-                    fontWeight: isSelected ? 700 : 500,
+                    fontWeight: isSelected ? 700 : 600,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     cursor: 'pointer',
                     textAlign: 'left',
+                    boxShadow: isSelected && optStyle?.glow ? optStyle.glow : undefined,
                   }}
                 >
-                  <span>{opt.label}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem' }}>
+                    <span
+                      style={{
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: '50%',
+                        background: optStyle?.color || 'var(--text-muted)',
+                        flexShrink: 0,
+                      }}
+                    />
+                    {opt.label}
+                  </span>
                   {isSelected && <CheckCircle size={17} />}
                 </button>
               );
