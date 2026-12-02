@@ -113,14 +113,28 @@ function AppContent() {
   useEffect(() => {
     const updateCentering = () => {
       const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
       const sidebarWidth = 250;
-      const comfortContentWidth = 1100;
+      const comfortContentWidth = 1150;
 
-      // On desktop (> 768px), mirror the 250px left sidebar with up to 250px right margin
-      // so page content is truly centered in the viewport whenever there is room.
+      // Mirror the 250px left sidebar with up to 250px right margin so content is centered on the full
+      // screen when no side panel is docked, and automatically subtract any docked DevTools width
+      // (zoom-normalized via outerHeight/innerHeight) so content stays centered between the left
+      // sidebar and DevTools without shifting past the screen midpoint.
       if (viewportWidth > 768) {
+        const estimatedBrowserChromeHeight = 95;
+        const estimatedZoom =
+          viewportHeight > 0 && window.outerHeight > estimatedBrowserChromeHeight
+            ? (window.outerHeight - estimatedBrowserChromeHeight) / viewportHeight
+            : 1;
+        const safeZoom = Math.max(0.25, Math.min(4, estimatedZoom));
+        const expectedCssWindowWidth = window.outerWidth ? window.outerWidth / safeZoom : viewportWidth;
+        const dockedSidePanel = Math.max(0, expectedCssWindowWidth - window.innerWidth);
+        const targetMirrorMargin = dockedSidePanel > 40
+          ? Math.max(0, sidebarWidth - dockedSidePanel)
+          : sidebarWidth;
         const availableRightSpace = viewportWidth - sidebarWidth - comfortContentWidth;
-        const balancedMarginRight = Math.max(0, Math.min(sidebarWidth, Math.round(availableRightSpace)));
+        const balancedMarginRight = Math.max(0, Math.min(targetMirrorMargin, Math.round(availableRightSpace)));
         setContentMarginRight(balancedMarginRight);
       } else {
         setContentMarginRight(0);
