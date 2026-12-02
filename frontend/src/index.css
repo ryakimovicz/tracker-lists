@@ -4837,7 +4837,8 @@ h1, h2, h3, h4, h5, h6 {
 
   /* Pathd Premium Modal on mobile: stays between top header (56px) and bottom nav (60px) and never touches screen sides */
   .pro-modal-overlay,
-  .pro-color-picker-overlay {
+  .pro-color-picker-overlay,
+  .replace-favorite-modal-overlay {
     position: fixed !important;
     top: calc(56px + env(safe-area-inset-top, 0px)) !important;
     bottom: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
@@ -5162,7 +5163,8 @@ h1, h2, h3, h4, h5, h6 {
 
 @media (min-width: 769px) {
   .pro-modal-overlay,
-  .pro-color-picker-overlay {
+  .pro-color-picker-overlay,
+  .replace-favorite-modal-overlay {
     left: 250px !important;
     padding-right: calc(1rem + var(--main-content-margin-right, 0px)) !important;
   }

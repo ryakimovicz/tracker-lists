@@ -52,6 +52,119 @@ def check_user_is_pro(user: User) -> bool:
     return bool(user.is_pro)
 
 
+_DEFAULT_CATEGORY_ORDER = ["movie", "series", "anime", "book", "comic", "manga", "game"]
+_STREAMING_CATEGORIES = {"movie", "series", "anime"}
+_READING_CATEGORIES = {"book", "comic", "manga"}
+
+
+def get_effective_plan_tier(user: User) -> str:
+    if not user:
+        return "free"
+    if getattr(user, 'is_admin', False) or getattr(user, 'is_vip', False):
+        return "premium"
+    if not check_user_is_pro(user):
+        return "free"
+    tier = (getattr(user, 'plan_tier', None) or "").lower().strip()
+    if tier in ("streaming", "reading", "premium"):
+        return tier
+    return "premium"
+
+
+def _is_category_in_tier(tier: str, category: str | None) -> bool:
+    if tier == "premium":
+        return True
+    if tier == "free":
+        return False
+    if not category:
+        # Legacy banners/backgrounds saved before category tracking remain visible for paid tiers
+        return True
+    cat = category.lower().strip()
+    if tier == "streaming":
+        return cat in _STREAMING_CATEGORIES
+    if tier == "reading":
+        return cat in _READING_CATEGORIES
+    return False
+
+
+def is_category_in_plan(user: User, item_type: object) -> bool:
+    tier = get_effective_plan_tier(user)
+    if tier == "premium":
+        return True
+    if tier == "free" or item_type is None:
+        return False
+    raw = item_type.value if hasattr(item_type, "value") else str(item_type)
+    cat = raw.lower().strip()
+    if tier == "streaming":
+        return cat in _STREAMING_CATEGORIES
+    if tier == "reading":
+        return cat in _READING_CATEGORIES
+    return False
+
+
+def get_effective_category_order(user: User) -> str | None:
+    import json as _json
+    tier = get_effective_plan_tier(user)
+    raw_order = getattr(user, 'category_order', None)
+    if not raw_order or tier == "free":
+        return None
+    if tier == "premium":
+        return raw_order
+
+    allowed = _STREAMING_CATEGORIES if tier == "streaming" else _READING_CATEGORIES
+    try:
+        parsed = _json.loads(raw_order) if isinstance(raw_order, str) else raw_order
+        if not isinstance(parsed, list):
+            parsed = [s.strip() for s in str(raw_order).split(",") if s.strip()]
+    except Exception:
+        parsed = [s.strip() for s in str(raw_order).split(",") if s.strip()]
+
+    saved_allowed = [c.lower().strip() for c in parsed if isinstance(c, str) and c.lower().strip() in allowed]
+    seen_allowed = []
+    for c in saved_allowed:
+        if c not in seen_allowed:
+            seen_allowed.append(c)
+    for c in _DEFAULT_CATEGORY_ORDER:
+        if c in allowed and c not in seen_allowed:
+            seen_allowed.append(c)
+
+    # Keep non-plan categories locked in their default positions; fill plan slots with user's relative order
+    allowed_iter = iter(seen_allowed)
+    effective = [next(allowed_iter) if c in allowed else c for c in _DEFAULT_CATEGORY_ORDER]
+    if effective == _DEFAULT_CATEGORY_ORDER:
+        return None
+    return _json.dumps(effective)
+
+
+def get_effective_customizations(user: User) -> dict:
+    tier = get_effective_plan_tier(user)
+    banner_cat = getattr(user, 'banner_category', None)
+    bg_cat = getattr(user, 'background_category', None)
+    return {
+        "plan_tier": tier,
+        "banner_url": user.banner_url if (user.banner_url and _is_category_in_tier(tier, banner_cat)) else None,
+        "background_url": user.background_url if (user.background_url and _is_category_in_tier(tier, bg_cat)) else None,
+        "profile_color": user.profile_color if tier == "premium" else None,
+        "category_order": get_effective_category_order(user),
+        "blur_unwatched_episodes": bool(getattr(user, 'blur_unwatched_episodes', False)) if tier in ("premium", "streaming") else False,
+    }
+
+
+def downgrade_user_to_free(user: User, db: Session) -> None:
+    """
+    Downgrades a user to Free while preserving saved customizations (banner, background,
+    profile_color, category_order, favorites) in the DB so they restore automatically if
+    the user re-subscribes later. Output endpoints mask unearned customizations by tier.
+    """
+    user.is_pro = False
+    user.is_pro_cancelled = False
+    user.plan_tier = "free"
+    user.billing_cycle = None
+    user.dodo_subscription_id = None
+    user.pro_expires_at = None
+    user.blur_unwatched_episodes = False
+    trim_downgraded_user_favorites(db, user.id)
+
+
 async def reconcile_user_subscription(user: User, db: Session) -> bool:
     """
     Checks if a user's subscription or pro status has expired.
@@ -71,15 +184,7 @@ async def reconcile_user_subscription(user: User, db: Session) -> bool:
         if exp.tzinfo is None:
             exp = exp.replace(tzinfo=timezone.utc)
         if exp <= now:
-            user.is_pro = False
-            user.is_pro_cancelled = False
-            user.dodo_subscription_id = None
-            user.pro_expires_at = None
-            user.banner_url = None
-            user.background_url = None
-            user.profile_color = None
-            user.blur_unwatched_episodes = False
-            trim_downgraded_user_favorites(db, user.id)
+            downgrade_user_to_free(user, db)
             db.commit()
             logger.info(f"User {user.username} (ID: {user.id}) auto-downgraded: pro_expires_at expired.")
             return False
@@ -98,15 +203,7 @@ async def reconcile_user_subscription(user: User, db: Session) -> bool:
                 cancel_at_period_end = getattr(sub, 'cancel_at_next_billing_date', False)
 
                 if status in ['cancelled', 'expired', 'failed']:
-                    user.is_pro = False
-                    user.is_pro_cancelled = False
-                    user.dodo_subscription_id = None
-                    user.pro_expires_at = None
-                    user.banner_url = None
-                    user.background_url = None
-                    user.profile_color = None
-                    user.blur_unwatched_episodes = False
-                    trim_downgraded_user_favorites(db, user.id)
+                    downgrade_user_to_free(user, db)
                     db.commit()
                     logger.info(f"User {user.username} auto-downgraded after reconciling with Dodo (status={status}).")
                     return False
@@ -124,15 +221,7 @@ async def reconcile_user_subscription(user: User, db: Session) -> bool:
                                 exp = exp.replace(tzinfo=timezone.utc)
                             user.pro_expires_at = exp
                             if exp <= now and user.is_pro_cancelled:
-                                user.is_pro = False
-                                user.is_pro_cancelled = False
-                                user.dodo_subscription_id = None
-                                user.pro_expires_at = None
-                                user.banner_url = None
-                                user.background_url = None
-                                user.profile_color = None
-                                user.blur_unwatched_episodes = False
-                                trim_downgraded_user_favorites(db, user.id)
+                                downgrade_user_to_free(user, db)
                                 db.commit()
                                 return False
                             db.commit()
@@ -241,12 +330,15 @@ async def get_user_dashboard(
     user_progress_details_map = _compute_user_guide_progress_details_map(db, current_user.id, all_dashboard_rls)
     ratings_map = _compute_guide_ratings_map(db, all_dashboard_rls)
 
+    is_premium_tier = (get_effective_plan_tier(current_user) == "premium")
+    editable_created_ids = {rl.id for idx, rl in enumerate(raw_created_lists) if is_premium_tier or idx < 2}
+
     created_lists = []
     for idx, rl in enumerate(raw_created_lists):
         p_det = user_progress_details_map.get(rl.id)
         created_lists.append(_enrich_reading_list_response(
             rl,
-            can_edit=(is_pro or idx < 2),
+            can_edit=(rl.id in editable_created_ids),
             user_progress_pct=p_det[0] if p_det else None,
             avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
             user_completed_count=p_det[1] if p_det else None,
@@ -254,53 +346,44 @@ async def get_user_dashboard(
         ))
 
     saved_lists = []
-    other_saved_count = 0
+    saved_count = 0
     for se in saved_entries:
         rl = se.reading_list
         if not rl:
             continue
+        if not is_premium_tier and saved_count >= 3:
+            break
         is_own = (rl.creator_id == current_user.id)
         p_det = user_progress_details_map.get(rl.id)
-        if is_pro or is_own:
-            saved_lists.append(_enrich_reading_list_response(
-                rl,
-                can_edit=is_own,
-                user_progress_pct=p_det[0] if p_det else None,
-                avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
-                user_completed_count=p_det[1] if p_det else None,
-                user_effective_total=p_det[2] if p_det else None
-            ))
-        else:
-            # Free user: include up to 3 followed guides of other users
-            if other_saved_count < 3:
-                saved_lists.append(_enrich_reading_list_response(
-                    rl,
-                    can_edit=False,
-                    user_progress_pct=p_det[0] if p_det else None,
-                    avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
-                    user_completed_count=p_det[1] if p_det else None,
-                    user_effective_total=p_det[2] if p_det else None
-                ))
-                other_saved_count += 1
+        saved_lists.append(_enrich_reading_list_response(
+            rl,
+            can_edit=(is_own and rl.id in editable_created_ids),
+            user_progress_pct=p_det[0] if p_det else None,
+            avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
+            user_completed_count=p_det[1] if p_det else None,
+            user_effective_total=p_det[2] if p_det else None
+        ))
+        saved_count += 1
 
     followers_count = db.query(Follow).filter(Follow.followed_id == current_user.id).count()
     following_count = db.query(Follow).filter(Follow.follower_id == current_user.id).count()
     
+    eff = get_effective_customizations(current_user)
     return UserDashboardResponse(
         id=current_user.id,
         username=current_user.username,
         email=current_user.email,
         created_at=current_user.created_at,
         photo_url=current_user.photo_url,
-        banner_url=current_user.banner_url,
-        background_url=current_user.background_url,
+        banner_url=eff["banner_url"],
+        background_url=eff["background_url"],
         banner_position=current_user.banner_position,
         background_position=current_user.background_position,
         is_admin=current_user.is_admin,
         show_nsfw=current_user.show_nsfw,
         is_pro=is_pro,
         is_pro_cancelled=bool(current_user.is_pro_cancelled),
-        plan_tier=current_user.plan_tier or "free",
+        plan_tier=eff["plan_tier"],
         billing_cycle=current_user.billing_cycle,
         is_vip=bool(current_user.is_vip),
         has_active_subscription=bool(current_user.dodo_subscription_id and not current_user.is_pro_cancelled),
@@ -309,12 +392,12 @@ async def get_user_dashboard(
         suspended_until=(current_user.suspended_until.replace(tzinfo=timezone.utc) if current_user.suspended_until and current_user.suspended_until.tzinfo is None else current_user.suspended_until),
         suspension_reason=current_user.suspension_reason,
         admin_warning=current_user.admin_warning,
-        profile_color=current_user.profile_color,
-        category_order=current_user.category_order,
+        profile_color=eff["profile_color"],
+        category_order=eff["category_order"],
         lastfm_username=current_user.lastfm_username,
         preferred_language=getattr(current_user, 'preferred_language', 'es') or 'es',
         is_private=bool(getattr(current_user, 'is_private', False)),
-        blur_unwatched_episodes=bool(getattr(current_user, 'blur_unwatched_episodes', False)) if is_pro else False,
+        blur_unwatched_episodes=eff["blur_unwatched_episodes"],
         followers_count=followers_count,
         following_count=following_count,
         is_following=False,
@@ -956,7 +1039,7 @@ def get_users_colors(
     result = {}
     for u in users:
         is_pro = check_user_is_pro(u)
-        color = u.profile_color if (is_pro and u.profile_color) else None
+        color = u.profile_color if (get_effective_plan_tier(u) == "premium" and u.profile_color) else None
         result[u.username.lower()] = {
             "username": u.username,
             "profile_color": color,
@@ -1394,12 +1477,15 @@ def get_any_user_profile(
     viewer_progress_details_map = _compute_user_guide_progress_details_map(db, viewer_id, all_profile_rls)
     ratings_map = _compute_guide_ratings_map(db, all_profile_rls)
 
+    is_target_premium = (get_effective_plan_tier(user) == "premium")
+    editable_created_ids = {rl.id for idx, rl in enumerate(raw_created_lists) if is_target_premium or idx < 2}
+
     created_lists = []
     for idx, rl in enumerate(raw_created_lists):
         p_det = viewer_progress_details_map.get(rl.id)
         created_lists.append(_enrich_reading_list_response(
             rl,
-            can_edit=(is_pro or idx < 2),
+            can_edit=(rl.id in editable_created_ids),
             user_progress_pct=p_det[0] if p_det else None,
             avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
             user_completed_count=p_det[1] if p_det else None,
@@ -1407,33 +1493,24 @@ def get_any_user_profile(
         ))
 
     saved_lists = []
-    other_saved_count = 0
+    saved_count = 0
     for se in saved_entries:
         rl = se.reading_list
         if not rl:
             continue
+        if not is_target_premium and saved_count >= 3:
+            break
         is_own = (rl.creator_id == user.id)
         p_det = viewer_progress_details_map.get(rl.id)
-        if is_pro or is_own:
-            saved_lists.append(_enrich_reading_list_response(
-                rl,
-                can_edit=is_own,
-                user_progress_pct=p_det[0] if p_det else None,
-                avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
-                user_completed_count=p_det[1] if p_det else None,
-                user_effective_total=p_det[2] if p_det else None
-            ))
-        else:
-            if other_saved_count < 3:
-                saved_lists.append(_enrich_reading_list_response(
-                    rl,
-                    can_edit=False,
-                    user_progress_pct=p_det[0] if p_det else None,
-                    avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
-                    user_completed_count=p_det[1] if p_det else None,
-                    user_effective_total=p_det[2] if p_det else None
-                ))
-                other_saved_count += 1
+        saved_lists.append(_enrich_reading_list_response(
+            rl,
+            can_edit=(is_own and rl.id in editable_created_ids),
+            user_progress_pct=p_det[0] if p_det else None,
+            avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
+            user_completed_count=p_det[1] if p_det else None,
+            user_effective_total=p_det[2] if p_det else None
+        ))
+        saved_count += 1
 
     is_following = False
     follow_request_pending = False
@@ -1464,21 +1541,22 @@ def get_any_user_profile(
     final_created_lists = [] if is_private_locked else created_lists
     final_saved_lists = [] if is_private_locked else saved_lists
 
+    eff = get_effective_customizations(user)
     return UserDashboardResponse(
         id=user.id,
         username=user.username,
         email=user.email if (is_own or is_admin) else None,
         created_at=user.created_at,
         photo_url=user.photo_url,
-        banner_url=user.banner_url if not is_private_locked else None,
-        background_url=user.background_url if not is_private_locked else None,
+        banner_url=eff["banner_url"] if not is_private_locked else None,
+        background_url=eff["background_url"] if not is_private_locked else None,
         banner_position=user.banner_position if not is_private_locked else None,
         background_position=user.background_position if not is_private_locked else None,
         is_admin=user.is_admin,
         show_nsfw=user.show_nsfw,
         is_pro=is_pro,
         is_pro_cancelled=bool(user.is_pro_cancelled),
-        plan_tier=user.plan_tier or "free",
+        plan_tier=eff["plan_tier"],
         billing_cycle=user.billing_cycle,
         is_vip=bool(user.is_vip),
         has_active_subscription=bool(user.dodo_subscription_id and not user.is_pro_cancelled),
@@ -1487,11 +1565,11 @@ def get_any_user_profile(
         suspended_until=(user.suspended_until.replace(tzinfo=timezone.utc) if user.suspended_until and user.suspended_until.tzinfo is None else user.suspended_until),
         suspension_reason=user.suspension_reason,
         admin_warning=user.admin_warning if (current_user and (current_user.id == user.id or current_user.is_admin)) else None,
-        profile_color=user.profile_color,
-        category_order=user.category_order,
+        profile_color=eff["profile_color"],
+        category_order=eff["category_order"],
         lastfm_username=user.lastfm_username if not is_private_locked else None,
         is_private=is_user_private,
-        blur_unwatched_episodes=bool(getattr(user, 'blur_unwatched_episodes', False)) if is_pro else False,
+        blur_unwatched_episodes=eff["blur_unwatched_episodes"],
         followers_count=followers_count,
         following_count=following_count,
         is_following=is_following,

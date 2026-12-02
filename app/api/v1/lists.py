@@ -322,16 +322,23 @@ def create_list(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    # Enforce limit of 2 created guides for free users
-    is_pro = check_user_is_pro(current_user)
-    if not is_pro:
+    from app.api.v1.users import get_effective_plan_tier
+    is_premium_tier = (get_effective_plan_tier(current_user) == "premium")
+    if not is_premium_tier:
         existing_created = db.query(ReadingList).filter(ReadingList.creator_id == current_user.id).count()
         if existing_created >= 2:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Free users can create up to 2 guides. Upgrade to Pathd Premium for unlimited guides."
+                detail="Your current plan allows creating up to 2 guides. Upgrade to Pathd Premium for unlimited guides."
             )
-        # Free users can only create public guides
+        existing_saved = db.query(SavedList).filter(SavedList.user_id == current_user.id).count()
+        if existing_saved >= 3:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="You are already following 3 guides (the maximum for your plan). Unfollow a guide or upgrade to Pathd Premium to create a new guide."
+            )
+    if not is_premium_tier:
+        # Only Premium users can create private or unlisted guides
         intended = "public"
     else:
         # Enforce draft state on initial creation, saving intended visibility inside section_descriptions
@@ -532,16 +539,10 @@ def get_list_details(
         is_saved_by_me = saved_record is not None
 
     
+    from app.api.v1.users import get_effective_plan_tier
     creator = db.query(User).filter(User.id == reading_list.creator_id).first() if reading_list.creator_id else None
     creator_username = creator.username if creator else "Comunidad de Pathd"
-    creator_plan_tier = None
-    if creator:
-        if getattr(creator, 'is_vip', False) or getattr(creator, 'is_admin', False):
-            creator_plan_tier = "vip"
-        elif check_user_is_pro(creator):
-            creator_plan_tier = "pro"
-        else:
-            creator_plan_tier = "free"
+    creator_plan_tier = get_effective_plan_tier(creator) if creator else None
 
     # Calculate edit permissions
     can_edit = False
@@ -549,7 +550,7 @@ def get_list_details(
         if bool(getattr(current_user, 'is_admin', False)):
             can_edit = True
         elif reading_list.creator_id == current_user.id:
-            if check_user_is_pro(current_user):
+            if get_effective_plan_tier(current_user) == "premium":
                 can_edit = True
             else:
                 user_lists_ids = [l.id for l in db.query(ReadingList.id).filter(ReadingList.creator_id == current_user.id).order_by(ReadingList.created_at.asc()).limit(2).all()]
@@ -823,7 +824,9 @@ def update_list(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the creator can modify this guide"
             )
-        if not check_user_is_pro(current_user):
+        from app.api.v1.users import get_effective_plan_tier
+        is_premium_tier = (get_effective_plan_tier(current_user) == "premium")
+        if not is_premium_tier:
             # Check if this list is among the first 2 created
             user_lists_ids = [l.id for l in db.query(ReadingList.id).filter(ReadingList.creator_id == current_user.id).order_by(ReadingList.created_at.asc()).limit(2).all()]
             if reading_list.id not in user_lists_ids:
@@ -831,7 +834,7 @@ def update_list(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="This guide is read-only. Upgrade to Premium to edit it."
                 )
-            # Free users cannot switch to private or unlisted
+            # Only Premium users can switch to private or unlisted
             if list_in.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.UNLISTED):
                 list_in.visibility = VisibilityEnum.PUBLIC
                 
@@ -958,7 +961,8 @@ def add_item_to_list(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the creator can modify this list"
             )
-        if not check_user_is_pro(current_user):
+        from app.api.v1.users import get_effective_plan_tier
+        if get_effective_plan_tier(current_user) != "premium":
             user_lists_ids = [l.id for l in db.query(ReadingList.id).filter(ReadingList.creator_id == current_user.id).order_by(ReadingList.created_at.asc()).limit(2).all()]
             if reading_list.id not in user_lists_ids:
                 raise HTTPException(
@@ -1016,7 +1020,8 @@ def delete_item_from_list(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the creator can modify this list"
             )
-        if not check_user_is_pro(current_user):
+        from app.api.v1.users import get_effective_plan_tier
+        if get_effective_plan_tier(current_user) != "premium":
             user_lists_ids = [l.id for l in db.query(ReadingList.id).filter(ReadingList.creator_id == current_user.id).order_by(ReadingList.created_at.asc()).limit(2).all()]
             if reading_list.id not in user_lists_ids:
                 raise HTTPException(
@@ -1073,15 +1078,16 @@ def save_list_to_library(
     if existing_save:
         return {"message": "List already saved to library"}
         
-    # Free users limit: max 3 followed guides of other users (own created guides don't count)
-    is_pro = check_user_is_pro(current_user)
-    if not is_pro and reading_list.creator_id != current_user.id:
-        saved_others = db.query(SavedList).join(ReadingList, SavedList.list_id == ReadingList.id)\
-            .filter(SavedList.user_id == current_user.id, ReadingList.creator_id != current_user.id)\
+    # Non-premium users (Free, Streaming, Reading) limit: max 3 followed guides in total (including own followed guides)
+    from app.api.v1.users import get_effective_plan_tier
+    is_premium_tier = (get_effective_plan_tier(current_user) == "premium")
+    if not is_premium_tier:
+        saved_all = db.query(SavedList).join(ReadingList, SavedList.list_id == ReadingList.id)\
+            .filter(SavedList.user_id == current_user.id)\
             .order_by(SavedList.saved_at.asc()).all()
 
-        if len(saved_others) >= 3:
-            third_saved = saved_others[2]
+        if len(saved_all) >= 3:
+            third_saved = saved_all[2]
             third_guide = third_saved.reading_list
             third_title = third_guide.title if third_guide else f"Guía #{third_saved.list_id}"
 
@@ -1094,7 +1100,7 @@ def save_list_to_library(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail={
                         "code": "FOLLOW_LIMIT_REACHED",
-                        "message": f"You have reached the limit of 3 followed guides from other users. If you continue, it will replace '{third_title}'.",
+                        "message": f"You have reached the limit of 3 followed guides. If you continue, it will replace '{third_title}'.",
                         "replace_guide_id": third_saved.list_id,
                         "replace_guide_title": third_title
                     }

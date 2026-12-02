@@ -1831,21 +1831,8 @@ export const Profile: React.FC = () => {
   // Note: music items are strictly excluded while music integration is paused
   const displayedFavorites = React.useMemo(() => {
     const validFavorites = favorites.filter(item => item.item_type !== 'music' && !item.external_id?.startsWith('artist:'));
-    const list = profile?.is_pro
-      ? validFavorites
-      : (() => {
-          const seenCategories = new Set<string>();
-          return validFavorites.filter(item => {
-            const type = item.item_type;
-            if (!seenCategories.has(type)) {
-              seenCategories.add(type);
-              return true;
-            }
-            return false;
-          });
-        })();
-
-    return [...list].sort((a, b) => {
+    // Sort first by user's explicit favorite_order / recency so downgrades always keep their #1 favorite per category
+    const sorted = [...validFavorites].sort((a, b) => {
       const orderA = a.favorite_order ?? 0;
       const orderB = b.favorite_order ?? 0;
       if (orderA !== orderB) {
@@ -1855,7 +1842,20 @@ export const Profile: React.FC = () => {
       const timeB = b.favorited_at ? new Date(b.favorited_at).getTime() : new Date(b.updated_at || b.completed_at || b.created_at || 0).getTime();
       return timeB - timeA;
     });
-  }, [favorites, profile?.is_pro]);
+
+    const targetOwner = profile || currentUser;
+    const categoryCounts: Record<string, number> = {};
+    return sorted.filter(item => {
+      const type = item.item_type;
+      const maxForCat = getMaxFavoritesForCategory(targetOwner, type);
+      const count = categoryCounts[type] || 0;
+      if (count < maxForCat) {
+        categoryCounts[type] = count + 1;
+        return true;
+      }
+      return false;
+    });
+  }, [favorites, profile, currentUser]);
 
   // Favorites Drag and Drop reordering states & edge scroller
   interface FavPointerDrag {

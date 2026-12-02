@@ -782,7 +782,7 @@ def admin_delete_review(
 # -------------------------------------------------------------
 
 from datetime import datetime, timezone, timedelta
-from app.api.v1.users import check_user_is_pro, trim_downgraded_user_favorites
+from app.api.v1.users import check_user_is_pro, trim_downgraded_user_favorites, downgrade_user_to_free
 
 @router.get("/users")
 def admin_get_users(
@@ -806,15 +806,7 @@ def admin_get_users(
     ).all()
     if expired_users:
         for eu in expired_users:
-            eu.is_pro = False
-            eu.is_pro_cancelled = False
-            eu.dodo_subscription_id = None
-            eu.pro_expires_at = None
-            eu.banner_url = None
-            eu.background_url = None
-            eu.profile_color = None
-            eu.blur_unwatched_episodes = False
-            trim_downgraded_user_favorites(db, eu.id)
+            downgrade_user_to_free(eu, db)
         db.commit()
 
     query = db.query(User)
@@ -1202,15 +1194,7 @@ async def admin_sync_user_subscription(
         cancel_at_period_end = getattr(sub, 'cancel_at_next_billing_date', False)
 
         if sub_status in ['cancelled', 'expired', 'failed']:
-            user.is_pro = False
-            user.is_pro_cancelled = False
-            user.dodo_subscription_id = None
-            user.pro_expires_at = None
-            user.banner_url = None
-            user.background_url = None
-            user.profile_color = None
-            user.blur_unwatched_episodes = False
-            trim_downgraded_user_favorites(db, user.id)
+            downgrade_user_to_free(user, db)
             db.commit()
             return {
                 "message": f"Suscripción en Dodo finalizada ({sub_status}). Usuario degradado al plan Gratuito.",
@@ -1234,15 +1218,7 @@ async def admin_sync_user_subscription(
                         exp = exp.replace(tzinfo=timezone.utc)
                     user.pro_expires_at = exp
                     if exp <= now and user.is_pro_cancelled:
-                        user.is_pro = False
-                        user.is_pro_cancelled = False
-                        user.dodo_subscription_id = None
-                        user.pro_expires_at = None
-                        user.banner_url = None
-                        user.background_url = None
-                        user.profile_color = None
-                        user.blur_unwatched_episodes = False
-                        trim_downgraded_user_favorites(db, user.id)
+                        downgrade_user_to_free(user, db)
                         db.commit()
                         return {
                             "message": "El período de la suscripción ya finalizó. Usuario degradado.",

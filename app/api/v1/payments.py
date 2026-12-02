@@ -15,7 +15,7 @@ from app.api.deps import get_current_user, get_current_user_allow_suspended
 from datetime import datetime, timezone
 from app.models.user import User
 
-from app.api.v1.users import trim_downgraded_user_favorites
+from app.api.v1.users import trim_downgraded_user_favorites, downgrade_user_to_free
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -91,15 +91,11 @@ async def create_checkout_session(
                 change_kwargs["discount_code"] = discount_code
             await client.subscriptions.change_plan(**change_kwargs)
 
-            prev_tier = current_user.plan_tier
             current_user.plan_tier = plan
             current_user.billing_cycle = billing_cycle
-            if plan != "premium":
-                current_user.profile_color = None
-            if plan == "reading":
-                current_user.blur_unwatched_episodes = False
-            if prev_tier in ("streaming", "reading") and plan in ("streaming", "reading") and prev_tier != plan:
-                current_user.category_order = None
+            # Preserve saved customizations (profile_color, category_order, banner, background)
+            # in DB so they restore automatically if the user upgrades again later;
+            # output endpoints mask unearned customizations by active plan_tier.
             db.commit()
             db.refresh(current_user)
             return {
@@ -285,14 +281,7 @@ async def cancel_my_subscription(
         }
     else:
         # If user had a manual grant or mock pro
-        current_user.is_pro = False
-        current_user.is_pro_cancelled = False
-        current_user.pro_expires_at = None
-        trim_downgraded_user_favorites(db, current_user.id)
-        current_user.banner_url = None
-        current_user.background_url = None
-        current_user.profile_color = None
-        current_user.blur_unwatched_episodes = False
+        downgrade_user_to_free(current_user, db)
         db.commit()
         return {
             "message": "Subscription cancelled successfully.",
@@ -519,18 +508,7 @@ async def dodo_webhook(
                 f"(user {user.username} has active subscription {user.dodo_subscription_id})"
             )
             return {"status": "ignored", "reason": "Different subscription_id"}
-        user.is_pro = False
-        user.is_pro_cancelled = False
-        user.plan_tier = "free"
-        user.billing_cycle = None
-        user.dodo_subscription_id = None
-        user.pro_expires_at = None
-        user.banner_url = None
-        user.background_url = None
-        user.profile_color = None
-        user.category_order = None
-        user.blur_unwatched_episodes = False
-        trim_downgraded_user_favorites(db, user.id)
+        downgrade_user_to_free(user, db)
         db.commit()
         logger.info(f"User {user.username} (ID: {user.id}) downgraded from Pro via webhook event: {event_type}")
 

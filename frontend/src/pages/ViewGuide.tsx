@@ -4,7 +4,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiClient } from '../api/client';
-import { getUserPlanTier } from '../utils/planPermissions';
+import { getUserPlanTier, canCustomizeColor } from '../utils/planPermissions';
 import { getProfileTheme } from '../utils/profileThemes';
 import { getGuideImportanceStyle } from '../utils/guideImportance';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
@@ -1200,7 +1200,19 @@ export const ViewGuide: React.FC = () => {
     return true;
   })();
 
-  const guideAccentCssVars = (canShowGuideImages && guide?.section_descriptions?.accent_color)
+  const canShowGuideAccentColor = (() => {
+    if (!guide) return false;
+    const tier = String((guide as any)?.creator_plan_tier || '').toLowerCase();
+    if (currentUser && guide.creator_id && currentUser.id === guide.creator_id) {
+      return canCustomizeColor(currentUser);
+    }
+    if (tier) {
+      return tier === 'premium' || tier === 'vip';
+    }
+    return false;
+  })();
+
+  const guideAccentCssVars = (canShowGuideAccentColor && guide?.section_descriptions?.accent_color)
     ? getProfileTheme(guide.section_descriptions.accent_color, isLight).cssVariables
     : undefined;
 

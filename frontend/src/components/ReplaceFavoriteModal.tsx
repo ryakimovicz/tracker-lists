@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import ReactDOM from 'react-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { MediaPoster } from './MediaPoster';
-import { ArrowRight, Crown, X, AlertCircle } from 'lucide-react';
+import { ArrowRight, Crown, X } from 'lucide-react';
 
 interface LibraryItem {
   id: number;
@@ -33,21 +34,75 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
 }) => {
   const { language, t } = useTranslation();
   const isEs = language === 'es';
+  const pushedHistoryRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const handleClose = () => {
+    if (typeof window !== 'undefined' && pushedHistoryRef.current) {
+      pushedHistoryRef.current = false;
+      if (window.history.state?.replaceFavoriteModal) {
+        window.history.back();
+        return;
+      }
+    }
+    onCloseRef.current();
+  };
+
+  useEffect(() => {
+    if (!isOpen || !newItem || typeof window === 'undefined') return;
+
+    if (!pushedHistoryRef.current) {
+      const nextState = { ...(window.history.state || {}), replaceFavoriteModal: true };
+      window.history.pushState(nextState, '', window.location.href);
+      pushedHistoryRef.current = true;
+    }
+
+    const handlePopState = () => {
+      if (!window.history.state?.replaceFavoriteModal) {
+        pushedHistoryRef.current = false;
+        onCloseRef.current();
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleClose();
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, newItem]);
 
   if (!isOpen || !newItem) return null;
 
   const handleSelectToReplace = async (itemToReplaceId: number) => {
     await onConfirmReplace(itemToReplaceId, newItem.id);
-    onClose();
+    handleClose();
   };
 
   const currentActive = currentFavorites[0];
 
-  return (
+  const modalNode = (
     <div 
-      className="content-modal-overlay" 
-      style={{ position: 'fixed', inset: 0, zIndex: 3500 }} 
-      onClick={onClose}
+      className="replace-favorite-modal-overlay" 
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        background: 'rgba(0, 0, 0, 0.78)',
+        backdropFilter: 'blur(6px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '1rem',
+        zIndex: 3500
+      }} 
+      onClick={handleClose}
     >
       <div 
         className="modal-card" 
@@ -69,7 +124,7 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
       >
         {/* Close Button */}
         <button
-          onClick={onClose}
+          onClick={handleClose}
           style={{
             position: 'absolute',
             top: '1rem',
@@ -194,14 +249,14 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
               <div style={{ fontSize: '0.82rem', textAlign: 'left', lineHeight: 1.3 }}>
                 <strong style={{ color: '#f59e0b' }}>{isEs ? '¿Quieres mantener ambas?' : 'Want to keep both?'}</strong>
                 <span style={{ color: 'var(--text-secondary)', display: 'block' }}>
-                  {isEs ? 'Pásate a Pathd Premium para guardar hasta 10 favoritos por categoría.' : 'Upgrade to Pathd Premium to save up to 10 favorites per category.'}
+                  {isEs ? 'Activa un pack o Pathd Premium para guardar hasta 10 favoritos en esta categoría.' : 'Upgrade to a pack or Pathd Premium to save up to 10 favorites in this category.'}
                 </span>
               </div>
             </div>
 
             {/* Action Buttons */}
             <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
-              <button onClick={onClose} className="btn-secondary" style={{ padding: '0.6rem 1.25rem' }}>
+              <button onClick={handleClose} className="btn-secondary" style={{ padding: '0.6rem 1.25rem' }}>
                 {isEs ? 'Cancelar' : 'Cancel'}
               </button>
               <button onClick={() => handleSelectToReplace(currentActive.id)} className="btn-primary" style={{ padding: '0.6rem 1.5rem' }}>
@@ -259,7 +314,7 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
-              <button onClick={onClose} className="btn-secondary" style={{ padding: '0.6rem 1.25rem' }}>
+              <button onClick={handleClose} className="btn-secondary" style={{ padding: '0.6rem 1.25rem' }}>
                 {isEs ? 'Cancelar' : 'Cancel'}
               </button>
             </div>
@@ -268,5 +323,7 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
       </div>
     </div>
   );
+
+  return ReactDOM.createPortal(modalNode, document.body);
 };
 export default ReplaceFavoriteModal;

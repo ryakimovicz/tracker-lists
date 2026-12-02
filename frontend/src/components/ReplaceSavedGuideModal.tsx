@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import ReactDOM from 'react-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { Crown, X, ArrowRight, BookOpen } from 'lucide-react';
 
@@ -21,16 +22,63 @@ export const ReplaceSavedGuideModal: React.FC<ReplaceSavedGuideModalProps> = ({
 }) => {
   const { language } = useTranslation();
   const isEs = language === 'es';
+  const pushedHistoryRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!pushedHistoryRef.current) {
+      window.history.pushState(
+        { ...(window.history.state || {}), replaceSavedGuideModal: true },
+        ''
+      );
+      pushedHistoryRef.current = true;
+    }
+
+    const handlePopState = () => {
+      if (pushedHistoryRef.current && !window.history.state?.replaceSavedGuideModal) {
+        pushedHistoryRef.current = false;
+        onCloseRef.current();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        if (pushedHistoryRef.current && window.history.state?.replaceSavedGuideModal) {
+          pushedHistoryRef.current = false;
+          window.history.back();
+        }
+        onCloseRef.current();
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
+
+  const handleClose = () => {
+    if (pushedHistoryRef.current && window.history.state?.replaceSavedGuideModal) {
+      pushedHistoryRef.current = false;
+      window.history.back();
+    }
+    onClose();
+  };
 
   if (!isOpen) return null;
 
   const handleConfirm = async () => {
     await onConfirmReplace();
-    onClose();
+    handleClose();
   };
 
-  return (
-    <div className="content-modal-overlay" onClick={onClose}>
+  const modalNode = (
+    <div className="content-modal-overlay replace-favorite-modal-overlay" onClick={handleClose}>
       <div 
         className="modal-card" 
         style={{ 
@@ -51,7 +99,7 @@ export const ReplaceSavedGuideModal: React.FC<ReplaceSavedGuideModalProps> = ({
       >
         {/* Close Button */}
         <button
-          onClick={onClose}
+          onClick={handleClose}
           style={{
             position: 'absolute',
             top: '1rem',
@@ -73,8 +121,8 @@ export const ReplaceSavedGuideModal: React.FC<ReplaceSavedGuideModalProps> = ({
           </h3>
           <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
             {isEs 
-              ? `En el plan gratuito puedes seguir hasta 3 guías de otros usuarios. Si continúas, se intercambiará por la última guía que seguías.`
-              : `Free plan allows following up to 3 community guides. If you continue, it will replace the last guide you followed.`
+              ? `Tu plan actual permite seguir hasta 3 guías en total (incluidas las propias que sigas). Si continúas, se reemplazará la última guía que seguías.`
+              : `Your current plan allows following up to 3 guides in total (including your own followed guides). If you continue, it will replace the last guide you followed.`
             }
           </p>
         </div>
@@ -142,7 +190,10 @@ export const ReplaceSavedGuideModal: React.FC<ReplaceSavedGuideModalProps> = ({
 
         {/* Pro Callout */}
         <div 
-          onClick={onOpenProModal}
+          onClick={() => {
+            handleClose();
+            onOpenProModal();
+          }}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -165,7 +216,7 @@ export const ReplaceSavedGuideModal: React.FC<ReplaceSavedGuideModalProps> = ({
 
         {/* Action Buttons */}
         <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
-          <button onClick={onClose} className="btn-secondary" style={{ padding: '0.6rem 1.25rem' }}>
+          <button onClick={handleClose} className="btn-secondary" style={{ padding: '0.6rem 1.25rem' }}>
             {isEs ? 'Cancelar' : 'Cancel'}
           </button>
           <button onClick={handleConfirm} className="btn-primary" style={{ padding: '0.6rem 1.5rem' }}>
@@ -175,5 +226,7 @@ export const ReplaceSavedGuideModal: React.FC<ReplaceSavedGuideModalProps> = ({
       </div>
     </div>
   );
+
+  return ReactDOM.createPortal(modalNode, document.body);
 };
 export default ReplaceSavedGuideModal;

@@ -1315,8 +1315,9 @@ def update_library_item(
                     detail="Solo puedes agregar a favoritos obras que hayas empezado a consumir o completado."
                 )
 
-            # Check limits per category: 1 for free, 10 for pro/admin/vip
-            is_pro_user = bool(getattr(current_user, 'is_pro', False) or getattr(current_user, 'is_admin', False) or getattr(current_user, 'is_vip', False))
+            # Check limits per category: 10 if category is covered by active plan (Streaming/Reading/Premium), 1 otherwise
+            from app.api.v1.users import is_category_in_plan
+            has_multi_favs = is_category_in_plan(current_user, lib_item.item_type)
             existing_favs = db.query(UserLibraryItem).filter(
                 UserLibraryItem.user_id == current_user.id,
                 UserLibraryItem.item_type == lib_item.item_type,
@@ -1324,7 +1325,7 @@ def update_library_item(
                 UserLibraryItem.id != lib_item.id
             ).order_by(UserLibraryItem.updated_at.desc()).all()
             
-            if is_pro_user:
+            if has_multi_favs:
                 if len(existing_favs) >= 10:
                     category_name = str(lib_item.item_type).capitalize()
                     raise HTTPException(
@@ -1332,7 +1333,7 @@ def update_library_item(
                         detail=f"Premium limit reached: Maximum 10 favorites allowed for {category_name}."
                     )
             else:
-                # For free users: smoothly swap the active favorite
+                # For categories outside active plan (1 favorite max): smoothly swap the active favorite
                 for old_fav in existing_favs:
                     old_fav.is_favorite = False
                     
