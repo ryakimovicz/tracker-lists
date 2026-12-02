@@ -231,7 +231,9 @@ export const Sidebar: React.FC = () => {
         {isUserLoggedIn ? (
 
           <>
-            {user && !user.is_pro && (
+            {user && !(user.is_admin || user.is_vip || (user.is_pro && (!user.plan_tier || String(user.plan_tier).toLowerCase() === 'premium'))) && (() => {
+              const hasLowerPack = Boolean(user.is_pro && user.plan_tier && ['streaming', 'reading'].includes(String(user.plan_tier).toLowerCase()));
+              return (
               <button
                 onClick={() => {
                   const currentParams = new URLSearchParams(location.search);
@@ -258,9 +260,13 @@ export const Sidebar: React.FC = () => {
                   fontWeight: 600
                 }}
               >
-                <Star size={16} fill="currentColor" /> {t('navUpgradePro') || (language === 'es' ? 'Hacerse Premium' : 'Get Premium')}
+                <Star size={16} fill="currentColor" />{' '}
+                {hasLowerPack
+                  ? (language === 'es' ? 'Mejorar a Premium' : 'Upgrade to Premium')
+                  : (t('navUpgradePro') || (language === 'es' ? 'Hacerse Premium' : 'Get Premium'))}
               </button>
-            )}
+              );
+            })()}
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.5rem 1rem' }}>
                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>

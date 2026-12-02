@@ -89,7 +89,12 @@ export const MobileHeader: React.FC = () => {
               </Link>
             )
           )}
-          {isUserLoggedIn && !user?.is_pro && (
+          {isUserLoggedIn && !(user?.is_admin || user?.is_vip || (user?.is_pro && (!user?.plan_tier || String(user.plan_tier).toLowerCase() === 'premium'))) && (() => {
+            const hasLowerPack = Boolean(user?.is_pro && user?.plan_tier && ['streaming', 'reading'].includes(String(user.plan_tier).toLowerCase()));
+            const upgradeLabel = hasLowerPack
+              ? (language === 'es' ? 'Mejorar a Premium' : 'Upgrade to Premium')
+              : (t('navUpgradePro') || (language === 'es' ? 'Hacerse Premium' : 'Get Premium'));
+            return (
             <button
               type="button"
               onClick={() => {
@@ -102,13 +107,14 @@ export const MobileHeader: React.FC = () => {
                 });
               }}
               className="mobile-header-icon-btn"
-              title={t('navUpgradePro') || (language === 'es' ? 'Hacerse Premium' : 'Get Premium')}
-              aria-label={t('navUpgradePro') || (language === 'es' ? 'Hacerse Premium' : 'Get Premium')}
+              title={upgradeLabel}
+              aria-label={upgradeLabel}
               style={{ color: 'var(--accent-primary)' }}
             >
               <Crown size={22} color="var(--accent-primary)" />
             </button>
-          )}
+            );
+          })()}
 
           {isUserLoggedIn && (
             <button

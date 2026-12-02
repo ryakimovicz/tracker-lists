@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { Star, Check, X, Palette, Lock, Crown, Image as ImageIcon, RotateCcw, EyeOff } from 'lucide-react';
+import { Star, Check, X, Palette, Lock, Crown, Image as ImageIcon, RotateCcw, EyeOff, Heart, ArrowUpDown, Infinity as InfinityIcon, Sparkles } from 'lucide-react';
 import { apiClient } from '../api/client';
+import { getCategoryIcon } from '../utils/categoryOrder';
+import { PROFILE_THEME_COLORS, getProfileTheme } from '../utils/profileThemes';
 
 
 interface ProModalProps {
@@ -16,7 +18,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [selectedPlan, setSelectedPlan] = useState<'streaming' | 'reading' | 'premium'>('premium');
-  const [premiumBilling, setPremiumBilling] = useState<'monthly' | 'annual'>('monthly');
+  const [premiumBilling, setPremiumBilling] = useState<'monthly' | 'annual'>('annual');
   const [showPlanChangeConfirm, setShowPlanChangeConfirm] = useState(false);
   const [updatingPaymentMethod, setUpdatingPaymentMethod] = useState(false);
   const [previewCharge, setPreviewCharge] = useState<{ total_amount: number | null; currency: string } | null>(null);
@@ -25,6 +27,86 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
   const [discountInput, setDiscountInput] = useState('');
   const [appliedDiscountCode, setAppliedDiscountCode] = useState('');
   const [applyingDiscount, setApplyingDiscount] = useState(false);
+  const [previewColorId, setPreviewColorId] = useState<string>(user?.profile_color || 'amber');
+  const [showColorPicker, setShowColorPicker] = useState<boolean>(false);
+  const [colorPopoverPos, setColorPopoverPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const colorTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const colorPopoverRef = useRef<HTMLDivElement | null>(null);
+  const pushedColorHistoryRef = useRef<boolean>(false);
+
+  const openColorPicker = () => {
+    setShowColorPicker(true);
+    if (typeof window !== 'undefined' && !pushedColorHistoryRef.current) {
+      const nextState = { ...(window.history.state || {}), proColorPreview: true };
+      window.history.pushState(nextState, '', window.location.href);
+      pushedColorHistoryRef.current = true;
+    }
+  };
+
+  const closeColorPicker = () => {
+    setShowColorPicker(false);
+    if (typeof window !== 'undefined' && pushedColorHistoryRef.current) {
+      pushedColorHistoryRef.current = false;
+      if (window.history.state?.proColorPreview) {
+        window.history.back();
+      }
+    }
+  };
+
+  // Close color picker cleanly on browser/mobile back button without dirtying the URL
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleColorPopState = () => {
+      if (!window.history.state?.proColorPreview) {
+        pushedColorHistoryRef.current = false;
+        setShowColorPicker(false);
+      }
+    };
+    window.addEventListener('popstate', handleColorPopState);
+    return () => window.removeEventListener('popstate', handleColorPopState);
+  }, []);
+
+  // Position desktop popover relative to trigger button (same UX as GuideAccentColorPicker)
+  useEffect(() => {
+    if (!showColorPicker) return;
+    const updatePos = () => {
+      if (!colorTriggerRef.current) return;
+      const rect = colorTriggerRef.current.getBoundingClientRect();
+      const popoverWidth = 272;
+      const popoverHeight = 205;
+      const margin = 12;
+      const minLeft = window.innerWidth >= 769 ? 250 + margin : margin;
+      const maxLeft = Math.max(minLeft, window.innerWidth - popoverWidth - margin);
+      const left = Math.min(Math.max(minLeft, rect.right - popoverWidth), maxLeft);
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const top = spaceBelow >= popoverHeight + 12
+        ? rect.bottom + 8
+        : Math.max(margin, rect.top - popoverHeight - 8);
+      setColorPopoverPos({ top, left });
+    };
+    updatePos();
+
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (colorTriggerRef.current?.contains(target) || colorPopoverRef.current?.contains(target)) {
+        return;
+      }
+      closeColorPicker();
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeColorPicker();
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
+    };
+  }, [showColorPicker]);
 
   // Synchronize URL query parameter with modal visibility: ?modal=premium or ?premium=true
   useEffect(() => {
@@ -179,6 +261,12 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
   };
 
   const isEs = language === 'es';
+  const isLightMode = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light';
+  const previewTheme = getProfileTheme(previewColorId, isLightMode);
+  const premiumAccent = previewTheme.accent;
+  const premiumAccentText = String((previewTheme.cssVariables as any)['--accent-text'] || '#0f172a');
+  const premiumAccentBg = `color-mix(in srgb, ${premiumAccent} 12%, transparent)`;
+  const premiumAccentBorder = `color-mix(in srgb, ${premiumAccent} 45%, transparent)`;
 
 
   const modalContent = (
@@ -204,16 +292,23 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
         className="glass-card pro-modal-card" 
         style={{
           width: '100%',
-          maxWidth: '520px',
-          maxHeight: '90vh',
+          maxWidth: '540px',
+          maxHeight: '92vh',
           display: 'flex',
           flexDirection: 'column',
-          padding: '2rem',
+          padding: '1.5rem 1.65rem',
           position: 'relative',
           borderRadius: '20px',
-          boxShadow: '0 25px 50px rgba(0,0,0,0.6)',
+          boxShadow: '0 25px 50px rgba(0,0,0,0.65)',
           background: 'var(--bg-secondary)',
-          border: '1px solid var(--border-color)'
+          border: `1px solid ${
+            selectedPlan === 'streaming'
+              ? 'color-mix(in srgb, var(--color-movie) 38%, var(--border-color))'
+              : selectedPlan === 'reading'
+                ? 'color-mix(in srgb, var(--color-manga) 38%, var(--border-color))'
+                : premiumAccentBorder
+          }`,
+          transition: 'border-color 0.2s ease'
         }} 
         onClick={e => e.stopPropagation()}
       >
@@ -221,8 +316,8 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
           onClick={handleModalClose}
           style={{
             position: 'absolute',
-            top: '1.25rem',
-            right: '1.25rem',
+            top: '1rem',
+            right: '1rem',
             background: 'transparent',
             border: 'none',
             color: 'var(--text-secondary)',
@@ -231,237 +326,465 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
           }}
           title={isEs ? 'Cerrar' : 'Close'}
         >
-          <X size={22} />
+          <X size={21} />
         </button>
 
-        <div style={{ textAlign: 'center', marginBottom: '1rem', flexShrink: 0 }}>
-          <div style={{
-            display: 'inline-flex',
-            padding: '0.75rem',
-            borderRadius: '50%',
-            background: 'rgba(245, 158, 11, 0.15)',
-            marginBottom: '0.5rem'
-          }}>
-            <Crown size={32} color="#f59e0b" />
-          </div>
+        {/* Compact Header */}
+        <div style={{ textAlign: 'center', marginBottom: '0.9rem', flexShrink: 0 }}>
           <h2 style={{
             margin: 0,
-            fontSize: '1.75rem',
+            fontSize: '1.45rem',
             fontWeight: 800,
-            background: 'linear-gradient(135deg, #f59e0b, #fbbf24)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent'
+            color: 'var(--text-primary)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.45rem'
           }}>
-            Pathd Premium
+            <Crown size={22} color={premiumAccent} />
+            <span>{isEs ? 'Elige tu plan en Pathd' : 'Choose your Pathd plan'}</span>
           </h2>
-
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', margin: '0.25rem 0 0 0' }}>
-            {isEs ? 'Desbloquea el verdadero poder de Pathd.' : 'Unlock the true power of Pathd.'}
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', margin: '0.25rem 0 0 0' }}>
+            {isEs
+              ? 'Lleva tu estantería y tu perfil al siguiente nivel.'
+              : 'Take your shelf and profile to the next level.'}
           </p>
         </div>
 
-        {/* Scrollable Plans Selector */}
-        <div 
-          className="pro-modal-benefits-list"
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.75rem',
-            overflowY: 'auto',
-            paddingRight: '0.25rem',
-            marginBottom: '1rem'
-          }}
-        >
-          {/* Plan 1: Pack de Streaming */}
-          <div
-            onClick={() => setSelectedPlan('streaming')}
-            style={{
-              padding: '0.9rem 1rem',
-              borderRadius: '12px',
-              border: `1.5px solid ${selectedPlan === 'streaming' ? 'var(--color-movie)' : 'var(--border-color)'}`,
-              background: selectedPlan === 'streaming' ? 'color-mix(in srgb, var(--color-movie) 8%, transparent)' : 'var(--bg-tertiary)',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-              <span style={{ fontWeight: 700, fontSize: '0.98rem', color: 'var(--color-movie)' }}>
-                {isEs ? 'Pack de Streaming' : 'Streaming Pack'}
-              </span>
-              <span style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--text-primary)' }}>
-                $1.99 <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-muted)' }}>/ {isEs ? 'mes' : 'mo'}</span>
-              </span>
-            </div>
-            <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.28rem', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              {(isEs ? [
-                'Categorías: Películas, Series y Anime',
-                'Hasta 10 favoritos en esas categorías',
-                'Reordenar libremente esas categorías',
-                'Protección anti-spoilers (desenfoque de episodios)',
-                'Historial completo de re-consumo en Streaming',
-                'Portadas y fondos de perfil con obras de Streaming'
-              ] : [
-                'Categories: Movies, TV Shows & Anime',
-                'Up to 10 favorites in those categories',
-                'Freely reorder those categories',
-                'Anti-spoiler protection (unwatched episode blur)',
-                'Full re-consumption history in Streaming',
-                'Profile banners & wallpapers from Streaming titles'
-              ]).map((item, i) => (
-                <li key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <Check size={13} color="var(--color-movie)" style={{ flexShrink: 0 }} />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+        {/* 3-Tab Plan Switcher */}
+        {(() => {
+          const hasSubTab = Boolean(user?.has_active_subscription && !user?.is_pro_cancelled);
+          const currentTierTab = String(user?.plan_tier || (user?.is_pro ? 'premium' : 'free')).toLowerCase();
+          const hasLowerPack = hasSubTab && (currentTierTab === 'streaming' || currentTierTab === 'reading');
 
-          {/* Plan 2: Pack de Lectura */}
-          <div
-            onClick={() => setSelectedPlan('reading')}
-            style={{
-              padding: '0.9rem 1rem',
-              borderRadius: '12px',
-              border: `1.5px solid ${selectedPlan === 'reading' ? 'var(--color-manga)' : 'var(--border-color)'}`,
-              background: selectedPlan === 'reading' ? 'color-mix(in srgb, var(--color-manga) 8%, transparent)' : 'var(--bg-tertiary)',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-              <span style={{ fontWeight: 700, fontSize: '0.98rem', color: 'var(--color-manga)' }}>
-                {isEs ? 'Pack de Lectura' : 'Reading Pack'}
-              </span>
-              <span style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--text-primary)' }}>
-                $1.99 <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-muted)' }}>/ {isEs ? 'mes' : 'mo'}</span>
-              </span>
-            </div>
-            <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.28rem', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              {(isEs ? [
-                'Categorías: Libros, Cómics y Manga',
-                'Hasta 10 favoritos en esas categorías',
-                'Reordenar libremente esas categorías',
-                'Historial completo de re-consumo en Lectura',
-                'Portadas y fondos de perfil con obras de Lectura'
-              ] : [
-                'Categories: Books, Comics & Manga',
-                'Up to 10 favorites in those categories',
-                'Freely reorder those categories',
-                'Full re-consumption history in Reading',
-                'Profile banners & wallpapers from Reading titles'
-              ]).map((item, i) => (
-                <li key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <Check size={13} color="var(--color-manga)" style={{ flexShrink: 0 }} />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          const planMeta = {
+            streaming: {
+              accent: 'var(--color-movie)',
+              accentBg: 'color-mix(in srgb, var(--color-movie) 11%, transparent)',
+              accentBorder: 'color-mix(in srgb, var(--color-movie) 45%, transparent)',
+              title: isEs ? 'Pack de Streaming' : 'Streaming Pack',
+              tagline: isEs ? 'Ideal si vives al día con tus películas, series y anime.' : 'Ideal if you stay up to date with movies, TV shows, and anime.',
+              categories: [
+                { key: 'movie', label: isEs ? 'Películas' : 'Movies' },
+                { key: 'series', label: isEs ? 'Series' : 'TV Shows' },
+                { key: 'anime', label: 'Anime' }
+              ],
+              benefits: isEs
+                ? [
+                    { icon: EyeOff, text: 'Evita spoilers desenfocando portadas de episodios pendientes' },
+                    { icon: Heart, text: 'Hasta 10 favoritos en Películas, Series y Anime' },
+                    { icon: ImageIcon, text: 'Portadas y fondos de perfil con tus obras de Streaming' },
+                    { icon: RotateCcw, text: 'Historial completo de re-consumo en Streaming' },
+                    { icon: ArrowUpDown, text: 'Reordena tus categorías de Streaming a tu gusto' }
+                  ]
+                : [
+                    { icon: EyeOff, text: 'Avoid spoilers by blurring unwatched episode covers' },
+                    { icon: Heart, text: 'Up to 10 favorites in Movies, TV Shows & Anime' },
+                    { icon: ImageIcon, text: 'Profile banners & backgrounds from your Streaming titles' },
+                    { icon: RotateCcw, text: 'Full re-consumption history across Streaming' },
+                    { icon: ArrowUpDown, text: 'Freely reorder your Streaming categories' }
+                  ]
+            },
+            reading: {
+              accent: 'var(--color-manga)',
+              accentBg: 'color-mix(in srgb, var(--color-manga) 11%, transparent)',
+              accentBorder: 'color-mix(in srgb, var(--color-manga) 45%, transparent)',
+              title: isEs ? 'Pack de Lectura' : 'Reading Pack',
+              tagline: isEs ? 'Para lectores que quieren su estantería al detalle.' : 'Built for readers who want their shelf dialed in.',
+              categories: [
+                { key: 'book', label: isEs ? 'Libros' : 'Books' },
+                { key: 'comic', label: isEs ? 'Cómics' : 'Comics' },
+                { key: 'manga', label: isEs ? 'Mangas' : 'Manga' }
+              ],
+              benefits: isEs
+                ? [
+                    { icon: Heart, text: 'Hasta 10 favoritos en Libros, Cómics y Mangas' },
+                    { icon: ImageIcon, text: 'Portadas y fondos de perfil con tus obras de Lectura' },
+                    { icon: RotateCcw, text: 'Historial completo de re-consumo en Lectura' },
+                    { icon: ArrowUpDown, text: 'Reordena tus categorías de Lectura a tu gusto' }
+                  ]
+                : [
+                    { icon: Heart, text: 'Up to 10 favorites in Books, Comics & Manga' },
+                    { icon: ImageIcon, text: 'Profile banners & backgrounds from your Reading titles' },
+                    { icon: RotateCcw, text: 'Full re-consumption history across Reading' },
+                    { icon: ArrowUpDown, text: 'Freely reorder your Reading categories' }
+                  ]
+            },
+            premium: {
+              accent: premiumAccent,
+              accentBg: premiumAccentBg,
+              accentBorder: premiumAccentBorder,
+              title: isEs ? 'Pack Premium' : 'Premium Pack',
+              tagline: isEs ? 'Todo Pathd sin límites en las 7 categorías, incluyendo Juegos.' : 'All of Pathd unlocked across all 7 categories, including Games.',
+              categories: [
+                { key: 'movie', label: isEs ? 'Películas' : 'Movies' },
+                { key: 'series', label: isEs ? 'Series' : 'TV Shows' },
+                { key: 'anime', label: 'Anime' },
+                { key: 'book', label: isEs ? 'Libros' : 'Books' },
+                { key: 'comic', label: isEs ? 'Cómics' : 'Comics' },
+                { key: 'manga', label: isEs ? 'Mangas' : 'Manga' },
+                { key: 'game', label: isEs ? 'Juegos' : 'Games' }
+              ],
+              benefits: isEs
+                ? [
+                    { icon: Sparkles, text: 'Todas las mejoras en las 7 categorías (incluye Juegos, 10 favoritos y orden libre)' },
+                    { icon: InfinityIcon, text: 'Guías seguidas ilimitadas (sin el límite de 3)' },
+                    { icon: Lock, text: 'Guías privadas y no listadas para organizar a tu ritmo' },
+                    { icon: Palette, text: 'Personaliza el color de acento en toda la interfaz' },
+                    { icon: ImageIcon, text: 'Portadas y fondos de perfil con cualquier obra del catálogo' },
+                    { icon: EyeOff, text: 'Desenfoque anti-spoilers e historial completo de re-consumo' },
+                    { icon: Crown, text: 'Insignia Premium destacada en tu perfil y comentarios' }
+                  ]
+                : [
+                    { icon: Sparkles, text: 'All upgrades across all 7 categories (includes Games, 10 favorites & custom order)' },
+                    { icon: InfinityIcon, text: 'Unlimited followed guides (no 3-guide cap)' },
+                    { icon: Lock, text: 'Private & unlisted guides to organize at your own pace' },
+                    { icon: Palette, text: 'Custom accent theme color across the entire app' },
+                    { icon: ImageIcon, text: 'Profile banners & backgrounds from any title in the catalog' },
+                    { icon: EyeOff, text: 'Anti-spoiler episode blur & full re-consumption history' },
+                    { icon: Crown, text: 'Premium badge featured on your profile and comments' }
+                  ]
+            }
+          }[selectedPlan];
 
-          {/* Plan 3: Pack Premium (Mensual / Anual) */}
-          <div
-            onClick={() => setSelectedPlan('premium')}
-            style={{
-              padding: '0.95rem 1rem',
-              borderRadius: '12px',
-              border: `1.5px solid ${selectedPlan === 'premium' ? '#f59e0b' : 'var(--border-color)'}`,
-              background: selectedPlan === 'premium' ? 'rgba(245, 158, 11, 0.08)' : 'var(--bg-tertiary)',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-              <span style={{ fontWeight: 800, fontSize: '1rem', color: '#f59e0b', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                <Star size={15} fill="#f59e0b" color="#f59e0b" /> {isEs ? 'Pack Premium' : 'Premium Pack'}
-              </span>
+          const selectTab = (plan: 'streaming' | 'reading' | 'premium') => {
+            setSelectedPlan(plan);
+            setShowPlanChangeConfirm(false);
+            setPreviewCharge(null);
+            setErrorMsg('');
+          };
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  style={{
-                    display: 'inline-flex',
-                    background: 'var(--bg-secondary)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '999px',
-                    padding: '0.15rem',
-                    gap: '0.15rem'
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => { setSelectedPlan('premium'); setPremiumBilling('monthly'); }}
-                    style={{
-                      padding: '0.15rem 0.5rem',
-                      borderRadius: '999px',
-                      border: 'none',
-                      fontSize: '0.7rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      background: premiumBilling === 'monthly' ? '#f59e0b' : 'transparent',
-                      color: premiumBilling === 'monthly' ? '#0f172a' : 'var(--text-secondary)',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    {isEs ? 'Mes' : 'Mo'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setSelectedPlan('premium'); setPremiumBilling('annual'); }}
-                    style={{
-                      padding: '0.15rem 0.5rem',
-                      borderRadius: '999px',
-                      border: 'none',
-                      fontSize: '0.7rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      background: premiumBilling === 'annual' ? '#f59e0b' : 'transparent',
-                      color: premiumBilling === 'annual' ? '#0f172a' : 'var(--text-secondary)',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    {isEs ? 'Año -37%' : 'Yr -37%'}
-                  </button>
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', overflowY: 'auto', paddingRight: '0.15rem', marginBottom: '0.9rem' }}>
+              {/* 3 Segmented Tabs */}
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: '0.45rem',
+                padding: '0.3rem',
+                borderRadius: '12px',
+                background: 'var(--bg-tertiary)',
+                border: '1px solid var(--border-color)'
+              }}>
+                {([
+                  { key: 'streaming' as const, label: 'Streaming', sub: '$1.99', color: 'var(--color-movie)' },
+                  { key: 'reading' as const, label: isEs ? 'Lectura' : 'Reading', sub: '$1.99', color: 'var(--color-manga)' },
+                  { key: 'premium' as const, label: 'Premium', sub: premiumBilling === 'annual' ? '$2.50' : '$3.99', color: premiumAccent, star: true }
+                ]).map((tab) => {
+                  const active = selectedPlan === tab.key;
+                  const isCurrentTab = hasSubTab && currentTierTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => selectTab(tab.key)}
+                      style={{
+                        position: 'relative',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.12rem',
+                        padding: '0.5rem 0.35rem',
+                        borderRadius: '9px',
+                        border: active ? `1.5px solid ${tab.color}` : '1.5px solid transparent',
+                        background: active
+                          ? `color-mix(in srgb, ${tab.color} 14%, transparent)`
+                          : 'transparent',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      {tab.key === 'premium' && !isCurrentTab && (
+                        <span style={{
+                          position: 'absolute',
+                          top: '-8px',
+                          right: '6px',
+                          fontSize: '0.6rem',
+                          fontWeight: 800,
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.03em',
+                          padding: '0.08rem 0.4rem',
+                          borderRadius: '999px',
+                          background: premiumAccent,
+                          color: premiumAccentText
+                        }}>
+                          {isEs ? 'Popular' : 'Popular'}
+                        </span>
+                      )}
+                      {isCurrentTab && (
+                        <span style={{
+                          position: 'absolute',
+                          top: '-8px',
+                          right: '6px',
+                          fontSize: '0.6rem',
+                          fontWeight: 800,
+                          textTransform: 'uppercase',
+                          padding: '0.08rem 0.4rem',
+                          borderRadius: '999px',
+                          background: '#10b981',
+                          color: '#0f172a'
+                        }}>
+                          {isEs ? 'Actual' : 'Current'}
+                        </span>
+                      )}
+                      <span style={{
+                        fontSize: '0.84rem',
+                        fontWeight: 700,
+                        color: active ? tab.color : 'var(--text-primary)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.25rem'
+                      }}>
+                        {tab.star && <Star size={12} fill={active ? premiumAccent : 'currentColor'} color={active ? premiumAccent : 'currentColor'} />}
+                        {tab.label}
+                      </span>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                        {tab.sub}/{isEs ? 'mes' : 'mo'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Focused Plan Card */}
+              <div style={{
+                padding: '1.1rem 1.15rem',
+                borderRadius: '14px',
+                border: `1.5px solid ${planMeta.accentBorder}`,
+                background: `linear-gradient(160deg, ${planMeta.accentBg} 0%, var(--bg-tertiary) 62%)`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.85rem'
+              }}>
+                {/* Title + Price + Billing Toggle */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  <div style={{ flex: '1 1 200px' }}>
+                    <div style={{ fontWeight: 800, fontSize: '1.12rem', color: planMeta.accent, display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      {selectedPlan === 'premium' && <Star size={16} fill={premiumAccent} color={premiumAccent} />}
+                      <span>{planMeta.title}</span>
+                      {selectedPlan === 'premium' && !user?.is_pro && (
+                        <span style={{
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                          padding: '0.14rem 0.5rem',
+                          borderRadius: '999px',
+                          background: 'rgba(16, 185, 129, 0.16)',
+                          border: '1px solid rgba(16, 185, 129, 0.4)',
+                          color: '#34d399'
+                        }}>
+                          {isEs ? '7 días gratis' : '7-day free trial'}
+                        </span>
+                      )}
+                    </div>
+                    <p style={{ margin: '0.22rem 0 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                      {planMeta.tagline}
+                    </p>
+                  </div>
+
+                  <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.25rem' }}>
+                    {selectedPlan === 'premium' ? (
+                      <>
+                        <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.2rem' }}>
+                          <span style={{ fontWeight: 800, fontSize: '1.35rem', color: 'var(--text-primary)', lineHeight: 1 }}>
+                            {premiumBilling === 'annual' ? '$2.50' : '$3.99'}
+                          </span>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                            /{isEs ? 'mes' : 'mo'}
+                          </span>
+                        </div>
+                        {premiumBilling === 'annual' && (
+                          <span style={{ fontSize: '0.7rem', color: premiumAccent, fontWeight: 700 }}>
+                            {isEs ? '$29.99/año · Ahorras 37%' : '$29.99/yr · Save 37%'}
+                          </span>
+                        )}
+                        <div style={{
+                          display: 'inline-flex',
+                          background: 'var(--bg-secondary)',
+                          border: '1px solid var(--border-color)',
+                          borderRadius: '999px',
+                          padding: '0.14rem',
+                          gap: '0.14rem',
+                          marginTop: '0.1rem'
+                        }}>
+                          <button
+                            type="button"
+                            onClick={() => { setPremiumBilling('monthly'); setShowPlanChangeConfirm(false); }}
+                            style={{
+                              padding: '0.16rem 0.55rem',
+                              borderRadius: '999px',
+                              border: 'none',
+                              fontSize: '0.7rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              background: premiumBilling === 'monthly' ? premiumAccent : 'transparent',
+                              color: premiumBilling === 'monthly' ? premiumAccentText : 'var(--text-secondary)'
+                            }}
+                          >
+                            {isEs ? 'Mensual' : 'Monthly'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setPremiumBilling('annual'); setShowPlanChangeConfirm(false); }}
+                            style={{
+                              padding: '0.16rem 0.55rem',
+                              borderRadius: '999px',
+                              border: 'none',
+                              fontSize: '0.7rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              background: premiumBilling === 'annual' ? premiumAccent : 'transparent',
+                              color: premiumBilling === 'annual' ? premiumAccentText : 'var(--text-secondary)'
+                            }}
+                          >
+                            {isEs ? 'Anual -37%' : 'Annual -37%'}
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.2rem' }}>
+                        <span style={{ fontWeight: 800, fontSize: '1.35rem', color: 'var(--text-primary)', lineHeight: 1 }}>
+                          $1.99
+                        </span>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                          /{isEs ? 'mes' : 'mo'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                <span style={{ fontWeight: 800, fontSize: '1.02rem', color: 'var(--text-primary)' }}>
-                  {premiumBilling === 'monthly' ? '$3.99' : '$29.99'}
-                  <span style={{ fontSize: '0.74rem', fontWeight: 500, color: 'var(--text-muted)' }}>
-                    /{premiumBilling === 'monthly' ? (isEs ? 'mes' : 'mo') : (isEs ? 'año' : 'yr')}
-                  </span>
-                </span>
+                {/* Contextual Upgrade Hint if user already has Streaming or Reading and views Premium */}
+                {hasLowerPack && selectedPlan === 'premium' && (
+                  <div style={{
+                    padding: '0.5rem 0.7rem',
+                    borderRadius: '9px',
+                    background: 'rgba(245, 158, 11, 0.12)',
+                    border: '1px solid rgba(245, 158, 11, 0.3)',
+                    fontSize: '0.76rem',
+                    color: 'var(--text-primary)',
+                    lineHeight: 1.4
+                  }}>
+                    {isEs
+                      ? 'Incluye todo tu plan actual y suma Juegos, guías ilimitadas, color de interfaz e insignia Premium.'
+                      : 'Includes everything in your current pack plus Games, unlimited guides, custom UI color, and the Premium badge.'}
+                  </div>
+                )}
+
+                {/* Visual Category Chips + Mini Premium Preview */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.35rem' }}>
+                  {planMeta.categories.map((c) => (
+                    <span
+                      key={c.key}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                        padding: '0.22rem 0.55rem',
+                        borderRadius: '999px',
+                        background: 'var(--bg-secondary)',
+                        border: '1px solid var(--border-color)',
+                        fontSize: '0.72rem',
+                        fontWeight: 600,
+                        color: 'var(--text-primary)'
+                      }}
+                    >
+                      {getCategoryIcon(c.key, { size: 12 })}
+                      <span>{c.label}</span>
+                    </span>
+                  ))}
+                </div>
+
+                {selectedPlan === 'premium' && (
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem',
+                    padding: '0.45rem 0.7rem',
+                    borderRadius: '10px',
+                    background: 'rgba(0, 0, 0, 0.22)',
+                    border: '1px solid var(--border-color)'
+                  }}>
+                    <span style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                      fontSize: '0.7rem',
+                      fontWeight: 800,
+                      letterSpacing: '0.04em',
+                      padding: '0.18rem 0.5rem',
+                      borderRadius: '6px',
+                      background: premiumAccentBg,
+                      border: `1px solid ${premiumAccentBorder}`,
+                      color: premiumAccent
+                    }}>
+                      <Star size={11} fill={premiumAccent} color={premiumAccent} /> PREMIUM
+                    </span>
+                    <button
+                      ref={colorTriggerRef}
+                      type="button"
+                      onClick={() => (showColorPicker ? closeColorPicker() : openColorPicker())}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        padding: '0.26rem 0.65rem',
+                        borderRadius: '999px',
+                        border: `1px solid ${premiumAccentBorder}`,
+                        background: premiumAccentBg,
+                        color: 'var(--text-primary)',
+                        fontSize: '0.73rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: '10px',
+                          height: '10px',
+                          borderRadius: '50%',
+                          background: premiumAccent,
+                          display: 'inline-block',
+                          flexShrink: 0
+                        }}
+                      />
+                      <Palette size={13} color={premiumAccent} />
+                      <span>{isEs ? 'Probar colores (19)' : 'Try colors (19)'}</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Value-oriented Benefits List */}
+                <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.48rem' }}>
+                  {planMeta.benefits.map((b, i) => {
+                    const IconComp = b.icon;
+                    return (
+                      <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem', fontSize: '0.82rem', color: 'var(--text-primary)', lineHeight: 1.38 }}>
+                        <span style={{
+                          width: '22px',
+                          height: '22px',
+                          borderRadius: '7px',
+                          background: planMeta.accentBg,
+                          color: planMeta.accent,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                          marginTop: '0.02rem'
+                        }}>
+                          <IconComp size={13} />
+                        </span>
+                        <span style={{ paddingTop: '0.1rem' }}>{b.text}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             </div>
-
-            <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.28rem', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              {(isEs ? [
-                'Todas las categorías (incluye Juegos)',
-                'Hasta 10 favoritos en todas las categorías',
-                'Reordenar libremente todas las categorías',
-                'Protección anti-spoilers habilitada',
-                'Historial completo de re-consumo en todas las categorías',
-                'Portadas y fondos de perfil con cualquier obra',
-                'Personalizar el color de la interfaz en toda la app',
-                'Guías privadas y no listadas',
-                'Insignia Premium en tu perfil y comentarios'
-              ] : [
-                'All categories (includes Games)',
-                'Up to 10 favorites in all categories',
-                'Freely reorder all categories',
-                'Anti-spoiler protection enabled',
-                'Full re-consumption history across all categories',
-                'Profile banners & wallpapers from any title',
-                'Custom interface theme color across the app',
-                'Private & unlisted guides',
-                'Premium badge on your profile & comments'
-              ]).map((item, i) => (
-                <li key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <Check size={13} color="#f59e0b" style={{ flexShrink: 0 }} />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Sticky Bottom Action */}
         <div style={{ flexShrink: 0 }}>
@@ -510,19 +833,19 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                     ? 'var(--color-movie)'
                     : selectedPlan === 'reading'
                       ? 'var(--color-manga)'
-                      : '#f59e0b',
+                      : premiumAccent,
                   border: 'none',
                   color: selectedPlan === 'streaming'
                     ? 'var(--color-text-movie, #0f172a)'
                     : selectedPlan === 'reading'
                       ? 'var(--color-text-manga, #0f172a)'
-                      : '#0f172a',
+                      : premiumAccentText,
                   borderRadius: '10px',
                   boxShadow: selectedPlan === 'streaming'
                     ? '0 4px 15px color-mix(in srgb, var(--color-movie) 35%, transparent)'
                     : selectedPlan === 'reading'
                       ? '0 4px 15px color-mix(in srgb, var(--color-manga) 35%, transparent)'
-                      : '0 4px 15px rgba(245, 158, 11, 0.4)',
+                      : `0 4px 15px color-mix(in srgb, ${premiumAccent} 40%, transparent)`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -748,6 +1071,162 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
         </div>
 
       </div>
+
+      {showColorPicker && (() => {
+        const isMobileViewport = typeof window !== 'undefined' && window.innerWidth <= 768;
+        const swatchesGrid = (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: isMobileViewport ? '0.65rem' : '0.45rem', justifyItems: 'center' }}>
+            {PROFILE_THEME_COLORS.map((c) => {
+              const swatch = isLightMode ? c.light.accent : c.dark.accent;
+              const isSelected = previewColorId === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  title={isEs ? c.name.es : c.name.en}
+                  onClick={() => {
+                    setPreviewColorId(c.id);
+                    closeColorPicker();
+                  }}
+                  style={{
+                    width: isMobileViewport ? '38px' : '32px',
+                    height: isMobileViewport ? '38px' : '32px',
+                    borderRadius: '50%',
+                    background: swatch,
+                    border: isSelected ? '2.5px solid var(--text-primary)' : '1px solid rgba(255,255,255,0.2)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: 0,
+                    boxShadow: isSelected ? `0 0 10px ${swatch}` : 'none',
+                    transition: 'transform 0.15s ease'
+                  }}
+                >
+                  {isSelected && (
+                    <Check
+                      size={isMobileViewport ? 16 : 14}
+                      color={String((getProfileTheme(c.id, isLightMode).cssVariables as any)['--accent-text'] || (isLightMode ? '#fff' : '#0f172a'))}
+                      strokeWidth={3}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        );
+
+        if (isMobileViewport) {
+          return (
+            <div
+              className="pro-color-picker-overlay"
+              onClick={(e) => {
+                e.stopPropagation();
+                closeColorPicker();
+              }}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                zIndex: 100000,
+                background: 'rgba(0, 0, 0, 0.6)',
+                backdropFilter: 'blur(4px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '1rem',
+              }}
+            >
+              <div
+                ref={colorPopoverRef}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  width: '100%',
+                  maxWidth: '340px',
+                  padding: '1.1rem',
+                  borderRadius: '16px',
+                  background: isLightMode ? '#ffffff' : '#121826',
+                  border: '1px solid var(--border-color)',
+                  boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.9rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <Palette size={16} color={premiumAccent} />
+                    {isEs ? 'Color de interfaz' : 'Interface color'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={closeColorPicker}
+                    aria-label={isEs ? 'Cerrar' : 'Close'}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                      padding: '0.25rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                {swatchesGrid}
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <div
+            ref={colorPopoverRef}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'fixed',
+              top: `${colorPopoverPos.top}px`,
+              left: `${colorPopoverPos.left}px`,
+              zIndex: 100000,
+              width: '272px',
+              padding: '0.85rem',
+              borderRadius: '12px',
+              background: isLightMode ? 'rgba(255, 255, 255, 0.98)' : 'rgba(15, 23, 42, 0.98)',
+              border: '1px solid var(--border-color)',
+              boxShadow: '0 14px 36px rgba(0, 0, 0, 0.45)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.65rem'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Palette size={14} color={premiumAccent} />
+                {isEs ? 'Color de interfaz' : 'Interface color'}
+              </span>
+              <button
+                type="button"
+                onClick={closeColorPicker}
+                aria-label={isEs ? 'Cerrar' : 'Close'}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  padding: '0.15rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            {swatchesGrid}
+          </div>
+        );
+      })()}
+
       {errorMsg && (
         <div
           role="alert"

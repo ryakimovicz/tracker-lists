@@ -4836,7 +4836,8 @@ h1, h2, h3, h4, h5, h6 {
   }
 
   /* Pathd Premium Modal on mobile: stays between top header (56px) and bottom nav (60px) and never touches screen sides */
-  .pro-modal-overlay {
+  .pro-modal-overlay,
+  .pro-color-picker-overlay {
     position: fixed !important;
     top: calc(56px + env(safe-area-inset-top, 0px)) !important;
     bottom: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
@@ -5151,6 +5152,13 @@ h1, h2, h3, h4, h5, h6 {
 .swipe-pager-slide.slide-in-target {
   animation: pagerSlideTo 0.24s cubic-bezier(0.25, 1, 0.5, 1) forwards !important;
   will-change: transform;
+}
+
+@media (min-width: 769px) {
+  .pro-modal-overlay,
+  .pro-color-picker-overlay {
+    left: 250px !important;
+  }
 }
 
 /* Landing Page Feature Cards Responsive Grid */
