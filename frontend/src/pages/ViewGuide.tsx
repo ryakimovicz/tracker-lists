@@ -9,6 +9,11 @@ import { getProfileTheme } from '../utils/profileThemes';
 import { getGuideImportanceStyle } from '../utils/guideImportance';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
 import { GuideSeriesAccordion } from '../components/GuideSeriesAccordion';
+import {
+  parseGuideSeriesTarget,
+  fetchGuideSeriesEpisodes,
+  filterIncludedGuideEpisodes,
+} from '../utils/guideSeriesEpisodes';
 import { getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 import {
   ChevronDown,
@@ -822,9 +827,37 @@ export const ViewGuide: React.FC = () => {
     };
   };
 
-  const handleToggleItemProgress = async (itemId: number) => {
+  const findFlowItemByExternalId = (extId?: string | null): any => {
+    if (!extId || !guide?.section_descriptions) return null;
+    const flow = Array.isArray(guide.section_descriptions.flow)
+      ? guide.section_descriptions.flow
+      : [];
+    for (const el of flow) {
+      if (Array.isArray(el?.items)) {
+        const hit = el.items.find((fi: any) => fi?.external_id === extId);
+        if (hit) return hit;
+      }
+      if (Array.isArray(el?.subblocks)) {
+        for (const sub of el.subblocks) {
+          if (Array.isArray(sub?.items)) {
+            const hit = sub.items.find((fi: any) => fi?.external_id === extId);
+            if (hit) return hit;
+          }
+          if (Array.isArray(sub?.after_items)) {
+            const hit = sub.after_items.find((fi: any) => fi?.external_id === extId);
+            if (hit) return hit;
+          }
+        }
+      }
+    }
+    return null;
+  };
+
+  const handleToggleItemProgress = async (itemId: number, skipEpisodeCascade: boolean = false) => {
     if (!guide) return;
     const prevGuide = guide;
+    const targetItem = (guide.items || []).find((it: any) => it.id === itemId);
+    const nextCompleted = targetItem ? !targetItem.is_completed : true;
 
     // Optimistic update (0ms UI latency)
     setGuide((prev: any) => {
@@ -848,6 +881,45 @@ export const ViewGuide: React.FC = () => {
 
     try {
       await apiClient.post(`/lists/items/${itemId}/toggle`);
+
+      // When user explicitly toggles a series/season item card, cascade completion to all included episodes
+      if (!skipEpisodeCascade && targetItem) {
+        const seriesTarget = parseGuideSeriesTarget(targetItem);
+        if (seriesTarget) {
+          try {
+            const flowItem = findFlowItemByExternalId(targetItem.external_id);
+            const allEps = await fetchGuideSeriesEpisodes(seriesTarget.seriesId);
+            const included = filterIncludedGuideEpisodes(
+              allEps,
+              seriesTarget,
+              {
+                include_extras: flowItem?.include_extras,
+                excluded_seasons: flowItem?.excluded_seasons,
+                excluded_episode_ids: flowItem?.excluded_episode_ids,
+              },
+              false
+            );
+            if (included.length > 0) {
+              const extIds = included.map((ep) => ep.external_id);
+              // Optimistically notify any open GuideSeriesAccordion immediately
+              window.dispatchEvent(
+                new CustomEvent('progress-updated', {
+                  detail: { externalIds: extIds, completed: nextCompleted },
+                })
+              );
+              await apiClient.post('/lists/progress/bulk-set-episodes', {
+                external_ids: extIds,
+                completed: nextCompleted,
+                item_type: targetItem.item_type || 'series',
+                title: targetItem.title || '',
+              });
+            }
+          } catch (epErr) {
+            console.error('Failed to cascade series episode progress:', epErr);
+          }
+        }
+      }
+
       window.dispatchEvent(new Event('library-updated'));
     } catch (err: any) {
       setGuide(prevGuide);
@@ -1997,7 +2069,7 @@ export const ViewGuide: React.FC = () => {
                                   parentCompleted={Boolean(item.is_completed)}
                                   onSyncParentCompleted={(shouldBeCompleted) => {
                                     if (Boolean(item.is_completed) !== shouldBeCompleted) {
-                                      handleToggleItemProgress(item.id);
+                                      handleToggleItemProgress(item.id, true);
                                     }
                                   }}
                                 />
@@ -2166,7 +2238,7 @@ export const ViewGuide: React.FC = () => {
                                           parentCompleted={Boolean(item.is_completed)}
                                           onSyncParentCompleted={(shouldBeCompleted) => {
                                             if (Boolean(item.is_completed) !== shouldBeCompleted) {
-                                              handleToggleItemProgress(item.id);
+                                              handleToggleItemProgress(item.id, true);
                                             }
                                           }}
                                         />
@@ -2271,7 +2343,7 @@ export const ViewGuide: React.FC = () => {
                                         parentCompleted={Boolean(item.is_completed)}
                                         onSyncParentCompleted={(shouldBeCompleted) => {
                                           if (Boolean(item.is_completed) !== shouldBeCompleted) {
-                                            handleToggleItemProgress(item.id);
+                                            handleToggleItemProgress(item.id, true);
                                           }
                                         }}
                                       />

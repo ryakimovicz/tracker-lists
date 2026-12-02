@@ -139,6 +139,25 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     };
   }, [mode, isAuthenticated, allEpisodes, includedEpisodes.length]);
 
+  // Sync live when parent series/season card is toggled in ViewGuide
+  useEffect(() => {
+    if (mode !== 'viewer') return;
+    const handleProgressUpdated = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ externalIds?: string[]; completed?: boolean }>).detail;
+      if (!detail || !Array.isArray(detail.externalIds) || typeof detail.completed !== 'boolean') return;
+      const flag = detail.completed;
+      setEpisodeProgress((prev) => {
+        const next = { ...prev };
+        for (const id of detail.externalIds!) {
+          next[id] = flag;
+        }
+        return next;
+      });
+    };
+    window.addEventListener('progress-updated', handleProgressUpdated);
+    return () => window.removeEventListener('progress-updated', handleProgressUpdated);
+  }, [mode]);
+
   if (!target) return null;
 
   const excludedSeasonsSet = new Set<number>(config.excluded_seasons || []);
