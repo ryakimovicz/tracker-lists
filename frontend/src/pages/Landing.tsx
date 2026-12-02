@@ -10,9 +10,22 @@ import {
   ChevronDown,
   ChevronUp,
   CheckCircle2,
-  X
+  X,
+  Check,
+  Palette,
+  Lock,
+  Crown,
+  Image as ImageIcon,
+  RotateCcw,
+  EyeOff,
+  Heart,
+  ArrowUpDown,
+  Infinity as InfinityIcon,
+  Sparkles,
+  Shield
 } from 'lucide-react';
 import { getCategoryIcon } from '../utils/categoryOrder';
+import { PROFILE_THEME_COLORS, getProfileTheme } from '../utils/profileThemes';
 import { GuideIcon } from '../components/CreateGuideIcon';
 import { AdBanner } from '../components/AdBanner';
 
@@ -23,8 +36,42 @@ export const Landing: React.FC = () => {
   // FAQ Accordion State
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [guideShotTab, setGuideShotTab] = useState<'content' | 'header'>('content');
+  const [selectedLandingPlan, setSelectedLandingPlan] = useState<'free' | 'streaming' | 'reading' | 'premium'>('premium');
+  const [landingPremiumBilling, setLandingPremiumBilling] = useState<'monthly' | 'annual'>('annual');
+  const [previewColorId, setPreviewColorId] = useState<string>('amber');
+  const [showColorPicker, setShowColorPicker] = useState<boolean>(false);
+  const [colorPopoverPos, setColorPopoverPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const colorTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const colorPopoverRef = useRef<HTMLDivElement | null>(null);
+  const pushedColorHistoryRef = useRef<boolean>(false);
   const [zoomedShot, setZoomedShot] = useState<{ src: string; alt: string } | null>(null);
   const pushedZoomHistoryRef = useRef<boolean>(false);
+
+  const isLightMode = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light';
+  const previewTheme = getProfileTheme(previewColorId, isLightMode);
+  const premiumAccent = previewTheme.accent;
+  const premiumAccentText = String((previewTheme.cssVariables as any)['--accent-text'] || '#0f172a');
+  const premiumAccentBg = `color-mix(in srgb, ${premiumAccent} 12%, transparent)`;
+  const premiumAccentBorder = `color-mix(in srgb, ${premiumAccent} 45%, transparent)`;
+
+  const openColorPicker = () => {
+    setShowColorPicker(true);
+    if (typeof window !== 'undefined' && !pushedColorHistoryRef.current) {
+      const nextState = { ...(window.history.state || {}), landingColorPreview: true };
+      window.history.pushState(nextState, '', window.location.href);
+      pushedColorHistoryRef.current = true;
+    }
+  };
+
+  const closeColorPicker = () => {
+    setShowColorPicker(false);
+    if (typeof window !== 'undefined' && pushedColorHistoryRef.current) {
+      pushedColorHistoryRef.current = false;
+      if (window.history.state?.landingColorPreview) {
+        window.history.back();
+      }
+    }
+  };
 
   const openZoomedShot = (shot: { src: string; alt: string }) => {
     setZoomedShot(shot);
@@ -52,10 +99,18 @@ export const Landing: React.FC = () => {
         pushedZoomHistoryRef.current = false;
         setZoomedShot(null);
       }
+      if (!window.history.state?.landingColorPreview) {
+        pushedColorHistoryRef.current = false;
+        setShowColorPicker(false);
+      }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && pushedZoomHistoryRef.current) {
-        closeZoomedShot();
+      if (e.key === 'Escape') {
+        if (pushedColorHistoryRef.current) {
+          closeColorPicker();
+        } else if (pushedZoomHistoryRef.current) {
+          closeZoomedShot();
+        }
       }
     };
     window.addEventListener('popstate', handlePopState);
@@ -65,6 +120,41 @@ export const Landing: React.FC = () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
+
+  useEffect(() => {
+    if (!showColorPicker) return;
+    const updatePos = () => {
+      if (!colorTriggerRef.current) return;
+      const rect = colorTriggerRef.current.getBoundingClientRect();
+      const popoverWidth = 272;
+      const popoverHeight = 205;
+      const margin = 12;
+      const maxLeft = Math.max(margin, window.innerWidth - popoverWidth - margin);
+      const left = Math.min(Math.max(margin, rect.right - popoverWidth), maxLeft);
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const top = spaceBelow >= popoverHeight + 12
+        ? rect.bottom + 8
+        : Math.max(margin, rect.top - popoverHeight - 8);
+      setColorPopoverPos({ top, left });
+    };
+    updatePos();
+
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (colorTriggerRef.current?.contains(target) || colorPopoverRef.current?.contains(target)) {
+        return;
+      }
+      closeColorPicker();
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
+    };
+  }, [showColorPicker]);
 
   const toggleFaq = (idx: number) => {
     setOpenFaq(prev => (prev === idx ? null : idx));
@@ -78,86 +168,6 @@ export const Landing: React.FC = () => {
     { key: 'comic', label: isEs ? 'Cómics' : 'Comics' },
     { key: 'manga', label: isEs ? 'Mangas' : 'Manga' },
     { key: 'game', label: isEs ? 'Juegos' : 'Games' }
-  ];
-
-  const planComparison = [
-    {
-      feature: isEs ? 'Seguimiento en todas las categorías' : 'Tracking across all categories',
-      free: isEs ? 'Ilimitado' : 'Unlimited',
-      streaming: isEs ? 'Ilimitado' : 'Unlimited',
-      reading: isEs ? 'Ilimitado' : 'Unlimited',
-      premium: isEs ? 'Ilimitado' : 'Unlimited'
-    },
-    {
-      feature: isEs ? 'Mejoras aplicadas a' : 'Upgrades applied to',
-      free: '—',
-      streaming: isEs ? 'Películas, Series y Anime' : 'Movies, TV Shows & Anime',
-      reading: isEs ? 'Libros, Cómics y Mangas' : 'Books, Comics & Manga',
-      premium: isEs ? 'Todas (incl. Juegos)' : 'All (incl. Games)'
-    },
-    {
-      feature: isEs ? 'Obras favoritas en tu perfil' : 'Favorite works on your profile',
-      free: isEs ? '1 por categoría' : '1 per category',
-      streaming: isEs ? '10 por cat. de Streaming' : '10 per Streaming cat.',
-      reading: isEs ? '10 por cat. de Lectura' : '10 per Reading cat.',
-      premium: isEs ? '10 en todas las categorías' : '10 in all categories'
-    },
-    {
-      feature: isEs ? 'Reordenar categorías en la app' : 'Reorder categories across the app',
-      free: '—',
-      streaming: isEs ? 'Mover las de Streaming' : 'Move Streaming ones',
-      reading: isEs ? 'Mover las de Lectura' : 'Move Reading ones',
-      premium: isEs ? 'Mover todas' : 'Move all'
-    },
-    {
-      feature: isEs ? 'Desenfoque anti-spoilers (episodios)' : 'Anti-spoiler blur (episodes)',
-      free: '—',
-      streaming: isEs ? 'Incluido' : 'Included',
-      reading: '—',
-      premium: isEs ? 'Incluido' : 'Included'
-    },
-    {
-      feature: isEs ? 'Historial de re-consumo' : 'Re-consumption history',
-      free: isEs ? 'Solo contador' : 'Counter only',
-      streaming: isEs ? 'En Streaming' : 'In Streaming',
-      reading: isEs ? 'En Lectura' : 'In Reading',
-      premium: isEs ? 'Todas las categorías' : 'All categories'
-    },
-    {
-      feature: isEs ? 'Personalización de perfil' : 'Profile customization',
-      free: '—',
-      streaming: isEs ? 'Con obras de Streaming' : 'With Streaming works',
-      reading: isEs ? 'Con obras de Lectura' : 'With Reading works',
-      premium: isEs ? 'Con todas las categorías' : 'With all categories'
-    },
-    {
-      feature: isEs ? 'Personalizar color de la interfaz' : 'Custom interface color',
-      free: '—',
-      streaming: '—',
-      reading: '—',
-      premium: isEs ? 'Incluido' : 'Included'
-    },
-    {
-      feature: isEs ? 'Guías seguidas simultáneamente' : 'Simultaneously followed guides',
-      free: isEs ? 'Hasta 3' : 'Up to 3',
-      streaming: isEs ? 'Hasta 3' : 'Up to 3',
-      reading: isEs ? 'Hasta 3' : 'Up to 3',
-      premium: isEs ? 'Ilimitadas' : 'Unlimited'
-    },
-    {
-      feature: isEs ? 'Guías privadas y no listadas' : 'Private & unlisted guides',
-      free: '—',
-      streaming: '—',
-      reading: '—',
-      premium: isEs ? 'Incluido' : 'Included'
-    },
-    {
-      feature: isEs ? 'Insignia en perfil y comentarios' : 'Badge on profile & comments',
-      free: '—',
-      streaming: '—',
-      reading: '—',
-      premium: isEs ? 'Insignia Premium' : 'Premium badge'
-    }
   ];
 
   const faqs = [
@@ -509,139 +519,498 @@ export const Landing: React.FC = () => {
         </div>
       </section>
 
-      {/* 4. Free vs. Premium Transparent Comparison */}
-      <section style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
-        <div style={{ textAlign: 'center', maxWidth: '700px', margin: '0 auto' }}>
+      {/* 4. Interactive Plans Showcase (Matches In-App ProModal) */}
+      <section style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', maxWidth: '640px', margin: '0 auto', width: '100%' }}>
+        <div style={{ textAlign: 'center' }}>
           <h2 style={{ fontSize: '2rem', fontWeight: 800, margin: '0 0 0.5rem 0', color: 'var(--text-primary)' }}>
             {isEs ? 'Elige tu experiencia en Pathd' : 'Choose your Pathd experience'}
           </h2>
           <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', lineHeight: 1.5, margin: 0 }}>
             {isEs
-              ? 'Todo lo esencial para organizar tu entretenimiento es gratis para siempre. Desbloquea personalización avanzada y apoya el proyecto con Pathd Premium.'
-              : 'Everything essential to organize your entertainment is free forever. Unlock advanced customization and support the project with Pathd Premium.'}
+              ? 'Todo lo esencial para organizar tu entretenimiento es gratis para siempre. Desbloquea personalización avanzada cuando quieras.'
+              : 'Everything essential to organize your entertainment is free forever. Unlock advanced customization whenever you want.'}
           </p>
         </div>
 
-        {/* Desktop Comparison Table */}
-        <div className="glass-card plan-comparison-desktop" style={{ borderRadius: '16px', overflow: 'hidden', border: '1px solid var(--border-color)', boxShadow: 'var(--card-shadow)' }}>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '760px' }}>
-              <thead>
-                <tr style={{ background: 'var(--bg-tertiary)', borderBottom: '1px solid var(--border-color)' }}>
-                  <th style={{ padding: '1rem 1.25rem', color: 'var(--text-primary)', fontSize: '0.95rem', fontWeight: 700, width: '32%' }}>
-                    {isEs ? 'Característica' : 'Feature'}
-                  </th>
-                  <th style={{ padding: '1rem 0.75rem', color: 'var(--text-primary)', fontSize: '0.9rem', fontWeight: 700, width: '17%', textAlign: 'center' }}>
-                    <div>{isEs ? 'Gratis' : 'Free'}</div>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 500, marginTop: '0.2rem' }}>
-                      $0
-                    </div>
-                  </th>
-                  <th style={{ padding: '1rem 0.75rem', color: 'var(--color-movie)', fontSize: '0.9rem', fontWeight: 800, width: '17%', textAlign: 'center' }}>
-                    <div>{isEs ? 'Pack de Streaming' : 'Streaming Pack'}</div>
-                    <div style={{ fontSize: '0.85rem', fontWeight: 700, marginTop: '0.2rem' }}>
-                      $1.99 <span style={{ fontSize: '0.72rem', fontWeight: 500 }}>/ {isEs ? 'mes' : 'mo'}</span>
-                    </div>
-                  </th>
-                  <th style={{ padding: '1rem 0.75rem', color: 'var(--color-manga)', fontSize: '0.9rem', fontWeight: 800, width: '17%', textAlign: 'center' }}>
-                    <div>{isEs ? 'Pack de Lectura' : 'Reading Pack'}</div>
-                    <div style={{ fontSize: '0.85rem', fontWeight: 700, marginTop: '0.2rem' }}>
-                      $1.99 <span style={{ fontSize: '0.72rem', fontWeight: 500 }}>/ {isEs ? 'mes' : 'mo'}</span>
-                    </div>
-                  </th>
-                  <th style={{ padding: '1rem 0.75rem', color: '#f59e0b', fontSize: '0.9rem', fontWeight: 800, width: '17%', textAlign: 'center', background: 'rgba(245, 158, 11, 0.05)' }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                      <Star size={14} fill="#f59e0b" color="#f59e0b" /> {isEs ? 'Pack Premium' : 'Premium Pack'}
-                    </div>
-                    <div style={{ fontSize: '0.85rem', color: '#f59e0b', fontWeight: 700, marginTop: '0.2rem' }}>
-                      $3.99 <span style={{ fontSize: '0.72rem', fontWeight: 500 }}>/ {isEs ? 'mes' : 'mo'}</span>
-                    </div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 500, marginTop: '0.1rem' }}>
-                      {isEs ? 'o $29.99 / año' : 'or $29.99 / yr'}
-                    </div>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {planComparison.map((row, idx) => (
-                  <tr key={idx} style={{ borderBottom: idx === planComparison.length - 1 ? 'none' : '1px solid var(--border-color)' }}>
-                    <td style={{ padding: '0.85rem 1.25rem', color: 'var(--text-secondary)', fontSize: '0.88rem', fontWeight: 500 }}>
-                      {row.feature}
-                    </td>
-                    <td style={{ padding: '0.85rem 0.75rem', color: 'var(--text-primary)', fontSize: '0.82rem', textAlign: 'center', fontWeight: 600 }}>
-                      {row.free}
-                    </td>
-                    <td style={{ padding: '0.85rem 0.75rem', color: 'var(--text-primary)', fontSize: '0.82rem', textAlign: 'center', fontWeight: 600 }}>
-                      {row.streaming}
-                    </td>
-                    <td style={{ padding: '0.85rem 0.75rem', color: 'var(--text-primary)', fontSize: '0.82rem', textAlign: 'center', fontWeight: 600 }}>
-                      {row.reading}
-                    </td>
-                    <td style={{ padding: '0.85rem 0.75rem', color: 'var(--text-primary)', fontSize: '0.82rem', textAlign: 'center', fontWeight: 700, background: 'rgba(245, 158, 11, 0.04)' }}>
-                      {row.premium}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        {(() => {
+          const planMeta = {
+            free: {
+              accent: '#10b981',
+              accentText: '#0f172a',
+              accentBg: 'rgba(16, 185, 129, 0.1)',
+              accentBorder: 'rgba(16, 185, 129, 0.42)',
+              title: isEs ? 'Plan Gratis' : 'Free Plan',
+              tagline: isEs ? 'Seguimiento completo en todas las categorías, para siempre.' : 'Full tracking across all categories, forever.',
+              categories,
+              ctaLabel: isEs ? 'Crear cuenta gratis' : 'Create free account',
+              benefits: isEs
+                ? [
+                    { icon: Layers, text: 'Seguimiento ilimitado en las 7 categorías' },
+                    { icon: Heart, text: '1 obra favorita destacada por categoría en tu perfil' },
+                    { icon: Compass, text: 'Hasta 3 guías de la comunidad seguidas a la vez' },
+                    { icon: Users, text: 'Reseñas, puntuaciones, comentarios y feed social' },
+                    { icon: Shield, text: 'Perfil público o privado cuando quieras' }
+                  ]
+                : [
+                    { icon: Layers, text: 'Unlimited tracking across all 7 categories' },
+                    { icon: Heart, text: '1 featured favorite work per category on your profile' },
+                    { icon: Compass, text: 'Up to 3 simultaneously followed community guides' },
+                    { icon: Users, text: 'Reviews, ratings, comments, and social feed' },
+                    { icon: Shield, text: 'Public or private profile anytime' }
+                  ]
+            },
+            streaming: {
+              accent: 'var(--color-movie)',
+              accentText: 'var(--color-text-movie, #0f172a)',
+              accentBg: 'color-mix(in srgb, var(--color-movie) 11%, transparent)',
+              accentBorder: 'color-mix(in srgb, var(--color-movie) 45%, transparent)',
+              title: isEs ? 'Pack de Streaming' : 'Streaming Pack',
+              tagline: isEs ? 'Ideal si vives al día con tus películas, series y anime.' : 'Ideal if you stay up to date with movies, TV shows, and anime.',
+              categories: [
+                { key: 'movie', label: isEs ? 'Películas' : 'Movies' },
+                { key: 'series', label: isEs ? 'Series' : 'TV Shows' },
+                { key: 'anime', label: 'Anime' }
+              ],
+              ctaLabel: isEs ? 'Crear cuenta gratis' : 'Create free account',
+              benefits: isEs
+                ? [
+                    { icon: EyeOff, text: 'Evita spoilers desenfocando portadas de episodios pendientes' },
+                    { icon: Heart, text: 'Hasta 10 favoritos en Películas, Series y Anime' },
+                    { icon: ImageIcon, text: 'Portadas y fondos de perfil con tus obras de Streaming' },
+                    { icon: RotateCcw, text: 'Historial completo de re-consumo en Streaming' },
+                    { icon: ArrowUpDown, text: 'Reordena tus categorías de Streaming a tu gusto' }
+                  ]
+                : [
+                    { icon: EyeOff, text: 'Avoid spoilers by blurring unwatched episode covers' },
+                    { icon: Heart, text: 'Up to 10 favorites in Movies, TV Shows & Anime' },
+                    { icon: ImageIcon, text: 'Profile banners & backgrounds from your Streaming titles' },
+                    { icon: RotateCcw, text: 'Full re-consumption history across Streaming' },
+                    { icon: ArrowUpDown, text: 'Freely reorder your Streaming categories' }
+                  ]
+            },
+            reading: {
+              accent: 'var(--color-manga)',
+              accentText: 'var(--color-text-manga, #0f172a)',
+              accentBg: 'color-mix(in srgb, var(--color-manga) 11%, transparent)',
+              accentBorder: 'color-mix(in srgb, var(--color-manga) 45%, transparent)',
+              title: isEs ? 'Pack de Lectura' : 'Reading Pack',
+              tagline: isEs ? 'Para lectores que quieren su estantería al detalle.' : 'Built for readers who want their shelf dialed in.',
+              categories: [
+                { key: 'book', label: isEs ? 'Libros' : 'Books' },
+                { key: 'comic', label: isEs ? 'Cómics' : 'Comics' },
+                { key: 'manga', label: isEs ? 'Mangas' : 'Manga' }
+              ],
+              ctaLabel: isEs ? 'Crear cuenta gratis' : 'Create free account',
+              benefits: isEs
+                ? [
+                    { icon: Heart, text: 'Hasta 10 favoritos en Libros, Cómics y Mangas' },
+                    { icon: ImageIcon, text: 'Portadas y fondos de perfil con tus obras de Lectura' },
+                    { icon: RotateCcw, text: 'Historial completo de re-consumo en Lectura' },
+                    { icon: ArrowUpDown, text: 'Reordena tus categorías de Lectura a tu gusto' }
+                  ]
+                : [
+                    { icon: Heart, text: 'Up to 10 favorites in Books, Comics & Manga' },
+                    { icon: ImageIcon, text: 'Profile banners & backgrounds from your Reading titles' },
+                    { icon: RotateCcw, text: 'Full re-consumption history across Reading' },
+                    { icon: ArrowUpDown, text: 'Freely reorder your Reading categories' }
+                  ]
+            },
+            premium: {
+              accent: premiumAccent,
+              accentText: premiumAccentText,
+              accentBg: premiumAccentBg,
+              accentBorder: premiumAccentBorder,
+              title: isEs ? 'Pack Premium' : 'Premium Pack',
+              tagline: isEs ? 'Todo Pathd sin límites en las 7 categorías, incluyendo Juegos.' : 'All of Pathd unlocked across all 7 categories, including Games.',
+              categories,
+              ctaLabel: isEs ? 'Crear cuenta gratis' : 'Create free account',
+              benefits: isEs
+                ? [
+                    { icon: Sparkles, text: 'Todas las mejoras en las 7 categorías (incluye Juegos, 10 favoritos y orden libre)' },
+                    { icon: InfinityIcon, text: 'Guías seguidas ilimitadas (sin el límite de 3)' },
+                    { icon: Lock, text: 'Guías privadas y no listadas para organizar a tu ritmo' },
+                    { icon: Palette, text: 'Personaliza el color de acento en toda la interfaz' },
+                    { icon: ImageIcon, text: 'Portadas y fondos de perfil con cualquier obra del catálogo' },
+                    { icon: EyeOff, text: 'Desenfoque anti-spoilers e historial completo de re-consumo' },
+                    { icon: Crown, text: 'Insignia Premium destacada en tu perfil y comentarios' }
+                  ]
+                : [
+                    { icon: Sparkles, text: 'All upgrades across all 7 categories (includes Games, 10 favorites & custom order)' },
+                    { icon: InfinityIcon, text: 'Unlimited followed guides (no 3-guide cap)' },
+                    { icon: Lock, text: 'Private & unlisted guides to organize at your own pace' },
+                    { icon: Palette, text: 'Custom accent theme color across the entire app' },
+                    { icon: ImageIcon, text: 'Profile banners & backgrounds from any title in the catalog' },
+                    { icon: EyeOff, text: 'Anti-spoiler episode blur & full re-consumption history' },
+                    { icon: Crown, text: 'Premium badge featured on your profile and comments' }
+                  ]
+            }
+          }[selectedLandingPlan];
 
-        {/* Mobile Comparison Feature-by-Feature Cards */}
-        <div className="plan-comparison-mobile">
-          <div className="plan-mobile-summary-header" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-            <div className="plan-mobile-summary-card free">
-              <span className="plan-mobile-summary-name">{isEs ? 'Gratis' : 'Free'}</span>
-              <span className="plan-mobile-summary-price">$0</span>
-              <span className="plan-mobile-summary-sub">{isEs ? 'Para siempre' : 'Forever'}</span>
-            </div>
-            <div className="plan-mobile-summary-card" style={{ borderColor: 'color-mix(in srgb, var(--color-movie) 35%, transparent)', background: 'color-mix(in srgb, var(--color-movie) 6%, transparent)' }}>
-              <span className="plan-mobile-summary-name" style={{ color: 'var(--color-movie)' }}>{isEs ? 'Pack Streaming' : 'Streaming Pack'}</span>
-              <span className="plan-mobile-summary-price">$1.99 <span style={{ fontSize: '0.68rem', fontWeight: 500 }}>/ {isEs ? 'mes' : 'mo'}</span></span>
-              <span className="plan-mobile-summary-sub">{isEs ? 'Películas, Series, Anime' : 'Movies, TV, Anime'}</span>
-            </div>
-            <div className="plan-mobile-summary-card" style={{ borderColor: 'color-mix(in srgb, var(--color-manga) 35%, transparent)', background: 'color-mix(in srgb, var(--color-manga) 6%, transparent)' }}>
-              <span className="plan-mobile-summary-name" style={{ color: 'var(--color-manga)' }}>{isEs ? 'Pack Lectura' : 'Reading Pack'}</span>
-              <span className="plan-mobile-summary-price">$1.99 <span style={{ fontSize: '0.68rem', fontWeight: 500 }}>/ {isEs ? 'mes' : 'mo'}</span></span>
-              <span className="plan-mobile-summary-sub">{isEs ? 'Libros, Cómics, Mangas' : 'Books, Comics, Manga'}</span>
-            </div>
-            <div className="plan-mobile-summary-card premium">
-              <span className="plan-mobile-summary-name">
-                <Star size={13} fill="#f59e0b" color="#f59e0b" /> {isEs ? 'Pack Premium' : 'Premium Pack'}
-              </span>
-              <span className="plan-mobile-summary-price">
-                $3.99 <span style={{ fontSize: '0.68rem', fontWeight: 500 }}>/ {isEs ? 'mes' : 'mo'}</span>
-              </span>
-              <span className="plan-mobile-summary-sub">{isEs ? 'o $29.99 / año' : 'or $29.99 / yr'}</span>
-            </div>
-          </div>
+          return (
+            <div
+              className="glass-card"
+              style={{
+                padding: '1.35rem',
+                borderRadius: '20px',
+                border: `1px solid ${planMeta.accentBorder}`,
+                background: 'var(--bg-secondary)',
+                boxShadow: 'var(--card-shadow)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.95rem',
+                transition: 'border-color 0.2s ease'
+              }}
+            >
+              {/* 4 Segmented Tabs */}
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(4, 1fr)',
+                gap: '0.4rem',
+                padding: '0.3rem',
+                marginTop: '0.35rem',
+                borderRadius: '12px',
+                background: 'var(--bg-tertiary)',
+                border: '1px solid var(--border-color)'
+              }}>
+                {([
+                  { key: 'free' as const, label: isEs ? 'Gratis' : 'Free', sub: '$0', color: '#10b981' },
+                  { key: 'streaming' as const, label: 'Streaming', sub: '$1.99', color: 'var(--color-movie)' },
+                  { key: 'reading' as const, label: isEs ? 'Lectura' : 'Reading', sub: '$1.99', color: 'var(--color-manga)' },
+                  { key: 'premium' as const, label: 'Premium', sub: landingPremiumBilling === 'annual' ? '$2.50' : '$3.99', color: premiumAccent, star: true }
+                ]).map((tab) => {
+                  const active = selectedLandingPlan === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setSelectedLandingPlan(tab.key)}
+                      style={{
+                        position: 'relative',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.12rem',
+                        padding: '0.52rem 0.25rem',
+                        borderRadius: '9px',
+                        border: active ? `1.5px solid ${tab.color}` : '1.5px solid transparent',
+                        background: active ? `color-mix(in srgb, ${tab.color} 14%, transparent)` : 'transparent',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      {tab.key === 'premium' && (
+                        <span style={{
+                          position: 'absolute',
+                          top: '-9px',
+                          right: '6px',
+                          fontSize: '0.58rem',
+                          fontWeight: 800,
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.03em',
+                          padding: '0.08rem 0.4rem',
+                          borderRadius: '999px',
+                          background: premiumAccent,
+                          color: premiumAccentText
+                        }}>
+                          Popular
+                        </span>
+                      )}
+                      <span style={{
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        color: active ? tab.color : 'var(--text-primary)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.22rem'
+                      }}>
+                        {tab.star && <Star size={11} fill={active ? premiumAccent : 'currentColor'} color={active ? premiumAccent : 'currentColor'} />}
+                        {tab.label}
+                      </span>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                        {tab.key === 'free' ? (isEs ? 'Gratis' : 'Free') : `${tab.sub}/${isEs ? 'mes' : 'mo'}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
-          {planComparison.map((row, idx) => (
-            <div key={idx} className="plan-mobile-feature-card">
-              <div className="plan-mobile-feature-title">{row.feature}</div>
-              <div className="plan-mobile-comparison-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
-                <div className="plan-mobile-col free">
-                  <span className="plan-mobile-badge free">{isEs ? 'Gratis' : 'Free'}</span>
-                  <span className="plan-mobile-value free">{row.free}</span>
+              {/* Focused Plan Card */}
+              <div style={{
+                padding: '1.2rem 1.25rem',
+                borderRadius: '14px',
+                border: `1.5px solid ${planMeta.accentBorder}`,
+                background: `linear-gradient(160deg, ${planMeta.accentBg} 0%, var(--bg-tertiary) 62%)`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.9rem'
+              }}>
+                {/* Title + Price */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  <div style={{ flex: '1 1 200px' }}>
+                    <div style={{ fontWeight: 800, fontSize: '1.18rem', color: planMeta.accent, display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      {selectedLandingPlan === 'premium' && <Star size={16} fill={premiumAccent} color={premiumAccent} />}
+                      <span>{planMeta.title}</span>
+                      {selectedLandingPlan === 'premium' && (
+                        <span style={{
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                          padding: '0.14rem 0.5rem',
+                          borderRadius: '999px',
+                          background: 'rgba(16, 185, 129, 0.16)',
+                          border: '1px solid rgba(16, 185, 129, 0.4)',
+                          color: '#34d399'
+                        }}>
+                          {isEs ? '7 días gratis' : '7-day free trial'}
+                        </span>
+                      )}
+                    </div>
+                    <p style={{ margin: '0.24rem 0 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                      {planMeta.tagline}
+                    </p>
+                  </div>
+
+                  <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.2rem' }}>
+                    {selectedLandingPlan === 'premium' ? (
+                      <>
+                        <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.2rem' }}>
+                          <span style={{ fontWeight: 800, fontSize: '1.45rem', color: 'var(--text-primary)', lineHeight: 1 }}>
+                            {landingPremiumBilling === 'annual' ? '$2.50' : '$3.99'}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                            /{isEs ? 'mes' : 'mo'}
+                          </span>
+                        </div>
+                        {landingPremiumBilling === 'annual' && (
+                          <span style={{ fontSize: '0.72rem', color: premiumAccent, fontWeight: 700 }}>
+                            {isEs ? '$29.99/año · Ahorras 37%' : '$29.99/yr · Save 37%'}
+                          </span>
+                        )}
+                      </>
+                    ) : selectedLandingPlan === 'free' ? (
+                      <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.2rem' }}>
+                        <span style={{ fontWeight: 800, fontSize: '1.45rem', color: 'var(--text-primary)', lineHeight: 1 }}>$0</span>
+                        <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                          / {isEs ? 'siempre' : 'forever'}
+                        </span>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.2rem' }}>
+                        <span style={{ fontWeight: 800, fontSize: '1.45rem', color: 'var(--text-primary)', lineHeight: 1 }}>$1.99</span>
+                        <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                          /{isEs ? 'mes' : 'mo'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <div className="plan-mobile-col" style={{ background: 'color-mix(in srgb, var(--color-movie) 6%, transparent)', border: '1px solid color-mix(in srgb, var(--color-movie) 25%, transparent)', borderRadius: '8px', padding: '0.45rem' }}>
-                  <span className="plan-mobile-badge" style={{ color: 'var(--color-movie)' }}>Streaming</span>
-                  <span className="plan-mobile-value">{row.streaming}</span>
+
+                {/* Full-width Monthly / Annual Switch for Premium */}
+                {selectedLandingPlan === 'premium' && (
+                  <div
+                    className="pro-billing-toggle"
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      width: '100%',
+                      background: 'var(--bg-secondary)',
+                      border: '1px solid var(--border-color)',
+                      borderRadius: '11px',
+                      padding: '0.22rem',
+                      gap: '0.25rem'
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setLandingPremiumBilling('monthly')}
+                      style={{
+                        padding: '0.45rem 0.6rem',
+                        borderRadius: '8px',
+                        border: 'none',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        background: landingPremiumBilling === 'monthly' ? premiumAccent : 'transparent',
+                        color: landingPremiumBilling === 'monthly' ? premiumAccentText : 'var(--text-secondary)',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      {isEs ? 'Mensual · $3.99' : 'Monthly · $3.99'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLandingPremiumBilling('annual')}
+                      style={{
+                        padding: '0.45rem 0.6rem',
+                        borderRadius: '8px',
+                        border: 'none',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        background: landingPremiumBilling === 'annual' ? premiumAccent : 'transparent',
+                        color: landingPremiumBilling === 'annual' ? premiumAccentText : 'var(--text-secondary)',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      {isEs ? 'Anual · -37%' : 'Annual · -37%'}
+                    </button>
+                  </div>
+                )}
+
+                {/* Visual Category Chips */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.35rem' }}>
+                  {planMeta.categories.map((c) => (
+                    <span
+                      key={c.key}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                        padding: '0.24rem 0.58rem',
+                        borderRadius: '999px',
+                        background: 'var(--bg-secondary)',
+                        border: '1px solid var(--border-color)',
+                        fontSize: '0.74rem',
+                        fontWeight: 600,
+                        color: 'var(--text-primary)'
+                      }}
+                    >
+                      {getCategoryIcon(c.key, { size: 12 })}
+                      <span>{c.label}</span>
+                    </span>
+                  ))}
                 </div>
-                <div className="plan-mobile-col" style={{ background: 'color-mix(in srgb, var(--color-manga) 6%, transparent)', border: '1px solid color-mix(in srgb, var(--color-manga) 25%, transparent)', borderRadius: '8px', padding: '0.45rem' }}>
-                  <span className="plan-mobile-badge" style={{ color: 'var(--color-manga)' }}>{isEs ? 'Lectura' : 'Reading'}</span>
-                  <span className="plan-mobile-value">{row.reading}</span>
-                </div>
-                <div className="plan-mobile-col premium">
-                  <span className="plan-mobile-badge premium">
-                    <Star size={11} fill="#f59e0b" color="#f59e0b" /> Premium
-                  </span>
-                  <span className="plan-mobile-value premium">{row.premium}</span>
-                </div>
+
+                {/* Live Premium Badge + Interactive Color Picker */}
+                {selectedLandingPlan === 'premium' && (
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem',
+                    padding: '0.48rem 0.75rem',
+                    borderRadius: '10px',
+                    background: 'rgba(0, 0, 0, 0.22)',
+                    border: '1px solid var(--border-color)'
+                  }}>
+                    <span style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      letterSpacing: '0.04em',
+                      padding: '0.18rem 0.5rem',
+                      borderRadius: '6px',
+                      background: premiumAccentBg,
+                      border: `1px solid ${premiumAccentBorder}`,
+                      color: premiumAccent
+                    }}>
+                      <Star size={11} fill={premiumAccent} color={premiumAccent} /> PREMIUM
+                    </span>
+                    <button
+                      ref={colorTriggerRef}
+                      type="button"
+                      onClick={() => (showColorPicker ? closeColorPicker() : openColorPicker())}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        padding: '0.28rem 0.68rem',
+                        borderRadius: '999px',
+                        border: `1px solid ${premiumAccentBorder}`,
+                        background: premiumAccentBg,
+                        color: 'var(--text-primary)',
+                        fontSize: '0.74rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: '10px',
+                          height: '10px',
+                          borderRadius: '50%',
+                          background: premiumAccent,
+                          display: 'inline-block',
+                          flexShrink: 0
+                        }}
+                      />
+                      <Palette size={13} color={premiumAccent} />
+                      <span>{isEs ? 'Probar colores (19)' : 'Try colors (19)'}</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Benefits List */}
+                <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.52rem' }}>
+                  {planMeta.benefits.map((b, i) => {
+                    const IconComp = b.icon;
+                    return (
+                      <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', fontSize: '0.86rem', color: 'var(--text-primary)', lineHeight: 1.4 }}>
+                        <span style={{
+                          width: '23px',
+                          height: '23px',
+                          borderRadius: '7px',
+                          background: planMeta.accentBg,
+                          color: planMeta.accent,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                          marginTop: '0.02rem'
+                        }}>
+                          <IconComp size={13} />
+                        </span>
+                        <span style={{ paddingTop: '0.08rem' }}>{b.text}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+
+              {/* CTA Button */}
+              <div>
+                <Link
+                  to="/register"
+                  className="btn-primary"
+                  style={{
+                    width: '100%',
+                    textDecoration: 'none',
+                    padding: '0.85rem 1rem',
+                    fontSize: '0.98rem',
+                    fontWeight: 700,
+                    background: planMeta.accent,
+                    border: 'none',
+                    color: planMeta.accentText,
+                    borderRadius: '10px',
+                    boxShadow: `0 4px 15px color-mix(in srgb, ${planMeta.accent} 38%, transparent)`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.5rem',
+                    boxSizing: 'border-box'
+                  }}
+                >
+                  {selectedLandingPlan === 'premium' && <Crown size={18} />}
+                  <span>{planMeta.ctaLabel}</span>
+                  <ArrowRight size={17} />
+                </Link>
+                {selectedLandingPlan !== 'free' && (
+                  <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', textAlign: 'center', margin: '0.55rem 0 0 0' }}>
+                    {selectedLandingPlan === 'premium'
+                      ? (landingPremiumBilling === 'annual'
+                          ? (isEs ? 'Activa la prueba gratis de 7 días desde tu cuenta (luego $29.99/año). Pueden aplicarse impuestos locales. Cancela cuando quieras.' : 'Activate your 7-day free trial from your account (then $29.99/yr). Local taxes may apply. Cancel anytime.')
+                          : (isEs ? 'Activa la prueba gratis de 7 días desde tu cuenta (luego $3.99/mes). Pueden aplicarse impuestos locales. Cancela cuando quieras.' : 'Activate your 7-day free trial from your account (then $3.99/mo). Local taxes may apply. Cancel anytime.'))
+                      : (isEs ? 'Crea tu cuenta gratis y activa este pack ($1.99/mes) cuando quieras desde la app. Cancela cuando quieras.' : 'Create your free account and activate this pack ($1.99/mo) anytime in the app. Cancel anytime.')}
+                  </p>
+                )}
               </div>
             </div>
-          ))}
-        </div>
+          );
+        })()}
       </section>
 
       {/* 5. Frequently Asked Questions (FAQ) */}
@@ -771,6 +1140,157 @@ export const Landing: React.FC = () => {
             : 'All trademarks, titles, covers, posters, and visual artwork shown in the screenshots belong to their respective owners and are displayed for illustrative purposes only. Pathd is not affiliated with or endorsed by any of the studios, publishers, or rights holders of these works.'}
         </p>
       </footer>
+
+      {showColorPicker && (() => {
+        const isMobileViewport = typeof window !== 'undefined' && window.innerWidth <= 768;
+        const swatchesGrid = (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: isMobileViewport ? '0.65rem' : '0.45rem', justifyItems: 'center' }}>
+            {PROFILE_THEME_COLORS.map((c) => {
+              const swatch = isLightMode ? c.light.accent : c.dark.accent;
+              const isSelected = previewColorId === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  title={isEs ? c.name.es : c.name.en}
+                  onClick={() => {
+                    setPreviewColorId(c.id);
+                    closeColorPicker();
+                  }}
+                  style={{
+                    width: isMobileViewport ? '38px' : '32px',
+                    height: isMobileViewport ? '38px' : '32px',
+                    borderRadius: '50%',
+                    background: swatch,
+                    border: isSelected ? '2.5px solid var(--text-primary)' : '1px solid rgba(255,255,255,0.2)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: 0,
+                    boxShadow: isSelected ? `0 0 10px ${swatch}` : 'none',
+                    transition: 'transform 0.15s ease'
+                  }}
+                >
+                  {isSelected && (
+                    <Check
+                      size={isMobileViewport ? 16 : 14}
+                      color={String((getProfileTheme(c.id, isLightMode).cssVariables as any)['--accent-text'] || (isLightMode ? '#fff' : '#0f172a'))}
+                      strokeWidth={3}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        );
+
+        if (isMobileViewport) {
+          return (
+            <div
+              onClick={closeColorPicker}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                zIndex: 3100,
+                background: 'rgba(0, 0, 0, 0.6)',
+                backdropFilter: 'blur(4px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '1rem',
+              }}
+            >
+              <div
+                ref={colorPopoverRef}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  width: '100%',
+                  maxWidth: '340px',
+                  padding: '1.1rem',
+                  borderRadius: '16px',
+                  background: isLightMode ? '#ffffff' : '#121826',
+                  border: '1px solid var(--border-color)',
+                  boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.9rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <Palette size={16} color={premiumAccent} />
+                    {isEs ? 'Color de interfaz' : 'Interface color'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={closeColorPicker}
+                    aria-label={isEs ? 'Cerrar' : 'Close'}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                      padding: '0.25rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                {swatchesGrid}
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <div
+            ref={colorPopoverRef}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'fixed',
+              top: `${colorPopoverPos.top}px`,
+              left: `${colorPopoverPos.left}px`,
+              zIndex: 3100,
+              width: '272px',
+              padding: '0.85rem',
+              borderRadius: '12px',
+              background: isLightMode ? 'rgba(255, 255, 255, 0.98)' : 'rgba(15, 23, 42, 0.98)',
+              border: '1px solid var(--border-color)',
+              boxShadow: '0 14px 36px rgba(0, 0, 0, 0.45)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.65rem'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Palette size={14} color={premiumAccent} />
+                {isEs ? 'Color de interfaz' : 'Interface color'}
+              </span>
+              <button
+                type="button"
+                onClick={closeColorPicker}
+                aria-label={isEs ? 'Cerrar' : 'Close'}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  padding: '0.15rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            {swatchesGrid}
+          </div>
+        );
+      })()}
 
       {zoomedShot && (
         <div
