@@ -5070,11 +5070,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
   };
 
-  const [reportReviewTarget, setReportReviewTarget] = useState<{ id: number; isReply?: boolean } | null>(null);
+  const [reportReviewTarget, setReportReviewTarget] = useState<{ id: number; isReview?: boolean } | null>(null);
 
-  const handleReportReviewItem = (reviewId: number, isReply = false) => {
+  const handleReportReviewItem = (reviewId: number, isReview = false) => {
     if (!user) return;
-    setReportReviewTarget({ id: reviewId, isReply });
+    setReportReviewTarget({ id: reviewId, isReview });
   };
 
   const handleSubmitReviewReport = async (reason: string) => {
@@ -10583,7 +10583,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                 )}
                                 {!rootNode.is_deleted && user && user.id !== rootNode.user_id && Boolean((rootNode.content && rootNode.content.trim()) || rootNode.media_url) && (
                                   <button
-                                    onClick={() => handleReportReviewItem(rootNode.id, false)}
+                                    onClick={() => handleReportReviewItem(rootNode.id, rootNode.rating != null && rootNode.rating > 0)}
                                     title={language === 'es' ? 'Reportar' : 'Report'}
                                     style={{
                                       background: 'transparent',
@@ -13383,10 +13383,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                 isOpen={reportReviewTarget !== null}
                 onClose={() => setReportReviewTarget(null)}
                 onSubmit={handleSubmitReviewReport}
+                includeSpoilerOption={Boolean(reportReviewTarget?.isReview)}
                 targetLabel={
-                  reportReviewTarget?.isReply
-                    ? (language === 'es' ? 'comentario' : 'comment')
-                    : (language === 'es' ? 'contenido' : 'content')
+                  reportReviewTarget?.isReview
+                    ? (language === 'es' ? 'reseña' : 'review')
+                    : (language === 'es' ? 'comentario' : 'comment')
                 }
               />
     </div>

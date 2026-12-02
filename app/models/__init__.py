@@ -16,6 +16,7 @@ from app.models.activity import UserActivityLog
 from app.models.consumption import ConsumptionHistory
 from app.models.translation import TranslationCache
 from app.models.explore_cache import ExploreGlobalCache
+from app.models.admin_log import AdminAuditLog, WebhookEventLog
 
 __all__ = [
     "Base",

@@ -591,7 +591,7 @@ export const ViewGuide: React.FC = () => {
     }
   };
 
-  const [reportTarget, setReportTarget] = useState<{ type: 'comment' | 'review'; id: number } | null>(null);
+  const [reportTarget, setReportTarget] = useState<{ type: 'comment' | 'review' | 'guide'; id: number } | null>(null);
 
   const handleReportComment = (commentId: number) => {
     if (!currentUser || !guide) return;
@@ -603,11 +603,18 @@ export const ViewGuide: React.FC = () => {
     setReportTarget({ type: 'review', id: reviewId });
   };
 
+  const handleReportGuide = () => {
+    if (!currentUser || !guide) return;
+    setReportTarget({ type: 'guide', id: guide.id });
+  };
+
   const handleSubmitReport = async (reason: string) => {
     if (!reportTarget) return;
     if (reportTarget.type === 'comment') {
       if (!guide) return;
       await apiClient.post(`/social/lists/${guide.id}/comments/${reportTarget.id}/report`, { reason });
+    } else if (reportTarget.type === 'guide') {
+      await apiClient.post(`/social/lists/${reportTarget.id}/report`, { reason });
     } else {
       await apiClient.post(`/reviews/${reportTarget.id}/report`, { reason });
     }
@@ -1484,6 +1491,41 @@ export const ViewGuide: React.FC = () => {
             >
               <Share2 size={20} />
             </button>
+            {currentUser && guide && currentUser.id !== guide.creator_id && (
+              <button
+                type="button"
+                onClick={handleReportGuide}
+                title={language === 'es' ? 'Reportar guía' : 'Report guide'}
+                aria-label={language === 'es' ? 'Reportar guía' : 'Report guide'}
+                style={{
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-color)',
+                  color: 'var(--text-secondary)',
+                  width: '42px',
+                  height: '42px',
+                  minWidth: '42px',
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                  flexShrink: 0
+                }}
+                onMouseEnter={(e) => {
+                  (e.currentTarget as HTMLElement).style.color = '#f59e0b';
+                  (e.currentTarget as HTMLElement).style.borderColor = '#f59e0b';
+                  (e.currentTarget as HTMLElement).style.background = 'rgba(245, 158, 11, 0.12)';
+                }}
+                onMouseLeave={(e) => {
+                  (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)';
+                  (e.currentTarget as HTMLElement).style.borderColor = 'var(--border-color)';
+                  (e.currentTarget as HTMLElement).style.background = 'var(--bg-secondary)';
+                }}
+              >
+                <Flag size={18} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -3311,10 +3353,13 @@ export const ViewGuide: React.FC = () => {
         isOpen={reportTarget !== null}
         onClose={() => setReportTarget(null)}
         onSubmit={handleSubmitReport}
+        includeSpoilerOption={reportTarget?.type === 'review'}
         targetLabel={
           reportTarget?.type === 'review'
             ? (language === 'es' ? 'reseña' : 'review')
-            : (language === 'es' ? 'comentario' : 'comment')
+            : reportTarget?.type === 'guide'
+              ? (language === 'es' ? 'guía' : 'guide')
+              : (language === 'es' ? 'comentario' : 'comment')
         }
       />
     </div>

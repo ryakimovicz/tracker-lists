@@ -24,7 +24,10 @@ import {
   MessageSquare,
   FileText,
   Sparkles,
-  ExternalLink
+  ExternalLink,
+  BarChart3,
+  History,
+  Activity
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -41,6 +44,8 @@ interface AdminUser {
   is_vip: boolean;
   is_pro: boolean;
   is_pro_paid: boolean;
+  plan_tier?: string;
+  billing_cycle?: string | null;
   is_pro_cancelled?: boolean;
   pro_expires_at?: string;
   is_suspended: boolean;
@@ -68,7 +73,11 @@ export const AdminPanel: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const tabParam = searchParams.get('tab');
-  const activeTab: 'users' | 'reports' = tabParam === 'reports' ? 'reports' : 'users';
+  type AdminTabType = 'overview' | 'users' | 'reports' | 'audit' | 'health';
+  const validAdminTabs: AdminTabType[] = ['overview', 'users', 'reports', 'audit', 'health'];
+  const activeTab: AdminTabType = (tabParam && validAdminTabs.includes(tabParam as AdminTabType))
+    ? (tabParam as AdminTabType)
+    : 'overview';
 
   const subtabParam = searchParams.get('subtab');
   const validReportTabs = ['media', 'reviews', 'comments'] as const;
@@ -77,13 +86,14 @@ export const AdminPanel: React.FC = () => {
     ? (subtabParam as ReportTabType)
     : 'media';
 
-  const handleActiveTabChange = (tab: 'users' | 'reports') => {
+  const handleActiveTabChange = (tab: AdminTabType) => {
     const newParams = new URLSearchParams(searchParams);
-    if (tab === 'users') {
+    if (tab === 'overview') {
       newParams.delete('tab');
       newParams.delete('subtab');
     } else {
-      newParams.set('tab', 'reports');
+      newParams.set('tab', tab);
+      if (tab !== 'reports') newParams.delete('subtab');
     }
     setSearchParams(newParams);
   };
@@ -102,11 +112,25 @@ export const AdminPanel: React.FC = () => {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [reports, setReports] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [userPlanFilter, setUserPlanFilter] = useState<string>('');
+  const [userStatusFilter, setUserStatusFilter] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
 
+  // Metrics, Audit Log & API Health states
+  const [metrics, setMetrics] = useState<any>(null);
+  const [metricsLoading, setMetricsLoading] = useState(false);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditActionFilter, setAuditActionFilter] = useState('');
+  const [apiHealth, setApiHealth] = useState<any>(null);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [cacheClearing, setCacheClearing] = useState(false);
+  const [cacheFeedback, setCacheFeedback] = useState<string | null>(null);
+
   // Action states for modal
   const [giftMonths, setGiftMonths] = useState<number>(1);
+  const [giftPlanTier, setGiftPlanTier] = useState<'premium' | 'streaming' | 'reading'>('premium');
   const [warningMessage, setWarningMessage] = useState('');
   const [newUserIdInput, setNewUserIdInput] = useState<number | string>('');
   const [newUsernameInput, setNewUsernameInput] = useState<string>('');
@@ -275,10 +299,17 @@ export const AdminPanel: React.FC = () => {
 
 
 
-  const fetchUsers = async (query = searchQuery) => {
+  const fetchUsers = async (
+    query = searchQuery,
+    plan = userPlanFilter,
+    statusF = userStatusFilter
+  ) => {
     setLoading(true);
     try {
-      const res = await apiClient.get('/admin/users', { params: { q: query, limit: 100 } });
+      const params: Record<string, any> = { q: query, limit: 100 };
+      if (plan) params.plan = plan;
+      if (statusF) params.status_filter = statusF;
+      const res = await apiClient.get('/admin/users', { params });
       setUsers(res.data.users || []);
     } catch (err) {
       console.error('Error fetching users:', err);
@@ -286,6 +317,72 @@ export const AdminPanel: React.FC = () => {
       setLoading(false);
     }
   };
+
+  const fetchMetrics = async () => {
+    setMetricsLoading(true);
+    try {
+      const res = await apiClient.get('/admin/metrics');
+      setMetrics(res.data);
+    } catch (err) {
+      console.error('Error fetching metrics:', err);
+    } finally {
+      setMetricsLoading(false);
+    }
+  };
+
+  const fetchAuditLogs = async (action = auditActionFilter) => {
+    setAuditLoading(true);
+    try {
+      const params: Record<string, any> = { limit: 100 };
+      if (action) params.action = action;
+      const res = await apiClient.get('/admin/audit-logs', { params });
+      setAuditLogs(res.data.logs || []);
+    } catch (err) {
+      console.error('Error fetching audit logs:', err);
+    } finally {
+      setAuditLoading(false);
+    }
+  };
+
+  const fetchApiHealth = async () => {
+    setHealthLoading(true);
+    try {
+      const res = await apiClient.get('/admin/health/apis');
+      setApiHealth(res.data);
+    } catch (err) {
+      console.error('Error checking API health:', err);
+    } finally {
+      setHealthLoading(false);
+    }
+  };
+
+  const handleClearCaches = async () => {
+    setCacheClearing(true);
+    setCacheFeedback(null);
+    try {
+      const res = await apiClient.post('/admin/cache/clear');
+      try { sessionStorage.removeItem('pathd_explore_cache'); } catch {}
+      setCacheFeedback(
+        isEs
+          ? `Caché limpiada (${res.data.cleared_entries ?? 0} entradas eliminadas).`
+          : `Cache cleared (${res.data.cleared_entries ?? 0} entries removed).`
+      );
+    } catch (err) {
+      setCacheFeedback(isEs ? 'Error al limpiar la caché.' : 'Failed to clear cache.');
+    } finally {
+      setCacheClearing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'overview' && !metrics && !metricsLoading) {
+      fetchMetrics();
+    } else if (activeTab === 'audit' && auditLogs.length === 0 && !auditLoading) {
+      fetchAuditLogs();
+    } else if (activeTab === 'health' && !apiHealth && !healthLoading) {
+      fetchApiHealth();
+    }
+  }, [activeTab]);
 
   const fetchReports = async () => {
     try {
@@ -404,16 +501,26 @@ export const AdminPanel: React.FC = () => {
     if (!selectedUser || giftMonths <= 0) return;
     setActionLoading(true);
     try {
-      const res = await apiClient.post(`/admin/users/${selectedUser.id}/grant-pro`, { months: Number(giftMonths) });
-      const updated = { ...selectedUser, is_pro: res.data.is_pro, pro_expires_at: res.data.pro_expires_at };
+      const res = await apiClient.post(`/admin/users/${selectedUser.id}/grant-pro`, {
+        months: Number(giftMonths),
+        plan_tier: giftPlanTier
+      });
+      const updated = {
+        ...selectedUser,
+        is_pro: res.data.is_pro,
+        is_pro_cancelled: false,
+        plan_tier: res.data.plan_tier || giftPlanTier,
+        pro_expires_at: res.data.pro_expires_at
+      };
       setSelectedUser(updated);
       setUsers(prev => prev.map(u => u.id === selectedUser.id ? updated : u));
+      const planLabel = giftPlanTier === 'streaming' ? 'Streaming' : giftPlanTier === 'reading' ? (isEs ? 'Lectura' : 'Reading') : 'Premium';
       setModalFeedback({
         type: 'success',
-        text: isEs ? `Se regalaron ${giftMonths} mes(es) de Premium con éxito.` : `Successfully gifted ${giftMonths} month(s) of Premium.`
+        text: isEs ? `Se regalaron ${giftMonths} mes(es) de ${planLabel} con éxito.` : `Successfully gifted ${giftMonths} month(s) of ${planLabel}.`
       });
     } catch (err: any) {
-      setModalFeedback({ type: 'error', text: err.response?.data?.detail || 'Error granting Premium.' });
+      setModalFeedback({ type: 'error', text: err.response?.data?.detail || 'Error granting subscription.' });
     } finally {
       setActionLoading(false);
     }
@@ -880,31 +987,177 @@ export const AdminPanel: React.FC = () => {
           </div>
 
           {/* Quick Tab Switcher */}
-          <div style={{ display: 'flex', gap: '0.5rem', background: 'rgba(255, 255, 255, 0.05)', padding: '0.3rem', borderRadius: 12 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', background: 'rgba(255, 255, 255, 0.05)', padding: '0.3rem', borderRadius: 12 }}>
+            <button
+              onClick={() => handleActiveTabChange('overview')}
+              className={activeTab === 'overview' ? 'btn-primary' : 'btn-secondary'}
+              style={{ padding: '0.45rem 0.9rem', fontSize: '0.84rem', display: 'flex', alignItems: 'center', gap: '0.4rem', borderRadius: 8 }}
+            >
+              <BarChart3 size={15} /> {isEs ? 'Resumen' : 'Overview'}
+            </button>
             <button
               onClick={() => handleActiveTabChange('users')}
               className={activeTab === 'users' ? 'btn-primary' : 'btn-secondary'}
-              style={{ padding: '0.45rem 1rem', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.4rem', borderRadius: 8 }}
+              style={{ padding: '0.45rem 0.9rem', fontSize: '0.84rem', display: 'flex', alignItems: 'center', gap: '0.4rem', borderRadius: 8 }}
             >
-              <Users size={16} /> {isEs ? 'Usuarios' : 'Users'} ({users.length})
+              <Users size={15} /> {isEs ? 'Usuarios' : 'Users'} ({users.length})
             </button>
             <button
               onClick={() => handleActiveTabChange('reports')}
               className={activeTab === 'reports' ? 'btn-primary' : 'btn-secondary'}
-              style={{ padding: '0.45rem 1rem', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.4rem', borderRadius: 8 }}
+              style={{ padding: '0.45rem 0.9rem', fontSize: '0.84rem', display: 'flex', alignItems: 'center', gap: '0.4rem', borderRadius: 8 }}
             >
-              <ShieldAlert size={16} /> {isEs ? 'Reportes' : 'Reports'}
+              <ShieldAlert size={15} /> {isEs ? 'Reportes' : 'Reports'}
+              {metrics?.reports?.total > 0 && (
+                <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '0.05rem 0.42rem', borderRadius: 999, background: '#ef4444', color: '#fff' }}>
+                  {metrics.reports.total}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => handleActiveTabChange('audit')}
+              className={activeTab === 'audit' ? 'btn-primary' : 'btn-secondary'}
+              style={{ padding: '0.45rem 0.9rem', fontSize: '0.84rem', display: 'flex', alignItems: 'center', gap: '0.4rem', borderRadius: 8 }}
+            >
+              <History size={15} /> {isEs ? 'Registro' : 'Audit Log'}
+            </button>
+            <button
+              onClick={() => handleActiveTabChange('health')}
+              className={activeTab === 'health' ? 'btn-primary' : 'btn-secondary'}
+              style={{ padding: '0.45rem 0.9rem', fontSize: '0.84rem', display: 'flex', alignItems: 'center', gap: '0.4rem', borderRadius: 8 }}
+            >
+              <Activity size={15} /> {isEs ? 'Salud APIs' : 'API Health'}
             </button>
           </div>
         </div>
       </div>
+
+      {/* Overview / Metrics Tab */}
+      {activeTab === 'overview' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-primary)' }}>
+              <BarChart3 size={20} color="var(--accent-primary)" /> {isEs ? 'Resumen general de Pathd' : 'Pathd Overview & Metrics'}
+            </h3>
+            <button
+              type="button"
+              onClick={fetchMetrics}
+              disabled={metricsLoading}
+              className="btn-secondary"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.84rem' }}
+            >
+              <RefreshCw size={15} className={metricsLoading ? 'spin' : ''} /> {isEs ? 'Actualizar métricas' : 'Refresh Metrics'}
+            </button>
+          </div>
+
+          {metricsLoading && !metrics ? (
+            <div className="glass-card" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>
+              <RefreshCw size={24} className="spin" style={{ marginBottom: '0.5rem' }} />
+              <div>{isEs ? 'Cargando métricas...' : 'Loading metrics...'}</div>
+            </div>
+          ) : metrics ? (
+            <>
+              {/* KPI Row */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1rem' }}>
+                <div className="glass-card" style={{ padding: '1.25rem', borderRadius: 14 }}>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>{isEs ? 'Usuarios totales' : 'Total Users'}</div>
+                  <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-primary)', margin: '0.25rem 0' }}>{metrics.users.total}</div>
+                  <div style={{ fontSize: '0.78rem', color: '#10b981' }}>
+                    +{metrics.users.new_24h} (24h) · +{metrics.users.new_7d} (7d) · +{metrics.users.new_30d} (30d)
+                  </div>
+                </div>
+
+                <div className="glass-card" style={{ padding: '1.25rem', borderRadius: 14 }}>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>{isEs ? 'MRR estimado (Dodo)' : 'Estimated MRR (Dodo)'}</div>
+                  <div style={{ fontSize: '2rem', fontWeight: 800, color: '#f59e0b', margin: '0.25rem 0' }}>
+                    ${Number(metrics.revenue.estimated_mrr_usd || 0).toFixed(2)}
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                    {isEs ? 'Suscripciones pagas activas' : 'Active paid subscriptions'} · {metrics.users.cancelling} {isEs ? 'cancelando' : 'cancelling'}
+                  </div>
+                </div>
+
+                <div
+                  className="glass-card"
+                  onClick={() => handleActiveTabChange('reports')}
+                  style={{
+                    padding: '1.25rem',
+                    borderRadius: 14,
+                    cursor: 'pointer',
+                    border: metrics.reports.total > 0 ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid var(--border-color)'
+                  }}
+                >
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>{isEs ? 'Reportes pendientes' : 'Pending Reports'}</div>
+                  <div style={{ fontSize: '2rem', fontWeight: 800, color: metrics.reports.total > 0 ? '#ef4444' : '#10b981', margin: '0.25rem 0' }}>
+                    {metrics.reports.total}
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                    {metrics.reports.media} {isEs ? 'obras' : 'media'} · {metrics.reports.lists} {isEs ? 'guías' : 'guides'} · {metrics.reports.reviews} {isEs ? 'reseñas' : 'reviews'} · {metrics.reports.comments} {isEs ? 'coment.' : 'comments'}
+                  </div>
+                </div>
+
+                <div className="glass-card" style={{ padding: '1.25rem', borderRadius: 14 }}>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>{isEs ? 'Contenido comunidad' : 'Community Content'}</div>
+                  <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--accent-primary)', margin: '0.25rem 0' }}>{metrics.content.published_guides}</div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                    {isEs ? 'guías' : 'guides'} · {metrics.content.reviews} {isEs ? 'reseñas' : 'reviews'} · {metrics.content.comments} {isEs ? 'comentarios' : 'comments'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Plan Distribution */}
+              <div className="glass-card" style={{ padding: '1.35rem 1.5rem', borderRadius: 14 }}>
+                <h4 style={{ margin: '0 0 1rem', fontSize: '1rem', color: 'var(--text-primary)' }}>
+                  {isEs ? 'Distribución de cuentas por plan y estado' : 'Account Breakdown by Plan & Status'}
+                </h4>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.75rem' }}>
+                  {[
+                    { key: 'free', label: isEs ? 'Gratis' : 'Free', val: metrics.users.plans.free, color: '#94a3b8' },
+                    { key: 'streaming', label: 'Streaming', val: metrics.users.plans.streaming, color: 'var(--color-movie, #10b981)' },
+                    { key: 'reading', label: isEs ? 'Lectura' : 'Reading', val: metrics.users.plans.reading, color: 'var(--color-manga, #ec4899)' },
+                    { key: 'premium', label: 'Premium', val: metrics.users.plans.premium, color: '#f59e0b' },
+                    { key: 'vip', label: 'VIP / Admin', val: metrics.users.plans.vip, color: '#8b5cf6' },
+                    { key: 'suspended', label: isEs ? 'Suspendidos' : 'Suspended', val: metrics.users.suspended, color: '#ef4444' },
+                  ].map((item) => (
+                    <div
+                      key={item.key}
+                      onClick={() => {
+                        if (item.key === 'suspended') {
+                          setUserPlanFilter('');
+                          setUserStatusFilter('suspended');
+                          fetchUsers(searchQuery, '', 'suspended');
+                        } else {
+                          setUserPlanFilter(item.key);
+                          setUserStatusFilter('');
+                          fetchUsers(searchQuery, item.key, '');
+                        }
+                        handleActiveTabChange('users');
+                      }}
+                      style={{
+                        padding: '0.9rem 1rem',
+                        borderRadius: 10,
+                        background: 'rgba(255,255,255,0.03)',
+                        border: '1px solid var(--border-color)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <div style={{ fontSize: '0.78rem', fontWeight: 700, color: item.color }}>{item.label}</div>
+                      <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: '0.2rem' }}>{item.val}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : null}
+        </div>
+      )}
 
       {/* Users Tab */}
       {activeTab === 'users' && (
         <div>
 
           {/* Search bar and refresh */}
-          <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '1rem', marginBottom: '0.85rem', flexWrap: 'wrap' }}>
             <form onSubmit={handleSearchSubmit} style={{ flex: 1, minWidth: 280, display: 'flex', gap: '0.5rem' }}>
               <div style={{ position: 'relative', flex: 1 }}>
                 <Search size={18} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
@@ -924,13 +1177,63 @@ export const AdminPanel: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => fetchUsers(searchQuery)}
+              onClick={() => fetchUsers(searchQuery, userPlanFilter, userStatusFilter)}
               className="btn-secondary"
               style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
               title={isEs ? 'Recargar lista' : 'Reload list'}
             >
               <RefreshCw size={16} /> {isEs ? 'Actualizar' : 'Refresh'}
             </button>
+          </div>
+
+          {/* Quick Filters by Plan & Status */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', alignItems: 'center', marginBottom: '1.25rem' }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginRight: '0.15rem' }}>
+              {isEs ? 'Plan:' : 'Plan:'}
+            </span>
+            {[
+              { id: '', label: isEs ? 'Todos' : 'All' },
+              { id: 'free', label: isEs ? 'Gratis' : 'Free' },
+              { id: 'streaming', label: 'Streaming' },
+              { id: 'reading', label: isEs ? 'Lectura' : 'Reading' },
+              { id: 'premium', label: 'Premium' },
+              { id: 'vip', label: 'VIP' },
+            ].map((p) => (
+              <button
+                key={p.id || 'all-plans'}
+                type="button"
+                onClick={() => {
+                  setUserPlanFilter(p.id);
+                  fetchUsers(searchQuery, p.id, userStatusFilter);
+                }}
+                className={userPlanFilter === p.id ? 'btn-primary' : 'btn-secondary'}
+                style={{ padding: '0.28rem 0.7rem', fontSize: '0.78rem', borderRadius: 999 }}
+              >
+                {p.label}
+              </button>
+            ))}
+
+            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginLeft: '0.6rem', marginRight: '0.15rem' }}>
+              {isEs ? 'Estado:' : 'Status:'}
+            </span>
+            {[
+              { id: '', label: isEs ? 'Todos' : 'All' },
+              { id: 'suspended', label: isEs ? 'Suspendidos' : 'Suspended' },
+              { id: 'cancelling', label: isEs ? 'Cancelando' : 'Cancelling' },
+            ].map((st) => (
+              <button
+                key={st.id || 'all-status'}
+                type="button"
+                onClick={() => {
+                  setUserStatusFilter(st.id);
+                  fetchUsers(searchQuery, userPlanFilter, st.id);
+                }}
+                className={userStatusFilter === st.id ? 'btn-primary' : 'btn-secondary'}
+                style={{ padding: '0.28rem 0.7rem', fontSize: '0.78rem', borderRadius: 999 }}
+              >
+                {st.label}
+              </button>
+            ))}
           </div>
 
           {/* Users List Grid */}
@@ -1657,6 +1960,254 @@ export const AdminPanel: React.FC = () => {
         </div>
       )}
 
+      {/* Audit Log Tab */}
+      {activeTab === 'audit' && (
+        <div className="glass-card" style={{ padding: '1.5rem', borderRadius: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.25rem' }}>
+            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-primary)' }}>
+              <History size={20} color="var(--accent-primary)" /> {isEs ? 'Registro de moderación' : 'Moderation Audit Log'}
+            </h3>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+              <select
+                value={auditActionFilter}
+                onChange={(e) => {
+                  setAuditActionFilter(e.target.value);
+                  fetchAuditLogs(e.target.value);
+                }}
+                className="input-field"
+                style={{ fontSize: '0.82rem', padding: '0.4rem 0.65rem' }}
+              >
+                <option value="">{isEs ? 'Todas las acciones' : 'All actions'}</option>
+                <option value="grant_pro">{isEs ? 'Regalar plan' : 'Grant plan'}</option>
+                <option value="revoke_pro">{isEs ? 'Revocar plan' : 'Revoke plan'}</option>
+                <option value="toggle_vip">{isEs ? 'Cambio VIP' : 'VIP toggle'}</option>
+                <option value="warn_user">{isEs ? 'Advertencias' : 'Warnings'}</option>
+                <option value="suspend_user">{isEs ? 'Suspensiones' : 'Suspensions'}</option>
+                <option value="unsuspend_user">{isEs ? 'Reactivaciones' : 'Unsuspensions'}</option>
+                <option value="delete_list">{isEs ? 'Guías eliminadas' : 'Deleted guides'}</option>
+                <option value="delete_comment">{isEs ? 'Comentarios guía eliminados' : 'Deleted guide comments'}</option>
+                <option value="delete_activity_comment">{isEs ? 'Comentarios social eliminados' : 'Deleted social comments'}</option>
+                <option value="clear_cache">{isEs ? 'Limpieza de caché' : 'Cache cleared'}</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => fetchAuditLogs(auditActionFilter)}
+                disabled={auditLoading}
+                className="btn-secondary"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem' }}
+              >
+                <RefreshCw size={14} className={auditLoading ? 'spin' : ''} /> {isEs ? 'Actualizar' : 'Refresh'}
+              </button>
+            </div>
+          </div>
+
+          {auditLoading && auditLogs.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-secondary)' }}>
+              <RefreshCw size={22} className="spin" />
+            </div>
+          ) : auditLogs.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-secondary)', background: 'rgba(255,255,255,0.02)', borderRadius: 10, border: '1px solid var(--border-color)' }}>
+              {isEs ? 'Aún no hay acciones registradas.' : 'No moderation actions logged yet.'}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+              {auditLogs.map((log: any) => (
+                <div
+                  key={log.id}
+                  style={{
+                    background: 'rgba(255,255,255,0.03)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: 8,
+                    padding: '0.75rem 1rem',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '0.6rem'
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.45rem', fontSize: '0.86rem' }}>
+                      <span style={{ fontWeight: 700, padding: '0.12rem 0.5rem', borderRadius: 999, fontSize: '0.72rem', background: 'rgba(124,58,237,0.16)', color: 'var(--accent-primary)' }}>
+                        {log.action}
+                      </span>
+                      <strong style={{ color: 'var(--text-primary)' }}>{log.target_label || `${log.target_type || ''} #${log.target_id || ''}`}</strong>
+                      <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        {isEs ? 'por' : 'by'} @{log.admin_username}
+                      </span>
+                    </div>
+                    {log.details && (
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
+                        {log.details}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                    {formatReportDate(log.created_at)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* External APIs Health & Webhooks Tab */}
+      {activeTab === 'health' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <div className="glass-card" style={{ padding: '1.5rem', borderRadius: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.25rem' }}>
+              <div>
+                <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-primary)' }}>
+                  <Activity size={20} color="#10b981" /> {isEs ? 'Salud de APIs externas' : 'External APIs Health'}
+                </h3>
+                {apiHealth?.checked_at && (
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                    {isEs ? 'Última comprobación:' : 'Last checked:'} {formatReportDate(apiHealth.checked_at)}
+                  </div>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={handleClearCaches}
+                  disabled={cacheClearing}
+                  className="btn-secondary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem' }}
+                >
+                  <Trash2 size={14} /> {cacheClearing ? (isEs ? 'Limpiando...' : 'Clearing...') : (isEs ? 'Limpiar caché Explore' : 'Clear Explore Cache')}
+                </button>
+                <button
+                  type="button"
+                  onClick={fetchApiHealth}
+                  disabled={healthLoading}
+                  className="btn-primary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem' }}
+                >
+                  <RefreshCw size={14} className={healthLoading ? 'spin' : ''} /> {healthLoading ? (isEs ? 'Probando...' : 'Probing...') : (isEs ? 'Probar todas las APIs' : 'Probe All APIs')}
+                </button>
+              </div>
+            </div>
+
+            {cacheFeedback && (
+              <div style={{ fontSize: '0.82rem', color: '#10b981', marginBottom: '1rem' }}>
+                {cacheFeedback}
+              </div>
+            )}
+
+            {healthLoading && !apiHealth ? (
+              <div style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-secondary)' }}>
+                <RefreshCw size={24} className="spin" style={{ marginBottom: '0.5rem' }} />
+                <div>{isEs ? 'Comprobando conectividad con todas las APIs de Pathd...' : 'Probing all Pathd external APIs...'}</div>
+              </div>
+            ) : apiHealth?.apis ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '0.75rem' }}>
+                {apiHealth.apis.map((api: any) => {
+                  const statusColor =
+                    api.status === 'ok'
+                      ? '#10b981'
+                      : api.status === 'degraded'
+                        ? '#f59e0b'
+                        : api.status === 'unconfigured'
+                          ? '#94a3b8'
+                          : '#ef4444';
+                  const statusLabel =
+                    api.status === 'ok'
+                      ? 'OK'
+                      : api.status === 'degraded'
+                        ? (isEs ? 'Lento' : 'Slow')
+                        : api.status === 'unconfigured'
+                          ? (isEs ? 'Sin config.' : 'Unconfigured')
+                          : 'Error';
+                  return (
+                    <div
+                      key={api.name}
+                      style={{
+                        background: 'rgba(255,255,255,0.03)',
+                        border: `1px solid ${api.status === 'error' ? 'rgba(239,68,68,0.4)' : 'var(--border-color)'}`,
+                        borderRadius: 10,
+                        padding: '0.85rem 1rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.35rem'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                        <strong style={{ fontSize: '0.9rem', color: 'var(--text-primary)' }}>{api.name}</strong>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '0.12rem 0.5rem', borderRadius: 999, background: `${statusColor}22`, color: statusColor }}>
+                          {statusLabel}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        {api.category} {api.latency_ms !== null ? `· ${api.latency_ms} ms` : ''} {api.http_status ? `· HTTP ${api.http_status}` : ''}
+                      </div>
+                      {api.detail && api.detail !== 'OK' && (
+                        <div style={{ fontSize: '0.76rem', color: statusColor, overflowWrap: 'anywhere' }}>
+                          {api.detail}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Recent Dodo Payments Webhooks */}
+          <div className="glass-card" style={{ padding: '1.5rem', borderRadius: 16 }}>
+            <h4 style={{ margin: '0 0 1rem', fontSize: '1rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <Clock size={16} color="var(--accent-primary)" /> {isEs ? 'Últimos webhooks de Dodo Payments' : 'Recent Dodo Payments Webhooks'}
+            </h4>
+            {apiHealth?.webhooks && apiHealth.webhooks.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                {apiHealth.webhooks.map((w: any) => {
+                  const wColor = w.status === 'ok' ? '#10b981' : w.status === 'ignored' ? '#f59e0b' : '#ef4444';
+                  return (
+                    <div
+                      key={w.id}
+                      style={{
+                        background: 'rgba(255,255,255,0.03)',
+                        border: '1px solid var(--border-color)',
+                        borderRadius: 8,
+                        padding: '0.65rem 0.9rem',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '0.5rem'
+                      }}
+                    >
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.45rem', fontSize: '0.84rem' }}>
+                          <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '0.1rem 0.45rem', borderRadius: 999, background: `${wColor}22`, color: wColor, textTransform: 'uppercase' }}>
+                            {w.status}
+                          </span>
+                          <code style={{ fontSize: '0.8rem', color: 'var(--text-primary)' }}>{w.event_type}</code>
+                          {w.username && <span style={{ color: 'var(--accent-primary)', fontWeight: 600 }}>@{w.username}</span>}
+                          {w.plan_tier && <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>({w.plan_tier})</span>}
+                        </div>
+                        {w.detail && (
+                          <div style={{ fontSize: '0.77rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
+                            {w.detail}
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        {formatReportDate(w.created_at)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div style={{ textAlign: 'center', padding: '1.75rem', color: 'var(--text-secondary)', background: 'rgba(255,255,255,0.02)', borderRadius: 10, border: '1px solid var(--border-color)' }}>
+                {isEs ? 'Aún no hay webhooks registrados.' : 'No webhook events recorded yet.'}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* User Actions Modal */}
       {selectedUser && (
         <div
@@ -1937,27 +2488,57 @@ export const AdminPanel: React.FC = () => {
                 </div>
 
                 {!selectedUser.is_admin && !selectedUser.is_vip && (
-                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                    {/* Preset quick buttons */}
-                    <div style={{ display: 'flex', gap: '0.35rem' }}>
-                      {[1, 3, 6, 12].map(m => (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                    {/* Plan Tier Selector */}
+                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600, marginRight: '0.15rem' }}>
+                        {isEs ? 'Plan:' : 'Plan:'}
+                      </span>
+                      {([
+                        { id: 'premium' as const, label: 'Premium', color: '#f59e0b' },
+                        { id: 'streaming' as const, label: 'Streaming', color: 'var(--color-movie, #10b981)' },
+                        { id: 'reading' as const, label: isEs ? 'Lectura' : 'Reading', color: 'var(--color-manga, #ec4899)' },
+                      ]).map((tier) => (
                         <button
-                          key={m}
+                          key={tier.id}
                           type="button"
-                          onClick={() => setGiftMonths(m)}
+                          onClick={() => setGiftPlanTier(tier.id)}
                           style={{
-                            background: giftMonths === m ? 'rgba(245, 158, 11, 0.2)' : 'rgba(255, 255, 255, 0.05)',
-                            border: giftMonths === m ? '1px solid #f59e0b' : '1px solid var(--border-color)',
-                            color: giftMonths === m ? '#f59e0b' : 'var(--text-secondary)',
+                            background: giftPlanTier === tier.id ? `${tier.color}25` : 'rgba(255, 255, 255, 0.05)',
+                            border: giftPlanTier === tier.id ? `1px solid ${tier.color}` : '1px solid var(--border-color)',
+                            color: giftPlanTier === tier.id ? tier.color : 'var(--text-secondary)',
                             borderRadius: 6,
-                            padding: '0.3rem 0.6rem',
-                            fontSize: '0.8rem',
+                            padding: '0.28rem 0.65rem',
+                            fontSize: '0.78rem',
+                            fontWeight: 600,
                             cursor: 'pointer'
                           }}
                         >
-                          {m}m
+                          {tier.label}
                         </button>
                       ))}
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                      {/* Preset quick buttons */}
+                      <div style={{ display: 'flex', gap: '0.35rem' }}>
+                        {[1, 3, 6, 12].map(m => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => setGiftMonths(m)}
+                            style={{
+                              background: giftMonths === m ? 'rgba(245, 158, 11, 0.2)' : 'rgba(255, 255, 255, 0.05)',
+                              border: giftMonths === m ? '1px solid #f59e0b' : '1px solid var(--border-color)',
+                              color: giftMonths === m ? '#f59e0b' : 'var(--text-secondary)',
+                              borderRadius: 6,
+                              padding: '0.3rem 0.6rem',
+                              fontSize: '0.8rem',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {m}m
+                          </button>
+                        ))}
                     </div>
 
                     {/* Manual input */}
@@ -1983,6 +2564,7 @@ export const AdminPanel: React.FC = () => {
                     >
                       {isEs ? 'Regalar' : 'Gift Pro'}
                     </button>
+                    </div>
                   </div>
                 )}
               </div>

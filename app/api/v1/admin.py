@@ -755,9 +755,16 @@ def admin_delete_list(
     if not reading_list:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reading list not found")
 
+    list_title = reading_list.title
     db.query(ListReport).filter(ListReport.list_id == list_id).delete(synchronize_session=False)
     db.delete(reading_list)
     db.commit()
+    from app.models.admin_log import record_admin_action
+    record_admin_action(
+        db, current_admin, "delete_list",
+        target_type="list", target_id=list_id, target_label=list_title or f"Guía #{list_id}",
+        details="Guía eliminada por moderación"
+    )
     return None
 
 @router.delete("/comments/{comment_id}")
@@ -796,6 +803,12 @@ def admin_delete_comment(
         activity_type="guide_commented",
         entity_id=str(comment_id)
     )
+    from app.models.admin_log import record_admin_action
+    record_admin_action(
+        db, current_admin, "delete_comment",
+        target_type="comment", target_id=comment_id, target_label=f"Comentario guía #{comment_id}",
+        details="Eliminado por moderación"
+    )
     return {"success": True, "message": "Comentario eliminado."}
 
 @router.delete("/activity-comments/{comment_id}")
@@ -831,6 +844,12 @@ def admin_delete_activity_comment(
                     db.delete(parent)
                     db.commit()
 
+    from app.models.admin_log import record_admin_action
+    record_admin_action(
+        db, current_admin, "delete_activity_comment",
+        target_type="activity_comment", target_id=comment_id, target_label=f"Comentario social #{comment_id}",
+        details="Eliminado por moderación"
+    )
     return {"success": True, "message": "Comentario eliminado."}
 
 @router.delete("/reviews/{review_id}")
@@ -887,18 +906,20 @@ def admin_delete_review(
 # -------------------------------------------------------------
 
 from datetime import datetime, timezone, timedelta
-from app.api.v1.users import check_user_is_pro, trim_downgraded_user_favorites, downgrade_user_to_free
+from app.api.v1.users import check_user_is_pro, trim_downgraded_user_favorites, downgrade_user_to_free, get_effective_plan_tier
 
 @router.get("/users")
 def admin_get_users(
     q: str = "",
+    plan: str = "",
+    status_filter: str = "",
     page: int = 1,
     limit: int = 50,
     current_admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
     """
-    Search and paginate all registered users with admin and moderation metadata.
+    Search, filter, and paginate all registered users with admin and moderation metadata.
     """
     # Auto-downgrade any non-admin/VIP users whose pro_expires_at has passed
     now = datetime.now(timezone.utc)
@@ -920,6 +941,29 @@ def admin_get_users(
         query = query.filter(
             (User.username.ilike(search_term)) | (User.email.ilike(search_term))
         )
+
+    plan_norm = (plan or "").lower().strip()
+    if plan_norm == "free":
+        query = query.filter(User.is_pro == False, User.is_vip == False, User.is_admin == False)
+    elif plan_norm == "vip":
+        query = query.filter(User.is_vip == True)
+    elif plan_norm == "streaming":
+        query = query.filter(User.is_pro == True, User.is_vip == False, User.is_admin == False, User.plan_tier == "streaming")
+    elif plan_norm == "reading":
+        query = query.filter(User.is_pro == True, User.is_vip == False, User.is_admin == False, User.plan_tier == "reading")
+    elif plan_norm == "premium":
+        query = query.filter(
+            User.is_pro == True,
+            User.is_vip == False,
+            User.is_admin == False,
+            ((User.plan_tier == "premium") | (User.plan_tier.is_(None)))
+        )
+
+    st_norm = (status_filter or "").lower().strip()
+    if st_norm == "suspended":
+        query = query.filter(User.is_suspended == True)
+    elif st_norm == "cancelling":
+        query = query.filter(User.is_pro == True, User.is_pro_cancelled == True)
     
     total = query.count()
     users = query.order_by(User.id.desc()).offset((page - 1) * limit).limit(limit).all()
@@ -955,6 +999,8 @@ def admin_get_users(
             "is_vip": bool(u.is_vip),
             "is_pro": check_user_is_pro(u),
             "is_pro_paid": bool(u.is_pro),
+            "plan_tier": get_effective_plan_tier(u),
+            "billing_cycle": getattr(u, "billing_cycle", None),
             "is_pro_cancelled": bool(u.is_pro_cancelled),
             "pro_expires_at": u.pro_expires_at,
             "is_suspended": bool(u.is_suspended),
@@ -994,13 +1040,19 @@ def admin_toggle_vip(
     user.is_vip = req.is_vip
     if not req.is_vip and not user.is_pro and not user.is_admin:
         user.blur_unwatched_episodes = False
-        trim_downgraded_user_favorites(db, user.id)
     db.commit()
+    from app.models.admin_log import record_admin_action
+    record_admin_action(
+        db, current_admin, "toggle_vip",
+        target_type="user", target_id=user.id, target_label=f"@{user.username}",
+        details="VIP activado" if req.is_vip else "VIP removido"
+    )
     return {"message": f"User VIP status set to {req.is_vip}", "is_vip": user.is_vip, "is_pro": check_user_is_pro(user)}
 
 
 class GrantProRequest(BaseModel):
     months: int = 1
+    plan_tier: str = "premium"  # streaming, reading, premium
 
 @router.post("/users/{user_id}/grant-pro")
 def admin_grant_pro(
@@ -1009,6 +1061,7 @@ def admin_grant_pro(
     current_admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
+    from app.models.admin_log import record_admin_action
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -1022,6 +1075,9 @@ def admin_grant_pro(
     if req.months <= 0:
         raise HTTPException(status_code=400, detail="Months must be greater than 0")
 
+    target_tier = (req.plan_tier or "premium").lower().strip()
+    if target_tier not in ("streaming", "reading", "premium"):
+        target_tier = "premium"
 
     now = datetime.now(timezone.utc)
     base_time = now
@@ -1031,13 +1087,27 @@ def admin_grant_pro(
             exp = exp.replace(tzinfo=timezone.utc)
         if exp > now:
             base_time = exp
-            
+
+    # If user had a cancelled Dodo subscription waiting for period end, detach it so Dodo's
+    # expiration webhook/reconcile doesn't overwrite the gifted months.
+    if user.dodo_subscription_id and user.is_pro_cancelled:
+        user.dodo_subscription_id = None
+
     user.pro_expires_at = base_time + timedelta(days=req.months * 30)
     user.is_pro = True
+    user.is_pro_cancelled = False
+    user.plan_tier = target_tier
     db.commit()
+
+    record_admin_action(
+        db, current_admin, "grant_pro",
+        target_type="user", target_id=user.id, target_label=f"@{user.username}",
+        details=f"+{req.months} mes(es) de {target_tier} (vence {user.pro_expires_at.strftime('%Y-%m-%d')})"
+    )
     return {
-        "message": f"Granted {req.months} month(s) of Premium",
+        "message": f"Granted {req.months} month(s) of {target_tier.capitalize()}",
         "pro_expires_at": user.pro_expires_at,
+        "plan_tier": user.plan_tier,
         "is_pro": check_user_is_pro(user)
     }
 
@@ -1076,6 +1146,12 @@ def admin_warn_user(
     db.add(notif)
 
     db.commit()
+    from app.models.admin_log import record_admin_action
+    record_admin_action(
+        db, current_admin, "warn_user",
+        target_type="user", target_id=user.id, target_label=f"@{user.username}",
+        details=user.admin_warning
+    )
     return {"message": "Warning sent to user", "admin_warning": user.admin_warning}
 
 
@@ -1121,6 +1197,13 @@ def admin_suspend_user(
         user.suspended_until = now + timedelta(days=dur_val)
 
     db.commit()
+    from app.models.admin_log import record_admin_action
+    susp_until_str = "permanente" if not user.suspended_until else f"hasta {user.suspended_until.strftime('%Y-%m-%d')}"
+    record_admin_action(
+        db, current_admin, "suspend_user",
+        target_type="user", target_id=user.id, target_label=f"@{user.username}",
+        details=f"{user.suspension_reason} ({susp_until_str})"
+    )
 
     # Send suspension email in background
     if user.email:
@@ -1157,6 +1240,12 @@ def admin_unsuspend_user(
     user.suspended_until = None
     user.suspension_reason = None
     db.commit()
+    from app.models.admin_log import record_admin_action
+    record_admin_action(
+        db, current_admin, "unsuspend_user",
+        target_type="user", target_id=user.id, target_label=f"@{user.username}",
+        details="Suspensión levantada"
+    )
     return {"message": "User suspension removed", "is_suspended": False}
 
 
@@ -1226,22 +1315,20 @@ def admin_revoke_user_pro(
     """
     Immediately revokes Pro/Premium status from a user.
     """
+    from app.models.admin_log import record_admin_action
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     if user.is_admin or user.is_vip:
         raise HTTPException(status_code=400, detail="No aplica para Administradores ni usuarios VIP.")
 
-    user.is_pro = False
-    user.is_pro_cancelled = False
-    user.dodo_subscription_id = None
-    user.pro_expires_at = None
-    user.banner_url = None
-    user.background_url = None
-    user.profile_color = None
-    user.blur_unwatched_episodes = False
-    trim_downgraded_user_favorites(db, user.id)
+    downgrade_user_to_free(user, db)
     db.commit()
+    record_admin_action(
+        db, current_admin, "revoke_pro",
+        target_type="user", target_id=user.id, target_label=f"@{user.username}",
+        details="Acceso Premium revocado inmediatamente"
+    )
     return {
         "message": f"Acceso Premium revocado de forma inmediata para @{user.username}.",
         "is_pro": False,
@@ -1563,5 +1650,420 @@ def admin_change_username(
         "message": f"¡Nombre de usuario de @{old_username} cambiado a @{new_username} exitosamente!",
         "new_username": new_username,
         "is_self": is_self
+    }
+
+
+# -------------------------------------------------------------
+# Admin Dashboard Metrics, Audit Log, and External APIs Health
+# -------------------------------------------------------------
+
+@router.get("/metrics")
+def admin_get_metrics(
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    from app.models.social import MediaItemReport, ActivityComment, ActivityCommentReport
+    from app.models.list import VisibilityEnum
+
+    now = datetime.now(timezone.utc)
+    cutoff_24h = now - timedelta(hours=24)
+    cutoff_7d = now - timedelta(days=7)
+    cutoff_30d = now - timedelta(days=30)
+
+    all_users = db.query(User).all()
+    total_users = len(all_users)
+    new_24h = 0
+    new_7d = 0
+    new_30d = 0
+    plans = {"free": 0, "streaming": 0, "reading": 0, "premium": 0, "vip": 0}
+    suspended_count = 0
+    cancelling_count = 0
+    estimated_mrr = 0.0
+
+    for u in all_users:
+        created = u.created_at
+        if created:
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            if created >= cutoff_24h:
+                new_24h += 1
+            if created >= cutoff_7d:
+                new_7d += 1
+            if created >= cutoff_30d:
+                new_30d += 1
+
+        if u.is_suspended:
+            suspended_count += 1
+        if u.is_pro and u.is_pro_cancelled:
+            cancelling_count += 1
+
+        if u.is_vip or u.is_admin:
+            plans["vip"] += 1
+        elif check_user_is_pro(u):
+            tier = get_effective_plan_tier(u)
+            if tier in ("streaming", "reading", "premium"):
+                plans[tier] += 1
+            else:
+                plans["premium"] += 1
+            # Count MRR only for paying Dodo subscriptions
+            if u.dodo_subscription_id:
+                cycle = (getattr(u, "billing_cycle", None) or "monthly").lower()
+                if tier in ("streaming", "reading"):
+                    estimated_mrr += 1.99
+                elif cycle == "annual":
+                    estimated_mrr += 2.50
+                else:
+                    estimated_mrr += 3.99
+        else:
+            plans["free"] += 1
+
+    tracker_ids_q = db.query(UserLibraryItem.tracking_list_id).filter(UserLibraryItem.tracking_list_id.isnot(None))
+    total_guides = db.query(ReadingList).filter(
+        ReadingList.visibility != VisibilityEnum.DRAFT,
+        ~ReadingList.id.in_(tracker_ids_q)
+    ).count()
+    total_reviews = db.query(MediaReview).filter(
+        MediaReview.parent_id.is_(None),
+        MediaReview.rating.isnot(None),
+        MediaReview.is_deleted == False
+    ).count()
+    total_comments = (
+        db.query(Comment).filter(Comment.is_deleted == False).count()
+        + db.query(ActivityComment).filter(ActivityComment.is_deleted == False).count()
+        + db.query(MediaReview).filter(
+            ((MediaReview.parent_id.isnot(None)) | (MediaReview.rating.is_(None))),
+            MediaReview.is_deleted == False
+        ).count()
+    )
+
+    pending_media = db.query(MediaItemReport).count()
+    pending_lists = db.query(ListReport).count()
+    pending_comments = db.query(CommentReport).count() + db.query(ActivityCommentReport).count()
+    pending_reviews = db.query(MediaReviewReport).count()
+
+    return {
+        "users": {
+            "total": total_users,
+            "new_24h": new_24h,
+            "new_7d": new_7d,
+            "new_30d": new_30d,
+            "suspended": suspended_count,
+            "cancelling": cancelling_count,
+            "plans": plans,
+        },
+        "revenue": {
+            "estimated_mrr_usd": round(estimated_mrr, 2),
+        },
+        "content": {
+            "published_guides": total_guides,
+            "reviews": total_reviews,
+            "comments": total_comments,
+        },
+        "reports": {
+            "total": pending_media + pending_lists + pending_comments + pending_reviews,
+            "media": pending_media,
+            "lists": pending_lists,
+            "comments": pending_comments,
+            "reviews": pending_reviews,
+        },
+    }
+
+
+@router.get("/audit-logs")
+def admin_get_audit_logs(
+    action: str = "",
+    limit: int = 80,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    from app.models.admin_log import AdminAuditLog
+    q = db.query(AdminAuditLog)
+    if action.strip():
+        q = q.filter(AdminAuditLog.action == action.strip())
+    rows = q.order_by(AdminAuditLog.created_at.desc()).limit(min(limit, 200)).all()
+    return {
+        "logs": [
+            {
+                "id": r.id,
+                "admin_id": r.admin_id,
+                "admin_username": r.admin_username,
+                "action": r.action,
+                "target_type": r.target_type,
+                "target_id": r.target_id,
+                "target_label": r.target_label,
+                "details": r.details,
+                "created_at": r.created_at,
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.post("/cache/clear")
+def admin_clear_caches(
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    from app.models.explore_cache import ExploreGlobalCache
+    from app.models.admin_log import record_admin_action
+    deleted = db.query(ExploreGlobalCache).delete(synchronize_session=False)
+    db.commit()
+    record_admin_action(
+        db, current_admin, "clear_cache",
+        target_type="system", target_id="explore_cache", target_label="ExploreGlobalCache",
+        details=f"{deleted} entradas limpiadas"
+    )
+    return {"success": True, "cleared_entries": deleted}
+
+
+@router.get("/health/apis")
+async def admin_check_apis_health(
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    Runs concurrent lightweight probes against all active external APIs used by Pathd
+    and returns recent Dodo Payments webhook events.
+    """
+    import asyncio
+    import time
+    import httpx
+    from app.core.config import settings
+    from app.models.admin_log import WebhookEventLog
+
+    async def probe(
+        name: str,
+        category: str,
+        url: str,
+        method: str = "GET",
+        headers: dict | None = None,
+        json_body: dict | None = None,
+        auth: tuple | None = None,
+        configured: bool = True,
+        unconfigured_reason: str = "API key no configurada",
+        accept_statuses: tuple[int, ...] = (200,),
+    ) -> dict:
+        if not configured:
+            return {
+                "name": name,
+                "category": category,
+                "status": "unconfigured",
+                "http_status": None,
+                "latency_ms": None,
+                "detail": unconfigured_reason,
+            }
+        start = time.perf_counter()
+        try:
+            async with httpx.AsyncClient(timeout=5.5, follow_redirects=True) as client:
+                resp = await client.request(
+                    method,
+                    url,
+                    headers=headers,
+                    json=json_body,
+                    auth=auth,
+                )
+            ms = int((time.perf_counter() - start) * 1000)
+            if resp.status_code in accept_statuses:
+                return {
+                    "name": name,
+                    "category": category,
+                    "status": "ok" if ms < 2500 else "degraded",
+                    "http_status": resp.status_code,
+                    "latency_ms": ms,
+                    "detail": "OK" if ms < 2500 else f"Lento ({ms} ms)",
+                }
+            return {
+                "name": name,
+                "category": category,
+                "status": "error",
+                "http_status": resp.status_code,
+                "latency_ms": ms,
+                "detail": f"HTTP {resp.status_code}",
+            }
+        except Exception as e:
+            ms = int((time.perf_counter() - start) * 1000)
+            return {
+                "name": name,
+                "category": category,
+                "status": "error",
+                "http_status": None,
+                "latency_ms": ms,
+                "detail": str(e)[:120],
+            }
+
+    async def probe_igdb() -> dict:
+        client_id = getattr(settings, "TWITCH_CLIENT_ID", None) or ""
+        client_secret = getattr(settings, "TWITCH_CLIENT_SECRET", None) or ""
+        if not client_id or not client_secret:
+            return {
+                "name": "IGDB (Twitch OAuth)",
+                "category": "Juegos",
+                "status": "unconfigured",
+                "http_status": None,
+                "latency_ms": None,
+                "detail": "TWITCH_CLIENT_ID / SECRET no configurados",
+            }
+        start = time.perf_counter()
+        try:
+            async with httpx.AsyncClient(timeout=5.5) as client:
+                tok_resp = await client.post(
+                    "https://id.twitch.tv/oauth2/token",
+                    params={
+                        "client_id": client_id,
+                        "client_secret": client_secret,
+                        "grant_type": "client_credentials",
+                    },
+                )
+                if tok_resp.status_code != 200:
+                    ms = int((time.perf_counter() - start) * 1000)
+                    return {
+                        "name": "IGDB (Twitch OAuth)",
+                        "category": "Juegos",
+                        "status": "error",
+                        "http_status": tok_resp.status_code,
+                        "latency_ms": ms,
+                        "detail": f"Twitch OAuth HTTP {tok_resp.status_code}",
+                    }
+                token = tok_resp.json().get("access_token")
+                igdb_resp = await client.post(
+                    "https://api.igdb.com/v4/games",
+                    headers={"Client-ID": client_id, "Authorization": f"Bearer {token}"},
+                    content="fields id,name; limit 1;",
+                )
+            ms = int((time.perf_counter() - start) * 1000)
+            if igdb_resp.status_code == 200:
+                return {
+                    "name": "IGDB (Twitch OAuth)",
+                    "category": "Juegos",
+                    "status": "ok" if ms < 2500 else "degraded",
+                    "http_status": 200,
+                    "latency_ms": ms,
+                    "detail": "OK",
+                }
+            return {
+                "name": "IGDB (Twitch OAuth)",
+                "category": "Juegos",
+                "status": "error",
+                "http_status": igdb_resp.status_code,
+                "latency_ms": ms,
+                "detail": f"IGDB HTTP {igdb_resp.status_code}",
+            }
+        except Exception as e:
+            ms = int((time.perf_counter() - start) * 1000)
+            return {
+                "name": "IGDB (Twitch OAuth)",
+                "category": "Juegos",
+                "status": "error",
+                "http_status": None,
+                "latency_ms": ms,
+                "detail": str(e)[:120],
+            }
+
+    trakt_key = getattr(settings, "TRAKT_CLIENT_ID", None) or ""
+    fanart_key = getattr(settings, "FANART_API_KEY", None) or ""
+    metron_user = getattr(settings, "METRON_USERNAME", None) or ""
+    metron_pass = getattr(settings, "METRON_PASSWORD", None) or ""
+    dodo_key = getattr(settings, "DODO_PAYMENTS_API_KEY", None) or ""
+    dodo_env = (getattr(settings, "DODO_PAYMENTS_ENVIRONMENT", "test_mode") or "test_mode").lower()
+    dodo_base = "https://live.dodopayments.com" if dodo_env == "live_mode" else "https://test.dodopayments.com"
+    resend_key = getattr(settings, "RESEND_API_KEY", None) or ""
+
+    tasks = [
+        probe(
+            "Trakt", "Películas y Series",
+            "https://api.trakt.tv/movies/trending?limit=1",
+            headers={"Content-Type": "application/json", "trakt-api-version": "2", "trakt-api-key": trakt_key},
+            configured=bool(trakt_key),
+            unconfigured_reason="TRAKT_CLIENT_ID no configurado",
+        ),
+        probe(
+            "TVMaze", "Series y Episodios",
+            "https://api.tvmaze.com/shows/1",
+        ),
+        probe(
+            "AniList", "Anime y Manga",
+            "https://graphql.anilist.co",
+            method="POST",
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            json_body={"query": "{ Page(perPage: 1) { media { id } } }"},
+        ),
+        probe(
+            "Open Library", "Libros",
+            "https://openlibrary.org/search.json?q=dune&limit=1",
+            headers={"User-Agent": "Pathd/1.0 (https://pathd.net)"},
+        ),
+        probe(
+            "Inventaire", "Libros / Ediciones",
+            "https://inventaire.io/api/search?types=works&search=dune&limit=1",
+            headers={"User-Agent": "Pathd/1.0 (https://pathd.net)"},
+        ),
+        probe(
+            "Metron", "Cómics",
+            "https://metron.cloud/api/publisher/?page_size=1",
+            headers={"User-Agent": "Pathd/1.0 (https://pathd.net)"},
+            auth=(metron_user, metron_pass) if (metron_user and metron_pass) else None,
+            configured=bool(metron_user and metron_pass),
+            unconfigured_reason="METRON_USERNAME / PASSWORD no configurados",
+        ),
+        probe_igdb(),
+        probe(
+            "Fanart.tv", "Portadas y Fondos",
+            f"https://webservice.fanart.tv/v3/movies/27205?api_key={fanart_key}",
+            configured=bool(fanart_key),
+            unconfigured_reason="FANART_API_KEY no configurada",
+        ),
+        probe(
+            "Wikipedia / Wikimedia", "Metadatos y Estrenos",
+            "https://en.wikipedia.org/api/rest_v1/page/summary/Cinema",
+            headers={"User-Agent": "Pathd/1.0 (https://pathd.net)"},
+        ),
+        probe(
+            "Google Translate", "Traducción",
+            "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=hello",
+        ),
+        probe(
+            "Klipy", "GIFs y Stickers",
+            "https://api.klipy.com/api/v1",
+            accept_statuses=(200, 401, 403, 404),
+        ),
+        probe(
+            f"Dodo Payments ({dodo_env})", "Pagos",
+            f"{dodo_base}/products?page_size=1",
+            headers={"Authorization": f"Bearer {dodo_key}"},
+            configured=bool(dodo_key),
+            unconfigured_reason="DODO_PAYMENTS_API_KEY no configurada",
+        ),
+        probe(
+            "Resend", "Correos",
+            "https://api.resend.com/domains",
+            headers={"Authorization": f"Bearer {resend_key}"},
+            configured=bool(resend_key),
+            unconfigured_reason="RESEND_API_KEY no configurada",
+        ),
+    ]
+
+    api_results = await asyncio.gather(*tasks)
+
+    webhooks = db.query(WebhookEventLog).order_by(WebhookEventLog.created_at.desc()).limit(30).all()
+    formatted_webhooks = [
+        {
+            "id": w.id,
+            "provider": w.provider,
+            "event_type": w.event_type,
+            "status": w.status,
+            "user_id": w.user_id,
+            "username": w.username,
+            "subscription_id": w.subscription_id,
+            "plan_tier": w.plan_tier,
+            "detail": w.detail,
+            "created_at": w.created_at,
+        }
+        for w in webhooks
+    ]
+
+    return {
+        "checked_at": datetime.now(timezone.utc),
+        "apis": api_results,
+        "webhooks": formatted_webhooks,
     }
 

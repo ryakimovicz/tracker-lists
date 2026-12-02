@@ -474,6 +474,8 @@ async def dodo_webhook(
         "payment.cancelled"
     ]
 
+    from app.models.admin_log import record_webhook_event
+
     if event_type in pro_active_events:
         user.is_pro = True
         user.is_pro_cancelled = False
@@ -499,17 +501,39 @@ async def dodo_webhook(
             except Exception:
                 pass
         db.commit()
+        record_webhook_event(
+            db, event_type=event_type, status="ok",
+            user_id=user.id, username=user.username,
+            subscription_id=str(subscription_id) if subscription_id else None,
+            plan_tier=user.plan_tier,
+            detail="Subscription activated/renewed"
+        )
         logger.info(f"User {user.username} (ID: {user.id}) upgraded/maintained Pro via webhook event: {event_type}")
 
     elif event_type in pro_revoked_events:
-        if subscription_id and user.dodo_subscription_id and str(subscription_id) != str(user.dodo_subscription_id):
+        # Ignore revocation if the user no longer holds this subscription (e.g. switched plans or was granted gifted time)
+        if subscription_id and (not user.dodo_subscription_id or str(subscription_id) != str(user.dodo_subscription_id)):
             logger.info(
-                f"Ignoring {event_type} for old/different subscription {subscription_id} "
-                f"(user {user.username} has active subscription {user.dodo_subscription_id})"
+                f"Ignoring {event_type} for old/detached subscription {subscription_id} "
+                f"(user {user.username} current subscription: {user.dodo_subscription_id})"
             )
-            return {"status": "ignored", "reason": "Different subscription_id"}
+            record_webhook_event(
+                db, event_type=event_type, status="ignored",
+                user_id=user.id, username=user.username,
+                subscription_id=str(subscription_id),
+                plan_tier=user.plan_tier,
+                detail="Ignored stale/detached subscription_id"
+            )
+            return {"status": "ignored", "reason": "Different or detached subscription_id"}
         downgrade_user_to_free(user, db)
         db.commit()
+        record_webhook_event(
+            db, event_type=event_type, status="ok",
+            user_id=user.id, username=user.username,
+            subscription_id=str(subscription_id) if subscription_id else None,
+            plan_tier="free",
+            detail="Downgraded to Free (Option B)"
+        )
         logger.info(f"User {user.username} (ID: {user.id}) downgraded from Pro via webhook event: {event_type}")
 
     elif event_type in ["subscription.updated"]:
@@ -526,10 +550,32 @@ async def dodo_webhook(
                 except Exception:
                     pass
             db.commit()
+            record_webhook_event(
+                db, event_type=event_type, status="ok",
+                user_id=user.id, username=user.username,
+                subscription_id=str(subscription_id) if subscription_id else None,
+                plan_tier=user.plan_tier,
+                detail=f"Scheduled cancellation at {user.pro_expires_at}"
+            )
             logger.info(f"User {user.username} marked as pro_cancelled (expires at {user.pro_expires_at}).")
         elif cancel_at_period_end is False:
             user.is_pro_cancelled = False
             db.commit()
+            record_webhook_event(
+                db, event_type=event_type, status="ok",
+                user_id=user.id, username=user.username,
+                subscription_id=str(subscription_id) if subscription_id else None,
+                plan_tier=user.plan_tier,
+                detail="Auto-renewal restored"
+            )
             logger.info(f"User {user.username} renewed auto-renewal (is_pro_cancelled=False).")
+    else:
+        record_webhook_event(
+            db, event_type=event_type or "unknown", status="ignored",
+            user_id=user.id, username=user.username,
+            subscription_id=str(subscription_id) if subscription_id else None,
+            plan_tier=user.plan_tier,
+            detail="Unhandled event type"
+        )
 
     return {"status": "success", "event": event_type}

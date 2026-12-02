@@ -8,11 +8,12 @@ export interface ReportModalProps {
   onClose: () => void;
   onSubmit: (reason: string) => Promise<void>;
   targetLabel?: string;
+  includeSpoilerOption?: boolean;
 }
 
 const PRESET_REASONS = [
   { id: 'spam', es: 'Spam o publicidad', en: 'Spam or advertising' },
-  { id: 'spoiler', es: 'Spoilers sin marcar', en: 'Unmarked spoilers' },
+  { id: 'spoiler', es: 'Spoilers sin marcar', en: 'Unmarked spoilers', reviewOnly: true },
   { id: 'harassment', es: 'Acoso o lenguaje ofensivo', en: 'Harassment or offensive language' },
   { id: 'inappropriate', es: 'Contenido inapropiado', en: 'Inappropriate content' },
   { id: 'other', es: 'Otro motivo', en: 'Other reason' },
@@ -22,10 +23,14 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   isOpen,
   onClose,
   onSubmit,
-  targetLabel
+  targetLabel,
+  includeSpoilerOption = false
 }) => {
   const { language } = useTranslation();
   const isEs = language === 'es';
+  const visiblePresets = PRESET_REASONS.filter(
+    (p) => !('reviewOnly' in p && p.reviewOnly) || includeSpoilerOption
+  );
 
   const [selectedPreset, setSelectedPreset] = useState<string>('spam');
   const [extraDetails, setExtraDetails] = useState('');
@@ -224,7 +229,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         ) : (
           <form onSubmit={handleFormSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-              {PRESET_REASONS.map((preset) => {
+              {visiblePresets.map((preset) => {
                 const active = selectedPreset === preset.id;
                 return (
                   <button
