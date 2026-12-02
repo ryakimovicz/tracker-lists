@@ -2393,8 +2393,8 @@ export const ViewGuide: React.FC = () => {
                   <div key={rev.id} style={{ padding: '1rem 1.25rem', borderRadius: '10px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
                       <div className="view-guide-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
-                        {rev.user_photo_url ? (
-                          <img src={rev.user_photo_url} alt={rev.username} loading="lazy" decoding="async" style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
+                        {(rev.photo_url || rev.user_photo_url) ? (
+                          <img src={rev.photo_url || rev.user_photo_url} alt={rev.username} loading="lazy" decoding="async" style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
                         ) : (
                           <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'var(--accent-primary)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '0.85rem' }}>
                             {(rev.username || 'U').charAt(0).toUpperCase()}
