@@ -161,10 +161,21 @@ def report_list(
     if not reading_list:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
         
+    existing_report = db.query(ListReport).filter(
+        ListReport.list_id == list_id,
+        ListReport.user_id == current_user.id
+    ).first()
+    if existing_report:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You have already reported this guide.")
+
+    reason_clean = (report_in.reason or "").strip()
+    if not reason_clean:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please provide a reason for the report.")
+
     report = ListReport(
         user_id=current_user.id,
         list_id=list_id,
-        reason=report_in.reason
+        reason=reason_clean
     )
     db.add(report)
     db.commit()
@@ -341,13 +352,24 @@ def report_comment(
     db: Session = Depends(get_db)
 ):
     comment = db.query(Comment).filter(Comment.id == comment_id, Comment.list_id == list_id).first()
-    if not comment:
+    if not comment or getattr(comment, "is_deleted", False):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found")
-        
+
+    existing_report = db.query(CommentReport).filter(
+        CommentReport.comment_id == comment_id,
+        CommentReport.user_id == current_user.id
+    ).first()
+    if existing_report:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You have already reported this comment.")
+
+    reason_clean = (report_in.reason or "").strip()
+    if not reason_clean:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please provide a reason for the report.")
+
     report = CommentReport(
         user_id=current_user.id,
         comment_id=comment_id,
-        reason=report_in.reason
+        reason=reason_clean
     )
     db.add(report)
     db.commit()
@@ -1468,12 +1490,16 @@ def report_activity_comment(
         ActivityCommentReport.user_id == current_user.id
     ).first()
     if existing_report:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Ya has reportado este comentario.")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You have already reported this comment.")
+
+    reason_clean = (report_in.reason or "").strip()
+    if not reason_clean:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please provide a reason for the report.")
 
     report = ActivityCommentReport(
         user_id=current_user.id,
         comment_id=comment_id,
-        reason=report_in.reason.strip()
+        reason=reason_clean
     )
     db.add(report)
     db.commit()

@@ -10,6 +10,7 @@ import { sortRepliesOldestFirst, sortRootComments, type CommentSortMode } from '
 import { MediaAttachmentView } from './ItemDetailsModal';
 import { renderFormattedContentWithMentions, AuthorUsername } from './MentionTag';
 import { ConfirmModal } from './ConfirmModal';
+import { ReportModal } from './ReportModal';
 
 export interface ActivityCommentItem {
   id: number;
@@ -243,21 +244,16 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
     }
   };
 
-  const handleReportComment = async (commentId: number) => {
+  const [reportCommentId, setReportCommentId] = useState<number | null>(null);
+
+  const handleReportComment = (commentId: number) => {
     if (!user) return;
-    const promptMsg = isEs ? '¿Por qué deseas reportar este comentario? (mínimo 5 caracteres)' : 'Why are you reporting this comment? (minimum 5 characters)';
-    const reason = window.prompt(promptMsg);
-    if (!reason || reason.trim().length < 5) return;
-    try {
-      await apiClient.post(`/social/activity/comments/${commentId}/report`, { reason: reason.trim() });
-      alert(isEs ? 'Reporte enviado exitosamente.' : 'Report submitted successfully.');
-    } catch (err: any) {
-      if (err.response?.data?.detail) {
-        alert(err.response.data.detail);
-      } else {
-        alert(isEs ? 'Error al enviar reporte.' : 'Failed to submit report.');
-      }
-    }
+    setReportCommentId(commentId);
+  };
+
+  const handleSubmitCommentReport = async (reason: string) => {
+    if (!reportCommentId) return;
+    await apiClient.post(`/social/activity/comments/${reportCommentId}/report`, { reason });
   };
 
   const replyInputRef = useRef<HTMLInputElement | null>(null);
@@ -781,6 +777,14 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
           }
         }}
         onClose={() => closeDeleteConfirm(true)}
+      />
+
+      {/* Report Comment Modal */}
+      <ReportModal
+        isOpen={reportCommentId !== null}
+        onClose={() => setReportCommentId(null)}
+        onSubmit={handleSubmitCommentReport}
+        targetLabel={isEs ? 'comentario' : 'comment'}
       />
     </div>
   );

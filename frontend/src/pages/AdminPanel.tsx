@@ -663,27 +663,67 @@ export const AdminPanel: React.FC = () => {
     }, 'delete_shelf');
   };
 
-  const handleDeleteReportItem = async (type: 'list' | 'comment' | 'activity_comment' | 'review', id: number) => {
+  const handleDeleteReportItem = async (type: 'list' | 'comment' | 'activity_comment' | 'review' | 'media_comment', id: number) => {
     try {
       if (type === 'list') await apiClient.delete(`/admin/lists/${id}`);
       if (type === 'comment') await apiClient.delete(`/admin/comments/${id}`);
       if (type === 'activity_comment') await apiClient.delete(`/admin/activity-comments/${id}`);
-      if (type === 'review') await apiClient.delete(`/admin/reviews/${id}`);
+      if (type === 'review' || type === 'media_comment') await apiClient.delete(`/admin/reviews/${id}`);
       fetchReports();
     } catch (e) {
       console.error(e);
     }
   };
 
-  const handleDismissReport = async (type: 'comment' | 'activity_comment' | 'review' | 'list', reportId: number) => {
+  const handleDismissReport = async (
+    type: 'comment' | 'activity_comment' | 'review' | 'list' | 'media_comment',
+    reportIds: number | number[]
+  ) => {
+    const ids = Array.isArray(reportIds) ? reportIds : [reportIds];
     try {
-      if (type === 'comment') await apiClient.delete(`/admin/reports/comment/${reportId}`);
-      if (type === 'activity_comment') await apiClient.delete(`/admin/reports/activity-comment/${reportId}`);
-      if (type === 'review') await apiClient.delete(`/admin/reports/review/${reportId}`);
+      await Promise.all(
+        ids.map((reportId) => {
+          if (type === 'comment') return apiClient.delete(`/admin/reports/comment/${reportId}`);
+          if (type === 'activity_comment') return apiClient.delete(`/admin/reports/activity-comment/${reportId}`);
+          if (type === 'review' || type === 'media_comment') return apiClient.delete(`/admin/reports/review/${reportId}`);
+          if (type === 'list') return apiClient.delete(`/admin/reports/list/${reportId}`);
+          return Promise.resolve();
+        })
+      );
       fetchReports();
     } catch (e) {
       console.error(e);
     }
+  };
+
+  const formatReportDate = (dt?: string) => {
+    if (!dt) return '';
+    try {
+      return new Date(dt).toLocaleDateString(isEs ? 'es-ES' : 'en-US', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch {
+      return '';
+    }
+  };
+
+  const groupReportsByKey = (items: any[], getKey: (r: any) => string) => {
+    const map = new Map<string, { primary: any; entries: any[]; reportIds: number[] }>();
+    for (const item of items || []) {
+      const key = getKey(item);
+      const existing = map.get(key);
+      if (existing) {
+        existing.entries.push(item);
+        existing.reportIds.push(item.report_id);
+      } else {
+        map.set(key, { primary: item, entries: [item], reportIds: [item.report_id] });
+      }
+    }
+    return Array.from(map.values());
   };
 
   const handleInspectUserFromReport = async (userId: number) => {
@@ -1297,134 +1337,49 @@ export const AdminPanel: React.FC = () => {
                 </div>
               )}
 
-              {/* Lists Reports */}
-              {reports?.lists && reports.lists.length > 0 && (
-                <div>
-                  <h4 style={{ margin: '0 0 0.85rem', color: 'var(--text-primary)', fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <FileText size={16} color="var(--accent-primary)" /> {isEs ? 'Listas Reportadas' : 'Reported Lists'} ({reports.lists.length})
-                  </h4>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    {reports.lists.map((r: any) => (
-                      <div key={r.report_id} style={{ background: 'rgba(255,255,255,0.03)', padding: '1rem', borderRadius: 8, border: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-                        <div>
-                          <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                            <FileText size={16} color="var(--accent-primary)" /> Lista #{r.list_id}
-                          </div>
-                          <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                            <strong>{isEs ? 'Motivo:' : 'Reason:'}</strong> {r.reason} • {isEs ? 'Por:' : 'By:'} @{r.reporter_username}
-                          </div>
-                        </div>
-                        <div style={{ display: 'flex', gap: '0.5rem' }}>
-                          <button onClick={() => handleDeleteReportItem('list', r.list_id)} className="btn-secondary" style={{ color: '#ef4444', borderColor: '#ef4444' }}>
-                            <Trash2 size={14} /> {isEs ? 'Eliminar lista' : 'Delete List'}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Sub-tab 2: RESEÑAS */}
-          {reportTab === 'reviews' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              {reports?.reviews && reports.reviews.length > 0 ? (
-                <div>
-                  <h4 style={{ margin: '0 0 0.85rem', color: 'var(--text-primary)', fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <Star size={16} color="#f59e0b" /> {isEs ? 'Reseñas reportadas' : 'Reported Reviews'} ({reports.reviews.length})
-                  </h4>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                    {reports.reviews.map((r: any) => (
-                      <div key={r.report_id} style={{ background: 'rgba(255,255,255,0.03)', padding: '1rem', borderRadius: 8, border: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-                        <div style={{ flex: 1, minWidth: 260 }}>
-                          <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-primary)' }}>
-                            <Star size={15} color="#f59e0b" /> {isEs ? 'Reseña' : 'Review'} #{r.review_id}
-                            {r.author_username && (
-                              <span style={{ fontSize: '0.8rem', color: 'var(--accent-primary)', marginLeft: '0.25rem' }}>
-                                ({isEs ? 'Autor:' : 'Author:'} @{r.author_username})
-                              </span>
-                            )}
-                          </div>
-                          <div style={{ margin: '0.35rem 0', fontSize: '0.88rem', color: 'var(--text-primary)', fontStyle: 'italic', background: 'rgba(0,0,0,0.15)', padding: '0.4rem 0.6rem', borderRadius: 6 }}>
-                            "{r.review_content}"
-                          </div>
-                          <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                            <strong>{isEs ? 'Motivo:' : 'Reason:'}</strong> {r.reason} • {isEs ? 'Reportado por:' : 'Reported by:'} @{r.reporter_username}
-                          </div>
-                        </div>
-
-                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                          {r.author_id && (
-                            <button
-                              onClick={() => handleInspectUserFromReport(r.author_id)}
-                              className="btn-secondary"
-                              style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-                            >
-                              <UserIcon size={14} /> {isEs ? 'Ver usuario' : 'Inspect User'}
-                            </button>
-                          )}
-                          <button
-                            onClick={() => handleDeleteReportItem('review', r.review_id)}
-                            className="btn-secondary"
-                            style={{ color: '#ef4444', borderColor: '#ef4444', fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-                          >
-                            <Trash2 size={14} /> {isEs ? 'Eliminar reseña' : 'Delete Review'}
-                          </button>
-                          <button
-                            onClick={() => handleDismissReport('review', r.report_id)}
-                            className="btn-secondary"
-                            style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem' }}
-                          >
-                            {isEs ? 'Desestimar' : 'Dismiss'}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-secondary)', background: 'rgba(255,255,255,0.02)', borderRadius: 10, border: '1px solid var(--border-color)' }}>
-                  <Star size={28} color="#f59e0b" style={{ marginBottom: '0.5rem', opacity: 0.8 }} />
-                  <div>{isEs ? 'No hay reseñas reportadas pendientes.' : 'No pending review reports.'}</div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Sub-tab 3: COMENTARIOS Y RESPUESTAS */}
-          {reportTab === 'comments' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              {reports?.comments && reports.comments.length > 0 ? (
-                <div>
-                  <h4 style={{ margin: '0 0 0.85rem', color: 'var(--text-primary)', fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <MessageSquare size={16} color="var(--accent-primary)" /> {isEs ? 'Comentarios y Respuestas Reportados' : 'Reported Comments & Replies'} ({reports.comments.length})
-                  </h4>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                    {reports.comments.map((r: any) => {
-                      const isActivity = r.comment_type === 'activity';
-                      return (
-                        <div key={r.report_id} style={{ background: 'rgba(255,255,255,0.03)', padding: '1rem', borderRadius: 8, border: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+              {/* Lists Reports (grouped by list_id) */}
+              {reports?.lists && reports.lists.length > 0 && (() => {
+                const groupedLists = groupReportsByKey(reports.lists, (r) => `list-${r.list_id}`);
+                return (
+                  <div>
+                    <h4 style={{ margin: '0 0 0.85rem', color: 'var(--text-primary)', fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <FileText size={16} color="var(--accent-primary)" /> {isEs ? 'Guías reportadas' : 'Reported Guides'} ({reports.lists.length})
+                    </h4>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                      {groupedLists.map(({ primary: r, entries, reportIds }) => (
+                        <div key={`list-${r.list_id}`} style={{ background: 'rgba(255,255,255,0.03)', padding: '1rem', borderRadius: 8, border: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
                           <div style={{ flex: 1, minWidth: 260 }}>
-                            <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-primary)' }}>
-                              <MessageSquare size={15} color="var(--accent-primary)" />
-                              {isActivity ? (isEs ? 'Comentario de social' : 'Activity Comment') : (isEs ? 'Comentario de guía' : 'Guide Comment')} #{r.comment_id}
+                            <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.45rem', color: 'var(--text-primary)' }}>
+                              <FileText size={16} color="var(--accent-primary)" />
+                              <span>{r.list_title || `${isEs ? 'Guía' : 'Guide'} #${r.list_id}`}</span>
                               {r.author_username && (
-                                <span style={{ fontSize: '0.8rem', color: 'var(--accent-primary)', marginLeft: '0.25rem' }}>
+                                <span style={{ fontSize: '0.8rem', color: 'var(--accent-primary)' }}>
                                   ({isEs ? 'Autor:' : 'Author:'} @{r.author_username})
                                 </span>
                               )}
+                              {entries.length > 1 && (
+                                <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '0.12rem 0.5rem', borderRadius: 999, background: 'rgba(239,68,68,0.16)', color: '#ef4444' }}>
+                                  {entries.length} {isEs ? 'reportes' : 'reports'}
+                                </span>
+                              )}
                             </div>
-                            <div style={{ margin: '0.35rem 0', fontSize: '0.88rem', color: 'var(--text-primary)', fontStyle: 'italic', background: 'rgba(0,0,0,0.15)', padding: '0.4rem 0.6rem', borderRadius: 6 }}>
-                              "{r.comment_content}"
-                            </div>
-                            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                              <strong>{isEs ? 'Motivo:' : 'Reason:'}</strong> {r.reason} • {isEs ? 'Reportado por:' : 'Reported by:'} @{r.reporter_username}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginTop: '0.45rem' }}>
+                              {entries.map((entry) => (
+                                <div key={entry.report_id} style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                                  <strong>{isEs ? 'Motivo:' : 'Reason:'}</strong> {entry.reason} • @{entry.reporter_username}
+                                  {entry.created_at && <span style={{ color: 'var(--text-muted)' }}> · {formatReportDate(entry.created_at)}</span>}
+                                </div>
+                              ))}
                             </div>
                           </div>
-
                           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <button
+                              onClick={() => navigate(`/guide/${r.list_id}`)}
+                              className="btn-secondary"
+                              style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                            >
+                              <ExternalLink size={13} /> {isEs ? 'Ver guía' : 'View Guide'}
+                            </button>
                             {r.author_id && (
                               <button
                                 onClick={() => handleInspectUserFromReport(r.author_id)}
@@ -1435,26 +1390,263 @@ export const AdminPanel: React.FC = () => {
                               </button>
                             )}
                             <button
-                              onClick={() => handleDeleteReportItem(isActivity ? 'activity_comment' : 'comment', r.comment_id)}
+                              onClick={() => handleDeleteReportItem('list', r.list_id)}
                               className="btn-secondary"
                               style={{ color: '#ef4444', borderColor: '#ef4444', fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
                             >
-                              <Trash2 size={14} /> {isEs ? 'Eliminar comentario' : 'Delete Comment'}
+                              <Trash2 size={14} /> {isEs ? 'Eliminar guía' : 'Delete Guide'}
                             </button>
                             <button
-                              onClick={() => handleDismissReport(isActivity ? 'activity_comment' : 'comment', r.report_id)}
+                              onClick={() => handleDismissReport('list', reportIds)}
                               className="btn-secondary"
                               style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem' }}
                             >
-                              {isEs ? 'Desestimar' : 'Dismiss'}
+                              {entries.length > 1 ? (isEs ? 'Desestimar todos' : 'Dismiss all') : (isEs ? 'Desestimar' : 'Dismiss')}
                             </button>
                           </div>
                         </div>
-                      );
-                    })}
+                      ))}
+                    </div>
                   </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* Sub-tab 2: RESEÑAS (grouped by review_id) */}
+          {reportTab === 'reviews' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {reports?.reviews && reports.reviews.length > 0 ? (() => {
+                const groupedReviews = groupReportsByKey(reports.reviews, (r) => `rev-${r.review_id}`);
+                return (
+                  <div>
+                    <h4 style={{ margin: '0 0 0.85rem', color: 'var(--text-primary)', fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <Star size={16} color="#f59e0b" /> {isEs ? 'Reseñas reportadas' : 'Reported Reviews'} ({reports.reviews.length})
+                    </h4>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                      {groupedReviews.map(({ primary: r, entries, reportIds }) => {
+                        const isGuideRev = r.review_scope === 'guide';
+                        return (
+                          <div key={`rev-${r.review_id}`} style={{ background: 'rgba(255,255,255,0.03)', padding: '1rem', borderRadius: 8, border: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
+                            <div style={{ flex: 1, minWidth: 260 }}>
+                              <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem', color: 'var(--text-primary)' }}>
+                                <Star size={15} color="#f59e0b" />
+                                <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '0.12rem 0.5rem', borderRadius: 999, background: isGuideRev ? 'rgba(45,212,191,0.16)' : 'rgba(245,158,11,0.16)', color: isGuideRev ? '#2dd4bf' : '#f59e0b' }}>
+                                  {isGuideRev ? (isEs ? 'Reseña de guía' : 'Guide Review') : (isEs ? 'Reseña de obra' : 'Media Review')}
+                                </span>
+                                <span>#{r.review_id}</span>
+                                {typeof r.rating === 'number' && (
+                                  <span style={{ fontSize: '0.78rem', color: '#f59e0b', fontWeight: 700 }}>
+                                    ★ {Number(r.rating).toFixed(1)}
+                                  </span>
+                                )}
+                                {r.author_username && (
+                                  <span style={{ fontSize: '0.8rem', color: 'var(--accent-primary)' }}>
+                                    ({isEs ? 'Autor:' : 'Author:'} @{r.author_username})
+                                  </span>
+                                )}
+                                {entries.length > 1 && (
+                                  <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '0.12rem 0.5rem', borderRadius: 999, background: 'rgba(239,68,68,0.16)', color: '#ef4444' }}>
+                                    {entries.length} {isEs ? 'reportes' : 'reports'}
+                                  </span>
+                                )}
+                              </div>
+                              {(r.guide_title || (r.item_type && !isGuideRev)) && (
+                                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                                  {isGuideRev
+                                    ? `${isEs ? 'En guía:' : 'On guide:'} ${r.guide_title || `#${r.guide_id}`}`
+                                    : `${isEs ? 'En obra:' : 'On media:'} ${String(r.item_type).toUpperCase()} · ${r.external_id}`}
+                                </div>
+                              )}
+                              {r.review_content && (
+                                <div style={{ margin: '0.4rem 0', fontSize: '0.88rem', color: 'var(--text-primary)', fontStyle: 'italic', background: 'rgba(0,0,0,0.18)', padding: '0.45rem 0.65rem', borderRadius: 6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                  "{r.review_content}"
+                                </div>
+                              )}
+                              {r.media_url && (
+                                <div style={{ margin: '0.35rem 0' }}>
+                                  <img src={r.media_url} alt="Reported attachment" style={{ maxWidth: 180, maxHeight: 120, borderRadius: 6, border: '1px solid var(--border-color)', objectFit: 'cover' }} />
+                                </div>
+                              )}
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem', marginTop: '0.35rem' }}>
+                                {entries.map((entry) => (
+                                  <div key={entry.report_id} style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                                    <strong>{isEs ? 'Motivo:' : 'Reason:'}</strong> {entry.reason} • @{entry.reporter_username}
+                                    {entry.created_at && <span style={{ color: 'var(--text-muted)' }}> · {formatReportDate(entry.created_at)}</span>}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                              {isGuideRev && r.guide_id && (
+                                <button
+                                  onClick={() => navigate(`/guide/${r.guide_id}?tab=reviews`)}
+                                  className="btn-secondary"
+                                  style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                                >
+                                  <ExternalLink size={13} /> {isEs ? 'Ir a la guía' : 'Open Guide'}
+                                </button>
+                              )}
+                              {r.author_id && (
+                                <button
+                                  onClick={() => handleInspectUserFromReport(r.author_id)}
+                                  className="btn-secondary"
+                                  style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                                >
+                                  <UserIcon size={14} /> {isEs ? 'Ver usuario' : 'Inspect User'}
+                                </button>
+                              )}
+                              <button
+                                onClick={() => handleDeleteReportItem('review', r.review_id)}
+                                className="btn-secondary"
+                                style={{ color: '#ef4444', borderColor: '#ef4444', fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                              >
+                                <Trash2 size={14} /> {isEs ? 'Eliminar reseña' : 'Delete Review'}
+                              </button>
+                              <button
+                                onClick={() => handleDismissReport('review', reportIds)}
+                                className="btn-secondary"
+                                style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem' }}
+                              >
+                                {entries.length > 1 ? (isEs ? 'Desestimar todos' : 'Dismiss all') : (isEs ? 'Desestimar' : 'Dismiss')}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })() : (
+                <div style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-secondary)', background: 'rgba(255,255,255,0.02)', borderRadius: 10, border: '1px solid var(--border-color)' }}>
+                  <Star size={28} color="#f59e0b" style={{ marginBottom: '0.5rem', opacity: 0.8 }} />
+                  <div>{isEs ? 'No hay reseñas reportadas pendientes.' : 'No pending review reports.'}</div>
                 </div>
-              ) : (
+              )}
+            </div>
+          )}
+
+          {/* Sub-tab 3: COMENTARIOS Y RESPUESTAS (grouped by type + comment_id) */}
+          {reportTab === 'comments' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {reports?.comments && reports.comments.length > 0 ? (() => {
+                const groupedComments = groupReportsByKey(reports.comments, (r) => `${r.comment_type}-${r.comment_id}`);
+                return (
+                  <div>
+                    <h4 style={{ margin: '0 0 0.85rem', color: 'var(--text-primary)', fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <MessageSquare size={16} color="var(--accent-primary)" /> {isEs ? 'Comentarios y respuestas reportados' : 'Reported Comments & Replies'} ({reports.comments.length})
+                    </h4>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                      {groupedComments.map(({ primary: r, entries, reportIds }) => {
+                        const isActivity = r.comment_type === 'activity';
+                        const isMedia = r.comment_type === 'media_comment' || r.comment_type === 'media_reply';
+                        const isGuide = r.comment_type === 'guide';
+                        const actionType = isActivity ? 'activity_comment' : isMedia ? 'media_comment' : 'comment';
+                        const typeLabel = isActivity
+                          ? (r.is_reply ? (isEs ? 'Respuesta social' : 'Social Reply') : (isEs ? 'Comentario social' : 'Social Comment'))
+                          : isMedia
+                            ? (r.is_reply ? (isEs ? 'Respuesta en obra' : 'Media Reply') : (isEs ? 'Comentario en obra' : 'Media Comment'))
+                            : (r.is_reply ? (isEs ? 'Respuesta en guía' : 'Guide Reply') : (isEs ? 'Comentario de guía' : 'Guide Comment'));
+                        const badgeColor = isActivity ? '#60a5fa' : isMedia ? '#f59e0b' : '#2dd4bf';
+                        const badgeBg = isActivity ? 'rgba(96,165,250,0.16)' : isMedia ? 'rgba(245,158,11,0.16)' : 'rgba(45,212,191,0.16)';
+
+                        return (
+                          <div key={`${r.comment_type}-${r.comment_id}`} style={{ background: 'rgba(255,255,255,0.03)', padding: '1rem', borderRadius: 8, border: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
+                            <div style={{ flex: 1, minWidth: 260 }}>
+                              <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem', color: 'var(--text-primary)' }}>
+                                <MessageSquare size={15} color={badgeColor} />
+                                <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '0.12rem 0.5rem', borderRadius: 999, background: badgeBg, color: badgeColor }}>
+                                  {typeLabel}
+                                </span>
+                                <span>#{r.comment_id}</span>
+                                {r.author_username && (
+                                  <span style={{ fontSize: '0.8rem', color: 'var(--accent-primary)' }}>
+                                    ({isEs ? 'Autor:' : 'Author:'} @{r.author_username})
+                                  </span>
+                                )}
+                                {entries.length > 1 && (
+                                  <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '0.12rem 0.5rem', borderRadius: 999, background: 'rgba(239,68,68,0.16)', color: '#ef4444' }}>
+                                    {entries.length} {isEs ? 'reportes' : 'reports'}
+                                  </span>
+                                )}
+                              </div>
+                              {(isGuide && (r.guide_title || r.list_id)) && (
+                                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                                  {isEs ? 'En guía:' : 'On guide:'} {r.guide_title || `#${r.list_id}`}
+                                </div>
+                              )}
+                              {isMedia && r.item_type && (
+                                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                                  {isEs ? 'En obra:' : 'On media:'} {String(r.item_type).toUpperCase()} · {r.external_id}
+                                </div>
+                              )}
+                              {r.comment_content && (
+                                <div style={{ margin: '0.4rem 0', fontSize: '0.88rem', color: 'var(--text-primary)', fontStyle: 'italic', background: 'rgba(0,0,0,0.18)', padding: '0.45rem 0.65rem', borderRadius: 6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                  "{r.comment_content}"
+                                </div>
+                              )}
+                              {r.media_url && (
+                                <div style={{ margin: '0.35rem 0' }}>
+                                  <img src={r.media_url} alt="Reported attachment" style={{ maxWidth: 180, maxHeight: 120, borderRadius: 6, border: '1px solid var(--border-color)', objectFit: 'cover' }} />
+                                </div>
+                              )}
+                              {r.audio_url && (
+                                <div style={{ margin: '0.35rem 0' }}>
+                                  <audio controls src={r.audio_url} style={{ height: 32, maxWidth: '100%' }} />
+                                </div>
+                              )}
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem', marginTop: '0.35rem' }}>
+                                {entries.map((entry) => (
+                                  <div key={entry.report_id} style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                                    <strong>{isEs ? 'Motivo:' : 'Reason:'}</strong> {entry.reason} • @{entry.reporter_username}
+                                    {entry.created_at && <span style={{ color: 'var(--text-muted)' }}> · {formatReportDate(entry.created_at)}</span>}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                              {isGuide && r.list_id && (
+                                <button
+                                  onClick={() => navigate(`/guide/${r.list_id}?tab=comments`)}
+                                  className="btn-secondary"
+                                  style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                                >
+                                  <ExternalLink size={13} /> {isEs ? 'Ir a la guía' : 'Open Guide'}
+                                </button>
+                              )}
+                              {r.author_id && (
+                                <button
+                                  onClick={() => handleInspectUserFromReport(r.author_id)}
+                                  className="btn-secondary"
+                                  style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                                >
+                                  <UserIcon size={14} /> {isEs ? 'Ver usuario' : 'Inspect User'}
+                                </button>
+                              )}
+                              <button
+                                onClick={() => handleDeleteReportItem(actionType, r.comment_id)}
+                                className="btn-secondary"
+                                style={{ color: '#ef4444', borderColor: '#ef4444', fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                              >
+                                <Trash2 size={14} /> {isEs ? 'Eliminar comentario' : 'Delete Comment'}
+                              </button>
+                              <button
+                                onClick={() => handleDismissReport(actionType, reportIds)}
+                                className="btn-secondary"
+                                style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem' }}
+                              >
+                                {entries.length > 1 ? (isEs ? 'Desestimar todos' : 'Dismiss all') : (isEs ? 'Desestimar' : 'Dismiss')}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })() : (
                 <div style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-secondary)', background: 'rgba(255,255,255,0.02)', borderRadius: 10, border: '1px solid var(--border-color)' }}>
                   <MessageSquare size={28} color="var(--accent-primary)" style={{ marginBottom: '0.5rem', opacity: 0.8 }} />
                   <div>{isEs ? 'No hay comentarios ni respuestas reportados pendientes.' : 'No pending reported comments or replies.'}</div>

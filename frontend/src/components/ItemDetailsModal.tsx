@@ -20,6 +20,7 @@ import { sortRepliesOldestFirst, sortRootComments, type CommentSortMode } from '
 import { isKlipyFavorite, toggleKlipyFavorite } from '../utils/klipyFavorites';
 import { renderFormattedContentWithMentions, AuthorUsername } from './MentionTag';
 import { ConfirmModal } from './ConfirmModal';
+import { ReportModal } from './ReportModal';
 import { MobileProgressPickerModal } from './MobileProgressPickerModal';
 import { sortComicIssues } from '../utils/comicOrder';
 
@@ -5067,21 +5068,18 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     } finally {
       closeDeleteReviewConfirm(true);
     }
-  };  const handleReportReviewItem = async (reviewId: number) => {
+  };
+
+  const [reportReviewTarget, setReportReviewTarget] = useState<{ id: number; isReply?: boolean } | null>(null);
+
+  const handleReportReviewItem = (reviewId: number, isReply = false) => {
     if (!user) return;
-    const promptMsg = language === 'es' ? '¿Por qué deseas reportar este contenido? (mínimo 5 caracteres)' : 'Why are you reporting this content? (minimum 5 characters)';
-    const reason = window.prompt(promptMsg);
-    if (!reason || reason.trim().length < 5) return;
-    try {
-      await apiClient.post(`/reviews/${reviewId}/report`, { reason: reason.trim() });
-      alert(language === 'es' ? 'Reporte enviado exitosamente.' : 'Report submitted successfully.');
-    } catch (err: any) {
-      if (err.response?.data?.detail) {
-        alert(err.response.data.detail);
-      } else {
-        alert(language === 'es' ? 'Error al enviar reporte.' : 'Failed to submit report.');
-      }
-    }
+    setReportReviewTarget({ id: reviewId, isReply });
+  };
+
+  const handleSubmitReviewReport = async (reason: string) => {
+    if (!reportReviewTarget) return;
+    await apiClient.post(`/reviews/${reportReviewTarget.id}/report`, { reason });
   };
 
   const handleVoteReview = async (reviewId: number) => {
@@ -10583,9 +10581,9 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                     <Edit2 size={13} />
                                   </button>
                                 )}
-                                {!rootNode.is_deleted && user && user.id !== rootNode.user_id && (
+                                {!rootNode.is_deleted && user && user.id !== rootNode.user_id && Boolean((rootNode.content && rootNode.content.trim()) || rootNode.media_url) && (
                                   <button
-                                    onClick={() => handleReportReviewItem(rootNode.id)}
+                                    onClick={() => handleReportReviewItem(rootNode.id, false)}
                                     title={language === 'es' ? 'Reportar' : 'Report'}
                                     style={{
                                       background: 'transparent',
@@ -13380,6 +13378,16 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     handleUpdatePages(val);
                   }
                 }}
+              />
+              <ReportModal
+                isOpen={reportReviewTarget !== null}
+                onClose={() => setReportReviewTarget(null)}
+                onSubmit={handleSubmitReviewReport}
+                targetLabel={
+                  reportReviewTarget?.isReply
+                    ? (language === 'es' ? 'comentario' : 'comment')
+                    : (language === 'es' ? 'contenido' : 'content')
+                }
               />
     </div>
   );

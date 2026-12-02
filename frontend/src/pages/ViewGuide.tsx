@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { ItemDetailsModal, RootReviewEditor } from '../components/ItemDetailsModal';
 import { ReplaceSavedGuideModal } from '../components/ReplaceSavedGuideModal';
+import { ReportModal } from '../components/ReportModal';
 import { ProModal } from '../components/ProModal';
 import { AdBanner } from '../components/AdBanner';
 import { resolveResponsivePosition } from '../utils/artworkPosition';
@@ -590,20 +591,25 @@ export const ViewGuide: React.FC = () => {
     }
   };
 
-  const handleReportComment = async (commentId: number) => {
+  const [reportTarget, setReportTarget] = useState<{ type: 'comment' | 'review'; id: number } | null>(null);
+
+  const handleReportComment = (commentId: number) => {
     if (!currentUser || !guide) return;
-    const promptMsg = language === 'es' ? '¿Por qué deseas reportar este comentario? (mínimo 5 caracteres)' : 'Why are you reporting this comment? (minimum 5 characters)';
-    const reason = window.prompt(promptMsg);
-    if (!reason || reason.trim().length < 5) return;
-    try {
-      await apiClient.post(`/social/lists/${guide.id}/comments/${commentId}/report`, { reason: reason.trim() });
-      alert(language === 'es' ? 'Reporte enviado exitosamente.' : 'Report submitted successfully.');
-    } catch (err: any) {
-      if (err.response?.data?.detail) {
-        alert(err.response.data.detail);
-      } else {
-        alert(language === 'es' ? 'Error al enviar reporte.' : 'Failed to submit report.');
-      }
+    setReportTarget({ type: 'comment', id: commentId });
+  };
+
+  const handleReportGuideReview = (reviewId: number) => {
+    if (!currentUser) return;
+    setReportTarget({ type: 'review', id: reviewId });
+  };
+
+  const handleSubmitReport = async (reason: string) => {
+    if (!reportTarget) return;
+    if (reportTarget.type === 'comment') {
+      if (!guide) return;
+      await apiClient.post(`/social/lists/${guide.id}/comments/${reportTarget.id}/report`, { reason });
+    } else {
+      await apiClient.post(`/reviews/${reportTarget.id}/report`, { reason });
     }
   };
 
@@ -2502,6 +2508,27 @@ export const ViewGuide: React.FC = () => {
                           </span>
                         </button>
                       )}
+                      {currentUser && currentUser.id !== rev.user_id && Boolean(rev.content && rev.content.trim()) && (
+                        <button
+                          type="button"
+                          onClick={() => handleReportGuideReview(rev.id)}
+                          title={language === 'es' ? 'Reportar reseña' : 'Report review'}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: 'var(--text-muted)',
+                            cursor: 'pointer',
+                            padding: '0.2rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            marginLeft: 'auto'
+                          }}
+                          onMouseEnter={(e) => (e.currentTarget.style.color = '#f59e0b')}
+                          onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
+                        >
+                          <Flag size={13} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -3278,6 +3305,18 @@ export const ViewGuide: React.FC = () => {
       {showProModal && (
         <ProModal onClose={() => setShowProModal(false)} />
       )}
+
+      {/* Report Modal */}
+      <ReportModal
+        isOpen={reportTarget !== null}
+        onClose={() => setReportTarget(null)}
+        onSubmit={handleSubmitReport}
+        targetLabel={
+          reportTarget?.type === 'review'
+            ? (language === 'es' ? 'reseña' : 'review')
+            : (language === 'es' ? 'comentario' : 'comment')
+        }
+      />
     </div>
   );
 };

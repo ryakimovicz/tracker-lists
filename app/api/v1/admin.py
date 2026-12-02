@@ -21,17 +21,51 @@ def get_all_reports(
     db: Session = Depends(get_db)
 ):
     """
-    Returns lists of active reports grouped by type (media, lists, comments, reviews).
+    Returns lists of active reports grouped by type (media, lists, comments, reviews),
+    eager-loading related entities to avoid N+1 queries.
     """
+    from sqlalchemy.orm import joinedload
     from app.models.social import MediaItemReport, BlockedMediaItem, BlockedFranchise, ActivityComment, ActivityCommentReport
-    media_reports = db.query(MediaItemReport).order_by(MediaItemReport.created_at.desc()).all()
-    list_reports = db.query(ListReport).order_by(ListReport.created_at.desc()).all()
-    comment_reports = db.query(CommentReport).order_by(CommentReport.created_at.desc()).all()
-    act_comment_reports = db.query(ActivityCommentReport).order_by(ActivityCommentReport.created_at.desc()).all()
-    review_reports = db.query(MediaReviewReport).order_by(MediaReviewReport.created_at.desc()).all()
+
+    media_reports = db.query(MediaItemReport).options(
+        joinedload(MediaItemReport.user)
+    ).order_by(MediaItemReport.created_at.desc()).all()
+
+    list_reports = db.query(ListReport).options(
+        joinedload(ListReport.user),
+        joinedload(ListReport.reading_list).joinedload(ReadingList.creator)
+    ).order_by(ListReport.created_at.desc()).all()
+
+    comment_reports = db.query(CommentReport).options(
+        joinedload(CommentReport.user),
+        joinedload(CommentReport.comment).joinedload(Comment.user),
+        joinedload(CommentReport.comment).joinedload(Comment.reading_list)
+    ).order_by(CommentReport.created_at.desc()).all()
+
+    act_comment_reports = db.query(ActivityCommentReport).options(
+        joinedload(ActivityCommentReport.user),
+        joinedload(ActivityCommentReport.comment).joinedload(ActivityComment.user)
+    ).order_by(ActivityCommentReport.created_at.desc()).all()
+
+    review_reports = db.query(MediaReviewReport).options(
+        joinedload(MediaReviewReport.user),
+        joinedload(MediaReviewReport.review).joinedload(MediaReview.user)
+    ).order_by(MediaReviewReport.created_at.desc()).all()
+
     blocked_items = db.query(BlockedMediaItem).order_by(BlockedMediaItem.created_at.desc()).all()
     blocked_franchises = db.query(BlockedFranchise).order_by(BlockedFranchise.created_at.desc()).all()
-    
+
+    # Batch-resolve guide titles for guide reviews (MediaReview with item_type == "guide")
+    guide_review_ids = set()
+    for r in review_reports:
+        rev = r.review
+        if rev and str(rev.item_type or "").lower() == "guide" and str(rev.external_id or "").isdigit():
+            guide_review_ids.add(int(rev.external_id))
+    guide_titles_map = {}
+    if guide_review_ids:
+        for gid, gtitle in db.query(ReadingList.id, ReadingList.title).filter(ReadingList.id.in_(guide_review_ids)).all():
+            guide_titles_map[gid] = gtitle
+
     formatted_media = []
     for r in media_reports:
         formatted_media.append({
@@ -67,26 +101,38 @@ def get_all_reports(
             "reason": getattr(bf, "reason", None),
             "created_at": bf.created_at
         })
-        
+
     formatted_lists = []
     for r in list_reports:
+        rl = r.reading_list
+        creator = rl.creator if rl else None
         formatted_lists.append({
             "report_id": r.id,
             "list_id": r.list_id,
+            "list_title": rl.title if rl else None,
+            "author_id": creator.id if creator else None,
+            "author_username": creator.username if creator else None,
             "reporter_username": r.user.username if r.user else "Unknown",
             "reason": r.reason,
             "created_at": r.created_at
         })
-        
+
     formatted_comments = []
     for r in comment_reports:
         c = r.comment
         author = c.user if c else None
+        rl = c.reading_list if c else None
         formatted_comments.append({
             "report_id": r.id,
             "comment_id": r.comment_id,
             "comment_type": "guide",
+            "is_reply": bool(c and c.parent_id),
+            "list_id": c.list_id if c else None,
+            "guide_title": rl.title if rl else None,
             "comment_content": c.content if (c and not getattr(c, 'is_deleted', False)) else "[Eliminado]",
+            "media_url": None,
+            "media_type": None,
+            "audio_url": None,
             "author_id": author.id if author else None,
             "author_username": author.username if author else "Desconocido",
             "reporter_username": r.user.username if r.user else "Unknown",
@@ -97,11 +143,17 @@ def get_all_reports(
     for r in act_comment_reports:
         ac = r.comment
         author = ac.user if ac else None
+        is_del = not ac or getattr(ac, 'is_deleted', False)
         formatted_comments.append({
             "report_id": r.id,
             "comment_id": r.comment_id,
             "comment_type": "activity",
-            "comment_content": ac.content if (ac and not getattr(ac, 'is_deleted', False)) else "[Eliminado]",
+            "is_reply": bool(ac and ac.parent_id),
+            "activity_id": ac.activity_id if ac else None,
+            "comment_content": (ac.content or "") if not is_del else "[Eliminado]",
+            "media_url": ac.media_url if not is_del else None,
+            "media_type": ac.media_type if not is_del else None,
+            "audio_url": ac.audio_url if not is_del else None,
             "author_id": author.id if author else None,
             "author_username": author.username if author else "Desconocido",
             "reporter_username": r.user.username if r.user else "Unknown",
@@ -109,25 +161,55 @@ def get_all_reports(
             "created_at": r.created_at
         })
 
-    formatted_comments.sort(key=lambda x: x["created_at"], reverse=True)
-        
     formatted_reviews = []
     for r in review_reports:
         rev = r.review
         author = rev.user if rev else None
-        formatted_reviews.append({
-            "report_id": r.id,
-            "review_id": r.review_id,
-            "review_content": rev.content if (rev and not getattr(rev, 'is_deleted', False)) else "[Eliminado]",
-            "item_type": rev.item_type if rev else None,
-            "external_id": rev.external_id if rev else None,
-            "author_id": author.id if author else None,
-            "author_username": author.username if author else "Desconocido",
-            "reporter_username": r.user.username if r.user else "Unknown",
-            "reason": r.reason,
-            "created_at": r.created_at
-        })
-        
+        is_del = not rev or getattr(rev, 'is_deleted', False)
+        is_media_comment = bool(rev and (rev.parent_id is not None or rev.rating is None))
+
+        if is_media_comment:
+            formatted_comments.append({
+                "report_id": r.id,
+                "comment_id": r.review_id,
+                "comment_type": "media_reply" if (rev and rev.parent_id is not None) else "media_comment",
+                "is_reply": bool(rev and rev.parent_id is not None),
+                "item_type": rev.item_type if rev else None,
+                "external_id": rev.external_id if rev else None,
+                "comment_content": (rev.content or "") if not is_del else "[Eliminado]",
+                "media_url": rev.media_url if not is_del else None,
+                "media_type": rev.media_type if not is_del else None,
+                "audio_url": None,
+                "author_id": author.id if author else None,
+                "author_username": author.username if author else "Desconocido",
+                "reporter_username": r.user.username if r.user else "Unknown",
+                "reason": r.reason,
+                "created_at": r.created_at
+            })
+        else:
+            is_guide_rev = bool(rev and str(rev.item_type or "").lower() == "guide")
+            gid = int(rev.external_id) if (is_guide_rev and str(rev.external_id or "").isdigit()) else None
+            formatted_reviews.append({
+                "report_id": r.id,
+                "review_id": r.review_id,
+                "review_scope": "guide" if is_guide_rev else "media",
+                "guide_id": gid,
+                "guide_title": guide_titles_map.get(gid) if gid else None,
+                "rating": rev.rating if (rev and not is_del) else None,
+                "review_content": (rev.content or "") if not is_del else "[Eliminado]",
+                "media_url": rev.media_url if not is_del else None,
+                "media_type": rev.media_type if not is_del else None,
+                "item_type": rev.item_type if rev else None,
+                "external_id": rev.external_id if rev else None,
+                "author_id": author.id if author else None,
+                "author_username": author.username if author else "Desconocido",
+                "reporter_username": r.user.username if r.user else "Unknown",
+                "reason": r.reason,
+                "created_at": r.created_at
+            })
+
+    formatted_comments.sort(key=lambda x: x["created_at"], reverse=True)
+
     return {
         "media": formatted_media,
         "blocked_media": formatted_blocked,
@@ -496,6 +578,19 @@ def admin_dismiss_review_report(
     db.commit()
     return {"success": True, "message": "Reporte desestimado."}
 
+@router.delete("/reports/list/{report_id}")
+def admin_dismiss_list_report(
+    report_id: int,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    report = db.query(ListReport).filter(ListReport.id == report_id).first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Reporte no encontrado.")
+    db.delete(report)
+    db.commit()
+    return {"success": True, "message": "Reporte desestimado."}
+
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def admin_delete_user(
     user_id: int,
@@ -659,7 +754,8 @@ def admin_delete_list(
     reading_list = db.query(ReadingList).filter(ReadingList.id == list_id).first()
     if not reading_list:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reading list not found")
-        
+
+    db.query(ListReport).filter(ListReport.list_id == list_id).delete(synchronize_session=False)
     db.delete(reading_list)
     db.commit()
     return None
@@ -673,7 +769,10 @@ def admin_delete_comment(
     comment = db.query(Comment).filter(Comment.id == comment_id).first()
     if not comment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found")
-        
+
+    # Purge all pending reports for this comment (even if soft-deleted due to replies)
+    db.query(CommentReport).filter(CommentReport.comment_id == comment_id).delete(synchronize_session=False)
+
     has_replies = db.query(Comment).filter(Comment.parent_id == comment.id).count() > 0
     if has_replies:
         comment.is_deleted = True
@@ -705,10 +804,13 @@ def admin_delete_activity_comment(
     current_admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
-    from app.models.social import ActivityComment
+    from app.models.social import ActivityComment, ActivityCommentReport
     comment = db.query(ActivityComment).filter(ActivityComment.id == comment_id).first()
     if not comment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found")
+
+    # Purge all pending reports for this activity comment (even if soft-deleted due to replies)
+    db.query(ActivityCommentReport).filter(ActivityCommentReport.comment_id == comment_id).delete(synchronize_session=False)
 
     has_replies = db.query(ActivityComment).filter(ActivityComment.parent_id == comment.id).count() > 0
     if has_replies:
@@ -740,7 +842,10 @@ def admin_delete_review(
     review = db.query(MediaReview).filter(MediaReview.id == review_id).first()
     if not review:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
-        
+
+    # Purge all pending reports for this review/comment (even if soft-deleted due to replies)
+    db.query(MediaReviewReport).filter(MediaReviewReport.review_id == review_id).delete(synchronize_session=False)
+
     has_replies = db.query(MediaReview).filter(MediaReview.parent_id == review.id).count() > 0
     review_id_val = review.id
     if has_replies:

@@ -66,7 +66,7 @@ def toggle_review_vote(
         votes_count = db.query(MediaReviewVote).filter(MediaReviewVote.review_id == review_id).count()
         return {"message": "Review upvoted", "is_voted": True, "is_voted_by_me": True, "vote_count": votes_count}
 
-@router.post("/{review_id}/report")
+@router.post("/{review_id}/report", status_code=status.HTTP_201_CREATED)
 def report_review(
     review_id: int,
     report_in: ReviewReportCreate,
@@ -74,8 +74,14 @@ def report_review(
     db: Session = Depends(get_db)
 ):
     review = db.query(MediaReview).filter(MediaReview.id == review_id).first()
-    if not review:
+    if not review or getattr(review, "is_deleted", False):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
+
+    if review.parent_id is None and not (review.content or "").strip() and not review.media_url:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Rating-only reviews without text cannot be reported."
+        )
 
     existing_report = db.query(MediaReviewReport).filter(
         MediaReviewReport.user_id == current_user.id,
@@ -85,17 +91,21 @@ def report_review(
     if existing_report:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="You have already reported this review"
+            detail="You have already reported this content."
         )
+
+    reason_clean = (report_in.reason or "").strip()
+    if not reason_clean:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please provide a reason for the report.")
 
     report = MediaReviewReport(
         user_id=current_user.id,
         review_id=review_id,
-        reason=report_in.reason
+        reason=reason_clean
     )
     db.add(report)
     db.commit()
-    return {"message": "Review reported successfully"}
+    return {"message": "Report submitted successfully"}
 
 @router.put("/{review_id}", response_model=MediaReviewResponse)
 def edit_review_or_reply(
@@ -220,33 +230,6 @@ def delete_review_or_comment(
         entity_id=str(review_id_val)
     )
     return {"message": "Deleted successfully", "is_deleted": has_replies}
-
-@router.post("/{review_id}/report", status_code=status.HTTP_201_CREATED)
-def report_review_or_comment(
-    review_id: int,
-    report_in: ReviewReportCreate,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    review = db.query(MediaReview).filter(MediaReview.id == review_id).first()
-    if not review:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
-
-    existing_report = db.query(MediaReviewReport).filter(
-        MediaReviewReport.review_id == review_id,
-        MediaReviewReport.user_id == current_user.id
-    ).first()
-    if existing_report:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Ya has reportado este contenido.")
-
-    report = MediaReviewReport(
-        user_id=current_user.id,
-        review_id=review_id,
-        reason=report_in.reason.strip()
-    )
-    db.add(report)
-    db.commit()
-    return {"message": "Report submitted successfully"}
 
 def resolve_equivalent_external_ids(item_type: str, external_id: str, db: Session) -> tuple[List[str], Optional[str]]:
     type_lower = item_type.lower().strip()
