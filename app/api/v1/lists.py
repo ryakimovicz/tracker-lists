@@ -779,6 +779,101 @@ def get_list_details(
         if user_vote:
             user_rating = user_vote.rating
 
+    response_section_descriptions = reading_list.section_descriptions
+    response_items = merged_items
+
+    # Server-side guest preview truncation: unauthenticated visitors only receive up to the first 6 items
+    # per importance rank (preserving their parent section, block, and subblock) so importance filters
+    # work in preview while preventing DevTools/Network bypass of the full guide.
+    if current_user is None:
+        GUEST_PREVIEW_PER_RANK = 6
+        import copy
+        sd_copy = copy.deepcopy(reading_list.section_descriptions) if isinstance(reading_list.section_descriptions, dict) else {}
+        sd_copy.pop("draft_flow", None)
+        sd_copy.pop("draft_title", None)
+        sd_copy.pop("draft_description", None)
+
+        item_rank_map = {it.id: (getattr(it, "importance_rank", None) or 3) for it in merged_items}
+        counts_by_rank: dict[int, int] = {}
+
+        def _can_keep_rank(rank_val) -> bool:
+            try:
+                r = int(rank_val) if rank_val is not None else 3
+            except Exception:
+                r = 3
+            if counts_by_rank.get(r, 0) < GUEST_PREVIEW_PER_RANK:
+                counts_by_rank[r] = counts_by_rank.get(r, 0) + 1
+                return True
+            return False
+
+        flow = sd_copy.get("flow")
+        if isinstance(flow, list) and len(flow) > 0:
+            allowed_item_ids = set()
+            truncated_flow = []
+            pending_headers = []
+
+            for el in flow:
+                el_type = el.get("type")
+                if el_type == "block":
+                    block_rank = el.get("importance_rank")
+                    new_block = copy.deepcopy(el)
+                    new_block_items = []
+                    for bi in (el.get("items") or []):
+                        eff_rank = bi.get("importance_rank") or block_rank or item_rank_map.get(bi.get("id"), 3)
+                        if _can_keep_rank(eff_rank):
+                            new_block_items.append(bi)
+                            if bi.get("id") is not None:
+                                allowed_item_ids.add(bi.get("id"))
+                    new_block["items"] = new_block_items
+
+                    new_subblocks = []
+                    for sb in (el.get("subblocks") or []):
+                        sb_rank = sb.get("importance_rank") or block_rank
+                        new_sb = copy.deepcopy(sb)
+                        new_sb_items = []
+                        for sbi in (sb.get("items") or []):
+                            eff_rank = sbi.get("importance_rank") or sb_rank or item_rank_map.get(sbi.get("id"), 3)
+                            if _can_keep_rank(eff_rank):
+                                new_sb_items.append(sbi)
+                                if sbi.get("id") is not None:
+                                    allowed_item_ids.add(sbi.get("id"))
+                        if new_sb_items:
+                            new_sb["items"] = new_sb_items
+                            new_subblocks.append(new_sb)
+                    new_block["subblocks"] = new_subblocks
+
+                    if new_block_items or new_subblocks:
+                        if pending_headers:
+                            truncated_flow.extend(pending_headers)
+                            pending_headers = []
+                        truncated_flow.append(new_block)
+                elif el_type == "item":
+                    eff_rank = el.get("importance_rank") or item_rank_map.get(el.get("id"), 3)
+                    if _can_keep_rank(eff_rank):
+                        if pending_headers:
+                            truncated_flow.extend(pending_headers)
+                            pending_headers = []
+                        truncated_flow.append(el)
+                        if el.get("id") is not None:
+                            allowed_item_ids.add(el.get("id"))
+                else:
+                    # Section or text header: hold until a child block/item in this section is kept
+                    if el_type == "section":
+                        pending_headers = [el]
+                    else:
+                        pending_headers.append(el)
+
+            sd_copy["flow"] = truncated_flow
+            response_section_descriptions = sd_copy
+            response_items = [it for it in merged_items if it.id in allowed_item_ids]
+        else:
+            response_section_descriptions = sd_copy
+            kept_items = []
+            for it in merged_items:
+                if _can_keep_rank(getattr(it, "importance_rank", None) or 3):
+                    kept_items.append(it)
+            response_items = kept_items
+
     return ReadingListDetailsResponse(
         id=reading_list.id,
         creator_id=reading_list.creator_id,
@@ -800,9 +895,9 @@ def get_list_details(
         average_rating=round(avg_rating, 1) if avg_rating is not None else None,
         total_ratings=total_ratings,
         already_consumed_unmarked_count=already_consumed_unmarked_count,
-        section_descriptions=reading_list.section_descriptions,
+        section_descriptions=response_section_descriptions,
         section_importances=reading_list.section_importances,
-        items=merged_items
+        items=response_items
     )
 
 # 4. Update reading list

@@ -301,11 +301,7 @@ function AppContent() {
               />
               <Route
                 path="/guide/:id"
-                element={
-                  <RouteGuard>
-                    <ViewGuide />
-                  </RouteGuard>
-                }
+                element={<ViewGuide />}
               />
               <Route
                 path="/social"

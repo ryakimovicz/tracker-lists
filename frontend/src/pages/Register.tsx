@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
 import { apiClient } from '../api/client';
@@ -12,12 +12,15 @@ export const Register: React.FC = () => {
   const { login, isAuthenticated } = useAuth();
   const { language, t } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawNext = searchParams.get('next') || '';
+  const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/';
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/');
+      navigate(safeNext, { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate, safeNext]);
 
   const [googleBtnWidth, setGoogleBtnWidth] = useState<string>('360');
 
@@ -72,7 +75,7 @@ export const Register: React.FC = () => {
 
       const { access_token } = response.data;
       await login(access_token);
-      navigate('/');
+      navigate(safeNext);
     } catch (err: any) {
       console.error('Google register error:', err);
       setErrorMsg(err.response?.data?.detail || t('errRegistrationFailed'));
@@ -92,7 +95,7 @@ export const Register: React.FC = () => {
       const { access_token } = response.data;
       setShowGoogleModal(false);
       await login(access_token);
-      navigate('/');
+      navigate(safeNext);
     } catch (err: any) {
       const detail = err.response?.data?.detail;
       if (detail === 'Username already registered') {

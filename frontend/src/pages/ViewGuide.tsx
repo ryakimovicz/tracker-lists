@@ -42,6 +42,8 @@ import {
 import { ItemDetailsModal, RootReviewEditor } from '../components/ItemDetailsModal';
 import { ReplaceSavedGuideModal } from '../components/ReplaceSavedGuideModal';
 import { ReportModal } from '../components/ReportModal';
+import { ShareGuideModal } from '../components/ShareGuideModal';
+import { useAuth } from '../context/AuthContext';
 import { ProModal } from '../components/ProModal';
 import { AdBanner } from '../components/AdBanner';
 import { resolveResponsivePosition } from '../utils/artworkPosition';
@@ -293,8 +295,48 @@ export const ViewGuide: React.FC = () => {
     }
   };
 
+  const { isAuthenticated } = useAuth();
+  const [showShareModal, setShowShareModal] = useState(false);
+
+  const handleShareGuideClick = async () => {
+    if (!guide) return;
+    const isMobileDevice =
+      typeof navigator !== 'undefined' &&
+      (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches));
+
+    if (isMobileDevice && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      const displayTitle = tGuide(guide.title);
+      const countPart =
+        typeof guide.total_count === 'number' && guide.total_count > 0
+          ? language === 'es'
+            ? ` (${guide.total_count} obras)`
+            : ` (${guide.total_count} works)`
+          : '';
+      const shareText =
+        language === 'es'
+          ? `Mira esta guía en Pathd: «${displayTitle}»${countPart} — descubre el orden ideal y lleva tu seguimiento paso a paso 👇`
+          : `Check out this guide on Pathd: "${displayTitle}"${countPart} — discover the ideal order and track your progress step by step 👇`;
+      try {
+        await navigator.share({
+          title: `${displayTitle} · Pathd`,
+          text: shareText,
+          url: `${window.location.origin}/guide/${guide.id}`
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    setShowShareModal(true);
+  };
+
   const handleToggleSaveGuide = async (replaceLast = false) => {
     if (!guide || isTogglingSave) return;
+    if (!isAuthenticated) {
+      navigate(`/register?next=${encodeURIComponent(`/guide/${guide.id}`)}`);
+      return;
+    }
     setIsTogglingSave(true);
     setErrorMsg('');
     try {
@@ -788,21 +830,39 @@ export const ViewGuide: React.FC = () => {
     fetchListDetails();
     fetchComments();
 
-    // Fetch user profile and library
-    apiClient.get('/users/me')
-      .then(res => {
-        setCurrentUser(res.data);
-        fetchGuideReviews(res.data?.id);
-      })
-      .catch(e => {
-        console.error(e);
-        fetchGuideReviews();
-      });
+    // Fetch user profile and library only when authenticated
+    if (isAuthenticated) {
+      apiClient.get('/users/me')
+        .then(res => {
+          setCurrentUser(res.data);
+          fetchGuideReviews(res.data?.id);
+        })
+        .catch(e => {
+          console.error(e);
+          fetchGuideReviews();
+        });
 
-    apiClient.get('/library/')
-      .then(res => setLibraryItems(res.data || []))
-      .catch(() => {});
-  }, [id]);
+      apiClient.get('/library/')
+        .then(res => setLibraryItems(res.data || []))
+        .catch(() => {});
+    } else {
+      setCurrentUser(null);
+      setLibraryItems([]);
+      fetchGuideReviews();
+    }
+  }, [id, isAuthenticated]);
+
+  useEffect(() => {
+    if (guide?.title) {
+      const displayTitle = isGuideTranslated && translatedGuideMap[guide.title]
+        ? translatedGuideMap[guide.title]
+        : guide.title;
+      document.title = `${displayTitle} · Pathd`;
+    }
+    return () => {
+      document.title = 'Pathd';
+    };
+  }, [guide?.title, isGuideTranslated, translatedGuideMap]);
 
   useEffect(() => {
     const currentFlow = guide?.section_descriptions?.flow;
@@ -1261,7 +1321,7 @@ export const ViewGuide: React.FC = () => {
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
             <h1 className="view-guide-title" style={{ margin: 0, fontWeight: 800 }}>{tGuide(guide.title)}</h1>
-            {currentUser && (() => {
+            {(() => {
               const sampleText = [
                 guide.title,
                 guide.description,
@@ -1473,20 +1533,33 @@ export const ViewGuide: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => {}}
-              title={language === 'es' ? 'Compartir' : 'Share'}
+              onClick={handleShareGuideClick}
+              title={language === 'es' ? 'Compartir guía' : 'Share guide'}
+              aria-label={language === 'es' ? 'Compartir guía' : 'Share guide'}
               style={{
                 background: 'var(--bg-secondary)',
                 border: '1px solid var(--border-color)',
                 color: 'var(--text-secondary)',
                 width: '42px',
                 height: '42px',
+                minWidth: '42px',
                 borderRadius: '50%',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
-                transition: 'all 0.2s ease'
+                transition: 'all 0.2s ease',
+                flexShrink: 0
+              }}
+              onMouseEnter={(e) => {
+                (e.currentTarget as HTMLElement).style.color = 'var(--accent-primary)';
+                (e.currentTarget as HTMLElement).style.borderColor = 'var(--accent-primary)';
+                (e.currentTarget as HTMLElement).style.background = 'color-mix(in srgb, var(--accent-primary) 12%, transparent)';
+              }}
+              onMouseLeave={(e) => {
+                (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)';
+                (e.currentTarget as HTMLElement).style.borderColor = 'var(--border-color)';
+                (e.currentTarget as HTMLElement).style.background = 'var(--bg-secondary)';
               }}
             >
               <Share2 size={20} />
@@ -1870,7 +1943,23 @@ export const ViewGuide: React.FC = () => {
           );
         })()}
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem', marginTop: '0.5rem' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '2rem',
+            marginTop: '0.5rem',
+            ...(!isAuthenticated
+              ? {
+                  maxHeight: '920px',
+                  overflow: 'hidden',
+                  position: 'relative',
+                  pointerEvents: 'none',
+                  userSelect: 'none'
+                }
+              : {})
+          }}
+        >
           {(() => {
             if (docFlowList.length === 0) {
               return (
@@ -2426,7 +2515,86 @@ export const ViewGuide: React.FC = () => {
               return null;
             });
           })()}
+          {!isAuthenticated && (
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: '200px',
+                background: 'linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--bg-primary) 88%, transparent) 60%, var(--bg-primary) 100%)',
+                pointerEvents: 'none'
+              }}
+            />
+          )}
         </div>
+        {!isAuthenticated && (
+          <div
+            className="glass-card"
+            style={{
+              marginTop: '-1rem',
+              position: 'relative',
+              zIndex: 2,
+              padding: '1.75rem 1.5rem',
+              borderRadius: '16px',
+              border: '1.5px solid color-mix(in srgb, var(--accent-primary) 45%, var(--border-color))',
+              background: 'linear-gradient(155deg, color-mix(in srgb, var(--accent-primary) 12%, var(--bg-secondary)) 0%, var(--bg-secondary) 70%)',
+              textAlign: 'center',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.8rem'
+            }}
+          >
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.25rem 0.7rem',
+                borderRadius: '999px',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                background: 'color-mix(in srgb, var(--accent-primary) 18%, transparent)',
+                color: 'var(--accent-primary)'
+              }}
+            >
+              <BookOpen size={13} />
+              {language === 'es'
+                ? `Vista previa · ${guide.total_count} obras en esta guía`
+                : `Preview · ${guide.total_count} works in this guide`}
+            </div>
+            <h3 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+              {language === 'es'
+                ? 'Crea tu cuenta gratis para ver la guía completa'
+                : 'Create your free account to unlock the full guide'}
+            </h3>
+            <p style={{ margin: 0, maxWidth: '480px', fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              {language === 'es'
+                ? 'Explora todas las obras en orden, marca tu progreso paso a paso, guarda guías en tu Inicio y descubre reseñas de la comunidad.'
+                : 'Explore every title in order, track your progress step by step, follow guides on your Home screen, and join the community.'}
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', justifyContent: 'center', marginTop: '0.35rem' }}>
+              <button
+                type="button"
+                onClick={() => navigate(`/register?next=${encodeURIComponent(`/guide/${guide.id}`)}`)}
+                className="btn-primary"
+                style={{ padding: '0.7rem 1.45rem', fontSize: '0.92rem', fontWeight: 700 }}
+              >
+                {language === 'es' ? 'Crear cuenta gratis' : 'Create free account'}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(`/login?next=${encodeURIComponent(`/guide/${guide.id}`)}`)}
+                className="btn-secondary"
+                style={{ padding: '0.7rem 1.25rem', fontSize: '0.9rem', fontWeight: 600 }}
+              >
+                {language === 'es' ? 'Ya tengo cuenta · Iniciar sesión' : 'Sign in'}
+              </button>
+            </div>
+          </div>
+        )}
         </>
         ) : communityTab === 'reviews' ? (
           guideReviews.length === 0 ? (
@@ -3360,6 +3528,25 @@ export const ViewGuide: React.FC = () => {
             : reportTarget?.type === 'guide'
               ? (language === 'es' ? 'guía' : 'guide')
               : (language === 'es' ? 'comentario' : 'comment')
+        }
+      />
+      {/* Share Guide Modal */}
+      <ShareGuideModal
+        isOpen={showShareModal}
+        onClose={() => setShowShareModal(false)}
+        guide={
+          guide
+            ? {
+                id: guide.id,
+                title: tGuide(guide.title),
+                description: guide.description ? tGuide(guide.description) : null,
+                creatorUsername: guide.creator_username,
+                itemsCount: guide.total_count,
+                averageRating: guide.average_rating,
+                bannerUrl: canShowGuideImages ? guide.section_descriptions?.banner_url : null,
+                coverUrl: guide.items?.find((it: any) => it.image_url)?.image_url || null
+              }
+            : null
         }
       />
     </div>
