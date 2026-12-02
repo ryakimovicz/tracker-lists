@@ -3645,8 +3645,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
               apiClient.delete(`/library/${li.id}`).catch(() => {});
             });
 
-            if (isComicIssueInit) {
-              return; // Comic issues are tracked as items in volume lists, not standalone library items
+            if (isComicIssueInit || isActualEpisode) {
+              return; // Comic issues and episodes are tracked in parent lists, not standalone library items
             }
 
             const cleanIncomingId = String(incomingItem.external_id || '').replace('cv_issue_', '').replace('cv_', '');
