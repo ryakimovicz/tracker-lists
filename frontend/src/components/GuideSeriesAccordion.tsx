@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, ChevronDown, ChevronRight, Check, EyeOff, RotateCcw, Tv } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Check, EyeOff, RotateCcw, SkipForward, Tv } from 'lucide-react';
 import { apiClient } from '../api/client';
 import {
   fetchGuideSeriesEpisodes,
@@ -44,6 +44,18 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
   const [loadError, setLoadError] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
   const [episodeProgress, setEpisodeProgress] = useState<Record<string, boolean>>({});
+  const [skippedEpisodes, setSkippedEpisodes] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem('pathd_guide_skipped_eps_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return {};
+  });
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const config: GuideEpisodeConfig = useMemo(
@@ -202,7 +214,35 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     });
   };
 
+  const persistSkippedEpisodes = (nextMap: Record<string, boolean>) => {
+    try {
+      localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(nextMap));
+    } catch {
+      // ignore
+    }
+  };
+
   // Viewer handlers
+  const handleToggleEpisodesSkip = async (eps: GuideEpisode[], targetSkipped: boolean, key: string) => {
+    if (!isAuthenticated || eps.length === 0) return;
+    const extIds = eps.map((e) => e.external_id);
+    const nextSkipped: Record<string, boolean> = { ...skippedEpisodes };
+    extIds.forEach((id) => {
+      if (targetSkipped) nextSkipped[id] = true;
+      else delete nextSkipped[id];
+    });
+    setSkippedEpisodes(nextSkipped);
+    persistSkippedEpisodes(nextSkipped);
+
+    // If skipping episodes that were completed, also unmark them as completed
+    if (targetSkipped) {
+      const completedToUnmark = eps.filter((ep) => Boolean(episodeProgress[ep.external_id]));
+      if (completedToUnmark.length > 0) {
+        await handleToggleEpisodesProgress(completedToUnmark, false, key);
+      }
+    }
+  };
+
   const handleToggleEpisodesProgress = async (eps: GuideEpisode[], targetCompleted: boolean, key: string) => {
     if (!isAuthenticated || eps.length === 0) return;
     const extIds = eps.map((e) => e.external_id);
@@ -211,6 +251,23 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
       optimisticNext[id] = targetCompleted;
     });
     setEpisodeProgress(optimisticNext);
+
+    // Marking as completed clears skipped state for those episodes
+    if (targetCompleted) {
+      const nextSkipped: Record<string, boolean> = { ...skippedEpisodes };
+      let changed = false;
+      extIds.forEach((id) => {
+        if (nextSkipped[id]) {
+          delete nextSkipped[id];
+          changed = true;
+        }
+      });
+      if (changed) {
+        setSkippedEpisodes(nextSkipped);
+        persistSkippedEpisodes(nextSkipped);
+      }
+    }
+
     setBusyKey(key);
 
     try {
@@ -266,7 +323,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
       style={{
         marginTop: '0.2rem',
         paddingTop: '0.4rem',
-        borderTop: '1px solid rgba(148, 163, 184, 0.14)',
+        borderTop: '1px solid var(--border-color)',
         display: 'flex',
         flexDirection: 'column',
         gap: '0.45rem',
@@ -417,18 +474,22 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                   : 0;
               const isSeasonAllCompleted =
                 mode === 'viewer' && episodes.length > 0 && seasonCompletedCount === episodes.length;
+              const isSeasonAllSkipped =
+                mode === 'viewer' &&
+                episodes.length > 0 &&
+                episodes.every((ep) => Boolean(skippedEpisodes[ep.external_id]));
 
               return (
                 <div
                   key={seasonNumber}
                   className="guide-series-season-group"
                   style={{
-                    borderLeft: isSingleDirectSeason ? 'none' : '2px solid rgba(148, 163, 184, 0.2)',
+                    borderLeft: isSingleDirectSeason ? 'none' : '2px solid var(--border-color)',
                     paddingLeft: isSingleDirectSeason ? 0 : '0.6rem',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '0.3rem',
-                    opacity: isSeasonExcluded ? 0.5 : 1,
+                    opacity: isSeasonExcluded ? 0.5 : (isSeasonAllSkipped ? 0.65 : 1),
                   }}
                 >
                   {isSingleDirectSeason && mode === 'viewer' && isAuthenticated && episodes.length > 1 && (
@@ -438,9 +499,10 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: '0.5rem',
-                        padding: '0.35rem 0.55rem',
+                        padding: '0.38rem 0.6rem',
                         borderRadius: '7px',
-                        background: 'rgba(148, 163, 184, 0.06)',
+                        background: 'var(--bg-primary)',
+                        border: '1px solid var(--border-color)',
                       }}
                     >
                       <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
@@ -449,35 +511,71 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                           ? (language === 'es' ? 'números' : 'issues')
                           : (language === 'es' ? 'episodios' : 'episodes')}
                       </span>
-                      <button
-                        type="button"
-                        disabled={busyKey === `season-${seasonNumber}`}
-                        onClick={() =>
-                          handleToggleEpisodesProgress(episodes, !isSeasonAllCompleted, `season-${seasonNumber}`)
-                        }
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.35rem',
-                          padding: '0.26rem 0.65rem',
-                          borderRadius: '7px',
-                          border: isSeasonAllCompleted
-                            ? '1px solid rgba(16, 185, 129, 0.45)'
-                            : '1px solid var(--border-color)',
-                          background: isSeasonAllCompleted
-                            ? 'rgba(16, 185, 129, 0.14)'
-                            : 'var(--bg-secondary)',
-                          color: isSeasonAllCompleted ? '#10b981' : 'var(--text-primary)',
-                          fontSize: '0.76rem',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <Check size={13} />
-                        {isSeasonAllCompleted
-                          ? (language === 'es' ? 'Desmarcar todos' : 'Unmark all')
-                          : (language === 'es' ? 'Marcar todos' : 'Mark all')}
-                      </button>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <button
+                          type="button"
+                          disabled={busyKey === `season-${seasonNumber}`}
+                          onClick={() =>
+                            handleToggleEpisodesSkip(episodes, !isSeasonAllSkipped, `season-${seasonNumber}`)
+                          }
+                          title={
+                            isSeasonAllSkipped
+                              ? (language === 'es' ? 'Dejar de saltear todos' : 'Unskip all')
+                              : (language === 'es' ? 'Saltear todos' : 'Skip all')
+                          }
+                          aria-label={
+                            isSeasonAllSkipped
+                              ? (language === 'es' ? 'Dejar de saltear todos' : 'Unskip all')
+                              : (language === 'es' ? 'Saltear todos' : 'Skip all')
+                          }
+                          style={{
+                            width: '26px',
+                            height: '26px',
+                            borderRadius: '50%',
+                            border: isSeasonAllSkipped
+                              ? '1.5px solid #94a3b8'
+                              : '1.5px solid var(--border-color)',
+                            background: isSeasonAllSkipped ? 'rgba(148, 163, 184, 0.24)' : 'transparent',
+                            color: isSeasonAllSkipped ? '#94a3b8' : 'var(--text-secondary)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            padding: 0,
+                          }}
+                        >
+                          <SkipForward size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyKey === `season-${seasonNumber}`}
+                          onClick={() =>
+                            handleToggleEpisodesProgress(episodes, !isSeasonAllCompleted, `season-${seasonNumber}`)
+                          }
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
+                            padding: '0.26rem 0.65rem',
+                            borderRadius: '7px',
+                            border: isSeasonAllCompleted
+                              ? '1px solid var(--accent-primary)'
+                              : '1px solid var(--border-color)',
+                            background: isSeasonAllCompleted
+                              ? 'var(--accent-primary)'
+                              : 'var(--bg-secondary)',
+                            color: isSeasonAllCompleted ? '#ffffff' : 'var(--text-primary)',
+                            fontSize: '0.76rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <Check size={13} strokeWidth={3} />
+                          {isSeasonAllCompleted
+                            ? (language === 'es' ? 'Desmarcar todos' : 'Unmark all')
+                            : (language === 'es' ? 'Marcar todos' : 'Mark all')}
+                        </button>
+                      </div>
                     </div>
                   )}
                   {!isSingleDirectSeason && (
@@ -490,7 +588,8 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                         gap: '0.5rem',
                         padding: '0.42rem 0.6rem',
                         borderRadius: '7px',
-                        background: 'rgba(148, 163, 184, 0.06)',
+                        background: 'var(--bg-primary)',
+                        border: '1px solid var(--border-color)',
                       }}
                     >
                       <button
@@ -560,48 +659,98 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                           </span>
                         </button>
                       ) : isAuthenticated ? (
-                        <button
-                          type="button"
-                          className="guide-series-season-check-btn"
-                          disabled={busyKey === `season-${seasonNumber}`}
-                          onClick={() =>
-                            handleToggleEpisodesProgress(
-                              episodes,
-                              !isSeasonAllCompleted,
-                              `season-${seasonNumber}`
-                            )
-                          }
-                          title={
-                            isSeasonAllCompleted
-                              ? language === 'es'
-                                ? 'Desmarcar temporada'
-                                : 'Unmark season'
-                              : language === 'es'
-                              ? 'Marcar temporada completa'
-                              : 'Mark full season'
-                          }
-                          style={{
-                            width: '25px',
-                            height: '25px',
-                            borderRadius: '50%',
-                            border: isSeasonAllCompleted
-                              ? 'none'
-                              : '1.5px solid var(--border-color)',
-                            background: isSeasonAllCompleted
-                              ? 'var(--accent-primary)'
-                              : 'transparent',
-                            color: isSeasonAllCompleted
-                              ? 'var(--accent-text, #ffffff)'
-                              : 'var(--text-secondary)',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            cursor: 'pointer',
-                            flexShrink: 0,
-                          }}
-                        >
-                          <Check size={12} strokeWidth={3} />
-                        </button>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.38rem', flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            disabled={busyKey === `season-${seasonNumber}`}
+                            onClick={() =>
+                              handleToggleEpisodesSkip(
+                                episodes,
+                                !isSeasonAllSkipped,
+                                `season-${seasonNumber}`
+                              )
+                            }
+                            title={
+                              isSeasonAllSkipped
+                                ? language === 'es'
+                                  ? 'Dejar de saltear temporada'
+                                  : 'Unskip season'
+                                : language === 'es'
+                                ? 'Saltear temporada'
+                                : 'Skip season'
+                            }
+                            aria-label={
+                              isSeasonAllSkipped
+                                ? language === 'es'
+                                  ? 'Dejar de saltear temporada'
+                                  : 'Unskip season'
+                                : language === 'es'
+                                ? 'Saltear temporada'
+                                : 'Skip season'
+                            }
+                            style={{
+                              width: '24px',
+                              height: '24px',
+                              borderRadius: '50%',
+                              border: isSeasonAllSkipped
+                                ? '1.5px solid #94a3b8'
+                                : '1.5px solid var(--border-color)',
+                              background: isSeasonAllSkipped
+                                ? 'rgba(148, 163, 184, 0.24)'
+                                : 'transparent',
+                              color: isSeasonAllSkipped ? '#94a3b8' : 'var(--text-secondary)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                              padding: 0,
+                              flexShrink: 0,
+                            }}
+                          >
+                            <SkipForward size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="guide-series-season-check-btn"
+                            disabled={busyKey === `season-${seasonNumber}`}
+                            onClick={() =>
+                              handleToggleEpisodesProgress(
+                                episodes,
+                                !isSeasonAllCompleted,
+                                `season-${seasonNumber}`
+                              )
+                            }
+                            title={
+                              isSeasonAllCompleted
+                                ? language === 'es'
+                                  ? 'Desmarcar temporada'
+                                  : 'Unmark season'
+                                : language === 'es'
+                                ? 'Marcar temporada completa'
+                                : 'Mark full season'
+                            }
+                            style={{
+                              width: '24px',
+                              height: '24px',
+                              borderRadius: '50%',
+                              border: `2px solid ${isSeasonAllCompleted ? 'var(--accent-primary)' : 'var(--text-secondary)'}`,
+                              background: isSeasonAllCompleted
+                                ? 'var(--accent-primary)'
+                                : 'transparent',
+                              color: isSeasonAllCompleted
+                                ? '#fff'
+                                : 'var(--text-secondary)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                              padding: 0,
+                              flexShrink: 0,
+                            }}
+                          >
+                            <Check size={13} strokeWidth={3} />
+                          </button>
+                        </div>
                       ) : null}
                     </div>
                   )}
@@ -621,6 +770,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                       {episodes.map((ep) => {
                         const isEpExcluded = mode === 'editor' && excludedEpSet.has(ep.external_id);
                         const isEpDone = mode === 'viewer' && Boolean(episodeProgress[ep.external_id]);
+                        const isEpSkipped = mode === 'viewer' && Boolean(skippedEpisodes[ep.external_id]);
                         const isSpecial = isSignificantSpecialGuideEpisode(ep);
                         const isExtra = isExtraGuideEpisode(ep);
                         const code = formatEpisodeCode(ep, language);
@@ -636,9 +786,9 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                               gap: '0.55rem',
                               padding: '0.45rem 0.6rem',
                               borderRadius: '7px',
-                              background: 'rgba(15, 23, 42, 0.25)',
-                              border: '1px solid rgba(148, 163, 184, 0.1)',
-                              opacity: isEpExcluded ? 0.45 : 1,
+                              background: 'var(--bg-primary)',
+                              border: '1px solid var(--border-color)',
+                              opacity: isEpExcluded ? 0.45 : (isEpSkipped ? 0.6 : 1),
                             }}
                           >
                             <div
@@ -739,44 +889,84 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                                 {isEpExcluded ? <RotateCcw size={16} /> : <EyeOff size={16} />}
                               </button>
                             ) : isAuthenticated ? (
-                              <button
-                                type="button"
-                                className="guide-series-episode-check-btn"
-                                disabled={busyKey === ep.external_id}
-                                onClick={() =>
-                                  handleToggleEpisodesProgress([ep], !isEpDone, ep.external_id)
-                                }
-                                title={
-                                  isEpDone
-                                    ? language === 'es'
-                                      ? 'Desmarcar episodio'
-                                      : 'Unmark episode'
-                                    : language === 'es'
-                                    ? 'Marcar episodio como visto'
-                                    : 'Mark episode as watched'
-                                }
-                                style={{
-                                  width: '24px',
-                                  height: '24px',
-                                  borderRadius: '50%',
-                                  border: isEpDone
-                                    ? 'none'
-                                    : '1.5px solid var(--border-color)',
-                                  background: isEpDone
-                                    ? 'var(--accent-primary)'
-                                    : 'transparent',
-                                  color: isEpDone
-                                    ? 'var(--accent-text, #ffffff)'
-                                    : 'var(--text-secondary)',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  cursor: 'pointer',
-                                  flexShrink: 0,
-                                }}
-                              >
-                                <Check size={11} strokeWidth={3} />
-                              </button>
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                                <button
+                                  type="button"
+                                  disabled={busyKey === ep.external_id}
+                                  onClick={() =>
+                                    handleToggleEpisodesSkip([ep], !isEpSkipped, ep.external_id)
+                                  }
+                                  title={
+                                    isEpSkipped
+                                      ? (language === 'es' ? 'Dejar de saltear' : 'Unskip')
+                                      : (isComicVolume
+                                          ? (language === 'es' ? 'Saltear número' : 'Skip issue')
+                                          : (language === 'es' ? 'Saltear episodio' : 'Skip episode'))
+                                  }
+                                  aria-label={
+                                    isEpSkipped
+                                      ? (language === 'es' ? 'Dejar de saltear' : 'Unskip')
+                                      : (isComicVolume
+                                          ? (language === 'es' ? 'Saltear número' : 'Skip issue')
+                                          : (language === 'es' ? 'Saltear episodio' : 'Skip episode'))
+                                  }
+                                  style={{
+                                    width: '22px',
+                                    height: '22px',
+                                    borderRadius: '50%',
+                                    border: isEpSkipped
+                                      ? '1.5px solid #94a3b8'
+                                      : '1.5px solid var(--border-color)',
+                                    background: isEpSkipped
+                                      ? 'rgba(148, 163, 184, 0.24)'
+                                      : 'transparent',
+                                    color: isEpSkipped ? '#94a3b8' : 'var(--text-secondary)',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer',
+                                    padding: 0,
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  <SkipForward size={11} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="guide-series-episode-check-btn"
+                                  disabled={busyKey === ep.external_id}
+                                  onClick={() =>
+                                    handleToggleEpisodesProgress([ep], !isEpDone, ep.external_id)
+                                  }
+                                  title={
+                                    isEpDone
+                                      ? (isComicVolume
+                                          ? (language === 'es' ? 'Desmarcar número' : 'Unmark issue')
+                                          : (language === 'es' ? 'Desmarcar episodio' : 'Unmark episode'))
+                                      : (isComicVolume
+                                          ? (language === 'es' ? 'Marcar número como leído' : 'Mark issue as read')
+                                          : (language === 'es' ? 'Marcar episodio como visto' : 'Mark episode as watched'))
+                                  }
+                                  style={{
+                                    width: '22px',
+                                    height: '22px',
+                                    borderRadius: '50%',
+                                    border: `2px solid ${isEpDone ? 'var(--accent-primary)' : 'var(--text-secondary)'}`,
+                                    background: isEpDone
+                                      ? 'var(--accent-primary)'
+                                      : 'transparent',
+                                    color: isEpDone ? '#fff' : 'var(--text-secondary)',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer',
+                                    padding: 0,
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  <Check size={12} strokeWidth={3} />
+                                </button>
+                              </div>
                             ) : null}
                           </div>
                         );

@@ -1107,7 +1107,7 @@ export const ViewGuide: React.FC = () => {
         flexShrink: 0,
         border: `2px solid ${isCompleted ? 'var(--accent-primary)' : 'var(--text-secondary)'}`,
         background: isCompleted ? 'var(--accent-primary)' : 'transparent',
-        color: isCompleted ? '#fff' : 'transparent',
+        color: isCompleted ? '#fff' : 'var(--text-secondary)',
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
