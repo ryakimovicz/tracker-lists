@@ -51,7 +51,8 @@ export const ShareGuideModal: React.FC<ShareGuideModalProps> = ({
     if (!pushedHistoryRef.current) {
       window.history.pushState(
         { ...(window.history.state || {}), shareGuideModal: true },
-        ''
+        '',
+        window.location.href
       );
       pushedHistoryRef.current = true;
     }
