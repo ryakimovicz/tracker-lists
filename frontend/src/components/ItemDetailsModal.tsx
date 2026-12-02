@@ -1827,13 +1827,22 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       const sA = a.season_number || 1;
       const sB = b.season_number || 1;
       if (sA !== sB) return sA - sB;
-      const eA = a.episode_number ?? 0;
-      const eB = b.episode_number ?? 0;
-      if (eA !== eB) return eA - eB;
-      if (a.air_date && b.air_date) {
-        const dateA = new Date(a.air_date).getTime();
-        const dateB = new Date(b.air_date).getTime();
-        if (dateA !== dateB) return dateA - dateB;
+      const hasNumA = a.episode_number != null;
+      const hasNumB = b.episode_number != null;
+      if (hasNumA && hasNumB && a.episode_number !== b.episode_number) {
+        return a.episode_number - b.episode_number;
+      }
+      const rawDateA = a.airstamp || a.air_date;
+      const rawDateB = b.airstamp || b.air_date;
+      if (rawDateA && rawDateB) {
+        const dateA = new Date(rawDateA).getTime();
+        const dateB = new Date(rawDateB).getTime();
+        if (!Number.isNaN(dateA) && !Number.isNaN(dateB) && dateA !== dateB) {
+          return dateA - dateB;
+        }
+      }
+      if (hasNumA !== hasNumB) {
+        return hasNumA ? -1 : 1;
       }
       return (a.id || 0) - (b.id || 0);
     });
@@ -6419,6 +6428,17 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       const tracked = await ensureTracked(isComic ? 'reading' : 'watching');
       if (!tracked) return;
       effectiveListId = typeof tracked === 'number' ? tracked : tracked.tracking_list_id;
+      if (!effectiveListId && typeof tracked === 'object' && tracked?.id) {
+        try {
+          const trackRes = await apiClient.post(`/library/${tracked.id}/ensure-tracking`);
+          if (trackRes.data?.tracking_list_id) {
+            effectiveListId = trackRes.data.tracking_list_id;
+          }
+        } catch (tErr) {
+          console.error("Failed to ensure tracking list for bulk toggle", tErr);
+        }
+      }
+      if (!effectiveListId) return;
     }
 
     try {

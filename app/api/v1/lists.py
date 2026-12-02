@@ -2152,7 +2152,10 @@ def import_tv_items(
         for ep in episodes:
             ep_num = ep.get("episode_number")
             ep_name = ep.get("name") or "Untitled Episode"
-            title = f"{series_name} - S{import_req.season_number:02d}E{ep_num:02d} - {ep_name}"
+            if ep_num is None or ep.get("is_extra") or ep.get("is_significant_special"):
+                title = f"{series_name} - [Especial] - {ep_name}"
+            else:
+                title = f"{series_name} - S{int(import_req.season_number):02d}E{int(ep_num):02d} - {ep_name}"
             
             still = ep.get("still_path")
             image_url = still if still else None
@@ -3883,14 +3886,25 @@ def bulk_toggle_episodes(
                 continue
             seen_ext_ids.add(ext_id)
 
-            season_num = ep.get('season_number', 1)
-            ep_num = ep.get('episode_number', 1)
+            raw_season_num = ep.get('season_number')
+            season_num = int(raw_season_num) if raw_season_num is not None else 1
+            raw_ep_num = ep.get('episode_number')
+            ep_num = int(raw_ep_num) if raw_ep_num is not None else None
+            if media_item_type != ItemTypeEnum.COMIC:
+                sec_name = f"Season {season_num}" if season_num > 0 else "Specials"
 
             item = list_items_by_ext.get(ext_id)
             if not item:
                 item_count += 1
                 img_url_val = ep.get('still_path') or ep.get('image_url')
-                item_title_val = ep.get('title') or (f"{series_title} {ep.get('name', 'Untitled')}" if media_item_type == ItemTypeEnum.COMIC else f"{series_title} - S{season_num:02d}E{ep_num:02d} - {ep.get('name', 'Untitled')}")
+                ep_name_val = ep.get('name') or 'Untitled'
+                if media_item_type == ItemTypeEnum.COMIC:
+                    default_title = f"{series_title} {ep_name_val}"
+                elif ep_num is None or ep.get('is_extra') or ep.get('is_significant_special'):
+                    default_title = f"{series_title} - [Especial] - {ep_name_val}"
+                else:
+                    default_title = f"{series_title} - S{season_num:02d}E{ep_num:02d} - {ep_name_val}"
+                item_title_val = ep.get('title') or default_title
                 item = ListItem(
                     list_id=list_id,
                     order_index=item_count,
