@@ -4596,13 +4596,12 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       setShowProgressPickerModal(true);
     }
     if (typeof window !== 'undefined') {
-      const currentUrl = new URL(window.location.href);
-      currentUrl.searchParams.set('modal', modalName);
-      if (modalName === 'progress_picker' && pickerType) {
-        currentUrl.searchParams.set('picker', pickerType);
-      }
-      const newRelative = currentUrl.pathname + (currentUrl.search || '') + (currentUrl.hash || '');
-      window.history.pushState(window.history.state, '', newRelative);
+      const nextState = {
+        ...(window.history.state || {}),
+        itemSubModal: modalName,
+        ...(modalName === 'progress_picker' && pickerType ? { itemSubModalPicker: pickerType } : {})
+      };
+      window.history.pushState(nextState, '', window.location.href);
     }
   };
 
@@ -4612,17 +4611,15 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     setShowRemoveShelfModal(false);
     setShowProgressPickerModal(false);
     if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const m = params.get('modal');
+      const m = window.history.state?.itemSubModal;
       if (m && ['reconsume', 'report', 'remove_shelf', 'progress_picker'].includes(m)) {
         if (useBack) {
           window.history.back();
         } else {
-          const currentUrl = new URL(window.location.href);
-          currentUrl.searchParams.delete('modal');
-          currentUrl.searchParams.delete('picker');
-          const newRelative = currentUrl.pathname + (currentUrl.search || '') + (currentUrl.hash || '');
-          window.history.replaceState(window.history.state, '', newRelative);
+          const nextState = { ...(window.history.state || {}) };
+          delete nextState.itemSubModal;
+          delete nextState.itemSubModalPicker;
+          window.history.replaceState(nextState, '', window.location.href);
         }
       }
     }
@@ -4634,24 +4631,24 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       const params = new URLSearchParams(window.location.search);
       const warningParam = params.get('warning');
       const tabParam = params.get('tab');
-      const modalParam = params.get('modal');
       const deleteCommentParam = params.get('delete_comment');
+      const subModalState = window.history.state?.itemSubModal;
 
       // Sync delete comment confirmation
       setDeleteCommentId(deleteCommentParam ? Number(deleteCommentParam) : null);
 
-      // Sync submodals
-      setShowReconsumedModal(modalParam === 'reconsume');
-      setShowReportMediaModal(modalParam === 'report');
-      setShowRemoveShelfModal(modalParam === 'remove_shelf');
-      setShowProgressPickerModal(modalParam === 'progress_picker');
-      if (modalParam === 'progress_picker') {
-        const pickerParam = params.get('picker') as 'time' | 'pages_read' | 'total_pages' | null;
-        if (pickerParam) setProgressPickerTarget(pickerParam);
+      // Sync submodals from history.state
+      setShowReconsumedModal(subModalState === 'reconsume');
+      setShowReportMediaModal(subModalState === 'report');
+      setShowRemoveShelfModal(subModalState === 'remove_shelf');
+      setShowProgressPickerModal(subModalState === 'progress_picker');
+      if (subModalState === 'progress_picker') {
+        const pickerState = window.history.state?.itemSubModalPicker as 'time' | 'pages_read' | 'total_pages' | undefined;
+        if (pickerState) setProgressPickerTarget(pickerState);
       }
 
       // If Klipy modal is active, let KlipyPicker handle its own popstate
-      if (modalParam === 'media') return;
+      if (window.history.state?.klipyMedia) return;
 
       if (warningParam === 'spoilers') {
         setShowCommentsSpoilerModal(true);

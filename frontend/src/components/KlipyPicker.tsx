@@ -430,39 +430,31 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
 
   const sessionPushedCountRef = useRef(0);
 
-  // Sync with URL query parameters: ?modal=media&media_tab=gifs|stickers|memes|clips&folder=favorites
+  // Sync with history.state (keeps URL clean while supporting mobile/browser back button)
   const updateKlipyUrlParams = useCallback((isOpenState: boolean, tab: 'gifs' | 'stickers' | 'memes' | 'clips', isFavs: boolean, usePush: boolean = false) => {
     if (typeof window === 'undefined') return;
-    const currentUrl = new URL(window.location.href);
+    const baseState = { ...(window.history.state || {}) };
     if (isOpenState) {
-      currentUrl.searchParams.set('modal', 'media');
-      if (tab === 'gifs') {
-        currentUrl.searchParams.delete('media_tab');
+      const nextState = {
+        ...baseState,
+        klipyMedia: true,
+        klipyTab: tab,
+        klipyFavs: isFavs
+      };
+      if (usePush) {
+        window.history.pushState(nextState, '', window.location.href);
       } else {
-        currentUrl.searchParams.set('media_tab', tab);
-      }
-      if (isFavs) {
-        currentUrl.searchParams.set('folder', 'favorites');
-      } else {
-        currentUrl.searchParams.delete('folder');
+        window.history.replaceState(nextState, '', window.location.href);
       }
     } else {
-      currentUrl.searchParams.delete('modal');
-      currentUrl.searchParams.delete('media_tab');
-      currentUrl.searchParams.delete('folder');
-    }
-    const newRelative = currentUrl.pathname + (currentUrl.search || '') + (currentUrl.hash || '');
-    const currentRelative = window.location.pathname + (window.location.search || '') + (window.location.hash || '');
-    if (newRelative !== currentRelative) {
-      if (usePush) {
-        window.history.pushState(window.history.state, '', newRelative);
-      } else {
-        window.history.replaceState(window.history.state, '', newRelative);
-      }
+      delete baseState.klipyMedia;
+      delete baseState.klipyTab;
+      delete baseState.klipyFavs;
+      window.history.replaceState(baseState, '', window.location.href);
     }
   }, []);
 
-  // Handle URL change or back button to close or restore modal state
+  // Handle back button to close or restore modal state
   useEffect(() => {
     if (!isOpen) {
       hasPushedModalHistoryRef.current = false;
@@ -470,32 +462,24 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
       return;
     }
 
-    // Determine the tab to use when opening fresh:
-    // Priority: URL param (if already in URL) -> saved last active tab -> initialTab
-    const params = new URLSearchParams(window.location.search);
-    const mediaTabParam = params.get('media_tab');
-    const folderParam = params.get('folder');
-
     let effectiveTab: 'gifs' | 'stickers' | 'memes' | 'clips' = initialTab;
     let savedTab: string | null = null;
     try {
       savedTab = localStorage.getItem('klipy_last_active_tab');
     } catch (e) {}
 
-    if (mediaTabParam && ['gifs', 'stickers', 'memes', 'clips'].includes(mediaTabParam)) {
-      effectiveTab = mediaTabParam as any;
-    } else if (savedTab && ['gifs', 'stickers', 'memes', 'clips'].includes(savedTab)) {
+    if (savedTab && ['gifs', 'stickers', 'memes', 'clips'].includes(savedTab)) {
       effectiveTab = savedTab as any;
     }
 
-    const effectiveFavs = folderParam === 'favorites';
+    const effectiveFavs = false;
 
     setActiveTab(effectiveTab);
     setViewFavorites(effectiveFavs);
     sessionPushedCountRef.current = 0;
 
-    // Push the initial history entry for opening the modal (if not already opened with modal=media)
-    const alreadyHadModal = params.get('modal') === 'media';
+    // Push the initial history entry for opening the modal
+    const alreadyHadModal = Boolean(window.history.state?.klipyMedia);
     if (!hasPushedModalHistoryRef.current) {
       hasPushedModalHistoryRef.current = true;
       updateKlipyUrlParams(true, effectiveTab, effectiveFavs, !alreadyHadModal);
@@ -503,22 +487,21 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
 
     const handlePopState = () => {
       // If user was navigating internally back within session
-      if (sessionPushedCountRef.current > 0) {
+      if (sessionPushedCountRef.current > 0 && window.history.state?.klipyMedia) {
         sessionPushedCountRef.current -= 1;
-        const p = new URLSearchParams(window.location.search);
-        const mt = p.get('media_tab');
+        const st = window.history.state || {};
+        const mt = st.klipyTab;
         let newTab: 'gifs' | 'stickers' | 'memes' | 'clips' = 'gifs';
         if (mt && ['gifs', 'stickers', 'memes', 'clips'].includes(mt)) {
           newTab = mt as any;
         }
         setActiveTab(newTab);
         try { localStorage.setItem('klipy_last_active_tab', newTab); } catch (e) {}
-        setViewFavorites(p.get('folder') === 'favorites');
+        setViewFavorites(Boolean(st.klipyFavs));
       } else {
         // We reached the initial route of THIS session! Close the modal immediately.
         isClosingViaBackRef.current = true;
-        // Clean URL params via replaceState so no media_tab is left behind on the host route
-        updateKlipyUrlParams(false, 'gifs', false, false);
+        sessionPushedCountRef.current = 0;
         onCloseRef.current();
       }
     };
@@ -529,25 +512,20 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
     };
   }, [isOpen, initialTab, updateKlipyUrlParams]);
 
-  // Clean URL when picker is closed
+  // Clean history when picker is closed
   useEffect(() => {
     if (!isOpen) {
       if (isClosingViaBackRef.current) {
-        // Popped by the back button that triggered closing, clean params and reset ref
         isClosingViaBackRef.current = false;
-        updateKlipyUrlParams(false, 'gifs', false, false);
       } else {
         // Closed via X, click outside, or item selection:
-        // Pop all history entries created during THIS session so we don't leave previous tabs in browser history!
-        const entriesToPop = sessionPushedCountRef.current + 1; // +1 for the modal opening entry
+        // Pop all history entries created during THIS session so we don't leave previous tabs in browser history
+        const entriesToPop = sessionPushedCountRef.current + 1;
         sessionPushedCountRef.current = 0;
 
         if (typeof window !== 'undefined') {
-          const p = new URLSearchParams(window.location.search);
-          if (p.get('modal') === 'media') {
+          if (window.history.state?.klipyMedia) {
             window.history.go(-entriesToPop);
-          } else {
-            updateKlipyUrlParams(false, 'gifs', false, false);
           }
         }
       }

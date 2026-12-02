@@ -36,8 +36,7 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
     setIsOpen(false);
     if (pushedHistoryRef.current) {
       pushedHistoryRef.current = false;
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('modal') === 'guide-color') {
+      if (window.history.state?.guideColorPicker) {
         window.history.back();
       }
     }
@@ -46,17 +45,14 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
   useEffect(() => {
     if (!isOpen) return;
 
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('modal') !== 'guide-color') {
-      params.set('modal', 'guide-color');
-      const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
-      window.history.pushState(window.history.state, '', nextUrl);
+    if (!pushedHistoryRef.current) {
+      const nextState = { ...(window.history.state || {}), guideColorPicker: true };
+      window.history.pushState(nextState, '', window.location.href);
       pushedHistoryRef.current = true;
     }
 
     const handlePopState = () => {
-      const currentParams = new URLSearchParams(window.location.search);
-      if (currentParams.get('modal') !== 'guide-color') {
+      if (!window.history.state?.guideColorPicker) {
         pushedHistoryRef.current = false;
         setIsOpen(false);
       }
