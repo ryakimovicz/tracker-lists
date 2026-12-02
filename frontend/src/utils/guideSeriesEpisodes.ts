@@ -215,5 +215,5 @@ export function formatEpisodeCode(ep: GuideEpisode, language: string): string {
   if (ep.season_number === 0) {
     return language === 'es' ? `Extra ${ep.episode_number}` : `Extra ${ep.episode_number}`;
   }
-  return language === 'es' ? `T${s}E${e}` : `S${s}E${e}`;
+  return language === 'es' ? `T${s} | E${e}` : `S${s} | E${e}`;
 }
