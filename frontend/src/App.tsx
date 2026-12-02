@@ -184,6 +184,13 @@ function AppContent() {
     };
   }, [appProfileTheme]);
 
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      '--main-content-margin-right',
+      `${isSuspended ? 0 : contentMarginRight}px`
+    );
+  }, [isSuspended, contentMarginRight]);
+
   return (
     <div 
       className="app-container"

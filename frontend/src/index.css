@@ -4855,6 +4855,12 @@ h1, h2, h3, h4, h5, h6 {
     z-index: 1200 !important;
   }
 
+  .pro-billing-toggle button {
+    padding: 0.6rem 0.75rem !important;
+    font-size: 0.86rem !important;
+    min-height: 40px;
+  }
+
   .pro-modal-card {
     position: relative !important;
     width: 100% !important;
@@ -5158,6 +5164,7 @@ h1, h2, h3, h4, h5, h6 {
   .pro-modal-overlay,
   .pro-color-picker-overlay {
     left: 250px !important;
+    padding-right: calc(1rem + var(--main-content-margin-right, 0px)) !important;
   }
 }
 

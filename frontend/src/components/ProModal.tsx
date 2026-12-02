@@ -454,7 +454,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
           };
 
           return (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', overflowY: 'auto', paddingRight: '0.15rem', marginBottom: '0.9rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', overflowY: 'auto', paddingTop: '0.65rem', paddingRight: '0.15rem', marginBottom: '0.9rem' }}>
               {/* 3 Segmented Tabs */}
               <div style={{
                 display: 'grid',
@@ -581,7 +581,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                     </p>
                   </div>
 
-                  <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.25rem' }}>
+                  <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.2rem' }}>
                     {selectedPlan === 'premium' ? (
                       <>
                         <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.2rem' }}>
@@ -597,48 +597,6 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                             {isEs ? '$29.99/año · Ahorras 37%' : '$29.99/yr · Save 37%'}
                           </span>
                         )}
-                        <div style={{
-                          display: 'inline-flex',
-                          background: 'var(--bg-secondary)',
-                          border: '1px solid var(--border-color)',
-                          borderRadius: '999px',
-                          padding: '0.14rem',
-                          gap: '0.14rem',
-                          marginTop: '0.1rem'
-                        }}>
-                          <button
-                            type="button"
-                            onClick={() => { setPremiumBilling('monthly'); setShowPlanChangeConfirm(false); }}
-                            style={{
-                              padding: '0.16rem 0.55rem',
-                              borderRadius: '999px',
-                              border: 'none',
-                              fontSize: '0.7rem',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              background: premiumBilling === 'monthly' ? premiumAccent : 'transparent',
-                              color: premiumBilling === 'monthly' ? premiumAccentText : 'var(--text-secondary)'
-                            }}
-                          >
-                            {isEs ? 'Mensual' : 'Monthly'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => { setPremiumBilling('annual'); setShowPlanChangeConfirm(false); }}
-                            style={{
-                              padding: '0.16rem 0.55rem',
-                              borderRadius: '999px',
-                              border: 'none',
-                              fontSize: '0.7rem',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              background: premiumBilling === 'annual' ? premiumAccent : 'transparent',
-                              color: premiumBilling === 'annual' ? premiumAccentText : 'var(--text-secondary)'
-                            }}
-                          >
-                            {isEs ? 'Anual -37%' : 'Annual -37%'}
-                          </button>
-                        </div>
                       </>
                     ) : (
                       <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.2rem' }}>
@@ -652,6 +610,58 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                     )}
                   </div>
                 </div>
+
+                {/* Full-width Monthly / Annual Segmented Switch for Premium */}
+                {selectedPlan === 'premium' && (
+                  <div
+                    className="pro-billing-toggle"
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      width: '100%',
+                      background: 'var(--bg-secondary)',
+                      border: '1px solid var(--border-color)',
+                      borderRadius: '11px',
+                      padding: '0.22rem',
+                      gap: '0.25rem'
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => { setPremiumBilling('monthly'); setShowPlanChangeConfirm(false); }}
+                      style={{
+                        padding: '0.42rem 0.6rem',
+                        borderRadius: '8px',
+                        border: 'none',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        background: premiumBilling === 'monthly' ? premiumAccent : 'transparent',
+                        color: premiumBilling === 'monthly' ? premiumAccentText : 'var(--text-secondary)',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      {isEs ? 'Mensual · $3.99' : 'Monthly · $3.99'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setPremiumBilling('annual'); setShowPlanChangeConfirm(false); }}
+                      style={{
+                        padding: '0.42rem 0.6rem',
+                        borderRadius: '8px',
+                        border: 'none',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        background: premiumBilling === 'annual' ? premiumAccent : 'transparent',
+                        color: premiumBilling === 'annual' ? premiumAccentText : 'var(--text-secondary)',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      {isEs ? 'Anual · -37%' : 'Annual · -37%'}
+                    </button>
+                  </div>
+                )}
 
                 {/* Contextual Upgrade Hint if user already has Streaming or Reading and views Premium */}
                 {hasLowerPack && selectedPlan === 'premium' && (
