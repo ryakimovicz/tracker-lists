@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '../context/LanguageContext';
 import {
@@ -24,6 +24,47 @@ export const Landing: React.FC = () => {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [guideShotTab, setGuideShotTab] = useState<'content' | 'header'>('content');
   const [zoomedShot, setZoomedShot] = useState<{ src: string; alt: string } | null>(null);
+  const pushedZoomHistoryRef = useRef<boolean>(false);
+
+  const openZoomedShot = (shot: { src: string; alt: string }) => {
+    setZoomedShot(shot);
+    if (typeof window !== 'undefined' && !pushedZoomHistoryRef.current) {
+      const nextState = { ...(window.history.state || {}), landingZoomedShot: true };
+      window.history.pushState(nextState, '', window.location.href);
+      pushedZoomHistoryRef.current = true;
+    }
+  };
+
+  const closeZoomedShot = () => {
+    setZoomedShot(null);
+    if (typeof window !== 'undefined' && pushedZoomHistoryRef.current) {
+      pushedZoomHistoryRef.current = false;
+      if (window.history.state?.landingZoomedShot) {
+        window.history.back();
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      if (!window.history.state?.landingZoomedShot) {
+        pushedZoomHistoryRef.current = false;
+        setZoomedShot(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && pushedZoomHistoryRef.current) {
+        closeZoomedShot();
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   const toggleFaq = (idx: number) => {
     setOpenFaq(prev => (prev === idx ? null : idx));
@@ -219,7 +260,7 @@ export const Landing: React.FC = () => {
         <div className="landing-device-stage has-mobile">
           <div
             className="landing-desktop-frame"
-            onClick={() => setZoomedShot({
+            onClick={() => openZoomedShot({
               src: '/landing/home-desktop.jpg',
               alt: isEs ? 'Vista principal de Pathd en escritorio' : 'Pathd Home view on desktop'
             })}
@@ -232,7 +273,7 @@ export const Landing: React.FC = () => {
           </div>
           <div
             className="landing-mobile-overlay"
-            onClick={() => setZoomedShot({
+            onClick={() => openZoomedShot({
               src: '/landing/home-mobile.jpg',
               alt: isEs ? 'Vista principal de Pathd en móvil' : 'Pathd Home view on mobile'
             })}
@@ -372,7 +413,7 @@ export const Landing: React.FC = () => {
           <div className="landing-showcase-media">
             <div
               className="landing-desktop-frame"
-              onClick={() => setZoomedShot({
+              onClick={() => openZoomedShot({
                 src: guideShotTab === 'content' ? '/landing/guide-content.jpg' : '/landing/guide-header.jpg',
                 alt: isEs ? 'Ejemplo de guía multi-categoría en Pathd' : 'Multi-category guide example in Pathd'
               })}
@@ -437,7 +478,7 @@ export const Landing: React.FC = () => {
             <div className="landing-device-stage has-mobile">
               <div
                 className="landing-desktop-frame"
-                onClick={() => setZoomedShot({
+                onClick={() => openZoomedShot({
                   src: '/landing/profile-desktop.jpg',
                   alt: isEs ? 'Perfil personalizado de Pathd en escritorio' : 'Customized Pathd profile on desktop'
                 })}
@@ -451,7 +492,7 @@ export const Landing: React.FC = () => {
               </div>
               <div
                 className="landing-mobile-overlay"
-                onClick={() => setZoomedShot({
+                onClick={() => openZoomedShot({
                   src: '/landing/profile-mobile.jpg',
                   alt: isEs ? 'Perfil personalizado de Pathd en móvil' : 'Customized Pathd profile on mobile'
                 })}
@@ -733,7 +774,7 @@ export const Landing: React.FC = () => {
 
       {zoomedShot && (
         <div
-          onClick={() => setZoomedShot(null)}
+          onClick={closeZoomedShot}
           style={{
             position: 'fixed',
             inset: 0,
@@ -749,7 +790,7 @@ export const Landing: React.FC = () => {
         >
           <button
             type="button"
-            onClick={() => setZoomedShot(null)}
+            onClick={closeZoomedShot}
             aria-label={isEs ? 'Cerrar vista previa' : 'Close preview'}
             style={{
               position: 'fixed',
