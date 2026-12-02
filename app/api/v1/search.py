@@ -1628,6 +1628,25 @@ def lookup_media_item(
             "item_type": type_clean
         }
 
+    # Preserve saved cover image / release_date from UserLibraryItem or ListItem if external detail lacked one
+    if not result_data.get("image_url"):
+        if existing and existing.image_url:
+            result_data["image_url"] = existing.image_url
+        else:
+            try:
+                from app.models.list_item import ListItem
+                saved_list_item = db.query(ListItem).filter(
+                    ListItem.external_id == ext_id_clean,
+                    ListItem.image_url.isnot(None),
+                    ListItem.image_url != ""
+                ).order_by(ListItem.id.desc()).first()
+                if saved_list_item and saved_list_item.image_url:
+                    result_data["image_url"] = saved_list_item.image_url
+            except Exception:
+                pass
+    if not result_data.get("release_date") and existing and existing.release_date:
+        result_data["release_date"] = existing.release_date
+
     # If current user has this item, attach their personal library fields
     if current_user and existing and existing.user_id == current_user.id:
         result_data["id"] = existing.id

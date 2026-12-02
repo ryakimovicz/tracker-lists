@@ -174,14 +174,27 @@ export const ItemRouteModal: React.FC<ItemRouteModalProps> = ({ onClose, onUpdat
             setRateLimitInfo({ category: limCat, resetAt: rst, reason: rsn });
           }
 
-          setItem((prev: any) => ({ ...(prev || {}), ...(res.data || {}) }));
+          const mergeFetchedItem = (prev: any, fetched: any) => {
+            const base = prev || {};
+            const next = fetched || {};
+            const merged: any = { ...base };
+            for (const [k, v] of Object.entries(next)) {
+              if (v !== null && v !== undefined && v !== '') {
+                merged[k] = v;
+              } else if (!(k in merged)) {
+                merged[k] = v;
+              }
+            }
+            return merged;
+          };
+
+          setItem((prev: any) => mergeFetchedItem(prev, res.data));
           setLoading(false);
           // Auto-redirect URL if external_id was resolved or upgraded (e.g. wiki_... -> trakt_...)
           if (res.data?.external_id && res.data.external_id !== id) {
             const currentItem = (location.state as any)?.item || item || {};
             const mergedItem = {
-              ...currentItem,
-              ...(res.data || {}),
+              ...mergeFetchedItem(currentItem, res.data),
               external_id: res.data.external_id,
               rating: currentItem.rating,
               status: currentItem.status,

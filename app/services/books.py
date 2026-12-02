@@ -649,18 +649,18 @@ class BookSearchService:
                     title = data.get("title") or "Untitled Book"
                     desc_raw = data.get("description")
                     desc = desc_raw.get("value") if isinstance(desc_raw, dict) else (desc_raw or "")
-                    covers = data.get("covers") or []
+                    covers = [c for c in (data.get("covers") or []) if isinstance(c, int) and c > 0]
                     image_url = f"https://covers.openlibrary.org/b/id/{covers[0]}-L.jpg" if covers else None
 
                     # If work record does not have a direct cover, check first editions
                     if not image_url:
                         try:
-                            ed_url = f"https://openlibrary.org/works/{work_key}/editions.json?limit=3"
+                            ed_url = f"https://openlibrary.org/works/{work_key}/editions.json?limit=5"
                             ed_data = cls._ol_request(ed_url, timeout=4)
                             if ed_data and isinstance(ed_data, dict):
                                 for entry in ed_data.get("entries", []):
-                                    entry_covers = entry.get("covers") or []
-                                    if entry_covers and entry_covers[0] > 0:
+                                    entry_covers = [c for c in (entry.get("covers") or []) if isinstance(c, int) and c > 0]
+                                    if entry_covers:
                                         image_url = f"https://covers.openlibrary.org/b/id/{entry_covers[0]}-L.jpg"
                                         break
                         except Exception:
@@ -669,31 +669,47 @@ class BookSearchService:
                     first_pub = data.get("first_publish_date")
                     author_val = None
                     try:
-                        work_search_url = f"https://openlibrary.org/search.json?q=key:/works/{work_key}&fields=author_name&limit=1"
+                        work_search_url = f"https://openlibrary.org/search.json?q=key:/works/{work_key}&fields=author_name,first_publish_year,cover_i&limit=1"
                         ws_data = cls._ol_request(work_search_url, timeout=4)
                         if ws_data and isinstance(ws_data, dict):
                             ws_docs = ws_data.get("docs", [])
-                            if ws_docs and ws_docs[0].get("author_name"):
-                                author_val = str(ws_docs[0]["author_name"][0]).strip()
+                            if ws_docs:
+                                doc0 = ws_docs[0]
+                                if doc0.get("author_name"):
+                                    author_val = str(doc0["author_name"][0]).strip()
+                                if not first_pub and doc0.get("first_publish_year"):
+                                    first_pub = str(doc0["first_publish_year"])
+                                if not image_url and isinstance(doc0.get("cover_i"), int) and doc0["cover_i"] > 0:
+                                    image_url = f"https://covers.openlibrary.org/b/id/{doc0['cover_i']}-L.jpg"
                     except Exception:
                         pass
 
-                    # If Open Library description is empty, check Inventaire summary
-                    if not desc:
+                    # If Open Library description or cover is empty, check Inventaire work match
+                    if not desc or not image_url:
                         try:
-                            inv_url = f"https://inventaire.io/api/search?types=works&limit=1&search={urllib.parse.quote(title)}"
-                            inv_data = cls._inv_request(inv_url, timeout=4)
+                            inv_url = f"https://inventaire.io/api/search?types=works&limit=3&search={urllib.parse.quote(title)}"
+                            inv_data = cls._inv_request(inv_url, timeout=5)
                             if inv_data and isinstance(inv_data, dict):
                                 results = inv_data.get("results", [])
                                 if results:
-                                    first_uri = results[0].get("uri")
-                                    if first_uri:
-                                        sum_url = f"https://inventaire.io/api/data/summaries?uri={first_uri}"
-                                        sum_json = cls._inv_request(sum_url, timeout=4)
-                                        if sum_json and isinstance(sum_json, dict):
-                                            summaries = sum_json.get("summaries", [])
-                                            if summaries:
-                                                desc = summaries[0].get("text") or ""
+                                    norm_target = normalize_title(title)
+                                    matched_inv = next(
+                                        (r for r in results if normalize_title(r.get("label") or "") == norm_target),
+                                        results[0]
+                                    )
+                                    if not image_url:
+                                        image_url = cls._extract_inventaire_image(matched_inv.get("image"))
+                                    if not desc:
+                                        first_uri = matched_inv.get("uri")
+                                        if first_uri:
+                                            sum_url = f"https://inventaire.io/api/data/summaries?uri={first_uri}"
+                                            sum_json = cls._inv_request(sum_url, timeout=4)
+                                            if sum_json and isinstance(sum_json, dict):
+                                                summaries = sum_json.get("summaries", [])
+                                                if summaries:
+                                                    desc = summaries[0].get("text") or ""
+                                        if not desc and matched_inv.get("description"):
+                                            desc = str(matched_inv.get("description"))
                         except Exception:
                             pass
 
