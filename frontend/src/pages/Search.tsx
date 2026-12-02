@@ -830,13 +830,26 @@ export const Search: React.FC = () => {
     if (!item) return;
     const targetType = item.item_type || 'movie';
     const targetId = item.external_id || item.id;
+    const shelfMatch = findInShelfMap(shelfMap, targetType, targetId)
+      || (item.cv_id ? findInShelfMap(shelfMap, targetType, item.cv_id) : undefined)
+      || (item.metron_id ? findInShelfMap(shelfMap, targetType, item.metron_id) : undefined);
+    const enrichedItem = shelfMatch
+      ? {
+          ...item,
+          ...shelfMatch,
+          image_url: item.image_url || shelfMatch.image_url,
+          description: item.description || shelfMatch.description,
+          chapters: item.chapters ?? shelfMatch.chapters,
+          volumes: item.volumes ?? shelfMatch.volumes
+        }
+      : item;
     if (targetType && targetId) {
       const currentBg = (location.state as any)?.backgroundLocation;
       navigate(`/item/${targetType}/${targetId}`, {
-        state: { backgroundLocation: currentBg || location, item }
+        state: { backgroundLocation: currentBg || location, item: enrichedItem }
       });
     } else {
-      setSelectedItem(item);
+      setSelectedItem(enrichedItem);
     }
   };
 

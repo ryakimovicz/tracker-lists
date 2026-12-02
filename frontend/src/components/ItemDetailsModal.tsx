@@ -3669,11 +3669,15 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
               } : null);
 
               if (myMatch.pages_read !== undefined && myMatch.pages_read !== null) {
-                setPagesReadVal(myMatch.pages_read);
+                const normalizedRead = myMatch.item_type === 'manga' && myMatch.pages_read >= 10000
+                  ? (myMatch.pages_read % 10000)
+                  : myMatch.pages_read;
+                setPagesReadVal(normalizedRead);
               }
               if (myMatch.total_pages) {
                 setTotalPagesVal(myMatch.total_pages);
               }
+              updateCachedShelfItem(myMatch);
 
               if (myMatch.tracking_list_id && myMatch.tracking_list_id !== effectiveTrackingListId) {
                 apiClient.get(`/lists/${myMatch.tracking_list_id}`).then(listRes => {
@@ -6237,18 +6241,33 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
 
     if (selectedItem.id) {
+      const updatedItem = { ...selectedItem, pages_read: pages };
+      setSelectedItem((prev: any) => prev ? { ...prev, pages_read: pages } : null);
+      updateCachedShelfItem(updatedItem);
+      try {
+        const cachedLibStr = sessionStorage.getItem('pathd_lib_cache');
+        if (cachedLibStr) {
+          const cachedLib: any[] = JSON.parse(cachedLibStr);
+          const existsIdx = cachedLib.findIndex((it: any) => it.id === selectedItem.id || (it.external_id === selectedItem.external_id && it.item_type === selectedItem.item_type));
+          if (existsIdx >= 0) {
+            cachedLib[existsIdx] = { ...cachedLib[existsIdx], pages_read: pages };
+            sessionStorage.setItem('pathd_lib_cache', JSON.stringify(cachedLib));
+          }
+        }
+      } catch (_) {}
+      window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updatedItem } }));
+      onUpdate && onUpdate(updatedItem);
       try {
         await apiClient.put(`/library/${selectedItem.id}`, { pages_read: pages });
-        setSelectedItem((prev: any) => prev ? { ...prev, pages_read: pages } : null);
-        window.dispatchEvent(new Event('library-updated'));
-        onUpdate && onUpdate();
       } catch (err) {
         console.error("Failed to save pages read", err);
       }
     } else {
+      const updatedItem = { ...selectedItem, pages_read: pages };
       setSelectedItem((prev: any) => prev ? { ...prev, pages_read: pages } : null);
-      window.dispatchEvent(new Event('library-updated'));
-      onUpdate && onUpdate();
+      updateCachedShelfItem(updatedItem);
+      window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updatedItem } }));
+      onUpdate && onUpdate(updatedItem);
     }
   };
 
@@ -6316,11 +6335,23 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
 
     if (selectedItem?.id) {
-      apiClient.put(`/library/${selectedItem.id}`, { total_pages: finalTotal }).then(() => {
-        setSelectedItem((prev: any) => prev ? { ...prev, total_pages: finalTotal } : null);
-        window.dispatchEvent(new Event('library-updated'));
-        onUpdate && onUpdate();
-      }).catch(() => {});
+      const updatedItem = { ...selectedItem, total_pages: finalTotal };
+      setSelectedItem((prev: any) => prev ? { ...prev, total_pages: finalTotal } : null);
+      updateCachedShelfItem(updatedItem);
+      try {
+        const cachedLibStr = sessionStorage.getItem('pathd_lib_cache');
+        if (cachedLibStr) {
+          const cachedLib: any[] = JSON.parse(cachedLibStr);
+          const existsIdx = cachedLib.findIndex((it: any) => it.id === selectedItem.id || (it.external_id === selectedItem.external_id && it.item_type === selectedItem.item_type));
+          if (existsIdx >= 0) {
+            cachedLib[existsIdx] = { ...cachedLib[existsIdx], total_pages: finalTotal };
+            sessionStorage.setItem('pathd_lib_cache', JSON.stringify(cachedLib));
+          }
+        }
+      } catch (_) {}
+      window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updatedItem } }));
+      onUpdate && onUpdate(updatedItem);
+      apiClient.put(`/library/${selectedItem.id}`, { total_pages: finalTotal }).catch(() => {});
     }
   };
 
