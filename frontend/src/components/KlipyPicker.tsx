@@ -443,6 +443,7 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
   };
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const gridScrollRef = useRef<HTMLDivElement>(null);
   const categoriesRowRef = useRef<HTMLDivElement>(null);
   const [canScrollCatsLeft, setCanScrollCatsLeft] = useState(false);
   const [canScrollCatsRight, setCanScrollCatsRight] = useState(false);
@@ -537,20 +538,8 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
     }
 
     const handlePopState = () => {
-      // If user was navigating internally back within session
-      if (sessionPushedCountRef.current > 0 && window.history.state?.klipyMedia) {
-        sessionPushedCountRef.current -= 1;
-        const st = window.history.state || {};
-        const mt = st.klipyTab;
-        let newTab: 'gifs' | 'stickers' | 'memes' | 'clips' = 'gifs';
-        if (mt && ['gifs', 'stickers', 'memes', 'clips'].includes(mt)) {
-          newTab = mt as any;
-        }
-        setActiveTab(newTab);
-        try { localStorage.setItem('klipy_last_active_tab', newTab); } catch (e) {}
-        setViewFavorites(Boolean(st.klipyFavs));
-      } else {
-        // We reached the initial route of THIS session! Close the modal immediately.
+      if (hasPushedModalHistoryRef.current && !window.history.state?.klipyMedia) {
+        hasPushedModalHistoryRef.current = false;
         isClosingViaBackRef.current = true;
         sessionPushedCountRef.current = 0;
         onCloseRef.current();
@@ -563,25 +552,16 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
     };
   }, [isOpen, initialTab, updateKlipyUrlParams]);
 
-  // Clean history when picker is closed
-  useEffect(() => {
-    if (!isOpen) {
-      if (isClosingViaBackRef.current) {
-        isClosingViaBackRef.current = false;
-      } else {
-        // Closed via X, click outside, or item selection:
-        // Pop all history entries created during THIS session so we don't leave previous tabs in browser history
-        const entriesToPop = sessionPushedCountRef.current + 1;
-        sessionPushedCountRef.current = 0;
-
-        if (typeof window !== 'undefined') {
-          if (window.history.state?.klipyMedia) {
-            window.history.go(-entriesToPop);
-          }
-        }
-      }
+  const handleClosePicker = useCallback(() => {
+    if (typeof window !== 'undefined' && hasPushedModalHistoryRef.current && window.history.state?.klipyMedia) {
+      hasPushedModalHistoryRef.current = false;
+      window.history.back();
+    } else {
+      hasPushedModalHistoryRef.current = false;
     }
-  }, [isOpen, updateKlipyUrlParams]);
+    sessionPushedCountRef.current = 0;
+    onCloseRef.current();
+  }, []);
 
   const TABS: ('gifs' | 'stickers' | 'memes' | 'clips')[] = ['gifs', 'stickers', 'memes', 'clips'];
 
@@ -627,27 +607,27 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
     setActiveTab(tab);
     try { localStorage.setItem('klipy_last_active_tab', tab); } catch (e) {}
     setViewFavorites(false);
-    sessionPushedCountRef.current += 1;
-    updateKlipyUrlParams(true, tab, false, true);
+    gridScrollRef.current?.scrollTo({ top: 0 });
+    updateKlipyUrlParams(true, tab, false, false);
   };
 
   const handleToggleFavoritesView = (showFavs: boolean) => {
     if (showFavs === viewFavorites) return;
     setViewFavorites(showFavs);
-    sessionPushedCountRef.current += 1;
-    updateKlipyUrlParams(true, activeTab, showFavs, true);
+    gridScrollRef.current?.scrollTo({ top: 0 });
+    updateKlipyUrlParams(true, activeTab, showFavs, false);
   };
 
   // Close on Escape or click outside
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) {
-        onClose();
+        handleClosePicker();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, handleClosePicker]);
 
   // Reset state when modal opens or closes
   useEffect(() => {
@@ -777,8 +757,11 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
     }
 
     // Cancel any previous in-flight request to save KLIPY quota & prevent race conditions
-    if (!append && abortControllerRef.current) {
-      abortControllerRef.current.abort();
+    if (!append) {
+      gridScrollRef.current?.scrollTo({ top: 0 });
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
     }
     const controller = new AbortController();
     if (!append) {
@@ -964,7 +947,7 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
       slug,
       title: item.title || 'KLIPY Media'
     });
-    onClose();
+    handleClosePicker();
   };
 
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -998,7 +981,7 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
         padding: '1rem'
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleClosePicker();
       }}
     >
       <div
@@ -1036,7 +1019,7 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
             </div>
 
             <button
-              onClick={onClose}
+              onClick={handleClosePicker}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -1344,6 +1327,7 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
 
         {/* Grid Content */}
         <div
+          ref={gridScrollRef}
           onScroll={handleScroll}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
@@ -1464,7 +1448,7 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
                         slug: fav.slug || String(fav.id || 'fav-clip'),
                         title: fav.title || 'Clip'
                       });
-                      onClose();
+                      handleClosePicker();
                     }}
                   />
                 );
@@ -1490,7 +1474,7 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
                       slug: fav.slug || String(fav.id || 'fav-media'),
                       title: fav.title || 'Media'
                     });
-                    onClose();
+                    handleClosePicker();
                   }}
                 />
               );
