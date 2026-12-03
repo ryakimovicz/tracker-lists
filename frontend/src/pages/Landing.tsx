@@ -35,7 +35,6 @@ export const Landing: React.FC = () => {
 
   // FAQ Accordion State
   const [openFaq, setOpenFaq] = useState<number | null>(null);
-  const [guideShotTab, setGuideShotTab] = useState<'content' | 'header'>('content');
   const [selectedLandingPlan, setSelectedLandingPlan] = useState<'free' | 'streaming' | 'reading' | 'premium'>('premium');
   const [landingPremiumBilling, setLandingPremiumBilling] = useState<'monthly' | 'annual'>('annual');
   const [previewColorId, setPreviewColorId] = useState<string>('amber');
@@ -271,26 +270,26 @@ export const Landing: React.FC = () => {
           <div
             className="landing-desktop-frame"
             onClick={() => openZoomedShot({
-              src: '/landing/home-desktop.jpg',
+              src: '/landing/home-desktop.webp',
               alt: isEs ? 'Vista principal de Pathd en escritorio' : 'Pathd Home view on desktop'
             })}
             title={isEs ? 'Haz clic para ampliar' : 'Click to zoom'}
           >
             <img
-              src="/landing/home-desktop.jpg"
+              src="/landing/home-desktop.webp"
               alt={isEs ? 'Vista principal de Pathd en escritorio mostrando obras en curso por categoría' : 'Pathd desktop Home view showing in-progress works by category'}
             />
           </div>
           <div
             className="landing-mobile-overlay"
             onClick={() => openZoomedShot({
-              src: '/landing/home-mobile.jpg',
+              src: '/landing/home-mobile.webp',
               alt: isEs ? 'Vista principal de Pathd en móvil' : 'Pathd Home view on mobile'
             })}
             title={isEs ? 'Haz clic para ampliar' : 'Click to zoom'}
           >
             <img
-              src="/landing/home-mobile.jpg"
+              src="/landing/home-mobile.webp"
               alt={isEs ? 'Vista principal de Pathd en móvil' : 'Pathd mobile Home view'}
             />
           </div>
@@ -384,53 +383,19 @@ export const Landing: React.FC = () => {
                 </li>
               ))}
             </ul>
-            <div style={{ display: 'inline-flex', gap: '0.45rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => setGuideShotTab('content')}
-                style={{
-                  padding: '0.42rem 0.85rem',
-                  borderRadius: '999px',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  border: guideShotTab === 'content' ? '1px solid var(--color-guide, #2DD4BF)' : '1px solid var(--border-color)',
-                  background: guideShotTab === 'content' ? 'rgba(45, 212, 191, 0.14)' : 'var(--bg-secondary)',
-                  color: guideShotTab === 'content' ? 'var(--color-guide, #2DD4BF)' : 'var(--text-secondary)'
-                }}
-              >
-                {isEs ? 'Bloques y obras' : 'Blocks & works'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setGuideShotTab('header')}
-                style={{
-                  padding: '0.42rem 0.85rem',
-                  borderRadius: '999px',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  border: guideShotTab === 'header' ? '1px solid var(--color-guide, #2DD4BF)' : '1px solid var(--border-color)',
-                  background: guideShotTab === 'header' ? 'rgba(45, 212, 191, 0.14)' : 'var(--bg-secondary)',
-                  color: guideShotTab === 'header' ? 'var(--color-guide, #2DD4BF)' : 'var(--text-secondary)'
-                }}
-              >
-                {isEs ? 'Portada y filtros' : 'Header & filters'}
-              </button>
-            </div>
           </div>
 
           <div className="landing-showcase-media">
             <div
               className="landing-desktop-frame"
               onClick={() => openZoomedShot({
-                src: guideShotTab === 'content' ? '/landing/guide-content.jpg' : '/landing/guide-header.jpg',
+                src: '/landing/guide-content-focus.webp',
                 alt: isEs ? 'Ejemplo de guía multi-categoría en Pathd' : 'Multi-category guide example in Pathd'
               })}
               title={isEs ? 'Haz clic para ampliar' : 'Click to zoom'}
             >
               <img
-                src={guideShotTab === 'content' ? '/landing/guide-content.jpg' : '/landing/guide-header.jpg'}
+                src="/landing/guide-content-focus.webp"
                 alt={isEs ? 'Ejemplo de guía multi-categoría en Pathd' : 'Multi-category guide example in Pathd'}
                 loading="lazy"
               />
@@ -489,13 +454,13 @@ export const Landing: React.FC = () => {
               <div
                 className="landing-desktop-frame"
                 onClick={() => openZoomedShot({
-                  src: '/landing/profile-desktop.jpg',
+                  src: '/landing/profile-desktop.webp',
                   alt: isEs ? 'Perfil personalizado de Pathd en escritorio' : 'Customized Pathd profile on desktop'
                 })}
                 title={isEs ? 'Haz clic para ampliar' : 'Click to zoom'}
               >
                 <img
-                  src="/landing/profile-desktop.jpg"
+                  src="/landing/profile-desktop.webp"
                   alt={isEs ? 'Perfil personalizado de Pathd en escritorio' : 'Customized Pathd profile on desktop'}
                   loading="lazy"
                 />
@@ -503,13 +468,13 @@ export const Landing: React.FC = () => {
               <div
                 className="landing-mobile-overlay"
                 onClick={() => openZoomedShot({
-                  src: '/landing/profile-mobile.jpg',
+                  src: '/landing/profile-mobile.webp',
                   alt: isEs ? 'Perfil personalizado de Pathd en móvil' : 'Customized Pathd profile on mobile'
                 })}
                 title={isEs ? 'Haz clic para ampliar' : 'Click to zoom'}
               >
                 <img
-                  src="/landing/profile-mobile.jpg"
+                  src="/landing/profile-mobile.webp"
                   alt={isEs ? 'Perfil personalizado de Pathd en móvil' : 'Customized Pathd profile on mobile'}
                   loading="lazy"
                 />
