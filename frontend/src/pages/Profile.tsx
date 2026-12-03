@@ -3492,6 +3492,41 @@ export const Profile: React.FC = () => {
       }
 
       if (item.status === 'watching') {
+        if (isEnded && item.external_id) {
+          const allEps = seriesEpisodesMap[item.external_id] || getCachedSeries(`${item.external_id}_all_episodes`);
+          if (Array.isArray(allEps) && allEps.length > 0) {
+            const nowMs = Date.now();
+            const canonicalAired = allEps.filter((e: any) => {
+              const isExtra = e.is_extra || e.ep_type === 'insignificant_special' || (e.season_number === 0 && !e.is_significant_special && e.ep_type !== 'significant_special');
+              if (isExtra) return false;
+              if (e.airstamp) return new Date(e.airstamp).getTime() <= nowMs;
+              if (e.airdate || e.air_date) {
+                const ad = e.airdate || e.air_date;
+                const at = e.airtime || '00:00';
+                return new Date(`${ad}T${at}:00Z`).getTime() <= nowMs;
+              }
+              return true;
+            });
+            const completedCount = item.completed_episodes_count ?? item.pages_read ?? 0;
+            if (canonicalAired.length > 0) {
+              if (completedCount >= canonicalAired.length && completedCount > 0) {
+                return 'completed';
+              }
+              if (item.last_seen_episode) {
+                const lastAired = canonicalAired[canonicalAired.length - 1];
+                const matchLast = item.last_seen_episode.match(/S(\d+)E(\d+)/i);
+                if (lastAired && matchLast && lastAired.episode_number != null) {
+                  const seenS = parseInt(matchLast[1], 10);
+                  const seenE = parseInt(matchLast[2], 10);
+                  const lastAiredS = lastAired.season_number ?? 1;
+                  if (seenS > lastAiredS || (seenS === lastAiredS && seenE >= lastAired.episode_number)) {
+                    return 'completed';
+                  }
+                }
+              }
+            }
+          }
+        }
         return 'watching';
       }
 
@@ -3524,7 +3559,7 @@ export const Profile: React.FC = () => {
     }
 
     return 'watching';
-  }, [seriesEndedMap]);
+  }, [seriesEndedMap, seriesEpisodesMap]);
 
   const getSubcategoriesForMedia = useCallback((mediaType: string, itemsForMedia: LibraryItem[]) => {
     const getCount = (statusId: string) => {
@@ -5900,7 +5935,11 @@ export const Profile: React.FC = () => {
                         }
                       }
                       if (isUpToDate) {
-                        badges.push({ text: language === 'es' ? 'Al día' : 'Up to date', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
+                        if (isEnded) {
+                          badges.push({ text: language === 'es' ? 'Terminada' : 'Completed', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' });
+                        } else {
+                          badges.push({ text: language === 'es' ? 'Al día' : 'Up to date', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
+                        }
                       } else {
                         badges.push({ text: language === 'es' ? 'Viendo' : 'Watching', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
                       }
@@ -6300,7 +6339,48 @@ export const Profile: React.FC = () => {
                     badges.push({ text: language === 'es' ? 'Al día' : 'Up to date', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
                   }
                 } else if (item.status === 'watching') {
-                  badges.push({ text: language === 'es' ? 'Viendo' : 'Watching', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
+                  const allEps = item.external_id ? (seriesEpisodesMap[item.external_id] || getCachedSeries(`${item.external_id}_all_episodes`)) : null;
+                  let isUpToDate = false;
+                  if (Array.isArray(allEps) && allEps.length > 0) {
+                    const nowMs = Date.now();
+                    const canonicalAired = allEps.filter((e: any) => {
+                      const isExtra = e.is_extra || e.ep_type === 'insignificant_special' || (e.season_number === 0 && !e.is_significant_special && e.ep_type !== 'significant_special');
+                      if (isExtra) return false;
+                      if (e.airstamp) return new Date(e.airstamp).getTime() <= nowMs;
+                      if (e.airdate || e.air_date) {
+                        const ad = e.airdate || e.air_date;
+                        const at = e.airtime || '00:00';
+                        return new Date(`${ad}T${at}:00Z`).getTime() <= nowMs;
+                      }
+                      return true;
+                    });
+                    const completedCount = item.completed_episodes_count ?? item.pages_read ?? 0;
+                    if (canonicalAired.length > 0) {
+                      if (completedCount >= canonicalAired.length && completedCount > 0) {
+                        isUpToDate = true;
+                      } else if (item.last_seen_episode) {
+                        const lastAired = canonicalAired[canonicalAired.length - 1];
+                        const matchLast = item.last_seen_episode.match(/S(\d+)E(\d+)/i);
+                        if (lastAired && matchLast && lastAired.episode_number != null) {
+                          const seenS = parseInt(matchLast[1], 10);
+                          const seenE = parseInt(matchLast[2], 10);
+                          const lastAiredS = lastAired.season_number ?? 1;
+                          if (seenS > lastAiredS || (seenS === lastAiredS && seenE >= lastAired.episode_number)) {
+                            isUpToDate = true;
+                          }
+                        }
+                      }
+                    }
+                  }
+                  if (isUpToDate) {
+                    if (isEnded) {
+                      badges.push({ text: language === 'es' ? 'Terminada' : 'Completed', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' });
+                    } else {
+                      badges.push({ text: language === 'es' ? 'Al día' : 'Up to date', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
+                    }
+                  } else {
+                    badges.push({ text: language === 'es' ? 'Viendo' : 'Watching', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
+                  }
                 }
               } else if (['book', 'comic', 'manga'].includes(item.item_type)) {
                 if ((hasEverCompleted || item.status === 'completed' || item.status === 'read') && item.status !== 'reading') {

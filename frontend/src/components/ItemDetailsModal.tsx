@@ -5388,6 +5388,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
   };
 
+  const autoSyncedEndedKeyRef = useRef<string | null>(null);
+
   const checkCompletionStatus = async (effectiveListId: number, currentEpisodes: any[]) => {
     const isComic = selectedItem?.item_type === 'comic' || String(selectedItem?.external_id || '').startsWith('cv_vol_');
     const cleanVolId = String(selectedItem?.external_id || '').replace('cv_vol_', '').replace('cv_issue_', '').replace('cv_', '');
@@ -5571,6 +5573,34 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       }
     }
   };
+
+  // Auto-heal: if an ended series/anime is still marked 'watching' in DB (e.g. final episode was marked from Home/Guide)
+  // and all canonical episodes are already completed, promote it to 'completed' automatically once loaded.
+  useEffect(() => {
+    if (!selectedItem || !user) return;
+    if (selectedItem.item_type !== 'series' && selectedItem.item_type !== 'anime') return;
+    if (selectedItem.status !== 'watching') return;
+    if (!seasons || seasons.length === 0 || !episodes || episodes.length === 0) return;
+
+    const extId = selectedItem.external_id;
+    if (!extId) return;
+    const syncKey = `${extId}:${episodes.length}`;
+    if (autoSyncedEndedKeyRef.current === syncKey) return;
+
+    const cachedSeriesData = getCachedSeries(`series_${extId}`) || getCachedSeries(`${extId}_metadata`);
+    const showStatusStr = String(cachedSeriesData?.status || selectedItem?.series_status || '').toLowerCase();
+    const isEnded = showStatusStr === 'ended' || showStatusStr === 'canceled' || showStatusStr === 'cancelled' || showStatusStr === 'finished' || selectedItem?.is_ended === true || cachedSeriesData?.is_ended === true;
+    if (!isEnded) return;
+
+    const canonicalSeasons = seasons.filter((s: any) => s.season_number > 0 && !s.is_extras);
+    const totalRegular = canonicalSeasons.reduce((acc: number, s: any) => acc + (s.episode_count || 0), 0);
+    const completedRegular = episodes.filter((ep: any) => ep.is_completed && ep.season_number !== 0 && !ep.is_extra && ep.ep_type !== 'insignificant_special').length;
+
+    if (totalRegular > 0 && completedRegular >= totalRegular) {
+      autoSyncedEndedKeyRef.current = syncKey;
+      checkCompletionStatus(selectedItem.tracking_list_id || 0, episodes);
+    }
+  }, [selectedItem?.external_id, selectedItem?.status, selectedItem?.series_status, selectedItem?.tracking_list_id, seasons, episodes, user]);
 
   const handleBackToParent = () => {
     if (onBack) {
