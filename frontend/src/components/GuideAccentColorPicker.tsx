@@ -24,8 +24,8 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
   variant = 'default',
   onRequirePro
 }) => {
-  const { theme } = useTheme();
-  const isLight = theme === 'light';
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
   const [isOpen, setIsOpen] = useState(false);
   const [popoverPos, setPopoverPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const triggerRef = useRef<HTMLButtonElement | null>(null);

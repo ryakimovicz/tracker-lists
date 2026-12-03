@@ -58,12 +58,12 @@ import { MusicDetailsModal } from '../components/MusicDetailsModal';
 export const CustomizePage: React.FC = () => {
   const { user, refreshProfile } = useAuth();
   const { language, t } = useTranslation();
-  const { theme } = useTheme();
+  const { resolvedTheme } = useTheme();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const tokenProcessed = useRef(false);
   const isEs = language === 'es';
-  const isLight = theme === 'light';
+  const isLight = resolvedTheme === 'light';
 
   // Modal parameter handling: 'avatar' | 'banner' | 'background' | 'background-position' | 'music-guide' | 'disconnect-lastfm'
   const modalParam = searchParams.get('modal');
@@ -1326,7 +1326,7 @@ export const CustomizePage: React.FC = () => {
             }}
           >
             {PROFILE_THEME_COLORS.map((col) => {
-              const activeColor = theme === 'light' ? col.light.accent : col.dark.accent;
+              const activeColor = isLight ? col.light.accent : col.dark.accent;
               const isSelected = selectedProfileColor === col.id || selectedProfileColor === col.dark.accent || selectedProfileColor === col.light.accent || (col.id === 'amber' && (!selectedProfileColor || selectedProfileColor === 'default'));
               const isDefault = col.id === 'amber';
               const isColorAllowed = isDefault || canCustomizeColor(user);
@@ -1349,7 +1349,7 @@ export const CustomizePage: React.FC = () => {
                     padding: '0.9rem 0.75rem',
                     borderRadius: '12px',
                     border: isSelected ? `2px solid ${activeColor}` : '1px solid var(--border-color)',
-                    background: isSelected ? (theme === 'light' ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)') : 'var(--bg-secondary)',
+                    background: isSelected ? (isLight ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)') : 'var(--bg-secondary)',
                     cursor: isColorAllowed ? 'pointer' : 'not-allowed',
                     opacity: isColorAllowed ? 1 : 0.45,
                     transition: 'all 0.2s ease',

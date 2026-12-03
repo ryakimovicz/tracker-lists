@@ -76,8 +76,8 @@ export const ViewGuide: React.FC = () => {
   const location = useLocation();
   const { hash } = location;
   const { language } = useTranslation();
-  const { theme } = useTheme();
-  const isLight = theme === 'light';
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
 
   const [guide, setGuide] = useState<any | null>(null);
   const [isSaved, setIsSaved] = useState(false);

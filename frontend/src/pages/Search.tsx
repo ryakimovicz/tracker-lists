@@ -524,8 +524,8 @@ const ExploreSection = React.memo<ExploreSectionProps>(({
 export const Search: React.FC = () => {
   const { user } = useAuth();
   const { t, language } = useTranslation();
-  const { theme } = useTheme();
-  const isLight = theme === 'light';
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
   const navigate = useNavigate();
 
   const getTagClass = (type: string) => {

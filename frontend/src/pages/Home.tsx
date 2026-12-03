@@ -2697,8 +2697,8 @@ export const Home: React.FC = () => {
   const location = useLocation();
   const { effectiveSearchParams, searchParams, setSearchParams } = useEffectiveSearchParams('/');
   const { language, t } = useTranslation();
-  const { theme } = useTheme();
-  const isLight = theme === 'light';
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
   const { user: currentUser } = useAuth();
 
   const validHomeTabs = ["watching", "guides", "plan_to_watch", "completed", "dropped", "upcoming"] as const;

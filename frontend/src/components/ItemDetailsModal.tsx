@@ -1437,9 +1437,9 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
   }, [rawOnUpdate]);
   const { t, language } = useTranslation();
-  const { theme } = useTheme();
+  const { resolvedTheme } = useTheme();
   const { user } = useAuth();
-  const isLight = theme === 'light';
+  const isLight = resolvedTheme === 'light';
   const effectiveColor = profileColor || user?.profile_color;
   const isProActive = Boolean(user?.is_pro || (profileId && profileId === user?.id && user?.is_pro));
   const profileTheme = getProfileTheme(effectiveColor, isLight);

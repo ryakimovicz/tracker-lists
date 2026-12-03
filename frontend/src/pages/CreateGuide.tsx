@@ -643,8 +643,8 @@ export const CreateGuide: React.FC = () => {
     canCustomizeColor(currentUser) ? (currentUser?.profile_color || 'amber') : 'amber'
   );
   const hasUserPickedAccentRef = useRef(false);
-  const { theme } = useTheme();
-  const isLight = theme === 'light';
+  const { resolvedTheme } = useTheme();
+  const isLight = resolvedTheme === 'light';
   const [sectionBannerTargetId, setSectionBannerTargetId] = useState<string | null>(null);
 
   useEffect(() => {

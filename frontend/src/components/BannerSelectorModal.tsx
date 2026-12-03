@@ -35,9 +35,9 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
 }) => {
   const { language, t } = useTranslation();
   const { user, refreshProfile } = useAuth();
-  const { theme } = useTheme();
+  const { resolvedTheme } = useTheme();
   const isEs = language === 'es';
-  const isLight = theme === 'light';
+  const isLight = resolvedTheme === 'light';
 
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'movie' | 'series' | 'anime' | 'book' | 'comic' | 'manga' | 'game' | 'music'>('all');

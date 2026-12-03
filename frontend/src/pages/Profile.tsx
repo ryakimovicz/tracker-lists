@@ -631,7 +631,7 @@ const ShelfListItemRow = React.memo<ShelfListItemRowProps>(({
 
 export const Profile: React.FC = () => {
   const { t, language } = useTranslation();
-  const { theme } = useTheme();
+  const { resolvedTheme } = useTheme();
   const { refreshProfile } = useAuth();
   const navigate = useNavigate();
   const { username: usernameParam } = useParams<{ username?: string }>();
@@ -665,7 +665,7 @@ export const Profile: React.FC = () => {
 
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
 
-  const isLight = theme === 'light';
+  const isLight = resolvedTheme === 'light';
 
   const [showAvatarModal, setShowAvatarModal] = useState(false);
   const [showBannerModal, setShowBannerModal] = useState(false);
