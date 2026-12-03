@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Send, Reply, Trash2, ThumbsUp, Image as ImageIcon, Flag, ChevronDown, ChevronRight } from 'lucide-react';
+import { Send, Reply, Trash2, ThumbsUp, Image as ImageIcon, Flag, ChevronDown, ChevronRight, Languages } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
+import { shouldShowTranslateButton } from '../utils/languageDetect';
 import { KlipyPicker } from './KlipyPicker';
 import type { SelectedKlipyMedia } from './KlipyPicker';
 import { CommentSortBar } from './CommentSortBar';
@@ -245,6 +246,30 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
   };
 
   const [reportCommentId, setReportCommentId] = useState<number | null>(null);
+  const [translatedComments, setTranslatedComments] = useState<Record<number, { text: string; show: boolean; loading?: boolean }>>({});
+
+  useEffect(() => {
+    setTranslatedComments({});
+  }, [language]);
+
+  const handleTranslateComment = async (commentId: number, content: string) => {
+    if (!content) return;
+    const existing = translatedComments[commentId];
+    if (existing && existing.text) {
+      setTranslatedComments(prev => ({ ...prev, [commentId]: { ...existing, show: !existing.show } }));
+      return;
+    }
+    setTranslatedComments(prev => ({ ...prev, [commentId]: { text: '', show: false, loading: true } }));
+    try {
+      const res = await apiClient.post('/translate/', { text: content, target_language: language });
+      setTranslatedComments(prev => ({
+        ...prev,
+        [commentId]: { text: res.data?.translated_text || content, show: true, loading: false }
+      }));
+    } catch {
+      setTranslatedComments(prev => ({ ...prev, [commentId]: { text: '', show: false, loading: false } }));
+    }
+  };
 
   const handleReportComment = (commentId: number) => {
     if (!user) return;
@@ -389,7 +414,9 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
             <>
               {item.content && (
                 <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.88rem', lineHeight: 1.4, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
-                  {renderFormattedContentWithMentions(item.content)}
+                  {renderFormattedContentWithMentions(
+                    translatedComments[item.id]?.show ? translatedComments[item.id].text : item.content
+                  )}
                 </p>
               )}
 
@@ -481,6 +508,35 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
                     ? (isEs ? `Mostrar ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'respuesta' : 'respuestas'}` : `Show ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'reply' : 'replies'}`)
                     : (isEs ? `Ocultar ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'respuesta' : 'respuestas'}` : `Hide ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'reply' : 'replies'}`)
                   }
+                </span>
+              </button>
+            )}
+
+            {!item.is_deleted && item.content && (translatedComments[item.id]?.show || shouldShowTranslateButton(item.content, language)) && (
+              <button
+                type="button"
+                disabled={translatedComments[item.id]?.loading}
+                onClick={() => handleTranslateComment(item.id, item.content || '')}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: translatedComments[item.id]?.show ? 'var(--accent-primary)' : 'var(--text-muted)',
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.25rem',
+                  padding: '0.15rem 0.25rem'
+                }}
+              >
+                <Languages size={12} />
+                <span>
+                  {translatedComments[item.id]?.loading
+                    ? '...'
+                    : translatedComments[item.id]?.show
+                      ? (isEs ? 'Ver original' : 'Show original')
+                      : (isEs ? 'Traducir' : 'Translate')}
                 </span>
               </button>
             )}
