@@ -4586,15 +4586,18 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   // Sync Bottom Tab ('reviews' | 'comments') and Spoiler Warning ('?warning=spoilers') with URL
   const initialUrlCheckDone = useRef(false);
   const isClosingSpoilerViaBackRef = useRef(false);
+  const pendingConfirmCommentsAfterPopRef = useRef(false);
 
   const updateModalUrlParams = useCallback((newTab: 'reviews' | 'comments', warningOpen: boolean, usePush: boolean = false) => {
     if (typeof window === 'undefined') return;
     const currentUrl = new URL(window.location.href);
+    currentUrl.searchParams.delete('warning');
+    const nextState = { ...(window.history.state || {}) };
     if (warningOpen) {
-      currentUrl.searchParams.set('warning', 'spoilers');
+      nextState.commentsSpoilerWarning = true;
       currentUrl.searchParams.delete('tab');
     } else {
-      currentUrl.searchParams.delete('warning');
+      delete nextState.commentsSpoilerWarning;
       if (newTab === 'comments') {
         currentUrl.searchParams.set('tab', 'comments');
       } else {
@@ -4603,11 +4606,12 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
     const newRelative = currentUrl.pathname + (currentUrl.search || '') + (currentUrl.hash || '');
     const currentRelative = window.location.pathname + (window.location.search || '') + (window.location.hash || '');
-    if (newRelative !== currentRelative) {
+    const warningStateChanged = Boolean(window.history.state?.commentsSpoilerWarning) !== warningOpen;
+    if (newRelative !== currentRelative || warningStateChanged) {
       if (usePush) {
-        window.history.pushState(window.history.state, '', newRelative);
+        window.history.pushState(nextState, '', newRelative);
       } else {
-        window.history.replaceState(window.history.state, '', newRelative);
+        window.history.replaceState(nextState, '', newRelative);
       }
     }
   }, []);
@@ -4748,7 +4752,15 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       // If Klipy modal is active, let KlipyPicker handle its own popstate
       if (window.history.state?.klipyMedia) return;
 
-      if (warningParam === 'spoilers') {
+      if (pendingConfirmCommentsAfterPopRef.current) {
+        pendingConfirmCommentsAfterPopRef.current = false;
+        setShowCommentsSpoilerModal(false);
+        setActiveBottomTab('comments');
+        updateModalUrlParams('comments', false, false);
+        return;
+      }
+
+      if (Boolean(window.history.state?.commentsSpoilerWarning) || warningParam === 'spoilers') {
         setShowCommentsSpoilerModal(true);
       } else {
         // If spoiler warning was open and user pressed back, close warning and return to reviews
@@ -13313,15 +13325,21 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                 cancelText={language === 'es' ? 'No, permanecer aquí' : 'No, stay here'}
                 onConfirm={() => {
                   setShowCommentsSpoilerModal(false);
-                  setActiveBottomTab('comments');
-                  // Replace warning=spoilers with tab=comments without pushing another entry
-                  updateModalUrlParams('comments', false, false);
+                  const hasPushedWarning = Boolean(window.history.state?.commentsSpoilerWarning) || new URLSearchParams(window.location.search).get('warning') === 'spoilers';
+                  if (hasPushedWarning) {
+                    // Pop the extra history entry pushed for the spoiler warning, then switch to comments in-place
+                    pendingConfirmCommentsAfterPopRef.current = true;
+                    window.history.back();
+                  } else {
+                    setActiveBottomTab('comments');
+                    updateModalUrlParams('comments', false, false);
+                  }
                 }}
                 onClose={() => {
                   setShowCommentsSpoilerModal(false);
-                  // If closed via UI button and URL has warning=spoilers, navigate back to remove the pushed entry
-                  const p = new URLSearchParams(window.location.search);
-                  if (p.get('warning') === 'spoilers') {
+                  // If closed via UI button and spoiler warning pushed a history entry, navigate back to remove it
+                  const hasPushedWarning = Boolean(window.history.state?.commentsSpoilerWarning) || new URLSearchParams(window.location.search).get('warning') === 'spoilers';
+                  if (hasPushedWarning) {
                     window.history.back();
                   } else {
                     updateModalUrlParams('reviews', false, false);
