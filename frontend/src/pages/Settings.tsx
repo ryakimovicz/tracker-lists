@@ -30,8 +30,6 @@ import {
 import { ProModal } from '../components/ProModal';
 import { getUserPlanTier } from '../utils/planPermissions';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { PrivacyPolicy } from './PrivacyPolicy';
-import { TermsOfService } from './TermsOfService';
 
 export const SettingsPage: React.FC = () => {
   const { user, refreshProfile, logout } = useAuth();
@@ -42,10 +40,10 @@ export const SettingsPage: React.FC = () => {
   const isEs = language === 'es';
   const isBackdropMouseDownRef = useRef(false);
 
-  // Modal parameter handling: 'privacy' | 'terms' | 'delete' | 'cancel_subscription' | 'logout'
+  // Modal parameter handling: 'delete' | 'cancel_subscription' | 'logout'
   const modalParam = searchParams.get('modal');
 
-  const openModal = (modalName: 'privacy' | 'terms' | 'delete' | 'cancel_subscription' | 'logout') => {
+  const openModal = (modalName: 'delete' | 'cancel_subscription' | 'logout') => {
     const newParams = new URLSearchParams(searchParams);
     newParams.set('modal', modalName);
     setSearchParams(newParams);
@@ -58,22 +56,20 @@ export const SettingsPage: React.FC = () => {
   };
 
   // Modal states
-  const showPrivacyModal = modalParam === 'privacy';
-  const showTermsModal = modalParam === 'terms';
   const showDeleteModal = modalParam === 'delete';
   const showCancelSubModal = modalParam === 'cancel_subscription';
   const showLogoutModal = modalParam === 'logout';
   const [showProModal, setShowProModal] = useState(false);
 
   useEffect(() => {
-    if (showPrivacyModal || showTermsModal || showDeleteModal || showCancelSubModal || showLogoutModal) {
+    if (showDeleteModal || showCancelSubModal || showLogoutModal) {
       const originalStyle = window.getComputedStyle(document.body).overflow;
       document.body.style.overflow = 'hidden';
       return () => {
         document.body.style.overflow = originalStyle;
       };
     }
-  }, [showPrivacyModal, showTermsModal, showDeleteModal, showCancelSubModal, showLogoutModal]);
+  }, [showDeleteModal, showCancelSubModal, showLogoutModal]);
 
   // Subscription management
   const [cancelSubLoading, setCancelSubLoading] = useState(false);
@@ -1186,7 +1182,7 @@ export const SettingsPage: React.FC = () => {
           <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
             <button
               type="button"
-              onClick={() => openModal('privacy')}
+              onClick={() => navigate('/privacy')}
               className="btn-secondary"
               style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.6rem 1rem', cursor: 'pointer' }}
             >
@@ -1194,7 +1190,7 @@ export const SettingsPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => openModal('terms')}
+              onClick={() => navigate('/terms')}
               className="btn-secondary"
               style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.6rem 1rem', cursor: 'pointer' }}
             >
@@ -1485,86 +1481,6 @@ export const SettingsPage: React.FC = () => {
         onConfirm={handleConfirmLogout}
         onClose={closeModal}
       />
-
-      {/* Privacy Policy Modal */}
-      {showPrivacyModal && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 9999,
-            background: 'rgba(0, 0, 0, 0.75)',
-            backdropFilter: 'blur(8px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1.5rem'
-          }}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) {
-              isBackdropMouseDownRef.current = true;
-            }
-          }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget && isBackdropMouseDownRef.current) {
-              isBackdropMouseDownRef.current = false;
-              closeModal();
-            }
-          }}
-        >
-          <div
-            style={{
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              width: '100%',
-              maxWidth: '850px'
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <PrivacyPolicy isModal={true} onClose={closeModal} />
-          </div>
-        </div>
-      )}
-
-      {/* Terms of Service Modal */}
-      {showTermsModal && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 9999,
-            background: 'rgba(0, 0, 0, 0.75)',
-            backdropFilter: 'blur(8px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1.5rem'
-          }}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) {
-              isBackdropMouseDownRef.current = true;
-            }
-          }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget && isBackdropMouseDownRef.current) {
-              isBackdropMouseDownRef.current = false;
-              closeModal();
-            }
-          }}
-        >
-          <div
-            style={{
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              width: '100%',
-              maxWidth: '850px'
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <TermsOfService isModal={true} onClose={closeModal} />
-          </div>
-        </div>
-      )}
     </div>
   );
 };

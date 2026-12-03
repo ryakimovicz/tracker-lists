@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { Shield, Lock, Eye, Database, Mail, ArrowLeft, X, Ban } from 'lucide-react';
+import { Shield, Lock, Eye, Database, Mail, X, Ban } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { CopyEmailButton } from '../components/CopyEmailButton';
 
@@ -49,15 +49,6 @@ export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onClose, isModal }
             {isEs ? 'Ver estado de suspensión' : 'View suspension status'}
           </Link>
         </div>
-      )}
-
-      {!isModal && (
-        <Link 
-          to={isSuspended ? "/suspended" : "/"} 
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: 'var(--accent-primary)', textDecoration: 'none', marginBottom: '1.5rem', fontSize: '0.9rem', fontWeight: 500 }}
-        >
-          <ArrowLeft size={16} /> {isSuspended ? (isEs ? 'Volver al estado de cuenta' : 'Back to account status') : (isEs ? 'Volver al inicio' : 'Back to Home')}
-        </Link>
       )}
 
       <div className={isModal ? 'modal-card' : 'glass-card'} style={{ padding: '2.5rem', borderRadius: '16px', position: 'relative' }}>
