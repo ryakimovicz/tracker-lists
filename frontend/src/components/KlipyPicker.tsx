@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, X, Loader2, Sparkles, Image as ImageIcon, Smile, Film, FileQuestion, Volume2, VolumeX, Heart, FolderHeart, ArrowLeft } from 'lucide-react';
+import { Search, X, Loader2, Sparkles, Image as ImageIcon, Smile, Film, FileQuestion, Volume2, VolumeX, Heart, FolderHeart, ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { getKlipyFavorites, isKlipyFavorite, toggleKlipyFavorite } from '../utils/klipyFavorites';
@@ -443,7 +443,37 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
   };
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const categoriesRowRef = useRef<HTMLDivElement>(null);
+  const [canScrollCatsLeft, setCanScrollCatsLeft] = useState(false);
+  const [canScrollCatsRight, setCanScrollCatsRight] = useState(false);
   const searchTimeoutRef = useRef<any>(null);
+
+  const updateCategoriesScrollState = useCallback(() => {
+    const el = categoriesRowRef.current;
+    if (!el) {
+      setCanScrollCatsLeft(false);
+      setCanScrollCatsRight(false);
+      return;
+    }
+    setCanScrollCatsLeft(el.scrollLeft > 4);
+    setCanScrollCatsRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || searchQuery || categories.length === 0) return;
+    const raf = requestAnimationFrame(updateCategoriesScrollState);
+    window.addEventListener('resize', updateCategoriesScrollState);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', updateCategoriesScrollState);
+    };
+  }, [isOpen, categories, searchQuery, activeTab, updateCategoriesScrollState]);
+
+  const scrollCategoriesBy = (delta: number) => {
+    const el = categoriesRowRef.current;
+    if (!el) return;
+    el.scrollBy({ left: delta, behavior: 'smooth' });
+  };
   const isClosingViaBackRef = useRef(false);
   const hasPushedModalHistoryRef = useRef(false);
   const onCloseRef = useRef(onClose);
@@ -1156,39 +1186,122 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
           </div>
         </div>
 
-        {/* Categories Chips */}
+        {/* Categories Chips with horizontal scroll buttons */}
         {categories.length > 0 && !searchQuery && (
-          <div style={{
-            display: 'flex',
-            gap: '0.4rem',
-            padding: '0.3rem 1rem 0.5rem',
-            overflowX: 'auto',
-            scrollbarWidth: 'none',
-            flexShrink: 0
-          }}>
-            {categories.map((cat, idx) => {
-              const isSelected = selectedCategory === cat.query;
-              return (
-                <button
-                  key={idx}
-                  onClick={() => handleCategoryClick(cat.query)}
-                  style={{
-                    padding: '0.25rem 0.65rem',
-                    borderRadius: '16px',
-                    fontSize: '0.76rem',
-                    fontWeight: 500,
-                    whiteSpace: 'nowrap',
-                    cursor: 'pointer',
-                    background: isSelected ? 'var(--accent-primary, #6366f1)' : 'rgba(255, 255, 255, 0.07)',
-                    border: isSelected ? '1px solid var(--accent-primary, #6366f1)' : '1px solid rgba(255, 255, 255, 0.05)',
-                    color: isSelected ? '#fff' : 'var(--text-secondary, #cbd5e1)',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  {cat.category}
-                </button>
-              );
-            })}
+          <div style={{ position: 'relative', flexShrink: 0, display: 'flex', alignItems: 'center' }}>
+            {canScrollCatsLeft && (
+              <button
+                type="button"
+                onClick={() => scrollCategoriesBy(-240)}
+                aria-label={language === 'es' ? 'Desplazar sugerencias a la izquierda' : 'Scroll suggestions left'}
+                style={{
+                  position: 'absolute',
+                  left: '0.35rem',
+                  zIndex: 2,
+                  width: '26px',
+                  height: '26px',
+                  borderRadius: '50%',
+                  border: '1px solid var(--border-color, rgba(255,255,255,0.14))',
+                  background: 'var(--bg-secondary, rgba(15, 23, 42, 0.92))',
+                  color: 'var(--text-primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 10px rgba(0, 0, 0, 0.45)'
+                }}
+              >
+                <ChevronLeft size={15} />
+              </button>
+            )}
+            <div
+              ref={categoriesRowRef}
+              onScroll={updateCategoriesScrollState}
+              onWheel={(e) => {
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && categoriesRowRef.current) {
+                  categoriesRowRef.current.scrollLeft += e.deltaY;
+                }
+              }}
+              style={{
+                display: 'flex',
+                gap: '0.4rem',
+                padding: '0.3rem 1rem 0.5rem',
+                paddingLeft: canScrollCatsLeft ? '2.25rem' : '1rem',
+                paddingRight: canScrollCatsRight ? '2.25rem' : '1rem',
+                overflowX: 'auto',
+                scrollbarWidth: 'none',
+                width: '100%',
+                boxSizing: 'border-box',
+                scrollBehavior: 'smooth',
+                maskImage:
+                  canScrollCatsLeft && canScrollCatsRight
+                    ? 'linear-gradient(to right, transparent 0px, transparent 28px, black 56px, black calc(100% - 56px), transparent calc(100% - 28px), transparent 100%)'
+                    : canScrollCatsLeft
+                      ? 'linear-gradient(to right, transparent 0px, transparent 28px, black 56px, black 100%)'
+                      : canScrollCatsRight
+                        ? 'linear-gradient(to right, black 0px, black calc(100% - 56px), transparent calc(100% - 28px), transparent 100%)'
+                        : undefined,
+                WebkitMaskImage:
+                  canScrollCatsLeft && canScrollCatsRight
+                    ? 'linear-gradient(to right, transparent 0px, transparent 28px, black 56px, black calc(100% - 56px), transparent calc(100% - 28px), transparent 100%)'
+                    : canScrollCatsLeft
+                      ? 'linear-gradient(to right, transparent 0px, transparent 28px, black 56px, black 100%)'
+                      : canScrollCatsRight
+                        ? 'linear-gradient(to right, black 0px, black calc(100% - 56px), transparent calc(100% - 28px), transparent 100%)'
+                        : undefined
+              }}
+            >
+              {categories.map((cat, idx) => {
+                const isSelected = selectedCategory === cat.query;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => handleCategoryClick(cat.query)}
+                    style={{
+                      padding: '0.25rem 0.65rem',
+                      borderRadius: '16px',
+                      fontSize: '0.76rem',
+                      fontWeight: 500,
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                      background: isSelected ? 'var(--accent-primary, #6366f1)' : 'rgba(255, 255, 255, 0.07)',
+                      border: isSelected ? '1px solid var(--accent-primary, #6366f1)' : '1px solid rgba(255, 255, 255, 0.05)',
+                      color: isSelected ? '#fff' : 'var(--text-secondary, #cbd5e1)',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    {cat.category}
+                  </button>
+                );
+              })}
+            </div>
+            {canScrollCatsRight && (
+              <button
+                type="button"
+                onClick={() => scrollCategoriesBy(240)}
+                aria-label={language === 'es' ? 'Desplazar sugerencias a la derecha' : 'Scroll suggestions right'}
+                style={{
+                  position: 'absolute',
+                  right: '0.35rem',
+                  zIndex: 2,
+                  width: '26px',
+                  height: '26px',
+                  borderRadius: '50%',
+                  border: '1px solid var(--border-color, rgba(255,255,255,0.14))',
+                  background: 'var(--bg-secondary, rgba(15, 23, 42, 0.92))',
+                  color: 'var(--text-primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 10px rgba(0, 0, 0, 0.45)'
+                }}
+              >
+                <ChevronRight size={15} />
+              </button>
+            )}
           </div>
         )}
 
