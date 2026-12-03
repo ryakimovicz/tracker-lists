@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, X, Loader2, Sparkles, Image as ImageIcon, Smile, Film, FileQuestion, Volume2, VolumeX, Heart, FolderHeart, ArrowLeft } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 import { getKlipyFavorites, isKlipyFavorite, toggleKlipyFavorite } from '../utils/klipyFavorites';
 import type { KlipyFavoriteItem } from '../utils/klipyFavorites';
 
@@ -362,6 +363,24 @@ export interface KlipyPickerProps {
 const KLIPY_API_KEY = import.meta.env.VITE_KLIPY_API_KEY || '';
 const BASE_URL = 'https://api.klipy.com/api/v1';
 
+const getKlipyCustomerId = (userId?: number | string | null): string => {
+  if (userId !== undefined && userId !== null && String(userId).trim()) {
+    return `pathd_u_${userId}`;
+  }
+  try {
+    const existing = localStorage.getItem('klipy_customer_id');
+    if (existing) return existing;
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `pathd_anon_${crypto.randomUUID()}`
+        : `pathd_anon_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem('klipy_customer_id', generated);
+    return generated;
+  } catch {
+    return 'pathd_anon';
+  }
+};
+
 export const KlipyPicker: React.FC<KlipyPickerProps> = ({
   isOpen,
   onClose,
@@ -369,6 +388,8 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
   initialTab = 'gifs'
 }) => {
   const { language } = useTranslation();
+  const { user } = useAuth();
+  const customerId = getKlipyCustomerId(user?.id);
   const [activeTab, setActiveTab] = useState<'gifs' | 'stickers' | 'memes' | 'clips'>(() => {
     try {
       const saved = localStorage.getItem('klipy_last_active_tab');
@@ -739,7 +760,7 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
       const segment = tab === 'memes' ? 'static-memes' : tab;
       const endpoint = query ? 'search' : 'trending';
       const locale = language === 'es' ? 'es' : 'en';
-      let url = `${BASE_URL}/${KLIPY_API_KEY}/${segment}/${endpoint}?page=${pageNum}&per_page=24&locale=${locale}&content_filter=medium`;
+      let url = `${BASE_URL}/${KLIPY_API_KEY}/${segment}/${endpoint}?page=${pageNum}&per_page=24&locale=${locale}&content_filter=medium&customer_id=${encodeURIComponent(customerId)}`;
       if (query) {
         url += `&q=${encodeURIComponent(query)}`;
       }
@@ -886,11 +907,31 @@ export const KlipyPicker: React.FC<KlipyPickerProps> = ({
       mediaType = item.type;
     }
 
+    const slug = item.slug || String(item.id);
+    if (KLIPY_API_KEY && slug) {
+      const shareSegment =
+        mediaType === 'clip'
+          ? 'clips'
+          : mediaType === 'sticker'
+            ? 'stickers'
+            : mediaType === 'meme'
+              ? 'static-memes'
+              : 'gifs';
+      fetch(`${BASE_URL}/${KLIPY_API_KEY}/${shareSegment}/share/${encodeURIComponent(slug)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_id: customerId,
+          ...(searchQuery.trim() ? { q: searchQuery.trim() } : {})
+        })
+      }).catch(() => {});
+    }
+
     onSelectMedia({
       url: mainUrl,
       preview_url: previewUrl,
       type: mediaType,
-      slug: item.slug || String(item.id),
+      slug,
       title: item.title || 'KLIPY Media'
     });
     onClose();
