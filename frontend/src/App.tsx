@@ -122,7 +122,11 @@ function AppContent() {
       // (zoom-normalized via outerHeight/innerHeight) so content stays centered between the left
       // sidebar and DevTools without shifting past the screen midpoint.
       if (viewportWidth > 768) {
-        const estimatedBrowserChromeHeight = 95;
+        const isFullscreen =
+          Boolean(document.fullscreenElement) ||
+          (window.screen?.height > 0 && Math.abs(window.outerHeight - window.screen.height) <= 4 && viewportHeight >= window.outerHeight - 16) ||
+          Math.abs(window.outerHeight - viewportHeight) <= 16;
+        const estimatedBrowserChromeHeight = isFullscreen ? 0 : 95;
         const estimatedZoom =
           viewportHeight > 0 && window.outerHeight > estimatedBrowserChromeHeight
             ? (window.outerHeight - estimatedBrowserChromeHeight) / viewportHeight
@@ -143,7 +147,11 @@ function AppContent() {
 
     updateCentering();
     window.addEventListener('resize', updateCentering);
-    return () => window.removeEventListener('resize', updateCentering);
+    document.addEventListener('fullscreenchange', updateCentering);
+    return () => {
+      window.removeEventListener('resize', updateCentering);
+      document.removeEventListener('fullscreenchange', updateCentering);
+    };
   }, []);
 
   const appProfileTheme = React.useMemo(() => {
