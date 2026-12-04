@@ -11,7 +11,10 @@ from app.models.social import (
     Notification, ActivityLike, ActivityComment, ActivityCommentVote, ActivityCommentReport, FollowRequest
 )
 from app.models.review import MediaReview, MediaReviewVote, MediaReviewReport
-from app.models.addition import ListAddition, ListAdditionItem, UserAdoptedAddition, AdditionVote, AdditionComment
+from app.models.addition import (
+    ListAddition, ListAdditionItem, UserAdoptedAddition, AdditionVote, AdditionComment,
+    AdditionReport, AdditionCommentReport
+)
 from app.models.activity import UserActivityLog
 from app.models.consumption import ConsumptionHistory
 from app.models.translation import TranslationCache

@@ -19,6 +19,7 @@ const Social = React.lazy(() => import('./pages/Social'));
 const Guides = React.lazy(() => import('./pages/Guides'));
 const CreateGuide = React.lazy(() => import('./pages/CreateGuide'));
 const ViewGuide = React.lazy(() => import('./pages/ViewGuide'));
+const ExtensionEditor = React.lazy(() => import('./pages/ExtensionEditor'));
 const SettingsPage = React.lazy(() => import('./pages/Settings'));
 const CustomizePage = React.lazy(() => import('./pages/Customize'));
 const PrivacyPolicy = React.lazy(() => import('./pages/PrivacyPolicy'));
@@ -310,6 +311,22 @@ function AppContent() {
               <Route
                 path="/guide/:id"
                 element={<ViewGuide />}
+              />
+              <Route
+                path="/guide/:id/extensions/new"
+                element={
+                  <RouteGuard>
+                    <ExtensionEditor />
+                  </RouteGuard>
+                }
+              />
+              <Route
+                path="/guide/:id/extensions/:extId/edit"
+                element={
+                  <RouteGuard>
+                    <ExtensionEditor />
+                  </RouteGuard>
+                }
               />
               <Route
                 path="/social"

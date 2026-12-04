@@ -4,6 +4,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { apiClient } from '../api/client';
 import { SearchPanel } from '../components/SearchPanel';
+import { GuideWorkSearchModal } from '../components/GuideWorkSearchModal';
 import { GuideBannerPicker } from '../components/GuideBannerPicker';
 import { GuideBackgroundPicker } from '../components/GuideBackgroundPicker';
 import { GuideAccentColorPicker } from '../components/GuideAccentColorPicker';
@@ -68,6 +69,7 @@ interface CreatedGuide {
   description: string;
   visibility: string;
   can_edit?: boolean;
+  external_followers_count?: number;
   importance_labels: Record<string, string>;
   section_importances: Record<string, number>;
   section_descriptions: any; // Will store the rich document JSON structure
@@ -2967,7 +2969,21 @@ export const CreateGuide: React.FC = () => {
                 >
                   <option value="public">{language === 'es' ? 'Pública' : 'Public'}</option>
                   <option value="unlisted" disabled={!canCreatePrivateGuides(currentUser)}>{language === 'es' ? 'No Listada' : 'Unlisted'}</option>
-                  <option value="private" disabled={!canCreatePrivateGuides(currentUser)}>{language === 'es' ? 'Privada' : 'Private'}</option>
+                  <option
+                    value="private"
+                    disabled={
+                      !canCreatePrivateGuides(currentUser) ||
+                      ((guide.visibility === 'public' || guide.visibility === 'unlisted') && (guide.external_followers_count || 0) > 0)
+                    }
+                  >
+                    {language === 'es'
+                      ? ((guide.visibility === 'public' || guide.visibility === 'unlisted') && (guide.external_followers_count || 0) > 0
+                        ? `Privada (bloqueada: ${guide.external_followers_count} seguidores)`
+                        : 'Privada')
+                      : ((guide.visibility === 'public' || guide.visibility === 'unlisted') && (guide.external_followers_count || 0) > 0
+                        ? `Private (locked: ${guide.external_followers_count} followers)`
+                        : 'Private')}
+                  </option>
                 </select>
 
                 {/* Mobile segmented visibility selector */}
@@ -4802,193 +4818,21 @@ export const CreateGuide: React.FC = () => {
         </div>
       )}
 
-      {/* Real-time search Modal overlay */}
-      {searchTarget && (
-        <div
-          className="create-guide-search-overlay"
-          style={{
-            position: 'fixed',
-            top: 0, left: 0, right: 0, bottom: 0,
-            background: 'rgba(0,0,0,0.6)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 2000,
-            overscrollBehavior: 'contain',
-          }}
-        >
-          <div className="glass-card create-guide-search-modal" style={{ transform: 'none' }}>
-            <div className="create-guide-search-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.65rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem', flex: 1, minWidth: 0 }}>{language === 'es' ? 'Añadir obra' : 'Add Item'}</h3>
-              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexShrink: 0 }}>
-                <button 
-                  type="button" 
-                  onClick={() => {
-                    if (searchPanels.length < 10) {
-                      const newId = `panel-${Date.now()}`;
-                      setSearchPanels([...searchPanels, newId]);
-                      setActiveSearchPanelId(newId);
-                    }
-                  }}
-                  disabled={searchPanels.length >= 10}
-                  className="btn-primary create-guide-add-search-btn" 
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.4rem 0.8rem', opacity: searchPanels.length >= 10 ? 0.5 : 1 }}
-                >
-                  <Plus size={14} /> <span>{language === 'es' ? 'Nueva búsqueda' : 'New Search'}</span>
-                </button>
-                <button
-                  type="button"
-                  className="create-guide-search-close-btn"
-                  onClick={() => {
-                    setSearchTarget(null);
-                    setSearchPanels(['initial']);
-                    setActiveSearchPanelId('initial');
-                  }}
-                  title={language === 'es' ? 'Cerrar' : 'Close'}
-                  aria-label={language === 'es' ? 'Cerrar' : 'Close'}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '10px',
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--bg-tertiary)',
-                    color: 'var(--text-primary)',
-                    cursor: 'pointer',
-                    padding: 0,
-                    flexShrink: 0,
-                  }}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-
-            {searchPanels.length > 1 && (
-              <div className="create-guide-search-tabs-mobile">
-                {searchPanels.map((panelId, pIdx) => {
-                  const isActive = activeSearchPanelId === panelId || (!searchPanels.includes(activeSearchPanelId) && pIdx === 0);
-                  return (
-                    <div
-                      key={panelId}
-                      className={`create-guide-search-tab-pill ${isActive ? 'active' : ''}`}
-                      onClick={() => setActiveSearchPanelId(panelId)}
-                    >
-                      <span>{language === 'es' ? `Búsqueda ${pIdx + 1}` : `Search ${pIdx + 1}`}</span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSearchPanels(prev => {
-                            const next = prev.filter(p => p !== panelId);
-                            if (activeSearchPanelId === panelId && next.length > 0) {
-                              setActiveSearchPanelId(next[Math.max(0, pIdx - 1)]);
-                            }
-                            return next;
-                          });
-                        }}
-                        aria-label={language === 'es' ? 'Cerrar búsqueda' : 'Close search'}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          background: 'transparent',
-                          border: 'none',
-                          color: 'inherit',
-                          cursor: 'pointer',
-                          padding: '2px',
-                          opacity: 0.75,
-                        }}
-                      >
-                        <X size={13} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {modalSuccessMsg && createPortal(
-              <div
-                className="create-guide-toast"
-                style={{
-                  position: 'fixed',
-                  bottom: '1.5rem',
-                  left: '50%',
-                  transform: 'translateX(-50%)',
-                  zIndex: 2500,
-                  background: 'rgba(15, 23, 42, 0.96)',
-                  border: '1px solid rgba(16, 185, 129, 0.55)',
-                  color: '#10b981',
-                  padding: '0.6rem 1.15rem',
-                  borderRadius: '999px',
-                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.45rem',
-                  fontSize: '0.88rem',
-                  fontWeight: 600,
-                  pointerEvents: 'none',
-                  width: 'max-content',
-                  maxWidth: 'calc(100vw - 2rem)',
-                  boxSizing: 'border-box',
-                  textAlign: 'center',
-                }}
-              >
-                <CheckCircle size={16} style={{ flexShrink: 0 }} />
-                <span>{modalSuccessMsg}</span>
-              </div>,
-              document.body
-            )}
-            
-            <div className="create-guide-search-panels-wrap" style={{
-              display: 'flex',
-              gap: '1rem',
-              overflowX: 'auto',
-              overflowY: 'auto',
-              padding: '0.5rem 0',
-              flexWrap: 'wrap',
-              justifyContent: 'center',
-              overscrollBehavior: 'contain',
-              flex: 1,
-              minHeight: 0,
-            }}>
-              {searchPanels.map((panelId, pIdx) => {
-                const isActiveOnMobile = activeSearchPanelId === panelId || (!searchPanels.includes(activeSearchPanelId) && pIdx === 0);
-                return (
-                  <div
-                    key={panelId}
-                    className={`create-guide-search-panel-slot ${isActiveOnMobile ? 'is-mobile-active' : ''}`}
-                  >
-                    <SearchPanel
-                      id={panelId}
-                      onRemove={(id) => {
-                        setSearchPanels(prev => {
-                          const next = prev.filter(p => p !== id);
-                          if (activeSearchPanelId === id && next.length > 0) {
-                            setActiveSearchPanelId(next[Math.max(0, pIdx - 1)]);
-                          }
-                          return next;
-                        });
-                      }}
-                      canRemove={searchPanels.length > 1}
-                      language={language}
-                      t={t}
-                      addedIds={addedIds}
-                      onSelectItem={handleSelectMediaItem}
-                      setZoomedImage={setZoomedImage}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Real-time search Modal overlay (shared with Extensions, supports history.state & Escape) */}
+      <GuideWorkSearchModal
+        isOpen={Boolean(searchTarget)}
+        onClose={() => {
+          setSearchTarget(null);
+          setSearchPanels(['initial']);
+          setActiveSearchPanelId('initial');
+        }}
+        language={language}
+        t={t}
+        addedIds={addedIds}
+        onSelectItem={handleSelectMediaItem}
+        setZoomedImage={setZoomedImage}
+        successMsg={modalSuccessMsg}
+      />
 
       {/* Image Zoom Modal */}
       {zoomedImage && (

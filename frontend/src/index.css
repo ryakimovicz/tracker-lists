@@ -1552,6 +1552,35 @@ h1, h2, h3, h4, h5, h6 {
   box-sizing: border-box;
 }
 
+.ext-composer-floating-bar {
+  left: calc(50% + 125px - (var(--main-content-margin-right, 0px) / 2));
+  transform: translateX(-50%);
+  width: min(820px, calc(100vw - 250px - var(--main-content-margin-right, 0px) - 2rem));
+}
+
+.create-guide-toast {
+  left: calc(50% + 125px - (var(--main-content-margin-right, 0px) / 2)) !important;
+  transform: translateX(-50%) !important;
+}
+
+.ext-insert-btn {
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+}
+
+.ext-insert-btn:hover {
+  background: color-mix(in srgb, var(--accent-primary) 18%, transparent) !important;
+  border-color: var(--accent-primary) !important;
+  opacity: 1 !important;
+  transform: translateY(-1px);
+}
+
+.ext-insert-btn:active {
+  background: var(--accent-primary) !important;
+  color: var(--accent-text, #0f172a) !important;
+  border-color: var(--accent-primary) !important;
+  transform: scale(0.95);
+}
+
 .view-guide-tabs {
   gap: 1.5rem;
 }
@@ -2372,20 +2401,125 @@ h1, h2, h3, h4, h5, h6 {
 
   .view-guide-tabs {
     gap: 0.35rem !important;
-    justify-content: space-between !important;
+    justify-content: space-around !important;
   }
 
   .view-guide-tab-btn {
-    font-size: 0.85rem !important;
-    padding: 0 0 0.65rem 0 !important;
-    flex: 1;
+    font-size: 0.88rem !important;
+    padding: 0 0.65rem 0.65rem 0.65rem !important;
+    flex: 0 0 auto;
     justify-content: center;
   }
 
+  .view-guide-tab-btn.active {
+    flex: 0 0 auto;
+  }
+
+  .view-guide-tab-btn:not(.active) .view-guide-tab-label {
+    display: none;
+  }
+
   .view-guide-tab-btn svg {
-    width: 15px !important;
-    height: 15px !important;
+    width: 18px !important;
+    height: 18px !important;
     flex-shrink: 0;
+  }
+
+  .ext-create-btn {
+    width: 100% !important;
+    justify-content: center !important;
+    padding: 0.65rem 1rem !important;
+  }
+
+  .ext-filter-segmented {
+    width: 100% !important;
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr) !important;
+  }
+
+  .ext-sort-row {
+    width: 100%;
+    justify-content: flex-start !important;
+  }
+
+  .ext-composer-floating-bar {
+    top: calc(var(--mobile-header-height, 56px) + 0.5rem) !important;
+    left: 0.6rem !important;
+    right: 0.6rem !important;
+    transform: none !important;
+    width: auto !important;
+  }
+
+  .create-guide-toast {
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+  }
+
+  .ext-preview-actions {
+    width: 100% !important;
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)) !important;
+    gap: 0.5rem !important;
+  }
+
+  .ext-preview-actions > button {
+    width: 100% !important;
+    justify-content: center !important;
+    padding: 0.54rem 0.7rem !important;
+  }
+
+  .ext-fab-btn {
+    bottom: calc(var(--mobile-nav-height, 64px) + 1rem) !important;
+    right: 1rem !important;
+  }
+
+  .ext-insert-btn {
+    font-size: 0.84rem !important;
+    padding: 0.4rem 0.9rem !important;
+  }
+
+  .ext-card-top-row {
+    padding-right: 0 !important;
+  }
+
+  .ext-card-top-row > div:first-child {
+    padding-right: 2.25rem;
+  }
+
+  .ext-card-primary-actions {
+    width: 100% !important;
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 0.55rem !important;
+  }
+
+  .ext-card-primary-actions > button {
+    width: 100%;
+    padding: 0.58rem 0.7rem !important;
+  }
+
+  .ext-card-footer {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.65rem !important;
+  }
+
+  .ext-card-rate-btn {
+    width: 100% !important;
+    justify-content: space-between !important;
+    padding: 0.58rem 0.85rem !important;
+  }
+
+  .ext-card-secondary-actions {
+    width: 100% !important;
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)) !important;
+    gap: 0.5rem !important;
+  }
+
+  .ext-card-secondary-actions > button {
+    width: 100%;
+    padding: 0.52rem 0.6rem !important;
   }
 
   .view-guide-filters-row {

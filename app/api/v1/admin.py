@@ -208,6 +208,61 @@ def get_all_reports(
                 "created_at": r.created_at
             })
 
+    from app.models.addition import ListAddition, AdditionComment, AdditionReport, AdditionCommentReport
+
+    addition_reports = db.query(AdditionReport).options(
+        joinedload(AdditionReport.user),
+        joinedload(AdditionReport.addition).joinedload(ListAddition.user),
+        joinedload(AdditionReport.addition).joinedload(ListAddition.reading_list),
+    ).order_by(AdditionReport.created_at.desc()).all()
+
+    addition_comment_reports = db.query(AdditionCommentReport).options(
+        joinedload(AdditionCommentReport.user),
+        joinedload(AdditionCommentReport.comment).joinedload(AdditionComment.user),
+        joinedload(AdditionCommentReport.comment).joinedload(AdditionComment.addition),
+    ).order_by(AdditionCommentReport.created_at.desc()).all()
+
+    formatted_extensions = []
+    for r in addition_reports:
+        ext = r.addition
+        author = ext.user if ext else None
+        guide = ext.reading_list if ext else None
+        formatted_extensions.append({
+            "report_id": r.id,
+            "extension_id": r.addition_id,
+            "extension_title": ext.title if ext else "[Eliminada]",
+            "guide_id": ext.list_id if ext else None,
+            "guide_title": guide.title if guide else None,
+            "author_id": author.id if author else None,
+            "author_username": author.username if author else "Desconocido",
+            "reporter_username": r.user.username if r.user else "Unknown",
+            "reason": r.reason,
+            "created_at": r.created_at,
+        })
+
+    for r in addition_comment_reports:
+        ac = r.comment
+        author = ac.user if ac else None
+        ext = ac.addition if ac else None
+        is_del = not ac or getattr(ac, "is_deleted", False)
+        formatted_comments.append({
+            "report_id": r.id,
+            "comment_id": r.comment_id,
+            "comment_type": "extension_comment",
+            "is_reply": bool(ac and ac.parent_id is not None),
+            "guide_id": ext.list_id if ext else None,
+            "guide_title": f"Extensión: {ext.title}" if ext else None,
+            "comment_content": (ac.content or "") if not is_del else "[Eliminado]",
+            "media_url": None,
+            "media_type": None,
+            "audio_url": None,
+            "author_id": author.id if author else None,
+            "author_username": author.username if author else "Desconocido",
+            "reporter_username": r.user.username if r.user else "Unknown",
+            "reason": r.reason,
+            "created_at": r.created_at,
+        })
+
     formatted_comments.sort(key=lambda x: x["created_at"], reverse=True)
 
     return {
@@ -215,6 +270,7 @@ def get_all_reports(
         "blocked_media": formatted_blocked,
         "blocked_franchises": formatted_blocked_franchises,
         "lists": formatted_lists,
+        "extensions": formatted_extensions,
         "comments": formatted_comments,
         "reviews": formatted_reviews
     }
@@ -585,6 +641,34 @@ def admin_dismiss_list_report(
     db: Session = Depends(get_db)
 ):
     report = db.query(ListReport).filter(ListReport.id == report_id).first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Reporte no encontrado.")
+    db.delete(report)
+    db.commit()
+    return {"success": True, "message": "Reporte desestimado."}
+
+@router.delete("/reports/extension/{report_id}")
+def admin_dismiss_extension_report(
+    report_id: int,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    from app.models.addition import AdditionReport
+    report = db.query(AdditionReport).filter(AdditionReport.id == report_id).first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Reporte no encontrado.")
+    db.delete(report)
+    db.commit()
+    return {"success": True, "message": "Reporte desestimado."}
+
+@router.delete("/reports/extension-comment/{report_id}")
+def admin_dismiss_extension_comment_report(
+    report_id: int,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    from app.models.addition import AdditionCommentReport
+    report = db.query(AdditionCommentReport).filter(AdditionCommentReport.id == report_id).first()
     if not report:
         raise HTTPException(status_code=404, detail="Reporte no encontrado.")
     db.delete(report)

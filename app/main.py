@@ -254,6 +254,57 @@ def auto_migrate_schema():
                 except Exception as e:
                     logger.warning(f"Auto-migration: Failed to add column 'is_deleted' to activity_comments: {e}")
 
+        if "list_additions" in inspector.get_table_names():
+            existing_add_cols = {col["name"] for col in inspector.get_columns("list_additions")}
+            add_cols_to_add = [
+                ("visibility", "VARCHAR(20) DEFAULT 'private'"),
+                ("flow_patches", "JSON"),
+                ("updated_at", "TIMESTAMP"),
+            ]
+            for col_name, col_type in add_cols_to_add:
+                if col_name not in existing_add_cols:
+                    try:
+                        with engine.begin() as conn:
+                            conn.execute(text(f"ALTER TABLE list_additions ADD COLUMN {col_name} {col_type};"))
+                        logger.info(f"Auto-migration: Added column '{col_name}' to list_additions table.")
+                    except Exception as e:
+                        logger.warning(f"Auto-migration: Failed to add column '{col_name}' to list_additions: {e}")
+
+        if "list_addition_items" in inspector.get_table_names():
+            existing_add_item_cols = {col["name"] for col in inspector.get_columns("list_addition_items")}
+            if "metadata_label" not in existing_add_item_cols:
+                try:
+                    with engine.begin() as conn:
+                        conn.execute(text("ALTER TABLE list_addition_items ADD COLUMN metadata_label VARCHAR(250);"))
+                    logger.info("Auto-migration: Added column 'metadata_label' to list_addition_items table.")
+                except Exception as e:
+                    logger.warning(f"Auto-migration: Failed to add column 'metadata_label' to list_addition_items: {e}")
+
+        if "addition_votes" in inspector.get_table_names():
+            existing_add_vote_cols = {col["name"] for col in inspector.get_columns("addition_votes")}
+            if "rating" not in existing_add_vote_cols:
+                try:
+                    with engine.begin() as conn:
+                        conn.execute(text("ALTER TABLE addition_votes ADD COLUMN rating INTEGER DEFAULT 5;"))
+                    logger.info("Auto-migration: Added column 'rating' to addition_votes table.")
+                except Exception as e:
+                    logger.warning(f"Auto-migration: Failed to add column 'rating' to addition_votes: {e}")
+
+        if "addition_comments" in inspector.get_table_names():
+            existing_add_comm_cols = {col["name"] for col in inspector.get_columns("addition_comments")}
+            add_comm_cols_to_add = [
+                ("parent_id", "INTEGER"),
+                ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+            ]
+            for col_name, col_type in add_comm_cols_to_add:
+                if col_name not in existing_add_comm_cols:
+                    try:
+                        with engine.begin() as conn:
+                            conn.execute(text(f"ALTER TABLE addition_comments ADD COLUMN {col_name} {col_type};"))
+                        logger.info(f"Auto-migration: Added column '{col_name}' to addition_comments table.")
+                    except Exception as e:
+                        logger.warning(f"Auto-migration: Failed to add column '{col_name}' to addition_comments: {e}")
+
         if "media_reviews" in inspector.get_table_names():
             existing_rev_cols = {col["name"] for col in inspector.get_columns("media_reviews")}
             rev_cols_to_add = [

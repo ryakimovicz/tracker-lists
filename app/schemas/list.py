@@ -98,6 +98,7 @@ class ReadingListDetailsResponse(ReadingListResponse):
     average_rating: Optional[float] = None
     total_ratings: int = 0
     already_consumed_unmarked_count: int = 0
+    external_followers_count: int = 0
     items: List[ListItemProgressResponse] = []
 
 

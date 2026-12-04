@@ -119,17 +119,50 @@ def _compute_user_guide_progress_details_map(db: Session, user_id: Optional[int]
         for lid, is_comp, is_skip in progs:
             prog_map[lid] = (bool(is_comp), bool(is_skip))
 
+    from app.models.addition import ListAdditionItem
+    from app.api.v1.additions import _get_user_active_and_paused_additions, _get_item_progress_map
+
+    user_obj = db.query(User).filter(User.id == user_id).first()
+
     result = {}
     for lid, vis in visible_by_list.items():
         completed = 0
         skipped = 0
+        base_ext_keys = set()
         for it in vis:
+            if it.external_id:
+                t_str = it.item_type.value if hasattr(it.item_type, "value") else str(it.item_type)
+                base_ext_keys.add((t_str, str(it.external_id)))
             is_comp, is_skip = prog_map.get(it.id, (False, False))
             if is_comp:
                 completed += 1
             elif is_skip:
                 skipped += 1
-        effective_total = max(0, len(vis) - skipped)
+
+        extra_total = 0
+        if user_obj:
+            _, _, active_ext_ids, _ = _get_user_active_and_paused_additions(db, user_obj, lid)
+            if active_ext_ids:
+                ext_items = db.query(ListAdditionItem).filter(
+                    ListAdditionItem.addition_id.in_(list(active_ext_ids))
+                ).all()
+                ext_prog_map = _get_item_progress_map(db, user_id, ext_items)
+                seen_ext_keys = set(base_ext_keys)
+                for eit in ext_items:
+                    if eit.external_id:
+                        t_str = eit.item_type.value if hasattr(eit.item_type, "value") else str(eit.item_type)
+                        key = (t_str, str(eit.external_id))
+                        if key in seen_ext_keys:
+                            continue
+                        seen_ext_keys.add(key)
+                    extra_total += 1
+                    e_comp, e_skip = ext_prog_map.get(eit.id, (False, False))
+                    if e_comp:
+                        completed += 1
+                    elif e_skip:
+                        skipped += 1
+
+        effective_total = max(0, (len(vis) + extra_total) - skipped)
         pct = round((completed / effective_total) * 100) if effective_total > 0 else 0
         result[lid] = (float(pct), completed, effective_total)
     return result
@@ -609,56 +642,9 @@ def get_list_details(
             if not is_tracker:
                 consumed_ext_ids = _get_user_consumed_external_ids(db, current_user.id, all_ext_ids)
 
-    # Fetch active additions for the current user
+    # Active extension items are fetched separately via /additions/lists/{id}/additions
+    # and factored into progress totals below (without colliding with base ListItem IDs).
     addition_items = []
-    if current_user:
-        # Additions created by user
-        user_additions = db.query(ListAddition).filter(
-            ListAddition.list_id == list_id,
-            ListAddition.user_id == current_user.id
-        ).all()
-        # Additions adopted by user
-        adopted_additions = db.query(ListAddition).join(
-            UserAdoptedAddition, UserAdoptedAddition.addition_id == ListAddition.id
-        ).filter(
-            ListAddition.list_id == list_id,
-            UserAdoptedAddition.user_id == current_user.id
-        ).all()
-        
-        seen_addition_ids = set()
-        for add in (user_additions + adopted_additions):
-            if add.id in seen_addition_ids:
-                continue
-            seen_addition_ids.add(add.id)
-            for item in add.items:
-                is_comp, is_skip = addition_progress_map.get(item.id, (False, False))
-                # For additions, inherited_importance_rank is the target item rank or 1
-                inherited_rank = None
-                if add.target_list_item:
-                    inherited_rank = add.target_list_item.importance_rank
-                
-                addition_items.append(
-                    ListItemProgressResponse(
-                        id=item.id,
-                        list_id=item.list_id,
-                        order_index=item.order_index,
-                        item_type=item.item_type,
-                        external_id=item.external_id,
-                        title=item.title,
-                        image_url=item.image_url,
-                        custom_notes=item.custom_notes,
-                        section=item.section,
-                        importance_rank=item.importance_rank,
-                        metadata_label=item.metadata_label,
-                        is_completed=is_comp,
-                        is_skipped=is_skip,
-                        is_addition=True,
-                        addition_id=add.id,
-                        addition_item_id=item.id,
-                        inherited_importance_rank=inherited_rank,
-                        consumption_count=consumption_counts_map.get(item.external_id, 1 if is_comp else 0)
-                    )
-                )
 
     # Process base items
     formatted_base_items = []
@@ -754,12 +740,45 @@ def get_list_details(
                         order += 1
             formatted_base_items = reconstructed
 
-    # Merge base items with addition items
-    merged_items = formatted_base_items + addition_items
+    # Base items + active extension progress totals
+    merged_items = formatted_base_items
     merged_total = len(merged_items)
 
     completed_count = sum(1 for i in merged_items if i.is_completed)
     skipped_count = sum(1 for i in merged_items if i.is_skipped and not i.is_completed)
+
+    if current_user:
+        from app.models.addition import ListAdditionItem
+        from app.api.v1.additions import _get_user_active_and_paused_additions, _get_item_progress_map
+
+        _, _, active_ext_ids, _ = _get_user_active_and_paused_additions(db, current_user, list_id)
+        if active_ext_ids:
+            ext_items = db.query(ListAdditionItem).filter(
+                ListAdditionItem.addition_id.in_(list(active_ext_ids))
+            ).all()
+            ext_prog_map = _get_item_progress_map(db, current_user.id, ext_items)
+            seen_ext_keys = {
+                (
+                    i.item_type.value if hasattr(i.item_type, "value") else str(i.item_type),
+                    str(i.external_id),
+                )
+                for i in merged_items
+                if i.external_id
+            }
+            for eit in ext_items:
+                if eit.external_id:
+                    t_str = eit.item_type.value if hasattr(eit.item_type, "value") else str(eit.item_type)
+                    key = (t_str, str(eit.external_id))
+                    if key in seen_ext_keys:
+                        continue
+                    seen_ext_keys.add(key)
+                merged_total += 1
+                e_comp, e_skip = ext_prog_map.get(eit.id, (False, False))
+                if e_comp:
+                    completed_count += 1
+                elif e_skip:
+                    skipped_count += 1
+
     effective_total = merged_total - skipped_count
     progress_percentage = (completed_count / effective_total * 100) if effective_total > 0 else 0
     skipped_percentage = (skipped_count / merged_total * 100) if merged_total > 0 else 0
@@ -874,6 +893,13 @@ def get_list_details(
                     kept_items.append(it)
             response_items = kept_items
 
+    external_followers_count = int(
+        db.query(func.count(SavedList.id)).filter(
+            SavedList.list_id == reading_list.id,
+            SavedList.user_id != reading_list.creator_id,
+        ).scalar() or 0
+    )
+
     return ReadingListDetailsResponse(
         id=reading_list.id,
         creator_id=reading_list.creator_id,
@@ -895,6 +921,7 @@ def get_list_details(
         average_rating=round(avg_rating, 1) if avg_rating is not None else None,
         total_ratings=total_ratings,
         already_consumed_unmarked_count=already_consumed_unmarked_count,
+        external_followers_count=external_followers_count,
         section_descriptions=response_section_descriptions,
         section_importances=reading_list.section_importances,
         items=response_items
@@ -936,6 +963,22 @@ def update_list(
     old_title = reading_list.title
     old_description = reading_list.description
     old_visibility = reading_list.visibility
+
+    # Prevent switching a public/unlisted guide to private if other users follow it
+    if (
+        not is_admin
+        and old_visibility in (VisibilityEnum.PUBLIC, VisibilityEnum.UNLISTED)
+        and list_in.visibility == VisibilityEnum.PRIVATE
+    ):
+        ext_followers = db.query(func.count(SavedList.id)).filter(
+            SavedList.list_id == reading_list.id,
+            SavedList.user_id != reading_list.creator_id,
+        ).scalar() or 0
+        if ext_followers > 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot make this guide private because other users are currently following it.",
+            )
     old_sec_desc = reading_list.section_descriptions if isinstance(reading_list.section_descriptions, dict) else {}
     old_flow = old_sec_desc.get("flow", [])
     old_banner = old_sec_desc.get("banner_url")

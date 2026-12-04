@@ -1713,6 +1713,77 @@ export const AdminPanel: React.FC = () => {
                   </div>
                 );
               })()}
+              {reports?.extensions && reports.extensions.length > 0 && (() => {
+                const groupedExts = groupReportsByKey(reports.extensions, (r) => `ext-${r.extension_id}`);
+                return (
+                  <div>
+                    <h4 style={{ margin: '0 0 0.85rem', color: 'var(--text-primary)', fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <FileText size={16} color="var(--accent-primary)" /> {isEs ? 'Extensiones reportadas' : 'Reported Extensions'} ({reports.extensions.length})
+                    </h4>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                      {groupedExts.map(({ primary: r, entries, reportIds }) => (
+                        <div key={`ext-${r.extension_id}`} style={{ background: 'rgba(255,255,255,0.03)', padding: '1rem', borderRadius: 8, border: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
+                          <div style={{ flex: 1, minWidth: 260 }}>
+                            <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.45rem', color: 'var(--text-primary)' }}>
+                              <span>{r.extension_title || `${isEs ? 'Extensión' : 'Extension'} #${r.extension_id}`}</span>
+                              {r.guide_title && (
+                                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                                  ({isEs ? 'en' : 'in'} «{r.guide_title}»)
+                                </span>
+                              )}
+                              {r.author_username && (
+                                <span style={{ fontSize: '0.8rem', color: 'var(--accent-primary)' }}>
+                                  (@{r.author_username})
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginTop: '0.45rem' }}>
+                              {entries.map((entry) => (
+                                <div key={entry.report_id} style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                                  <strong>{isEs ? 'Motivo:' : 'Reason:'}</strong> {entry.reason} • @{entry.reporter_username}
+                                  {entry.created_at && <span style={{ color: 'var(--text-muted)' }}> · {formatReportDate(entry.created_at)}</span>}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            {r.guide_id && (
+                              <button
+                                onClick={() => navigate(`/guide/${r.guide_id}?tab=extensions&extension=${r.extension_id}`)}
+                                className="btn-secondary"
+                                style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                              >
+                                <ExternalLink size={13} /> {isEs ? 'Ver extensión' : 'View Extension'}
+                              </button>
+                            )}
+                            <button
+                              onClick={async () => {
+                                if (!window.confirm(isEs ? '¿Eliminar esta extensión?' : 'Delete this extension?')) return;
+                                await apiClient.delete(`/additions/additions/${r.extension_id}`);
+                                await fetchReports();
+                              }}
+                              className="btn-secondary"
+                              style={{ color: '#ef4444', borderColor: '#ef4444', fontSize: '0.8rem', padding: '0.4rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                            >
+                              <Trash2 size={14} /> {isEs ? 'Eliminar' : 'Delete'}
+                            </button>
+                            <button
+                              onClick={async () => {
+                                await Promise.all(reportIds.map((rid) => apiClient.delete(`/admin/reports/extension/${rid}`)));
+                                await fetchReports();
+                              }}
+                              className="btn-secondary"
+                              style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem' }}
+                            >
+                              {entries.length > 1 ? (isEs ? 'Desestimar todos' : 'Dismiss all') : (isEs ? 'Desestimar' : 'Dismiss')}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 

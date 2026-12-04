@@ -25,7 +25,9 @@ import {
   ArrowDownCircle,
   SkipForward,
   BookOpen,
+  Eye,
   EyeOff,
+  Puzzle,
   Languages,
   Plus,
   Star,
@@ -43,6 +45,20 @@ import { ItemDetailsModal, RootReviewEditor } from '../components/ItemDetailsMod
 import { ReplaceSavedGuideModal } from '../components/ReplaceSavedGuideModal';
 import { ReportModal } from '../components/ReportModal';
 import { ShareGuideModal } from '../components/ShareGuideModal';
+import { GuideExtensionsTab } from '../components/GuideExtensionsTab';
+import {
+  InlineExtensionTopBar,
+  InlineExtensionPatchEditor,
+  genExtId,
+  type InlineDraftItem,
+} from '../components/InlineExtensionComposer';
+import {
+  buildExtensionItemsLookup,
+  collectExtensionTranslatableTexts,
+  mergeGuideFlowWithExtensions,
+  type ExtensionFlowPatch,
+  type GuideExtension,
+} from '../utils/guideExtensions';
 import { useAuth } from '../context/AuthContext';
 import { ProModal } from '../components/ProModal';
 import { AdBanner } from '../components/AdBanner';
@@ -98,14 +114,33 @@ export const ViewGuide: React.FC = () => {
 
   // Ratings & Reviews state
   const [guideReviews, setGuideReviews] = useState<any[]>([]);
-  const [communityTab, setCommunityTab] = useState<'guide' | 'reviews' | 'comments'>(() => {
-    const tParam = new URLSearchParams(window.location.search).get('tab');
-    if (tParam === 'reviews' || tParam === 'comments') return tParam;
+  const [extensions, setExtensions] = useState<GuideExtension[]>([]);
+  const [loadingExtensions, setLoadingExtensions] = useState(false);
+  const [hiddenExtensionIds, setHiddenExtensionIds] = useState<Set<number>>(new Set());
+  const [previewExtension, setPreviewExtension] = useState<GuideExtension | null>(null);
+  const [extComposer, setExtComposer] = useState<null | { mode: 'create' } | { mode: 'edit'; ext: GuideExtension }>(null);
+  const [extDraftTitle, setExtDraftTitle] = useState('');
+  const [extDraftDesc, setExtDraftDesc] = useState('');
+  const [extDraftVis, setExtDraftVis] = useState<'public' | 'unlisted' | 'private'>('public');
+  const [extDraftPatch, setExtDraftPatch] = useState<ExtensionFlowPatch | null>(null);
+  const [isRelocatingExt, setIsRelocatingExt] = useState(false);
+  const [extDraftItemsMap, setExtDraftItemsMap] = useState<Record<string, InlineDraftItem>>({});
+  const [extSaving, setExtSaving] = useState(false);
+  const [extError, setExtError] = useState<string | null>(null);
+  const [focusedExtensionId, setFocusedExtensionId] = useState<number | null>(() => {
+    const extParam = new URLSearchParams(window.location.search).get('extension');
+    return extParam && /^\d+$/.test(extParam) ? parseInt(extParam, 10) : null;
+  });
+  const [communityTab, setCommunityTab] = useState<'guide' | 'extensions' | 'reviews' | 'comments'>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tParam = params.get('tab');
+    if (tParam === 'extensions' || tParam === 'reviews' || tParam === 'comments') return tParam;
+    if (params.get('extension')) return 'extensions';
     return 'guide';
   });
-  const tabStackRef = useRef<Array<'guide' | 'reviews' | 'comments'>>([communityTab]);
+  const tabStackRef = useRef<Array<'guide' | 'extensions' | 'reviews' | 'comments'>>([communityTab]);
 
-  const handleSelectCommunityTab = useCallback((nextTab: 'guide' | 'reviews' | 'comments') => {
+  const handleSelectCommunityTab = useCallback((nextTab: 'guide' | 'extensions' | 'reviews' | 'comments') => {
     if (nextTab === communityTab) return;
 
     const stack = tabStackRef.current;
@@ -139,9 +174,14 @@ export const ViewGuide: React.FC = () => {
 
   useEffect(() => {
     const handlePopState = () => {
+      if (!window.history.state?.extensionComposer) {
+        setExtComposer(null);
+        setExtDraftPatch(null);
+        setExtError(null);
+      }
       const tParam = new URLSearchParams(window.location.search).get('tab');
-      const resolvedTab: 'guide' | 'reviews' | 'comments' =
-        tParam === 'reviews' || tParam === 'comments' ? tParam : 'guide';
+      const resolvedTab: 'guide' | 'extensions' | 'reviews' | 'comments' =
+        tParam === 'extensions' || tParam === 'reviews' || tParam === 'comments' ? tParam : 'guide';
       const idx = tabStackRef.current.indexOf(resolvedTab);
       if (idx !== -1) {
         tabStackRef.current = tabStackRef.current.slice(0, idx + 1);
@@ -153,15 +193,16 @@ export const ViewGuide: React.FC = () => {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
-  const communityTabRefs = useRef<Record<'guide' | 'reviews' | 'comments', HTMLButtonElement | null>>({
+  const communityTabRefs = useRef<Record<'guide' | 'extensions' | 'reviews' | 'comments', HTMLButtonElement | null>>({
     guide: null,
+    extensions: null,
     reviews: null,
     comments: null,
   });
   const communityTabIndicatorRef = useRef<HTMLDivElement | null>(null);
   const communityTabIndicatorReadyRef = useRef(false);
 
-  const moveCommunityTabIndicator = useCallback((tab: 'guide' | 'reviews' | 'comments', immediate = false) => {
+  const moveCommunityTabIndicator = useCallback((tab: 'guide' | 'extensions' | 'reviews' | 'comments', immediate = false) => {
     const btn = communityTabRefs.current[tab];
     const ind = communityTabIndicatorRef.current;
     if (!btn || !ind) return;
@@ -181,6 +222,9 @@ export const ViewGuide: React.FC = () => {
   const [hasAcceptedCommentsSpoiler, setHasAcceptedCommentsSpoiler] = useState(false);
   const [revealedReviewSpoilers, setRevealedReviewSpoilers] = useState<Record<number, boolean>>({});
   const [translatedGuideMap, setTranslatedGuideMap] = useState<Record<string, string>>({});
+  const [translatedExtensions, setTranslatedExtensions] = useState<
+    Record<number, { map: Record<string, string>; show: boolean; loading?: boolean }>
+  >({});
   const [isGuideTranslated, setIsGuideTranslated] = useState(false);
   const [isTranslatingGuide, setIsTranslatingGuide] = useState(false);
   const [translatedReviews, setTranslatedReviews] = useState<Record<number, { text: string; show: boolean; loading?: boolean }>>({});
@@ -232,7 +276,7 @@ export const ViewGuide: React.FC = () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', onResize);
     };
-  }, [communityTab, loading, guide, language, guideReviews.length, comments.length, moveCommunityTabIndicator]);
+  }, [communityTab, loading, guide, language, extensions.length, guideReviews.length, comments.length, moveCommunityTabIndicator]);
   const [newCommentText, setNewCommentText] = useState('');
   const [replyTarget, setReplyTarget] = useState<{
     rootCommentId: number;
@@ -343,10 +387,12 @@ export const ViewGuide: React.FC = () => {
       if (isSaved) {
         await apiClient.delete(`/lists/${guide.id}/save`);
         setIsSaved(false);
+        fetchGuideExtensions();
       } else {
         const url = replaceLast ? `/lists/${guide.id}/save?replace_last=true` : `/lists/${guide.id}/save`;
         await apiClient.post(url);
         setIsSaved(true);
+        fetchGuideExtensions();
       }
     } catch (err: any) {
       const errData = err.response?.data?.detail;
@@ -426,26 +472,96 @@ export const ViewGuide: React.FC = () => {
   useEffect(() => {
     setIsGuideTranslated(false);
     setTranslatedGuideMap({});
+    setTranslatedExtensions({});
     setTranslatedReviews({});
     setTranslatedComments({});
   }, [language]);
 
   const tGuide = (text?: string | null) => {
     if (!text) return text || '';
+    const trimmed = text.trim();
+    for (const entry of Object.values(translatedExtensions)) {
+      if (entry.show) {
+        if (entry.map[text]) return entry.map[text];
+        if (entry.map[trimmed]) return entry.map[trimmed];
+      }
+    }
     if (isGuideTranslated && translatedGuideMap[text]) {
       return translatedGuideMap[text];
     }
     return text;
   };
 
+  const handleTranslateExtension = async (ext: GuideExtension, forceShow?: boolean) => {
+    const existing = translatedExtensions[ext.id];
+    if (existing?.loading) return;
+    if (existing && Object.keys(existing.map).length > 0) {
+      const nextShow = forceShow !== undefined ? forceShow : !existing.show;
+      setTranslatedExtensions((prev) => ({
+        ...prev,
+        [ext.id]: { ...existing, show: nextShow },
+      }));
+      return;
+    }
+
+    const uniqueTexts = collectExtensionTranslatableTexts(ext);
+    if (uniqueTexts.length === 0) return;
+
+    setTranslatedExtensions((prev) => ({
+      ...prev,
+      [ext.id]: { map: {}, show: false, loading: true },
+    }));
+    try {
+      const nextMap: Record<string, string> = {};
+      await Promise.all(
+        uniqueTexts.map(async (txt) => {
+          try {
+            const res = await apiClient.post('/translate/', { text: txt, target_language: language });
+            if (res.data?.translated_text) {
+              nextMap[txt] = res.data.translated_text;
+            }
+          } catch {
+            // keep original on single-item failure
+          }
+        })
+      );
+      setTranslatedExtensions((prev) => ({
+        ...prev,
+        [ext.id]: { map: nextMap, show: true, loading: false },
+      }));
+    } catch {
+      setTranslatedExtensions((prev) => ({
+        ...prev,
+        [ext.id]: { map: {}, show: false, loading: false },
+      }));
+    }
+  };
+
   const handleTranslateGuide = async () => {
     if (!guide || isTranslatingGuide) return;
+    const visibleExts: GuideExtension[] = [
+      ...extensions.filter((e) => e.is_active_for_me && !hiddenExtensionIds.has(e.id)),
+      ...(previewExtension && !extensions.some((e) => e.id === previewExtension.id && e.is_active_for_me)
+        ? [previewExtension]
+        : []),
+    ];
+
     if (isGuideTranslated) {
       setIsGuideTranslated(false);
       return;
     }
+
+    // Also auto-translate any visible extension whose language differs from the user's UI language
+    const extsToAutoTranslate = visibleExts.filter((ext) => {
+      const combined = collectExtensionTranslatableTexts(ext).join(' ');
+      return shouldShowTranslateButton(combined, language);
+    });
+
     if (Object.keys(translatedGuideMap).length > 0) {
       setIsGuideTranslated(true);
+      extsToAutoTranslate.forEach((ext) => {
+        void handleTranslateExtension(ext, true);
+      });
       return;
     }
 
@@ -469,13 +585,13 @@ export const ViewGuide: React.FC = () => {
     }
 
     const uniqueTexts = Array.from(textsToTranslate);
-    if (uniqueTexts.length === 0) return;
+    if (uniqueTexts.length === 0 && extsToAutoTranslate.length === 0) return;
 
     setIsTranslatingGuide(true);
     try {
       const nextMap: Record<string, string> = {};
-      await Promise.all(
-        uniqueTexts.map(async (txt) => {
+      await Promise.all([
+        ...uniqueTexts.map(async (txt) => {
           try {
             const res = await apiClient.post('/translate/', { text: txt, target_language: language });
             if (res.data?.translated_text) {
@@ -484,8 +600,9 @@ export const ViewGuide: React.FC = () => {
           } catch {
             // keep original on single-item failure
           }
-        })
-      );
+        }),
+        ...extsToAutoTranslate.map((ext) => handleTranslateExtension(ext, true)),
+      ]);
       setTranslatedGuideMap(nextMap);
       setIsGuideTranslated(true);
     } finally {
@@ -823,12 +940,42 @@ export const ViewGuide: React.FC = () => {
       });
   };
 
+  const fetchGuideExtensions = useCallback(async (silent = false) => {
+    if (!id) return;
+    if (!silent) setLoadingExtensions(true);
+    try {
+      const res = await apiClient.get(`/additions/lists/${id}/additions`);
+      const list: GuideExtension[] = Array.isArray(res.data) ? res.data : [];
+      const extParam = new URLSearchParams(window.location.search).get('extension');
+      if (extParam && /^\d+$/.test(extParam)) {
+        const targetExtId = parseInt(extParam, 10);
+        setFocusedExtensionId(targetExtId);
+        if (!list.some((e) => e.id === targetExtId)) {
+          try {
+            const singleRes = await apiClient.get(`/additions/additions/${targetExtId}`);
+            if (singleRes.data && Number(singleRes.data.list_id) === Number(id)) {
+              list.unshift(singleRes.data);
+            }
+          } catch {
+            // private or nonexistent extension
+          }
+        }
+      }
+      setExtensions(list);
+    } catch {
+      if (!silent) setExtensions([]);
+    } finally {
+      if (!silent) setLoadingExtensions(false);
+    }
+  }, [id]);
+
   // Fetch guide details, profile and comments on mount
   useEffect(() => {
     setLoading(true);
     setErrorMsg('');
     fetchListDetails();
     fetchComments();
+    fetchGuideExtensions();
 
     // Fetch user profile and library only when authenticated
     if (isAuthenticated) {
@@ -926,8 +1073,43 @@ export const ViewGuide: React.FC = () => {
     return null;
   };
 
-  const handleToggleItemProgress = async (itemId: number, skipEpisodeCascade: boolean = false) => {
+  const handleToggleItemProgress = async (itemId: number | string, skipEpisodeCascade: boolean = false) => {
     if (!guide) return;
+
+    if (typeof itemId === 'string' && itemId.startsWith('ext_')) {
+      const parts = itemId.split('_');
+      const extId = Number(parts[1]);
+      const rawItemId = Number(parts[2]);
+      if (previewExtension && previewExtension.id === extId && !extensions.some((e) => e.id === extId && e.is_active_for_me)) {
+        return;
+      }
+      const targetExt = extensions.find((e) => e.id === extId);
+      const targetItem = targetExt?.items?.find((it) => it.id === rawItemId);
+      if (!targetItem) return;
+      const nextCompleted = !targetItem.is_completed;
+      setExtensions((prev) =>
+        prev.map((e) =>
+          e.id === extId
+            ? {
+                ...e,
+                items: e.items.map((it) =>
+                  it.id === rawItemId
+                    ? { ...it, is_completed: nextCompleted, is_skipped: nextCompleted ? false : it.is_skipped }
+                    : it
+                ),
+              }
+            : e
+        )
+      );
+      try {
+        await apiClient.post(`/additions/items/${rawItemId}/progress`, { is_completed: nextCompleted });
+        window.dispatchEvent(new Event('library-updated'));
+      } catch {
+        fetchGuideExtensions();
+      }
+      return;
+    }
+
     const prevGuide = guide;
     const targetItem = (guide.items || []).find((it: any) => it.id === itemId);
     const nextCompleted = targetItem ? !targetItem.is_completed : true;
@@ -1000,8 +1182,43 @@ export const ViewGuide: React.FC = () => {
     }
   };
 
-  const handleToggleItemSkip = async (itemId: number) => {
+  const handleToggleItemSkip = async (itemId: number | string) => {
     if (!guide) return;
+
+    if (typeof itemId === 'string' && itemId.startsWith('ext_')) {
+      const parts = itemId.split('_');
+      const extId = Number(parts[1]);
+      const rawItemId = Number(parts[2]);
+      if (previewExtension && previewExtension.id === extId && !extensions.some((e) => e.id === extId && e.is_active_for_me)) {
+        return;
+      }
+      const targetExt = extensions.find((e) => e.id === extId);
+      const targetItem = targetExt?.items?.find((it) => it.id === rawItemId);
+      if (!targetItem) return;
+      const nextSkipped = !targetItem.is_skipped;
+      setExtensions((prev) =>
+        prev.map((e) =>
+          e.id === extId
+            ? {
+                ...e,
+                items: e.items.map((it) =>
+                  it.id === rawItemId
+                    ? { ...it, is_skipped: nextSkipped, is_completed: nextSkipped ? false : it.is_completed }
+                    : it
+                ),
+              }
+            : e
+        )
+      );
+      try {
+        await apiClient.post(`/additions/items/${rawItemId}/progress`, { is_skipped: nextSkipped });
+        window.dispatchEvent(new Event('library-updated'));
+      } catch {
+        fetchGuideExtensions();
+      }
+      return;
+    }
+
     const prevGuide = guide;
 
     // Optimistic update (0ms UI latency)
@@ -1061,8 +1278,31 @@ export const ViewGuide: React.FC = () => {
     }
   };
 
-  const handleBulkToggle = async (itemIds: number[], completed: boolean) => {
+  const handleBulkToggle = async (itemIds: Array<number | string>, completed: boolean) => {
     if (!guide || itemIds.length === 0) return;
+    const extStringIds = itemIds.filter((x): x is string => typeof x === 'string' && x.startsWith('ext_'));
+    const baseNumIds = itemIds.filter((x): x is number => typeof x === 'number');
+
+    if (extStringIds.length > 0) {
+      await Promise.all(
+        extStringIds.map(async (sid) => {
+          const [, extIdStr, rawIdStr] = sid.split('_');
+          const extId = Number(extIdStr);
+          const rawId = Number(rawIdStr);
+          if (previewExtension && previewExtension.id === extId && !extensions.some((e) => e.id === extId && e.is_active_for_me)) {
+            return;
+          }
+          try {
+            await apiClient.post(`/additions/items/${rawId}/progress`, { is_completed: completed });
+          } catch {
+            // ignore individual error
+          }
+        })
+      );
+      await fetchGuideExtensions();
+    }
+    if (baseNumIds.length === 0) return;
+    itemIds = baseNumIds;
     const prevGuide = guide;
 
     // Optimistic update (0ms UI latency)
@@ -1093,8 +1333,31 @@ export const ViewGuide: React.FC = () => {
     }
   };
 
-  const handleBulkSkip = async (itemIds: number[], skipped: boolean) => {
+  const handleBulkSkip = async (itemIds: Array<number | string>, skipped: boolean) => {
     if (!guide || itemIds.length === 0) return;
+    const extStringIds = itemIds.filter((x): x is string => typeof x === 'string' && x.startsWith('ext_'));
+    const baseNumIds = itemIds.filter((x): x is number => typeof x === 'number');
+
+    if (extStringIds.length > 0) {
+      await Promise.all(
+        extStringIds.map(async (sid) => {
+          const [, extIdStr, rawIdStr] = sid.split('_');
+          const extId = Number(extIdStr);
+          const rawId = Number(rawIdStr);
+          if (previewExtension && previewExtension.id === extId && !extensions.some((e) => e.id === extId && e.is_active_for_me)) {
+            return;
+          }
+          try {
+            await apiClient.post(`/additions/items/${rawId}/progress`, { is_skipped: skipped });
+          } catch {
+            // ignore individual error
+          }
+        })
+      );
+      await fetchGuideExtensions();
+    }
+    if (baseNumIds.length === 0) return;
+    itemIds = baseNumIds;
     const prevGuide = guide;
 
     // Optimistic update (0ms UI latency)
@@ -1130,7 +1393,9 @@ export const ViewGuide: React.FC = () => {
     onClick: () => void,
     size: number,
     title: string
-  ) => (
+  ) => {
+    if (extComposer || previewExtension) return null;
+    return (
     <button
       type="button"
       onClick={(e) => {
@@ -1157,14 +1422,17 @@ export const ViewGuide: React.FC = () => {
     >
       <SkipForward size={Math.round(size * 0.54)} />
     </button>
-  );
+    );
+  };
 
   const renderTickButton = (
     isCompleted: boolean,
     onClick: () => void,
     size: number,
     title: string
-  ) => (
+  ) => {
+    if (extComposer || previewExtension) return null;
+    return (
     <button
       type="button"
       onClick={(e) => {
@@ -1191,7 +1459,8 @@ export const ViewGuide: React.FC = () => {
     >
       <Check size={Math.round(size * 0.6)} strokeWidth={3} />
     </button>
-  );
+    );
+  };
 
   const handleOpenItemDetails = (item: any) => {
     if (!item) return;
@@ -1227,9 +1496,232 @@ export const ViewGuide: React.FC = () => {
     );
   }
 
-  const docFlowList = guide.section_descriptions?.flow || [];
-  const itemsList = guide.items || [];
-  const itemsById = new Map<number, any>(itemsList.map((i: any) => [i.id, i]));
+  const startCreateExtension = () => {
+    setPreviewExtension(null);
+    setExtComposer({ mode: 'create' });
+    setExtDraftTitle('');
+    setExtDraftDesc('');
+    setExtDraftVis('public');
+    setExtDraftPatch(null);
+    setIsRelocatingExt(false);
+    setExtDraftItemsMap({});
+    setExtError(null);
+    handleSelectCommunityTab('guide');
+    if (!window.history.state?.extensionComposer) {
+      window.history.pushState({ ...(window.history.state || {}), extensionComposer: true }, '', window.location.href);
+    }
+  };
+
+  const startEditExtension = (ext: GuideExtension) => {
+    setPreviewExtension(null);
+    setExtComposer({ mode: 'edit', ext });
+    setExtDraftTitle(ext.title || '');
+    setExtDraftDesc(ext.description || '');
+    setExtDraftVis((ext.visibility as any) || 'public');
+    setExtDraftPatch(Array.isArray(ext.flow_patches) && ext.flow_patches.length > 0 ? ext.flow_patches[0] : null);
+    setIsRelocatingExt(false);
+    const nextMap: Record<string, InlineDraftItem> = {};
+    for (const it of ext.items || []) {
+      const k = String(it.id);
+      nextMap[k] = {
+        client_id: k,
+        id: it.id,
+        item_type: it.item_type,
+        external_id: it.external_id,
+        title: it.title,
+        image_url: it.image_url,
+        custom_notes: it.custom_notes,
+        importance_rank: it.importance_rank,
+        metadata_label: it.metadata_label,
+      };
+    }
+    setExtDraftItemsMap(nextMap);
+    setExtError(null);
+    handleSelectCommunityTab('guide');
+    if (!window.history.state?.extensionComposer) {
+      window.history.pushState({ ...(window.history.state || {}), extensionComposer: true }, '', window.location.href);
+    }
+  };
+
+  const cancelExtensionComposer = () => {
+    setExtComposer(null);
+    setExtDraftPatch(null);
+    setIsRelocatingExt(false);
+    setExtError(null);
+    if (window.history.state?.extensionComposer) {
+      window.history.back();
+    }
+  };
+
+  const relocateExtensionPatch = (
+    anchor_type: ExtensionFlowPatch['anchor_type'],
+    anchor_id?: string | null,
+    anchor_subblock_id?: string | null,
+    anchor_fallback_label?: string | null,
+    anchor_after_item_id?: number | string | null
+  ) => {
+    setExtDraftPatch((prev) =>
+      prev
+        ? {
+            ...prev,
+            anchor_type,
+            anchor_id: anchor_id || null,
+            anchor_subblock_id: anchor_subblock_id || null,
+            anchor_after_item_id: anchor_after_item_id ?? null,
+            anchor_fallback_label: anchor_fallback_label || null,
+          }
+        : prev
+    );
+    setIsRelocatingExt(false);
+  };
+
+  const pickExtensionLocation = (
+    anchor_type: ExtensionFlowPatch['anchor_type'],
+    elementType: 'section' | 'block' | 'subblock' | 'items',
+    anchor_id?: string | null,
+    anchor_subblock_id?: string | null,
+    anchor_fallback_label?: string | null,
+    anchor_after_item_id?: number | string | null,
+    inheritedImportance?: number | null
+  ) => {
+    const baseImp = inheritedImportance ?? 3;
+    setExtDraftPatch({
+      id: genExtId('patch'),
+      anchor_type,
+      anchor_id: anchor_id || null,
+      anchor_subblock_id: anchor_subblock_id || null,
+      anchor_after_item_id: anchor_after_item_id ?? null,
+      anchor_fallback_label: anchor_fallback_label || null,
+      element: {
+        id: genExtId(elementType),
+        type: elementType,
+        title: '',
+        description: '',
+        importance_rank: baseImp,
+        items: [],
+        subblocks: [],
+        blocks:
+          elementType === 'section'
+            ? [{ id: genExtId('blk'), type: 'block', title: '', description: '', importance_rank: 3, items: [], subblocks: [] }]
+            : undefined,
+      },
+    });
+    setExtError(null);
+  };
+
+  const saveExtensionComposer = async () => {
+    if (!guide || !extComposer) return;
+    if (!extDraftTitle.trim()) {
+      setExtError(language === 'es' ? 'Ingresa un título para la extensión.' : 'Please enter a title for the extension.');
+      return;
+    }
+    if (!extDraftPatch) {
+      setExtError(language === 'es' ? 'Elige primero una ubicación en la guía.' : 'Please pick a location in the guide first.');
+      return;
+    }
+
+    const referencedKeys: string[] = [];
+    const collectRefs = (arr?: any[]) => {
+      for (const r of arr || []) {
+        const k = String(typeof r === 'object' ? r.id : r);
+        if (extDraftItemsMap[k] && !referencedKeys.includes(k)) referencedKeys.push(k);
+      }
+    };
+    collectRefs(extDraftPatch.element.items);
+    for (const s of extDraftPatch.element.subblocks || []) {
+      collectRefs(s.items);
+      collectRefs(s.after_items);
+    }
+    for (const b of extDraftPatch.element.blocks || []) {
+      collectRefs(b.items);
+      for (const s of b.subblocks || []) {
+        collectRefs(s.items);
+        collectRefs(s.after_items);
+      }
+    }
+
+    if (referencedKeys.length === 0) {
+      setExtError(language === 'es' ? 'Agrega al menos una obra a tu extensión.' : 'Add at least one item to your extension.');
+      return;
+    }
+
+    const itemsPayload = referencedKeys.map((k, idx) => {
+      const it = extDraftItemsMap[k];
+      return {
+        client_id: it.client_id,
+        id: it.id,
+        order_index: idx,
+        item_type: it.item_type || 'custom',
+        external_id: it.external_id || null,
+        title: it.title,
+        image_url: it.image_url || null,
+        custom_notes: it.custom_notes || null,
+        importance_rank: it.importance_rank || 3,
+        metadata_label: it.metadata_label || null,
+      };
+    });
+
+    setExtSaving(true);
+    setExtError(null);
+    try {
+      let saved: GuideExtension;
+      if (extComposer.mode === 'edit') {
+        const res = await apiClient.put(`/additions/additions/${extComposer.ext.id}`, {
+          title: extDraftTitle.trim(),
+          description: extDraftDesc.trim() || null,
+          visibility: extDraftVis,
+          flow_patches: [extDraftPatch],
+          items: itemsPayload,
+        });
+        saved = res.data;
+      } else {
+        const res = await apiClient.post(`/additions/lists/${guide.id}/additions`, {
+          title: extDraftTitle.trim(),
+          description: extDraftDesc.trim() || null,
+          visibility: extDraftVis,
+          flow_patches: [extDraftPatch],
+          items: itemsPayload,
+        });
+        saved = res.data;
+      }
+      setExtComposer(null);
+      setExtDraftPatch(null);
+      if (window.history.state?.extensionComposer) {
+        window.history.replaceState({ ...(window.history.state || {}), extensionComposer: false }, '', window.location.href);
+      }
+      setFocusedExtensionId(saved.id);
+      await fetchGuideExtensions();
+      fetchListDetails();
+      handleSelectCommunityTab('extensions');
+    } catch (err: any) {
+      setExtError(
+        err?.response?.data?.detail || (language === 'es' ? 'No se pudo guardar la extensión.' : 'Could not save extension.')
+      );
+    } finally {
+      setExtSaving(false);
+    }
+  };
+
+  const baseFlowList = guide.section_descriptions?.flow || [];
+  const editingExtId = extComposer?.mode === 'edit' ? extComposer.ext.id : null;
+  const activeExtensions = extensions.filter((e) => e.is_active_for_me && e.id !== editingExtId);
+  const docFlowList = extComposer
+    ? baseFlowList
+    : mergeGuideFlowWithExtensions(
+        baseFlowList,
+        activeExtensions,
+        hiddenExtensionIds,
+        previewExtension
+      );
+  const baseExternalIdsSet = new Set<string>(
+    (guide.items || []).filter((i: any) => i.external_id).map((i: any) => `${i.item_type}:${i.external_id}`)
+  );
+  const extLookup = buildExtensionItemsLookup([
+    ...activeExtensions,
+    ...(previewExtension && !activeExtensions.some((e) => e.id === previewExtension.id) ? [previewExtension] : []),
+  ]);
+  const itemsList = [...(guide.items || []), ...Array.from(extLookup.values())];
+  const itemsById = new Map<number | string, any>(itemsList.map((i: any) => [i.id, i]));
 
   const getSectionItemIds = (sectionEl: any) => {
     const ids: number[] = [];
@@ -1448,6 +1940,7 @@ export const ViewGuide: React.FC = () => {
             </div>
           </div>
 
+          {!previewExtension && (
           <div className="view-guide-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
             {currentUser && guide && (currentUser.id === guide.creator_id || currentUser.is_admin) && (
               <button
@@ -1600,8 +2093,10 @@ export const ViewGuide: React.FC = () => {
               </button>
             )}
           </div>
+          )}
         </div>
 
+        {!previewExtension && (
         <div className="view-guide-stats-grid">
           <div style={{ minWidth: 0 }}>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Progreso completado:' : 'Completed Progress:'}</span>
@@ -1635,8 +2130,10 @@ export const ViewGuide: React.FC = () => {
             )}
           </div>
         </div>
+        )}
 
         {/* Main Guide / Reviews / Comments Tabs */}
+        {!previewExtension && (
         <div
           className="view-guide-tabs"
           onMouseLeave={() => moveCommunityTabIndicator(communityTab)}
@@ -1645,7 +2142,9 @@ export const ViewGuide: React.FC = () => {
           <button
             ref={(el) => { communityTabRefs.current.guide = el; }}
             type="button"
-            className="view-guide-tab-btn"
+            className={`view-guide-tab-btn${communityTab === 'guide' ? ' active' : ''}`}
+            aria-label={language === 'es' ? 'Guía' : 'Guide'}
+            title={language === 'es' ? 'Guía' : 'Guide'}
             onClick={() => handleSelectCommunityTab('guide')}
             onMouseEnter={() => moveCommunityTabIndicator('guide')}
             style={{
@@ -1663,12 +2162,39 @@ export const ViewGuide: React.FC = () => {
             }}
           >
             <BookOpen size={17} color={communityTab === 'guide' ? 'var(--accent-primary)' : 'var(--text-secondary)'} />
-            <span>{language === 'es' ? 'Guía' : 'Guide'}</span>
+            <span className="view-guide-tab-label">{language === 'es' ? 'Guía' : 'Guide'}</span>
+          </button>
+          <button
+            ref={(el) => { communityTabRefs.current.extensions = el; }}
+            type="button"
+            className={`view-guide-tab-btn${communityTab === 'extensions' ? ' active' : ''}`}
+            aria-label={language === 'es' ? 'Extensiones' : 'Extensions'}
+            title={language === 'es' ? 'Extensiones' : 'Extensions'}
+            onClick={() => handleSelectCommunityTab('extensions')}
+            onMouseEnter={() => moveCommunityTabIndicator('extensions')}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              padding: '0 0 0.75rem 0',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              cursor: 'pointer',
+              color: communityTab === 'extensions' ? 'var(--accent-primary)' : 'var(--text-secondary)',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+              transition: 'color 0.15s ease'
+            }}
+          >
+            <Puzzle size={17} color={communityTab === 'extensions' ? 'var(--accent-primary)' : 'var(--text-secondary)'} />
+            <span className="view-guide-tab-label">{language === 'es' ? 'Extensiones' : 'Extensions'} ({extensions.filter((e) => e.visibility === 'public').length})</span>
           </button>
           <button
             ref={(el) => { communityTabRefs.current.reviews = el; }}
             type="button"
-            className="view-guide-tab-btn"
+            className={`view-guide-tab-btn${communityTab === 'reviews' ? ' active' : ''}`}
+            aria-label={language === 'es' ? 'Reseñas' : 'Reviews'}
+            title={language === 'es' ? 'Reseñas' : 'Reviews'}
             onClick={() => handleSelectCommunityTab('reviews')}
             onMouseEnter={() => moveCommunityTabIndicator('reviews')}
             style={{
@@ -1686,12 +2212,14 @@ export const ViewGuide: React.FC = () => {
             }}
           >
             <Star size={17} color={communityTab === 'reviews' ? 'var(--accent-primary)' : 'var(--text-secondary)'} fill={communityTab === 'reviews' ? 'var(--accent-primary)' : 'none'} />
-            <span>{language === 'es' ? 'Reseñas' : 'Reviews'} ({guideReviews.length})</span>
+            <span className="view-guide-tab-label">{language === 'es' ? 'Reseñas' : 'Reviews'} ({guideReviews.length})</span>
           </button>
           <button
             ref={(el) => { communityTabRefs.current.comments = el; }}
             type="button"
-            className="view-guide-tab-btn"
+            className={`view-guide-tab-btn${communityTab === 'comments' ? ' active' : ''}`}
+            aria-label={language === 'es' ? 'Comentarios' : 'Comments'}
+            title={language === 'es' ? 'Comentarios' : 'Comments'}
             onClick={() => handleSelectCommunityTab('comments')}
             onMouseEnter={() => moveCommunityTabIndicator('comments')}
             style={{
@@ -1709,7 +2237,7 @@ export const ViewGuide: React.FC = () => {
             }}
           >
             <MessageSquare size={17} color={communityTab === 'comments' ? 'var(--accent-primary)' : 'var(--text-secondary)'} />
-            <span>{language === 'es' ? 'Comentarios' : 'Comments'} ({comments.length})</span>
+            <span className="view-guide-tab-label">{language === 'es' ? 'Comentarios' : 'Comments'} ({comments.length})</span>
           </button>
           <div
             ref={communityTabIndicatorRef}
@@ -1727,10 +2255,215 @@ export const ViewGuide: React.FC = () => {
             }}
           />
         </div>
+        )}
 
         {communityTab === 'guide' ? (
         <>
+        {/* Inline Extension Composer Top Bar */}
+        {extComposer && (
+          <InlineExtensionTopBar
+            isEditMode={extComposer.mode === 'edit'}
+            title={extDraftTitle}
+            setTitle={setExtDraftTitle}
+            description={extDraftDesc}
+            setDescription={setExtDraftDesc}
+            visibility={extDraftVis}
+            setVisibility={setExtDraftVis}
+            isPrivateLocked={Boolean(
+              extComposer.mode === 'edit' &&
+              (extComposer.ext.visibility === 'public' || extComposer.ext.visibility === 'unlisted') &&
+              (extComposer.ext.external_active_adopters_count || 0) > 0
+            )}
+            externalAdoptersCount={extComposer.mode === 'edit' ? extComposer.ext.external_active_adopters_count || 0 : 0}
+            patch={extDraftPatch}
+            isRelocating={isRelocatingExt}
+            onToggleRelocate={() => setIsRelocatingExt((v) => !v)}
+            saving={extSaving}
+            errorMsg={extError}
+            onSave={saveExtensionComposer}
+            onCancel={cancelExtensionComposer}
+          />
+        )}
+
+        {/* Preview Extension Floating Bar (always at top of screen) */}
+        {previewExtension &&
+          createPortal(
+            <div
+              className="ext-composer-floating-bar"
+              style={{
+                position: 'fixed',
+                top: '0.75rem',
+                zIndex: 950,
+                padding: '0.85rem 1.05rem',
+                borderRadius: 16,
+                background: 'color-mix(in srgb, var(--bg-secondary) 94%, transparent)',
+                backdropFilter: 'blur(16px)',
+                WebkitBackdropFilter: 'blur(16px)',
+                border: '1.5px solid var(--accent-primary)',
+                boxShadow: '0 12px 34px rgba(0, 0, 0, 0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.88rem', flexWrap: 'wrap', minWidth: 0, flex: '1 1 220px' }}>
+                <Eye size={16} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <span>
+                    {language === 'es' ? 'Vista previa de la extensión' : 'Previewing extension'}{' '}
+                    <strong>{previewExtension.title}</strong>{' '}
+                    {language === 'es' ? 'de' : 'by'}
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    {previewExtension.user_photo_url ? (
+                      <img
+                        src={previewExtension.user_photo_url}
+                        alt={previewExtension.username}
+                        style={{ width: 20, height: 20, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                      />
+                    ) : (
+                      <span
+                        style={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: '50%',
+                          background: 'var(--bg-tertiary)',
+                          color: 'var(--text-primary)',
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {(previewExtension.username || 'U')[0].toUpperCase()}
+                      </span>
+                    )}
+                    <AuthorUsername username={previewExtension.username} />
+                  </span>
+                </span>
+              </div>
+              <div className="ext-preview-actions" style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setPreviewExtension(null);
+                    handleSelectCommunityTab('extensions');
+                  }}
+                  style={{ fontSize: '0.8rem', padding: '0.38rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                >
+                  {language === 'es' ? 'Salir de vista previa' : 'Exit preview'}
+                </button>
+                {!previewExtension.is_adopted && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={async () => {
+                      if (!isAuthenticated) {
+                        navigate(`/login?next=/guide/${guide.id}?tab=extensions&extension=${previewExtension.id}`);
+                        return;
+                      }
+                      try {
+                        await apiClient.post(`/additions/additions/${previewExtension.id}/adopt`, {});
+                        setPreviewExtension(null);
+                        await fetchGuideExtensions(true);
+                        fetchListDetails();
+                      } catch {
+                        handleSelectCommunityTab('extensions');
+                      }
+                    }}
+                    style={{ fontSize: '0.8rem', padding: '0.38rem 0.82rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                  >
+                    {language === 'es' ? 'Agregar a mi seguimiento' : 'Add to tracking'}
+                  </button>
+                )}
+              </div>
+            </div>,
+            document.body
+          )}
+
+        {/* Active Extensions Quick Chips Bar (1-click hide or remove) */}
+        {!previewExtension && activeExtensions.length > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              flexWrap: 'wrap',
+              marginBottom: '0.85rem',
+              padding: '0.55rem 0.75rem',
+              borderRadius: 12,
+              background: 'var(--bg-secondary)',
+              border: '1px solid var(--border-color)',
+            }}
+          >
+            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', marginRight: '0.2rem' }}>
+              <Puzzle size={13} style={{ color: 'var(--accent-primary)' }} />
+              {language === 'es' ? 'Extensiones activas:' : 'Active extensions:'}
+            </span>
+            {activeExtensions.map((ext) => {
+              const isHidden = hiddenExtensionIds.has(ext.id);
+              return (
+                <span
+                  key={ext.id}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    padding: '0.22rem 0.55rem',
+                    borderRadius: 99,
+                    fontSize: '0.76rem',
+                    fontWeight: 600,
+                    background: isHidden ? 'var(--bg-tertiary)' : 'rgba(var(--accent-rgb, 99, 102, 241), 0.14)',
+                    color: isHidden ? 'var(--text-secondary)' : 'var(--accent-primary)',
+                    border: '1px solid var(--border-color)',
+                    opacity: isHidden ? 0.7 : 1,
+                  }}
+                >
+                  <span>{ext.title}</span>
+                  <button
+                    type="button"
+                    title={isHidden ? (language === 'es' ? 'Mostrar en la guía' : 'Show in guide') : (language === 'es' ? 'Ocultar temporalmente' : 'Temporarily hide')}
+                    onClick={() =>
+                      setHiddenExtensionIds((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(ext.id)) next.delete(ext.id);
+                        else next.add(ext.id);
+                        return next;
+                      })
+                    }
+                    style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: 1, display: 'inline-flex' }}
+                  >
+                    {isHidden ? <EyeOff size={12} /> : <Eye size={12} />}
+                  </button>
+                  <button
+                    type="button"
+                    title={language === 'es' ? 'Quitar extensión de mi seguimiento' : 'Remove extension from tracking'}
+                    onClick={async () => {
+                      try {
+                        await apiClient.delete(`/additions/additions/${ext.id}/adopt`);
+                        await fetchGuideExtensions();
+                        fetchListDetails();
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: 1, display: 'inline-flex' }}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+        )}
+
         {/* Importance Filters & Next Pending Shortcut */}
+        {!previewExtension && (
         <div className="view-guide-filters-row">
           <div className="view-guide-filters-pills">
             {[
@@ -1856,9 +2589,10 @@ export const ViewGuide: React.FC = () => {
             </button>
           )}
         </div>
+        )}
 
         {/* Dismissible Sync Already-Consumed Banner */}
-        {currentUser && !dismissedSyncBanner && (() => {
+        {!previewExtension && currentUser && !dismissedSyncBanner && (() => {
           const unmarkedConsumedCount = itemsList.filter((i: any) => i.already_consumed && !i.is_completed).length;
           if (unmarkedConsumedCount <= 0) return null;
           return (
@@ -2019,7 +2753,230 @@ export const ViewGuide: React.FC = () => {
             }
 
             let currentSectionCollapsed = false;
-            return docFlowList.map((el: any) => {
+            const renderInlineInsertRow = (
+              anchorType: 'start' | 'end' | 'after_element',
+              anchorId?: string | null,
+              anchorLabel?: string | null,
+              allowSection: boolean = true
+            ) => {
+              if (!extComposer) return null;
+              if (extDraftPatch && !isRelocatingExt) {
+                const matches =
+                  extDraftPatch.anchor_type === anchorType &&
+                  (anchorType !== 'after_element' || String(extDraftPatch.anchor_id) === String(anchorId));
+                if (!matches) return null;
+                return (
+                  <InlineExtensionPatchEditor
+                    patch={extDraftPatch}
+                    onChangePatch={setExtDraftPatch}
+                    itemsMap={extDraftItemsMap}
+                    setItemsMap={setExtDraftItemsMap}
+                    baseExternalIds={baseExternalIdsSet}
+                    importanceLabels={guide.importance_labels || {}}
+                  />
+                );
+              }
+              if (isRelocatingExt && extDraftPatch) {
+                const elType = extDraftPatch.element.type;
+                if (elType === 'section' && !allowSection) return null;
+                if (elType !== 'section' && elType !== 'block') return null;
+                return (
+                  <div
+                    className="ext-insert-row"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '100%',
+                      padding: '0.35rem 0.5rem',
+                      borderRadius: 10,
+                      border: '1.5px dashed var(--accent-primary)',
+                      background: 'color-mix(in srgb, var(--accent-primary) 8%, transparent)',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="ext-insert-btn"
+                      onClick={() => relocateExtensionPatch(anchorType, anchorId, null, anchorLabel, null)}
+                      style={{ fontSize: '0.78rem', fontWeight: 700, padding: '0.28rem 0.85rem', borderRadius: 99, border: '1px solid var(--accent-primary)', background: 'var(--bg-secondary)', color: 'var(--accent-primary)', cursor: 'pointer' }}
+                    >
+                      {elType === 'section'
+                        ? language === 'es' ? 'Mover sección aquí' : 'Move section here'
+                        : language === 'es' ? 'Mover bloque aquí' : 'Move block here'}
+                    </button>
+                  </div>
+                );
+              }
+              return (
+                <div
+                  className="ext-insert-row"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.5rem',
+                    flexWrap: 'wrap',
+                    width: '100%',
+                    padding: '0.35rem 0.5rem',
+                    borderRadius: 10,
+                    border: '1px dashed var(--border-color)',
+                    background: 'rgba(255,255,255,0.02)',
+                  }}
+                >
+                  {allowSection && (
+                    <button
+                      type="button"
+                      className="ext-insert-btn"
+                      onClick={() => pickExtensionLocation(anchorType, 'section', anchorId, null, anchorLabel)}
+                      style={{ fontSize: '0.76rem', fontWeight: 600, padding: '0.26rem 0.72rem', borderRadius: 99, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--accent-primary)', cursor: 'pointer' }}
+                    >
+                      {language === 'es' ? '+ Sección' : '+ Section'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="ext-insert-btn"
+                    onClick={() => pickExtensionLocation(anchorType, 'block', anchorId, null, anchorLabel)}
+                    style={{ fontSize: '0.76rem', fontWeight: 600, padding: '0.26rem 0.72rem', borderRadius: 99, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--accent-primary)', cursor: 'pointer' }}
+                  >
+                    {language === 'es' ? '+ Bloque' : '+ Block'}
+                  </button>
+                </div>
+              );
+            };
+
+            const renderItemInsertSlot = (
+              anchorType: 'inside_block_items' | 'inside_subblock_items' | 'inside_subblock_after_items',
+              anchorId: string,
+              anchorSubblockId: string | null,
+              afterItemId: number | string | null,
+              anchorLabel?: string | null,
+              inheritedImportance?: number | null
+            ) => {
+              if (!extComposer) return null;
+              const allowSubblock = anchorType !== 'inside_subblock_items';
+              if (extDraftPatch && !isRelocatingExt) {
+                const isItemMatch =
+                  extDraftPatch.anchor_type === anchorType &&
+                  String(extDraftPatch.anchor_id || '') === String(anchorId) &&
+                  String(extDraftPatch.anchor_subblock_id || '') === String(anchorSubblockId || '') &&
+                  String(extDraftPatch.anchor_after_item_id ?? '') === String(afterItemId ?? '');
+                const isSubblockMatch =
+                  allowSubblock &&
+                  extDraftPatch.anchor_type === 'inside_block' &&
+                  String(extDraftPatch.anchor_id || '') === String(anchorId) &&
+                  String(extDraftPatch.anchor_subblock_id || '') === String(anchorSubblockId || '') &&
+                  String(extDraftPatch.anchor_after_item_id ?? '') === String(afterItemId ?? '');
+                if (!isItemMatch && !isSubblockMatch) return null;
+                return (
+                  <InlineExtensionPatchEditor
+                    patch={extDraftPatch}
+                    onChangePatch={setExtDraftPatch}
+                    itemsMap={extDraftItemsMap}
+                    setItemsMap={setExtDraftItemsMap}
+                    baseExternalIds={baseExternalIdsSet}
+                    importanceLabels={guide.importance_labels || {}}
+                  />
+                );
+              }
+              if (isRelocatingExt && extDraftPatch) {
+                const elType = extDraftPatch.element.type;
+                if (elType === 'subblock' && !allowSubblock) return null;
+                if (elType !== 'subblock' && elType !== 'items') return null;
+                const nextAnchor = elType === 'subblock' ? 'inside_block' : anchorType;
+                return (
+                  <div
+                    className="ext-insert-row"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '100%',
+                      padding: '0.18rem 0',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="ext-insert-btn"
+                      onClick={() => relocateExtensionPatch(nextAnchor, anchorId, anchorSubblockId, anchorLabel, afterItemId)}
+                      style={{
+                        fontSize: '0.74rem',
+                        fontWeight: 700,
+                        padding: '0.22rem 0.7rem',
+                        borderRadius: 99,
+                        border: '1px solid var(--accent-primary)',
+                        background: 'color-mix(in srgb, var(--accent-primary) 12%, var(--bg-secondary))',
+                        color: 'var(--accent-primary)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {elType === 'subblock'
+                        ? language === 'es' ? 'Mover subbloque aquí' : 'Move subblock here'
+                        : language === 'es' ? 'Mover obras aquí' : 'Move items here'}
+                    </button>
+                  </div>
+                );
+              }
+              return (
+                <div
+                  className="ext-insert-row"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.45rem',
+                    flexWrap: 'wrap',
+                    width: '100%',
+                    padding: '0.15rem 0',
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="ext-insert-btn"
+                    onClick={() =>
+                      pickExtensionLocation(anchorType, 'items', anchorId, anchorSubblockId, anchorLabel, afterItemId, inheritedImportance)
+                    }
+                    style={{
+                      fontSize: '0.73rem',
+                      fontWeight: 600,
+                      padding: '0.22rem 0.65rem',
+                      borderRadius: 99,
+                      border: '1px dashed var(--accent-primary)',
+                      background: 'transparent',
+                      color: 'var(--accent-primary)',
+                      cursor: 'pointer',
+                      opacity: 0.92,
+                    }}
+                  >
+                    {language === 'es' ? '+ Obra' : '+ Item'}
+                  </button>
+                  {allowSubblock && (
+                    <button
+                      type="button"
+                      className="ext-insert-btn"
+                      onClick={() =>
+                        pickExtensionLocation('inside_block', 'subblock', anchorId, anchorSubblockId, anchorLabel, afterItemId, inheritedImportance)
+                      }
+                      style={{
+                        fontSize: '0.73rem',
+                        fontWeight: 600,
+                        padding: '0.22rem 0.65rem',
+                        borderRadius: 99,
+                        border: '1px dashed var(--accent-primary)',
+                        background: 'transparent',
+                        color: 'var(--accent-primary)',
+                        cursor: 'pointer',
+                        opacity: 0.92,
+                      }}
+                    >
+                      {language === 'es' ? '+ Subbloque' : '+ Subblock'}
+                    </button>
+                  )}
+                </div>
+              );
+            };
+
+            const renderSingleFlowElement = (el: any, elIdx: number, inExtWrapper = false) => {
               if (el.type === 'section') {
                 const sectionIds = getSectionItemIds(el);
                 const isSectionCompleted = sectionIds.length > 0 && sectionIds.every((id: number) => itemsById.get(id)?.is_completed);
@@ -2034,7 +2991,7 @@ export const ViewGuide: React.FC = () => {
                         <img src={el.banner_url} alt={el.title || 'Section cover'} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: el.banner_position || '50% 50%' }} />
                       </div>
                     )}
-                    <div id={el.id} style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem', marginTop: el.banner_url ? '0.25rem' : '0.5rem', display: 'flex', gap: '0.75rem', alignItems: 'center', transition: 'background-color 2.5s ease-out' }}>
+                    <div id={el.id} style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem', marginTop: inExtWrapper ? 0 : (el.banner_url ? '0.25rem' : '0.5rem'), display: 'flex', gap: '0.75rem', alignItems: 'center', transition: 'background-color 2.5s ease-out' }}>
                     <button
                       onClick={() => toggleNodeCollapse(el.id)}
                       style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 0, display: 'flex', flexShrink: 0 }}
@@ -2042,8 +2999,15 @@ export const ViewGuide: React.FC = () => {
                       {isCollapsed ? <ChevronRight size={18} /> : <ChevronDown size={18} />}
                     </button>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <h3 style={{ color: 'var(--accent-primary)', fontSize: '1.25rem', margin: 0, fontWeight: 800 }}>
-                        {tGuide(el.title).toUpperCase() || (language === 'es' ? 'SECCIÓN SIN TÍTULO' : 'UNTITLED SECTION')}
+                      <h3 style={{ color: 'var(--accent-primary)', fontSize: '1.25rem', margin: 0, fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                        <span>{tGuide(el.title).toUpperCase() || (language === 'es' ? 'SECCIÓN SIN TÍTULO' : 'UNTITLED SECTION')}</span>
+                        {el.__isExtensionNode && !inExtWrapper && (
+                          <span style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'none', padding: '0.12rem 0.5rem', borderRadius: 99, background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.14)', color: 'var(--accent-primary)', border: '1px dashed var(--accent-primary)' }}>
+                            {el.__isPreview
+                              ? `${language === 'es' ? 'Vista previa' : 'Preview'} · ${el.__extensionTitle}`
+                              : `${language === 'es' ? 'Extensión' : 'Extension'}: ${el.__extensionTitle}`}
+                          </span>
+                        )}
                       </h3>
                       {el.description && <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', fontStyle: 'italic', margin: '0.25rem 0 0 0' }}>{tGuide(el.description)}</p>}
                     </div>
@@ -2064,6 +3028,7 @@ export const ViewGuide: React.FC = () => {
                       </div>
                     )}
                   </div>
+                  {renderInlineInsertRow('after_element', String(el.id), el.title, false)}
                   </React.Fragment>
                 );
               }
@@ -2092,7 +3057,25 @@ export const ViewGuide: React.FC = () => {
                 const priorityLabel = getPriorityLabel(el.importance_rank, language);
 
                 return (
-                  <div id={el.id} key={el.id} className="view-guide-block" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', transition: 'background-color 2.5s ease-out', borderRadius: '8px' }}>
+                  <React.Fragment key={el.id}>
+                  <div
+                    id={el.id}
+                    className="view-guide-block"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.75rem',
+                      transition: 'background-color 2.5s ease-out',
+                      borderRadius: '10px',
+                      ...(el.__isExtensionNode && !inExtWrapper
+                        ? {
+                            padding: '0.75rem 0.85rem',
+                            border: '1.5px dashed var(--accent-primary)',
+                            background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.06)',
+                          }
+                        : {}),
+                    }}
+                  >
                     <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
                       <button
                         onClick={() => toggleNodeCollapse(el.id)}
@@ -2103,6 +3086,18 @@ export const ViewGuide: React.FC = () => {
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', flexWrap: 'wrap' }}>
                           <h4 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>{tGuide(el.title) || (language === 'es' ? 'Bloque sin título' : 'Untitled Block')}</h4>
+                          {el.__isExtensionNode && !inExtWrapper && (
+                            <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '0.1rem 0.45rem', borderRadius: 99, background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.16)', color: 'var(--accent-primary)' }}>
+                              {el.__isPreview
+                                ? `${language === 'es' ? 'Vista previa' : 'Preview'} · ${el.__extensionTitle}`
+                                : `${language === 'es' ? 'Extensión' : 'Extension'}: ${el.__extensionTitle}`}
+                            </span>
+                          )}
+                          {el.__anchorOrphaned && (
+                            <span style={{ fontSize: '0.68rem', fontWeight: 600, padding: '0.1rem 0.45rem', borderRadius: 99, background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b' }}>
+                              {language === 'es' ? 'Ubicación original eliminada' : 'Original anchor removed'}
+                            </span>
+                          )}
                           {priorityLabel && renderImportanceTag(el.importance_rank, '0.75rem')}
                         </div>
                         {el.description && <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', margin: '0.25rem 0 0 0' }}>{tGuide(el.description)}</p>}
@@ -2128,6 +3123,7 @@ export const ViewGuide: React.FC = () => {
                     {!isCollapsed && (
                       <>
                         <div className="view-guide-block-items" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                          {renderItemInsertSlot('inside_block_items', String(el.id), null, '__start__', el.title, el.importance_rank)}
                           {blockItems.map((item: any) => {
                             const flowItem = (el.items || []).find((i: any) => i.id === item.id);
                             const blockImportance = el.importance_rank ?? 3;
@@ -2136,8 +3132,8 @@ export const ViewGuide: React.FC = () => {
                             const itemPriorityLabel = showItemPriority ? getPriorityLabel(itemImportance, language) : null;
 
                             return (
+                              <React.Fragment key={item.id}>
                               <div
-                                key={item.id}
                                 data-guide-item-id={item.id}
                                 onClick={() => handleOpenItemDetails(item)}
                                 style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
@@ -2224,6 +3220,8 @@ export const ViewGuide: React.FC = () => {
                                   }}
                                 />
                               </div>
+                              {renderItemInsertSlot('inside_block_items', String(el.id), null, item.id, el.title, el.importance_rank)}
+                              </React.Fragment>
                             );
                           })}
                         </div>
@@ -2264,7 +3262,20 @@ export const ViewGuide: React.FC = () => {
                           return (
                             <React.Fragment key={sub.id}>
                             {!hideSubblockItself && (
-                            <div id={sub.id} className="view-guide-subblock" style={{ borderLeft: '2px dashed var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.5rem', transition: 'background-color 2.5s ease-out', borderRadius: '8px' }}>
+                            <div
+                              id={sub.id}
+                              data-ext-preview-target={sub.__isExtensionNode ? sub.__extensionId : undefined}
+                              className="view-guide-subblock"
+                              style={{
+                                borderLeft: sub.__isExtensionNode ? '2px dashed var(--accent-primary)' : '2px dashed var(--border-color)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '0.5rem',
+                                transition: 'background-color 2.5s ease-out',
+                                borderRadius: '8px',
+                                ...(sub.__isExtensionNode ? { padding: '0.55rem 0.7rem', background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.06)' } : {}),
+                              }}
+                            >
                               <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                                 <button
                                   onClick={() => toggleNodeCollapse(sub.id)}
@@ -2275,6 +3286,13 @@ export const ViewGuide: React.FC = () => {
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', flexWrap: 'wrap' }}>
                                     <h5 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700 }}>{tGuide(sub.title) || (language === 'es' ? 'Subbloque sin título' : 'Untitled Subblock')}</h5>
+                                    {sub.__isExtensionNode && (
+                                      <span style={{ fontSize: '0.66rem', fontWeight: 700, padding: '0.08rem 0.42rem', borderRadius: 99, background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.16)', color: 'var(--accent-primary)' }}>
+                                        {sub.__isPreview
+                                          ? `${language === 'es' ? 'Vista previa' : 'Preview'} · ${sub.__extensionTitle}`
+                                          : `${language === 'es' ? 'Extensión' : 'Extension'}: ${sub.__extensionTitle}`}
+                                      </span>
+                                    )}
                                     {subPriorityLabel && renderImportanceTag(sub.importance_rank, '0.72rem')}
                                   </div>
                                   {sub.description && <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '0.2rem 0 0 0' }}>{tGuide(sub.description)}</p>}
@@ -2299,6 +3317,7 @@ export const ViewGuide: React.FC = () => {
 
                               {!isSubCollapsed && (
                                 <div className="view-guide-subblock-items" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                  {renderItemInsertSlot('inside_subblock_items', String(el.id), String(sub.id), '__start__', sub.title, sub.importance_rank ?? el.importance_rank)}
                                   {subItems.map((item: any) => {
                                     const flowItem = (sub.items || []).find((i: any) => i.id === item.id);
                                     const subImportance = sub.importance_rank ?? blockImportance;
@@ -2307,8 +3326,8 @@ export const ViewGuide: React.FC = () => {
                                     const itemPriorityLabel = showItemPriority ? getPriorityLabel(itemImportance, language) : null;
 
                                     return (
+                                      <React.Fragment key={item.id}>
                                       <div
-                                        key={item.id}
                                         data-guide-item-id={item.id}
                                         onClick={() => handleOpenItemDetails(item)}
                                         style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.45rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '4px', border: '1px solid var(--border-color)', cursor: 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
@@ -2395,6 +3414,8 @@ export const ViewGuide: React.FC = () => {
                                           }}
                                         />
                                       </div>
+                                      {renderItemInsertSlot('inside_subblock_items', String(el.id), String(sub.id), item.id, sub.title, sub.importance_rank ?? el.importance_rank)}
+                                      </React.Fragment>
                                     );
                                   })}
                                 </div>
@@ -2405,6 +3426,7 @@ export const ViewGuide: React.FC = () => {
                             {/* Block-level items placed below this subblock */}
                             {afterItems.length > 0 && (
                               <div className="view-guide-block-items" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                {renderItemInsertSlot('inside_subblock_after_items', String(el.id), String(sub.id), '__start__', el.title, el.importance_rank)}
                                 {afterItems.map((item: any) => {
                                   const flowItem = (sub.after_items || []).find((i: any) => i.id === item.id);
                                   const itemImportance = flowItem?.importance_rank ?? item.importance_rank ?? blockImportance;
@@ -2412,8 +3434,8 @@ export const ViewGuide: React.FC = () => {
                                   const itemPriorityLabel = showItemPriority ? getPriorityLabel(itemImportance, language) : null;
 
                                   return (
+                                    <React.Fragment key={item.id}>
                                     <div
-                                      key={item.id}
                                       data-guide-item-id={item.id}
                                       onClick={() => handleOpenItemDetails(item)}
                                       style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.85rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
@@ -2500,6 +3522,8 @@ export const ViewGuide: React.FC = () => {
                                         }}
                                       />
                                     </div>
+                                    {renderItemInsertSlot('inside_subblock_after_items', String(el.id), String(sub.id), item.id, el.title, el.importance_rank)}
+                                    </React.Fragment>
                                   );
                                 })}
                               </div>
@@ -2507,13 +3531,126 @@ export const ViewGuide: React.FC = () => {
                             </React.Fragment>
                           );
                         })}
+                        {extComposer &&
+                          extDraftPatch &&
+                          extDraftPatch.anchor_type === 'inside_block' &&
+                          extDraftPatch.anchor_after_item_id == null &&
+                          String(extDraftPatch.anchor_id) === String(el.id) && (
+                            <InlineExtensionPatchEditor
+                              patch={extDraftPatch}
+                              onChangePatch={setExtDraftPatch}
+                              itemsMap={extDraftItemsMap}
+                              setItemsMap={setExtDraftItemsMap}
+                              baseExternalIds={baseExternalIdsSet}
+                              importanceLabels={guide.importance_labels || {}}
+                            />
+                          )}
                       </>
                     )}
                   </div>
+                  {elIdx < docFlowList.length - 1 &&
+                    renderInlineInsertRow(
+                      'after_element',
+                      String(el.id),
+                      el.title,
+                      docFlowList[elIdx + 1]?.type === 'section'
+                    )}
+                  </React.Fragment>
                 );
               }
               return null;
+            };
+
+            // Group consecutive elements belonging to the same extension into ONE unified dashed frame
+            const groupedRuns: Array<{ extId: number | null; firstEl: any; items: Array<{ el: any; idx: number }> }> = [];
+            docFlowList.forEach((el: any, idx: number) => {
+              const extId = el?.__isExtensionNode ? Number(el.__extensionId) : null;
+              const prev = groupedRuns[groupedRuns.length - 1];
+              if (extId !== null && prev && prev.extId === extId) {
+                prev.items.push({ el, idx });
+              } else {
+                groupedRuns.push({ extId, firstEl: el, items: [{ el, idx }] });
+              }
             });
+
+            return (
+              <>
+                {renderInlineInsertRow('start', null, null)}
+                {groupedRuns.map((run, runIdx) => {
+                  if (run.extId !== null) {
+                    const fe = run.firstEl;
+                    const extObj =
+                      extensions.find((e) => e.id === run.extId) ||
+                      (previewExtension && previewExtension.id === run.extId ? previewExtension : null);
+                    const extNeedsTranslate = extObj
+                      ? shouldShowTranslateButton(collectExtensionTranslatableTexts(extObj).join(' '), language)
+                      : false;
+                    const extTrState = translatedExtensions[run.extId];
+                    return (
+                      <div
+                        key={`ext_group_${run.extId}_${runIdx}`}
+                        data-ext-preview-target={run.extId}
+                        style={{
+                          padding: '0.9rem 1rem',
+                          borderRadius: 12,
+                          border: '1.5px dashed var(--accent-primary)',
+                          background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.06)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '1.25rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '0.14rem 0.55rem', borderRadius: 99, background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.16)', color: 'var(--accent-primary)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                              <Puzzle size={12} />
+                              {fe.__isPreview
+                                ? `${language === 'es' ? 'Vista previa' : 'Preview'} · ${tGuide(fe.__extensionTitle)}`
+                                : `${language === 'es' ? 'Extensión' : 'Extension'}: ${tGuide(fe.__extensionTitle)}`}
+                            </span>
+                            {fe.__anchorOrphaned && (
+                              <span style={{ fontSize: '0.68rem', fontWeight: 600, padding: '0.1rem 0.45rem', borderRadius: 99, background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b' }}>
+                                {language === 'es' ? 'Ubicación original eliminada' : 'Original anchor removed'}
+                              </span>
+                            )}
+                          </div>
+                          {extObj && extNeedsTranslate && (
+                            <button
+                              type="button"
+                              onClick={() => handleTranslateExtension(extObj)}
+                              disabled={Boolean(extTrState?.loading)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.3rem',
+                                fontSize: '0.74rem',
+                                fontWeight: 600,
+                                padding: '0.2rem 0.58rem',
+                                borderRadius: 99,
+                                border: '1px solid var(--border-color)',
+                                background: extTrState?.show ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
+                                color: extTrState?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Languages size={12} />
+                              {extTrState?.loading
+                                ? language === 'es' ? 'Traduciendo...' : 'Translating...'
+                                : extTrState?.show
+                                ? language === 'es' ? 'Ver original' : 'Show original'
+                                : language === 'es' ? 'Traducir' : 'Translate'}
+                            </button>
+                          )}
+                        </div>
+                        {run.items.map(({ el, idx }) => renderSingleFlowElement(el, idx, true))}
+                      </div>
+                    );
+                  }
+                  return run.items.map(({ el, idx }) => renderSingleFlowElement(el, idx, false));
+                })}
+                {renderInlineInsertRow('end', null, null, true)}
+              </>
+            );
           })()}
           {!isAuthenticated && (
             <div
@@ -2596,6 +3733,36 @@ export const ViewGuide: React.FC = () => {
           </div>
         )}
         </>
+        ) : communityTab === 'extensions' ? (
+          <GuideExtensionsTab
+            guideId={guide.id}
+            baseFlow={baseFlowList}
+            currentUser={currentUser}
+            extensions={extensions}
+            loading={loadingExtensions}
+            previewExtensionId={previewExtension?.id ?? null}
+            focusedExtensionId={focusedExtensionId}
+            onRefresh={() => fetchGuideExtensions(true)}
+            onGuideRefresh={async () => {
+              fetchListDetails();
+            }}
+            onPreview={(ext) => {
+              setPreviewExtension(ext);
+              if (ext) {
+                handleSelectCommunityTab('guide');
+                window.setTimeout(() => {
+                  const targetEl =
+                    document.querySelector<HTMLElement>(`[data-ext-preview-target="${ext.id}"]`) ||
+                    document.querySelector<HTMLElement>(`[data-guide-item-id^="ext_${ext.id}_"]`);
+                  if (targetEl) {
+                    targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }
+                }, 120);
+              }
+            }}
+            onStartCreate={startCreateExtension}
+            onStartEdit={startEditExtension}
+          />
         ) : communityTab === 'reviews' ? (
           guideReviews.length === 0 ? (
             <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.92rem', fontStyle: 'italic' }}>
@@ -3549,6 +4716,52 @@ export const ViewGuide: React.FC = () => {
             : null
         }
       />
+      {/* Floating Create Extension FAB on Guide view (icon-only with + badge) */}
+      {communityTab === 'guide' && !extComposer && !previewExtension && isAuthenticated && guide &&
+        createPortal(
+          <button
+            type="button"
+            className="btn-primary ext-fab-btn"
+            onClick={() => {
+              if (getUserPlanTier(currentUser) !== 'premium' && !currentUser?.is_admin) {
+                setShowProModal(true);
+                return;
+              }
+              startCreateExtension();
+            }}
+            title={language === 'es' ? 'Crear extensión' : 'Create extension'}
+            aria-label={language === 'es' ? 'Crear extensión' : 'Create extension'}
+            style={{
+              position: 'fixed',
+              bottom: '1.5rem',
+              right: '1.5rem',
+              zIndex: 900,
+              width: 52,
+              height: 52,
+              padding: 0,
+              borderRadius: '50%',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.38)',
+            }}
+          >
+            <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Puzzle size={22} style={{ transform: 'translate(-1px, -1px)' }} />
+              <Plus
+                size={11}
+                strokeWidth={3.5}
+                style={{
+                  position: 'absolute',
+                  bottom: -2,
+                  right: -3,
+                  background: 'transparent',
+                }}
+              />
+            </span>
+          </button>,
+          document.body
+        )}
     </div>
   );
 };
