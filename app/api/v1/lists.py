@@ -62,6 +62,9 @@ def _extract_flow_item_ids(flow) -> set:
                 for si in (sub.get("items") or []):
                     if isinstance(si, dict) and si.get("id") is not None:
                         ids.add(si["id"])
+                for ai in (sub.get("after_items") or []):
+                    if isinstance(ai, dict) and ai.get("id") is not None:
+                        ids.add(ai["id"])
         for blk in (el.get("blocks") or []):
             ids.update(_extract_flow_item_ids([blk]))
     return ids
@@ -624,9 +627,9 @@ def get_list_details(
                 can_edit = reading_list.id in user_lists_ids
 
     # Fetch list items and their progress
-    items = reading_list.items
-    total_count = len(items)
     is_tracker = _is_tracker_list(db, reading_list)
+    items = reading_list.items if (is_tracker or draft) else _get_guide_visible_items(reading_list)
+    total_count = len(items)
     external_progress_map = {}
     custom_progress_map = {}
     list_item_progress_map = {}

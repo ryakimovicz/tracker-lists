@@ -4449,10 +4449,8 @@ export const Profile: React.FC = () => {
           overflow: 'hidden',
           borderRadius: '14px',
           border: '1px solid rgba(250, 204, 21, 0.4)',
-          background: isLight
-            ? 'linear-gradient(145deg, rgba(254, 249, 195, 0.55), var(--bg-secondary) 55%)'
-            : 'linear-gradient(145deg, rgba(245, 158, 11, 0.12), var(--bg-secondary) 55%)',
-          boxShadow: '0 8px 24px rgba(245, 158, 11, 0.08)',
+          background: 'var(--bg-secondary)',
+          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.12)',
           cursor: 'pointer',
           display: 'flex',
           flexDirection: 'column',
@@ -4461,46 +4459,14 @@ export const Profile: React.FC = () => {
         onMouseEnter={(e) => {
           e.currentTarget.style.transform = 'translateY(-2px)';
           e.currentTarget.style.borderColor = 'rgba(250, 204, 21, 0.75)';
-          e.currentTarget.style.boxShadow = '0 12px 28px rgba(245, 158, 11, 0.18)';
+          e.currentTarget.style.boxShadow = '0 12px 28px rgba(0, 0, 0, 0.18)';
         }}
         onMouseLeave={(e) => {
           e.currentTarget.style.transform = 'translateY(0)';
           e.currentTarget.style.borderColor = 'rgba(250, 204, 21, 0.4)';
-          e.currentTarget.style.boxShadow = '0 8px 24px rgba(245, 158, 11, 0.08)';
+          e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.12)';
         }}
       >
-        {/* Achievement Header Banner */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.5rem',
-            padding: '0.55rem 0.85rem',
-            background: isLight
-              ? 'linear-gradient(90deg, rgba(250, 204, 21, 0.35), rgba(245, 158, 11, 0.12))'
-              : 'linear-gradient(90deg, rgba(250, 204, 21, 0.2), rgba(245, 158, 11, 0.05))',
-            borderBottom: '1px solid rgba(250, 204, 21, 0.25)'
-          }}
-        >
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', color: isLight ? '#b45309' : '#facc15', fontWeight: 800, fontSize: '0.76rem', letterSpacing: '0.03em', textTransform: 'uppercase' }}>
-            <Trophy size={14} />
-            <span>{language === 'es' ? 'Logro desbloqueado' : 'Achievement unlocked'}</span>
-          </div>
-          <span
-            style={{
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              padding: '0.15rem 0.5rem',
-              borderRadius: '999px',
-              background: 'linear-gradient(135deg, #facc15, #f59e0b)',
-              color: '#0f172a'
-            }}
-          >
-            100%
-          </span>
-        </div>
-
         {/* Guide Identity Row */}
         <div style={{ display: 'flex', gap: '0.85rem', padding: '0.85rem', alignItems: 'center' }}>
           <div
@@ -4537,19 +4503,38 @@ export const Profile: React.FC = () => {
           </div>
 
           <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-            <div
-              style={{
-                fontWeight: 700,
-                fontSize: '0.98rem',
-                color: 'var(--text-primary)',
-                lineHeight: 1.25,
-                display: '-webkit-box',
-                WebkitLineClamp: 2,
-                WebkitBoxOrient: 'vertical',
-                overflow: 'hidden'
-              }}
-            >
-              {list.title}
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.5rem' }}>
+              <div
+                style={{
+                  fontWeight: 700,
+                  fontSize: '0.98rem',
+                  color: 'var(--text-primary)',
+                  lineHeight: 1.25,
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden'
+                }}
+              >
+                {list.title}
+              </div>
+              <span
+                style={{
+                  flexShrink: 0,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.25rem',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  padding: '0.18rem 0.5rem',
+                  borderRadius: '999px',
+                  background: '#facc15',
+                  color: '#0f172a'
+                }}
+              >
+                <Trophy size={11} />
+                <span>100%</span>
+              </span>
             </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
               {language === 'es' ? 'Por' : 'By'} <span style={{ color: list.creator_profile_color || 'var(--text-primary)', fontWeight: 600 }}>{creatorName}</span>
