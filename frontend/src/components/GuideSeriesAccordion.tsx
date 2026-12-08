@@ -141,15 +141,19 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     return allEpisodes.some((ep) => isExtraGuideEpisode(ep));
   }, [allEpisodes, target?.kind]);
 
+  const progressVersionRef = React.useRef(0);
+
   // Fetch user's episode completion state in viewer mode once episodes are loaded
   useEffect(() => {
     if (mode !== 'viewer' || !isAuthenticated || !allEpisodes || includedEpisodes.length === 0) return;
     let cancelled = false;
+    const versionAtStart = progressVersionRef.current;
     const extIds = includedEpisodes.map((ep) => ep.external_id);
     apiClient
       .post('/users/me/progress/bulk-check', { external_ids: extIds })
       .then((res) => {
         if (cancelled || !res.data) return;
+        if (progressVersionRef.current !== versionAtStart) return;
         setEpisodeProgress((prev) => ({ ...prev, ...res.data }));
       })
       .catch(() => {});
@@ -164,6 +168,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     const handleProgressUpdated = (evt: Event) => {
       const detail = (evt as CustomEvent<{ externalIds?: string[]; completed?: boolean }>).detail;
       if (!detail || !Array.isArray(detail.externalIds) || typeof detail.completed !== 'boolean') return;
+      progressVersionRef.current += 1;
       const flag = detail.completed;
       setEpisodeProgress((prev) => {
         const next = { ...prev };
@@ -497,7 +502,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                     opacity: isSeasonExcluded ? 0.5 : (isSeasonAllSkipped ? 0.65 : 1),
                   }}
                 >
-                  {isSingleDirectSeason && mode === 'viewer' && isAuthenticated && episodes.length > 1 && (
+                  {isSingleDirectSeason && !isComicVolume && mode === 'viewer' && isAuthenticated && episodes.length > 1 && (
                     <div
                       style={{
                         display: 'flex',

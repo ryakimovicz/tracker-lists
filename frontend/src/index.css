@@ -3117,7 +3117,7 @@ h1, h2, h3, h4, h5, h6 {
     position: absolute !important;
     bottom: -1px !important;
     left: 0 !important;
-    width: 50% !important;
+    width: calc(100% / 3) !important;
     height: 2px !important;
     pointer-events: none !important;
     display: flex !important;

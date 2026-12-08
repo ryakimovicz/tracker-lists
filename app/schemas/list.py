@@ -79,6 +79,14 @@ class ReadingListResponse(ReadingListBase):
     user_progress_percentage: Optional[float] = None
     user_completed_count: Optional[int] = None
     user_effective_total: Optional[int] = None
+    user_is_completed: bool = False
+    user_base_total: Optional[int] = None
+    user_base_completed: Optional[int] = None
+    user_base_skipped: Optional[int] = None
+    user_extensions_count: Optional[int] = None
+    user_ext_total: Optional[int] = None
+    user_ext_completed: Optional[int] = None
+    user_ext_skipped: Optional[int] = None
 
     class Config:
         from_attributes = True
@@ -167,6 +175,14 @@ class ExploreGuideItem(BaseModel):
     user_progress_percentage: Optional[float] = None
     user_completed_count: Optional[int] = None
     user_effective_total: Optional[int] = None
+    user_is_completed: bool = False
+    user_base_total: Optional[int] = None
+    user_base_completed: Optional[int] = None
+    user_base_skipped: Optional[int] = None
+    user_extensions_count: Optional[int] = None
+    user_ext_total: Optional[int] = None
+    user_ext_completed: Optional[int] = None
+    user_ext_skipped: Optional[int] = None
 
 class ExploreGuidesResponse(BaseModel):
     populares: List[ExploreGuideItem] = []

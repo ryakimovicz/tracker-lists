@@ -133,6 +133,7 @@ interface UserProfile {
   created_at: string;
   created_lists: any[];
   saved_lists: any[];
+  completed_guides?: any[];
   is_pro?: boolean;
   is_vip?: boolean;
   admin_warning?: string;
@@ -955,9 +956,14 @@ export const Profile: React.FC = () => {
   const [savedGuidesPage, setSavedGuidesPage] = useState(1);
 
   const guidesSubTabParam = effectiveSearchParams?.get('subtab');
-  const profileGuidesSubTab: 'created' | 'saved' = (guidesSubTabParam === 'saved') ? 'saved' : 'created';
+  const profileGuidesSubTab: 'created' | 'saved' | 'completed' =
+    guidesSubTabParam === 'saved'
+      ? 'saved'
+      : guidesSubTabParam === 'completed'
+        ? 'completed'
+        : 'created';
 
-  const [activeGuidesSubTab, setActiveGuidesSubTab] = useState<'created' | 'saved'>(profileGuidesSubTab);
+  const [activeGuidesSubTab, setActiveGuidesSubTab] = useState<'created' | 'saved' | 'completed'>(profileGuidesSubTab);
 
   useEffect(() => {
     if (!effectiveSearchParams) return;
@@ -990,37 +996,39 @@ export const Profile: React.FC = () => {
   // Music integration temporarily paused and hidden
   const hasMusic = false;
 
-  // Compute 0-3 (or 0-2) main tab progress from 0-6 (or 0-3) slide progress
+  // Compute 0-4 (or 0-3) main tab progress from 0-8 (or 0-5) slide progress
   const computeMainProgress = useCallback((p: number, hasM: boolean): number => {
     if (hasM) {
       if (p <= 1) return p;
-      if (p <= 2) return 1;
-      if (p <= 3) return 1 + (p - 2);
-      if (p <= 5) return 2;
-      return 2 + (p - 5);
+      if (p <= 3) return 1;
+      if (p <= 4) return 1 + (p - 3);
+      if (p <= 6) return 2;
+      return 2 + (p - 6);
     } else {
       if (p <= 1) return p;
-      if (p <= 2) return 1;
-      return 1 + (p - 2);
+      if (p <= 3) return 1;
+      return 1 + (p - 3);
     }
   }, []);
 
   const getCurrentProfileStep = useCallback((): number => {
     if (activeProfileTab === 'shelf') return 0;
     if (activeProfileTab === 'guides') {
-      return activeGuidesSubTab === 'saved' ? 2 : 1;
+      if (activeGuidesSubTab === 'saved') return 2;
+      if (activeGuidesSubTab === 'completed') return 3;
+      return 1;
     }
     if (hasMusic) {
       if (activeProfileTab === 'music') {
-        if (musicType === 'albums') return 4;
-        if (musicType === 'tracks') return 5;
-        return 3;
+        if (musicType === 'albums') return 5;
+        if (musicType === 'tracks') return 6;
+        return 4;
       }
-      if (activeProfileTab === 'favorites') return 6;
-      if (activeProfileTab === 'activity') return 7;
+      if (activeProfileTab === 'favorites') return 7;
+      if (activeProfileTab === 'activity') return 8;
     } else {
-      if (activeProfileTab === 'favorites') return 3;
-      if (activeProfileTab === 'activity') return 4;
+      if (activeProfileTab === 'favorites') return 4;
+      if (activeProfileTab === 'activity') return 5;
     }
     return 0;
   }, [activeProfileTab, activeGuidesSubTab, hasMusic, musicType]);
@@ -1041,7 +1049,7 @@ export const Profile: React.FC = () => {
     }
 
     let nextTab: ProfileTab = 'shelf';
-    let nextGuidesSubTab: 'created' | 'saved' = 'created';
+    let nextGuidesSubTab: 'created' | 'saved' | 'completed' = 'created';
     let nextMusicType: 'artists' | 'albums' | 'tracks' = musicType;
 
     const newParams = new URLSearchParams(searchParams);
@@ -1066,31 +1074,38 @@ export const Profile: React.FC = () => {
       newParams.set('subtab', 'saved');
       newParams.delete('type');
       newParams.delete('period');
-    } else if (hasMusic && step === 3) {
+    } else if (step === 3) {
+      nextTab = 'guides';
+      nextGuidesSubTab = 'completed';
+      newParams.set('tab', 'guides');
+      newParams.set('subtab', 'completed');
+      newParams.delete('type');
+      newParams.delete('period');
+    } else if (hasMusic && step === 4) {
       nextTab = 'music';
       nextMusicType = 'artists';
       newParams.set('tab', 'music');
       newParams.delete('subtab');
       newParams.delete('type');
-    } else if (hasMusic && step === 4) {
+    } else if (hasMusic && step === 5) {
       nextTab = 'music';
       nextMusicType = 'albums';
       newParams.set('tab', 'music');
       newParams.delete('subtab');
       newParams.set('type', 'albums');
-    } else if (hasMusic && step === 5) {
+    } else if (hasMusic && step === 6) {
       nextTab = 'music';
       nextMusicType = 'tracks';
       newParams.set('tab', 'music');
       newParams.delete('subtab');
       newParams.set('type', 'tracks');
-    } else if ((hasMusic && step === 6) || (!hasMusic && step === 3)) {
+    } else if ((hasMusic && step === 7) || (!hasMusic && step === 4)) {
       nextTab = 'favorites';
       newParams.set('tab', 'favorites');
       newParams.delete('subtab');
       newParams.delete('type');
       newParams.delete('period');
-    } else if ((hasMusic && step === 7) || (!hasMusic && step === 4)) {
+    } else if ((hasMusic && step === 8) || (!hasMusic && step === 5)) {
       nextTab = 'activity';
       newParams.set('tab', 'activity');
       newParams.delete('subtab');
@@ -1139,7 +1154,7 @@ export const Profile: React.FC = () => {
     }
 
     if (nextTab === 'guides') {
-      const gSubProg = nextGuidesSubTab === 'saved' ? 1 : 0;
+      const gSubProg = nextGuidesSubTab === 'saved' ? 1 : nextGuidesSubTab === 'completed' ? 2 : 0;
       if (guidesSubtabsNavRef.current) {
         guidesSubtabsNavRef.current.style.setProperty('--guides-subtab-progress', String(gSubProg));
       }
@@ -1163,12 +1178,12 @@ export const Profile: React.FC = () => {
     setSearchParams(newParams);
   }, [hasMusic, musicType, searchParams, setSearchParams, computeMainProgress]);
 
-  const handleSelectGuidesSubtab = useCallback((mode: 'created' | 'saved') => {
-    goToProfileStep(mode === 'saved' ? 2 : 1);
+  const handleSelectGuidesSubtab = useCallback((mode: 'created' | 'saved' | 'completed') => {
+    goToProfileStep(mode === 'saved' ? 2 : mode === 'completed' ? 3 : 1);
   }, [goToProfileStep]);
 
   const handleScrollProgress = useCallback((progress: number) => {
-    const totalSlidesCount = hasMusic ? 8 : 5;
+    const totalSlidesCount = hasMusic ? 9 : 6;
     const clamped = Math.min(totalSlidesCount - 1, Math.max(0, progress));
 
     const mainProg = computeMainProgress(clamped, hasMusic);
@@ -1207,9 +1222,9 @@ export const Profile: React.FC = () => {
       el.style.setProperty('--tab-act', act.toFixed(4));
     }
 
-    // Guides subtabs (between step 1 and 2)
-    if (clamped >= 0.5 && clamped <= 2.5) {
-      const gSubProg = Math.max(0, Math.min(1, clamped - 1));
+    // Guides subtabs (between step 1, 2, 3)
+    if (clamped >= 0.5 && clamped <= 3.5) {
+      const gSubProg = Math.max(0, Math.min(2, clamped - 1));
       if (guidesSubtabsNavRef.current) {
         guidesSubtabsNavRef.current.style.setProperty('--guides-subtab-progress', gSubProg.toFixed(4));
       }
@@ -1221,9 +1236,9 @@ export const Profile: React.FC = () => {
       });
     }
 
-    // Music subtabs (between step 3, 4, 5)
-    if (hasMusic && clamped >= 2.5 && clamped <= 5.5) {
-      const mSubProg = Math.max(0, Math.min(2, clamped - 3));
+    // Music subtabs (between step 4, 5, 6)
+    if (hasMusic && clamped >= 3.5 && clamped <= 6.5) {
+      const mSubProg = Math.max(0, Math.min(2, clamped - 4));
       if (musicSubtabsNavRef.current) {
         musicSubtabsNavRef.current.style.setProperty('--music-subtab-progress', mSubProg.toFixed(4));
       }
@@ -1242,10 +1257,10 @@ export const Profile: React.FC = () => {
       { id: 'guides', label: language === 'es' ? 'Guías' : 'Guides', color: 'var(--color-guide, #2DD4BF)', step: 1 },
     ];
     if (hasMusic) {
-      tabs.push({ id: 'music', label: language === 'es' ? 'Música' : 'Music', color: 'var(--color-music, #1DB954)', step: 3 });
+      tabs.push({ id: 'music', label: language === 'es' ? 'Música' : 'Music', color: 'var(--color-music, #1DB954)', step: 4 });
     }
-    tabs.push({ id: 'favorites', label: language === 'es' ? 'Favoritos' : 'Favorites', color: '#F472B6', step: hasMusic ? 6 : 3 });
-    tabs.push({ id: 'activity', label: language === 'es' ? 'Actividad' : 'Activity', color: 'var(--accent-primary)', step: hasMusic ? 7 : 4 });
+    tabs.push({ id: 'favorites', label: language === 'es' ? 'Favoritos' : 'Favorites', color: '#F472B6', step: hasMusic ? 7 : 4 });
+    tabs.push({ id: 'activity', label: language === 'es' ? 'Actividad' : 'Activity', color: 'var(--accent-primary)', step: hasMusic ? 8 : 5 });
     return tabs;
   }, [language, hasMusic]);
 
@@ -3960,6 +3975,31 @@ export const Profile: React.FC = () => {
             </span>
           )}
 
+          {list.user_is_completed && (
+            <span
+              title={language === 'es' ? 'Guía completada (Logro)' : 'Completed guide (Achievement)'}
+              style={{
+                position: 'absolute',
+                top: '6px',
+                right: '6px',
+                fontSize: '0.68rem',
+                padding: '0.15rem 0.45rem',
+                borderRadius: '999px',
+                background: 'linear-gradient(135deg, rgba(250, 204, 21, 0.95), rgba(245, 158, 11, 0.95))',
+                color: '#0f172a',
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.25rem',
+                boxShadow: '0 2px 8px rgba(245, 158, 11, 0.35)',
+                zIndex: 2
+              }}
+            >
+              <Trophy size={11} />
+              <span>{language === 'es' ? 'Completada' : 'Completed'}</span>
+            </span>
+          )}
+
           {(() => {
             const completed = list.user_completed_count ?? 0;
             const total = list.user_effective_total ?? guideItemsCount;
@@ -4231,52 +4271,7 @@ export const Profile: React.FC = () => {
         {/* Desktop View */}
         <div className="home-desktop-only" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%' }}>
           {/* Desktop Sub-tabs Pills */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
-            <div style={{ display: 'flex', background: 'var(--bg-tertiary)', padding: '3px', borderRadius: '8px', gap: '4px', border: '1px solid var(--border-color)' }}>
-              <button
-                type="button"
-                onClick={() => goToProfileStep(1)}
-                style={{
-                  border: 'none',
-                  background: 'var(--color-guide, #2DD4BF)',
-                  color: '#0f172a',
-                  padding: '6px 14px',
-                  borderRadius: '6px',
-                  fontSize: '0.85rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem'
-                }}
-              >
-                <span>{language === 'es' ? 'Guías creadas' : 'Created Guides'}</span>
-                <span style={{ fontSize: '0.78rem', opacity: 0.9 }}>({profile.created_lists.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => goToProfileStep(2)}
-                style={{
-                  border: 'none',
-                  background: 'transparent',
-                  color: 'var(--text-secondary)',
-                  padding: '6px 14px',
-                  borderRadius: '6px',
-                  fontSize: '0.85rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem'
-                }}
-              >
-                <span>{language === 'es' ? 'Guías guardadas' : 'Saved Guides'}</span>
-                <span style={{ fontSize: '0.78rem', opacity: 0.9 }}>({profile.saved_lists.length})</span>
-              </button>
-            </div>
-          </div>
+          {renderDesktopGuidesSubtabs('created')}
 
           {/* Created Guides Section */}
           <div>
@@ -4347,52 +4342,7 @@ export const Profile: React.FC = () => {
         {/* Desktop View */}
         <div className="home-desktop-only" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%' }}>
           {/* Desktop Sub-tabs Pills */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
-            <div style={{ display: 'flex', background: 'var(--bg-tertiary)', padding: '3px', borderRadius: '8px', gap: '4px', border: '1px solid var(--border-color)' }}>
-              <button
-                type="button"
-                onClick={() => goToProfileStep(1)}
-                style={{
-                  border: 'none',
-                  background: 'transparent',
-                  color: 'var(--text-secondary)',
-                  padding: '6px 14px',
-                  borderRadius: '6px',
-                  fontSize: '0.85rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem'
-                }}
-              >
-                <span>{language === 'es' ? 'Guías creadas' : 'Created Guides'}</span>
-                <span style={{ fontSize: '0.78rem', opacity: 0.9 }}>({profile.created_lists.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => goToProfileStep(2)}
-                style={{
-                  border: 'none',
-                  background: 'var(--color-guide, #2DD4BF)',
-                  color: '#0f172a',
-                  padding: '6px 14px',
-                  borderRadius: '6px',
-                  fontSize: '0.85rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem'
-                }}
-              >
-                <span>{language === 'es' ? 'Guías guardadas' : 'Saved Guides'}</span>
-                <span style={{ fontSize: '0.78rem', opacity: 0.9 }}>({profile.saved_lists.length})</span>
-              </button>
-            </div>
-          </div>
+          {renderDesktopGuidesSubtabs('saved')}
 
           {/* Saved Guides Section */}
           <div>
@@ -4423,6 +4373,316 @@ export const Profile: React.FC = () => {
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderDesktopGuidesSubtabs = (activeMode: 'created' | 'saved' | 'completed') => {
+    if (!profile) return null;
+    const completedCount = (profile.completed_guides || []).length;
+    const subtabs: { id: 'created' | 'saved' | 'completed'; label: string; count: number; step: number; isAchievement?: boolean }[] = [
+      { id: 'created', label: language === 'es' ? 'Guías creadas' : 'Created Guides', count: profile.created_lists.length, step: 1 },
+      { id: 'saved', label: language === 'es' ? 'Guías guardadas' : 'Saved Guides', count: profile.saved_lists.length, step: 2 },
+      { id: 'completed', label: language === 'es' ? 'Completadas' : 'Completed', count: completedCount, step: 3, isAchievement: true },
+    ];
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', background: 'var(--bg-tertiary)', padding: '3px', borderRadius: '8px', gap: '4px', border: '1px solid var(--border-color)' }}>
+          {subtabs.map(st => {
+            const isActive = activeMode === st.id;
+            const activeBg = st.isAchievement
+              ? 'linear-gradient(135deg, #facc15, #f59e0b)'
+              : 'var(--color-guide, #2DD4BF)';
+            return (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => goToProfileStep(st.step)}
+                style={{
+                  border: 'none',
+                  background: isActive ? activeBg : 'transparent',
+                  color: isActive ? '#0f172a' : 'var(--text-secondary)',
+                  padding: '6px 14px',
+                  borderRadius: '6px',
+                  fontSize: '0.85rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem'
+                }}
+              >
+                {st.isAchievement && <Trophy size={14} style={{ color: isActive ? '#0f172a' : '#f59e0b' }} />}
+                <span>{st.label}</span>
+                <span style={{ fontSize: '0.78rem', opacity: 0.9 }}>({st.count})</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const renderCompletedGuideAchievementCard = (list: any) => {
+    const baseTotal = list.user_base_total ?? list.items_count ?? 0;
+    const baseCompleted = list.user_base_completed ?? 0;
+    const baseSkipped = list.user_base_skipped ?? 0;
+    const extCount = list.user_extensions_count ?? 0;
+    const extTotal = list.user_ext_total ?? 0;
+    const extCompleted = list.user_ext_completed ?? 0;
+    const extSkipped = list.user_ext_skipped ?? 0;
+    const hasExtensions = extCount > 0 || extTotal > 0;
+    const creatorName = list.creator_username || 'Comunidad de Pathd';
+
+    return (
+      <div
+        key={list.id}
+        className="glass-card"
+        onClick={() => handleOpenGuide(list.id)}
+        style={{
+          position: 'relative',
+          overflow: 'hidden',
+          borderRadius: '14px',
+          border: '1px solid rgba(250, 204, 21, 0.4)',
+          background: isLight
+            ? 'linear-gradient(145deg, rgba(254, 249, 195, 0.55), var(--bg-secondary) 55%)'
+            : 'linear-gradient(145deg, rgba(245, 158, 11, 0.12), var(--bg-secondary) 55%)',
+          boxShadow: '0 8px 24px rgba(245, 158, 11, 0.08)',
+          cursor: 'pointer',
+          display: 'flex',
+          flexDirection: 'column',
+          transition: 'transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease'
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.transform = 'translateY(-2px)';
+          e.currentTarget.style.borderColor = 'rgba(250, 204, 21, 0.75)';
+          e.currentTarget.style.boxShadow = '0 12px 28px rgba(245, 158, 11, 0.18)';
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.transform = 'translateY(0)';
+          e.currentTarget.style.borderColor = 'rgba(250, 204, 21, 0.4)';
+          e.currentTarget.style.boxShadow = '0 8px 24px rgba(245, 158, 11, 0.08)';
+        }}
+      >
+        {/* Achievement Header Banner */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.5rem',
+            padding: '0.55rem 0.85rem',
+            background: isLight
+              ? 'linear-gradient(90deg, rgba(250, 204, 21, 0.35), rgba(245, 158, 11, 0.12))'
+              : 'linear-gradient(90deg, rgba(250, 204, 21, 0.2), rgba(245, 158, 11, 0.05))',
+            borderBottom: '1px solid rgba(250, 204, 21, 0.25)'
+          }}
+        >
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', color: isLight ? '#b45309' : '#facc15', fontWeight: 800, fontSize: '0.76rem', letterSpacing: '0.03em', textTransform: 'uppercase' }}>
+            <Trophy size={14} />
+            <span>{language === 'es' ? 'Logro desbloqueado' : 'Achievement unlocked'}</span>
+          </div>
+          <span
+            style={{
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              padding: '0.15rem 0.5rem',
+              borderRadius: '999px',
+              background: 'linear-gradient(135deg, #facc15, #f59e0b)',
+              color: '#0f172a'
+            }}
+          >
+            100%
+          </span>
+        </div>
+
+        {/* Guide Identity Row */}
+        <div style={{ display: 'flex', gap: '0.85rem', padding: '0.85rem', alignItems: 'center' }}>
+          <div
+            style={{
+              width: '58px',
+              height: '76px',
+              borderRadius: '8px',
+              overflow: 'hidden',
+              flexShrink: 0,
+              background: 'var(--bg-tertiary)',
+              border: '1px solid rgba(250, 204, 21, 0.35)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          >
+            {list.banner_url ? (
+              <img
+                src={list.banner_url}
+                alt={list.title}
+                style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: list.banner_position || '50% 50%' }}
+                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+              />
+            ) : list.covers && list.covers.length > 0 ? (
+              <img
+                src={list.covers[0]}
+                alt={list.title}
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+              />
+            ) : (
+              <Trophy size={22} color="#f59e0b" />
+            )}
+          </div>
+
+          <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+            <div
+              style={{
+                fontWeight: 700,
+                fontSize: '0.98rem',
+                color: 'var(--text-primary)',
+                lineHeight: 1.25,
+                display: '-webkit-box',
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: 'vertical',
+                overflow: 'hidden'
+              }}
+            >
+              {list.title}
+            </div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+              {language === 'es' ? 'Por' : 'By'} <span style={{ color: list.creator_profile_color || 'var(--text-primary)', fontWeight: 600 }}>{creatorName}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Breakdown Boxes */}
+        <div style={{ padding: '0 0.85rem 0.85rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+          {/* Base Guide Breakdown */}
+          <div
+            style={{
+              background: isLight ? 'rgba(15, 23, 42, 0.04)' : 'rgba(255, 255, 255, 0.04)',
+              border: '1px solid var(--border-color)',
+              borderRadius: '10px',
+              padding: '0.6rem 0.75rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.4rem'
+            }}
+          >
+            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              {language === 'es' ? 'Guía base' : 'Base guide'}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.4rem' }}>
+              <div>
+                <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-primary)' }}>{baseTotal}</div>
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Totales' : 'Total'}</div>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#22c55e' }}>{baseCompleted}</div>
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Consumidas' : 'Consumed'}</div>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#f59e0b' }}>{baseSkipped}</div>
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Salteadas' : 'Skipped'}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Extensions Breakdown (only if extensions were added to the guide) */}
+          {hasExtensions && (
+            <div
+              style={{
+                background: isLight ? 'rgba(45, 212, 191, 0.08)' : 'rgba(45, 212, 191, 0.07)',
+                border: '1px solid rgba(45, 212, 191, 0.25)',
+                borderRadius: '10px',
+                padding: '0.6rem 0.75rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.4rem'
+              }}
+            >
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--color-guide, #2DD4BF)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                {language === 'es'
+                  ? `Extensiones agregadas (${extCount})`
+                  : `Added extensions (${extCount})`}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.4rem' }}>
+                <div>
+                  <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#22c55e' }}>{extCompleted}</div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Consumidas' : 'Consumed'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#f59e0b' }}>{extSkipped}</div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Salteadas' : 'Skipped'}</div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderCompletedGuidesSlide = () => {
+    if (!profile) return null;
+    const completedGuides = profile.completed_guides || [];
+    const measuredGuidesWidth = (guidesContainerWidth || shelfContainerWidth) > 0
+      ? (guidesContainerWidth || shelfContainerWidth)
+      : (typeof window !== 'undefined' ? Math.min(1200, window.innerWidth - 64) : 1000);
+    const achievementCols = Math.max(1, Math.min(3, Math.floor((measuredGuidesWidth + 16) / 340)));
+
+    return (
+      <div
+        ref={el => { if (el) (guidesContainerRef as any).current = el; }}
+        style={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', gap: '1.5rem', textAlign: 'left' }}
+      >
+        {/* Mobile View */}
+        <div className="home-mobile-only" style={{ width: '100%' }}>
+          {completedGuides.length === 0 ? (
+            <div className="glass-card" style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.6rem' }}>
+              <Trophy size={28} color="#f59e0b" style={{ opacity: 0.7 }} />
+              <span>
+                {language === 'es'
+                  ? 'Aún no hay guías completadas al 100%.'
+                  : 'No 100% completed guides yet.'}
+              </span>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' }}>
+              {completedGuides.map(list => renderCompletedGuideAchievementCard(list))}
+            </div>
+          )}
+        </div>
+
+        {/* Desktop View */}
+        <div className="home-desktop-only" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%' }}>
+          {renderDesktopGuidesSubtabs('completed')}
+
+          <div>
+            {completedGuides.length === 0 ? (
+              <div className="glass-card" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
+                <Trophy size={32} color="#f59e0b" style={{ opacity: 0.75 }} />
+                <span>
+                  {language === 'es'
+                    ? 'Aún no hay guías completadas al 100%.'
+                    : 'No 100% completed guides yet.'}
+                </span>
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: `repeat(${achievementCols}, minmax(0, 1fr))`,
+                  gap: '1rem',
+                  paddingTop: '4px',
+                  paddingBottom: '0.5rem',
+                  width: '100%',
+                  boxSizing: 'border-box'
+                }}
+              >
+                {completedGuides.map(list => renderCompletedGuideAchievementCard(list))}
               </div>
             )}
           </div>
@@ -5472,7 +5732,7 @@ export const Profile: React.FC = () => {
               ref={guidesSubtabsNavRef}
               className="profile-guides-mobile-tabs-container home-mobile-only"
               style={{
-                '--guides-subtab-progress': activeGuidesSubTab === 'saved' ? '1' : '0'
+                '--guides-subtab-progress': activeGuidesSubTab === 'saved' ? '1' : activeGuidesSubTab === 'completed' ? '2' : '0'
               } as React.CSSProperties}
             >
               <button
@@ -5485,8 +5745,8 @@ export const Profile: React.FC = () => {
                   '--subtab-act': activeGuidesSubTab === 'created' ? '1' : '0'
                 } as React.CSSProperties}
               >
-                <span>{language === 'es' ? 'Guías creadas' : 'Created Guides'}</span>
-                <span style={{ fontSize: '0.78rem', opacity: 0.85, marginLeft: '0.35rem' }}>({profile.created_lists.length})</span>
+                <span>{language === 'es' ? 'Creadas' : 'Created'}</span>
+                <span style={{ fontSize: '0.75rem', opacity: 0.85, marginLeft: '0.3rem' }}>({profile.created_lists.length})</span>
               </button>
               <button
                 type="button"
@@ -5498,8 +5758,22 @@ export const Profile: React.FC = () => {
                   '--subtab-act': activeGuidesSubTab === 'saved' ? '1' : '0'
                 } as React.CSSProperties}
               >
-                <span>{language === 'es' ? 'Guías guardadas' : 'Saved Guides'}</span>
-                <span style={{ fontSize: '0.78rem', opacity: 0.85, marginLeft: '0.35rem' }}>({profile.saved_lists.length})</span>
+                <span>{language === 'es' ? 'Guardadas' : 'Saved'}</span>
+                <span style={{ fontSize: '0.75rem', opacity: 0.85, marginLeft: '0.3rem' }}>({profile.saved_lists.length})</span>
+              </button>
+              <button
+                type="button"
+                ref={el => { guidesSubtabBtnRefs.current[2] = el; }}
+                className={`profile-guides-mobile-tab-btn ${activeGuidesSubTab === 'completed' ? 'active' : ''}`}
+                onClick={() => goToProfileStep(3)}
+                style={{
+                  '--subtab-color': '#facc15',
+                  '--subtab-act': activeGuidesSubTab === 'completed' ? '1' : '0'
+                } as React.CSSProperties}
+              >
+                <Trophy size={13} style={{ marginRight: '0.28rem', color: '#f59e0b' }} />
+                <span>{language === 'es' ? 'Completadas' : 'Completed'}</span>
+                <span style={{ fontSize: '0.75rem', opacity: 0.85, marginLeft: '0.3rem' }}>({(profile.completed_guides || []).length})</span>
               </button>
               <div className="profile-guides-tab-sliding-indicator" />
             </div>
@@ -5516,9 +5790,9 @@ export const Profile: React.FC = () => {
                 } as React.CSSProperties}
               >
                 {[
-                  { id: 'artists', label: language === 'es' ? 'Artistas' : 'Artists', step: 3 },
-                  { id: 'albums', label: language === 'es' ? 'Álbumes' : 'Albums', step: 4 },
-                  { id: 'tracks', label: language === 'es' ? 'Canciones' : 'Tracks', step: 5 }
+                  { id: 'artists', label: language === 'es' ? 'Artistas' : 'Artists', step: 4 },
+                  { id: 'albums', label: language === 'es' ? 'Álbumes' : 'Albums', step: 5 },
+                  { id: 'tracks', label: language === 'es' ? 'Canciones' : 'Tracks', step: 6 }
                 ].map((sub, sIdx) => {
                   const isSelected = musicType === sub.id;
                   return (
@@ -6162,6 +6436,11 @@ export const Profile: React.FC = () => {
         {/* Slide 2: Saved Guides */}
         <div key="guides-saved" style={{ width: '100%', flex: 1 }}>
           {renderSavedGuidesSlide()}
+        </div>
+
+        {/* Slide 3: Completed Guides (Achievements) */}
+        <div key="guides-completed" style={{ width: '100%', flex: 1 }}>
+          {renderCompletedGuidesSlide()}
         </div>
 
         {hasMusic && (

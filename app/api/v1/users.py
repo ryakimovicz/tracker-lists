@@ -242,14 +242,28 @@ def _enrich_reading_list_response(
     user_progress_pct: Optional[float] = None,
     avg_rating_override: Optional[float] = None,
     user_completed_count: Optional[int] = None,
-    user_effective_total: Optional[int] = None
+    user_effective_total: Optional[int] = None,
+    full_stats: Optional[dict] = None,
 ) -> ReadingListResponse:
     from app.api.v1.lists import _get_guide_visible_items
     rl_data = ReadingListResponse.model_validate(rl)
     rl_data.can_edit = can_edit
-    rl_data.user_progress_percentage = user_progress_pct
-    rl_data.user_completed_count = user_completed_count
-    rl_data.user_effective_total = user_effective_total
+    if full_stats:
+        rl_data.user_progress_percentage = full_stats["pct"]
+        rl_data.user_completed_count = full_stats["completed"]
+        rl_data.user_effective_total = full_stats["effective_total"]
+        rl_data.user_is_completed = bool(full_stats["is_completed"])
+        rl_data.user_base_total = full_stats["base_total"]
+        rl_data.user_base_completed = full_stats["base_completed"]
+        rl_data.user_base_skipped = full_stats["base_skipped"]
+        rl_data.user_extensions_count = full_stats["extensions_count"]
+        rl_data.user_ext_total = full_stats["ext_total"]
+        rl_data.user_ext_completed = full_stats["ext_completed"]
+        rl_data.user_ext_skipped = full_stats["ext_skipped"]
+    else:
+        rl_data.user_progress_percentage = user_progress_pct
+        rl_data.user_completed_count = user_completed_count
+        rl_data.user_effective_total = user_effective_total
     items = _get_guide_visible_items(rl)
     rl_data.items_count = len(items)
     covers = []
@@ -325,9 +339,9 @@ async def get_user_dashboard(
         SavedList.user_id == current_user.id
     ).order_by(SavedList.saved_at.asc()).all()
 
-    from app.api.v1.lists import _compute_user_guide_progress_details_map, _compute_guide_ratings_map
+    from app.api.v1.lists import _compute_user_guide_full_stats_map, _compute_guide_ratings_map
     all_dashboard_rls = list(raw_created_lists) + [se.reading_list for se in saved_entries if se.reading_list]
-    user_progress_details_map = _compute_user_guide_progress_details_map(db, current_user.id, all_dashboard_rls)
+    user_full_stats_map = _compute_user_guide_full_stats_map(db, current_user.id, all_dashboard_rls)
     ratings_map = _compute_guide_ratings_map(db, all_dashboard_rls)
 
     is_premium_tier = (get_effective_plan_tier(current_user) == "premium")
@@ -335,17 +349,16 @@ async def get_user_dashboard(
 
     created_lists = []
     for idx, rl in enumerate(raw_created_lists):
-        p_det = user_progress_details_map.get(rl.id)
+        f_stats = user_full_stats_map.get(rl.id)
         created_lists.append(_enrich_reading_list_response(
             rl,
             can_edit=(rl.id in editable_created_ids),
-            user_progress_pct=p_det[0] if p_det else None,
             avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
-            user_completed_count=p_det[1] if p_det else None,
-            user_effective_total=p_det[2] if p_det else None
+            full_stats=f_stats,
         ))
 
     saved_lists = []
+    completed_guides = []
     saved_count = 0
     for se in saved_entries:
         rl = se.reading_list
@@ -354,15 +367,16 @@ async def get_user_dashboard(
         if not is_premium_tier and saved_count >= 3:
             break
         is_own = (rl.creator_id == current_user.id)
-        p_det = user_progress_details_map.get(rl.id)
-        saved_lists.append(_enrich_reading_list_response(
+        f_stats = user_full_stats_map.get(rl.id)
+        enriched = _enrich_reading_list_response(
             rl,
             can_edit=(is_own and rl.id in editable_created_ids),
-            user_progress_pct=p_det[0] if p_det else None,
             avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
-            user_completed_count=p_det[1] if p_det else None,
-            user_effective_total=p_det[2] if p_det else None
-        ))
+            full_stats=f_stats,
+        )
+        saved_lists.append(enriched)
+        if enriched.user_is_completed:
+            completed_guides.append(enriched)
         saved_count += 1
 
     followers_count = db.query(Follow).filter(Follow.followed_id == current_user.id).count()
@@ -404,7 +418,8 @@ async def get_user_dashboard(
         follow_request_pending=False,
         is_private_locked=False,
         created_lists=created_lists,
-        saved_lists=saved_lists
+        saved_lists=saved_lists,
+        completed_guides=completed_guides,
     )
 
 
@@ -1471,10 +1486,12 @@ def get_any_user_profile(
         ReadingList.visibility == VisibilityEnum.PUBLIC
     ).order_by(SavedList.saved_at.asc()).all()
 
-    from app.api.v1.lists import _compute_user_guide_progress_details_map, _compute_guide_ratings_map
+    from app.api.v1.lists import _compute_user_guide_full_stats_map, _compute_guide_ratings_map
     viewer_id = current_user.id if current_user else None
     all_profile_rls = list(raw_created_lists) + [se.reading_list for se in saved_entries if se.reading_list]
-    viewer_progress_details_map = _compute_user_guide_progress_details_map(db, viewer_id, all_profile_rls)
+    viewer_full_stats_map = _compute_user_guide_full_stats_map(db, viewer_id, all_profile_rls)
+    owner_saved_rls = [se.reading_list for se in saved_entries if se.reading_list]
+    owner_full_stats_map = _compute_user_guide_full_stats_map(db, user.id, owner_saved_rls)
     ratings_map = _compute_guide_ratings_map(db, all_profile_rls)
 
     is_target_premium = (get_effective_plan_tier(user) == "premium")
@@ -1482,17 +1499,16 @@ def get_any_user_profile(
 
     created_lists = []
     for idx, rl in enumerate(raw_created_lists):
-        p_det = viewer_progress_details_map.get(rl.id)
+        f_stats = viewer_full_stats_map.get(rl.id)
         created_lists.append(_enrich_reading_list_response(
             rl,
             can_edit=(rl.id in editable_created_ids),
-            user_progress_pct=p_det[0] if p_det else None,
             avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
-            user_completed_count=p_det[1] if p_det else None,
-            user_effective_total=p_det[2] if p_det else None
+            full_stats=f_stats,
         ))
 
     saved_lists = []
+    completed_guides = []
     saved_count = 0
     for se in saved_entries:
         rl = se.reading_list
@@ -1501,15 +1517,21 @@ def get_any_user_profile(
         if not is_target_premium and saved_count >= 3:
             break
         is_own = (rl.creator_id == user.id)
-        p_det = viewer_progress_details_map.get(rl.id)
+        f_stats = viewer_full_stats_map.get(rl.id)
         saved_lists.append(_enrich_reading_list_response(
             rl,
             can_edit=(is_own and rl.id in editable_created_ids),
-            user_progress_pct=p_det[0] if p_det else None,
             avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
-            user_completed_count=p_det[1] if p_det else None,
-            user_effective_total=p_det[2] if p_det else None
+            full_stats=f_stats,
         ))
+        owner_stats = owner_full_stats_map.get(rl.id)
+        if owner_stats and owner_stats.get("is_completed"):
+            completed_guides.append(_enrich_reading_list_response(
+                rl,
+                can_edit=(is_own and rl.id in editable_created_ids),
+                avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
+                full_stats=owner_stats,
+            ))
         saved_count += 1
 
     is_following = False
@@ -1540,6 +1562,7 @@ def get_any_user_profile(
     # If the profile is private and locked, hide lists
     final_created_lists = [] if is_private_locked else created_lists
     final_saved_lists = [] if is_private_locked else saved_lists
+    final_completed_guides = [] if is_private_locked else completed_guides
 
     eff = get_effective_customizations(user)
     return UserDashboardResponse(
@@ -1576,7 +1599,8 @@ def get_any_user_profile(
         follow_request_pending=follow_request_pending,
         is_private_locked=is_private_locked,
         created_lists=final_created_lists,
-        saved_lists=final_saved_lists
+        saved_lists=final_saved_lists,
+        completed_guides=final_completed_guides,
     )
 
 
@@ -1673,7 +1697,7 @@ def get_my_activity(
             is_creator_pro = bool(rl.creator and check_user_is_pro(rl.creator))
             if is_creator_pro:
                 guide_accent_by_list[rl.id] = sec_desc.get("accent_color") or None
-            g_img = (sec_desc.get("banner_url") if is_creator_pro else None) or rl.cover_image
+            g_img = (sec_desc.get("banner_url") if is_creator_pro else None) or getattr(rl, "cover_image", None)
             if not g_img:
                 first_li = db.query(ListItem.image_url).filter(
                     ListItem.list_id == rl.id,
@@ -2040,7 +2064,7 @@ def get_user_activity(
             is_creator_pro = bool(rl.creator and check_user_is_pro(rl.creator))
             if is_creator_pro:
                 guide_accent_by_list[rl.id] = sec_desc.get("accent_color") or None
-            g_img = (sec_desc.get("banner_url") if is_creator_pro else None) or rl.cover_image
+            g_img = (sec_desc.get("banner_url") if is_creator_pro else None) or getattr(rl, "cover_image", None)
             if not g_img:
                 first_li = db.query(ListItem.image_url).filter(
                     ListItem.list_id == rl.id,
@@ -2151,6 +2175,31 @@ def update_profile_color(
 class BulkCheckRequest(BaseModel):
     external_ids: List[str]
 
+def _expand_progress_id_variants(raw_id: str) -> List[str]:
+    s = str(raw_id or "").strip()
+    if not s:
+        return []
+    variants = [s]
+    if "tvm-ep-" in s:
+        clean = s.replace("tvm-ep-", "")
+        if clean:
+            for v in (f"tvm-ep-{clean}", clean):
+                if v not in variants:
+                    variants.append(v)
+    elif "cv_issue_" in s or "metron_issue_" in s:
+        clean = (
+            s.replace("cv_issue_metron_issue_", "")
+             .replace("cv_issue_cv_issue_", "")
+             .replace("metron_issue_", "")
+             .replace("cv_issue_", "")
+        )
+        if clean:
+            for v in (f"metron_issue_{clean}", f"cv_issue_{clean}", f"cv_issue_metron_issue_{clean}"):
+                if v not in variants:
+                    variants.append(v)
+    return variants
+
+
 @router.post("/me/progress/bulk-check")
 def bulk_check_progress(
     req: BulkCheckRequest,
@@ -2159,17 +2208,25 @@ def bulk_check_progress(
 ):
     if not req.external_ids:
         return {}
-        
+
+    variant_to_requested: Dict[str, List[str]] = {}
+    all_query_ids = set()
+    for ext_id in req.external_ids:
+        for v in _expand_progress_id_variants(ext_id):
+            all_query_ids.add(v)
+            variant_to_requested.setdefault(v, []).append(ext_id)
+
     records = db.query(ItemProgress).filter(
         ItemProgress.user_id == current_user.id,
-        ItemProgress.external_id.in_(req.external_ids),
+        ItemProgress.external_id.in_(list(all_query_ids)),
         ItemProgress.is_completed == True
     ).all()
-    
+
     result = {ext_id: False for ext_id in req.external_ids}
     for record in records:
-        if record.external_id:
-            result[record.external_id] = True
-            
+        if record.external_id and record.external_id in variant_to_requested:
+            for orig_id in variant_to_requested[record.external_id]:
+                result[orig_id] = True
+
     return result
 

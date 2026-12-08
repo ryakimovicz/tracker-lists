@@ -774,8 +774,8 @@ def _format_activity_item(r: UserActivityLog, db: Session, current_user_id: Opti
                 final_image_url = vol_lib.image_url
         elif r.list_id and not final_image_url:
             reading_list = db.query(ReadingList).filter(ReadingList.id == r.list_id).first()
-            if reading_list and reading_list.cover_image:
-                final_image_url = reading_list.cover_image
+            if reading_list and getattr(reading_list, "cover_image", None):
+                final_image_url = getattr(reading_list, "cover_image", None)
     elif not final_image_url and final_title:
         # If image_url is missing, look up by external_id or title in UserLibraryItem or ListItem
         if r.external_id:
@@ -818,8 +818,8 @@ def _format_activity_item(r: UserActivityLog, db: Session, current_user_id: Opti
             if not final_image_url:
                 if is_creator_pro and sec_desc.get("banner_url"):
                     final_image_url = sec_desc.get("banner_url")
-                elif rl.cover_image:
-                    final_image_url = rl.cover_image
+                elif getattr(rl, "cover_image", None):
+                    final_image_url = getattr(rl, "cover_image", None)
                 else:
                     first_li = db.query(ListItem.image_url).filter(
                         ListItem.list_id == rl.id,

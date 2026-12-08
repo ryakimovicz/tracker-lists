@@ -93,6 +93,7 @@ class UserDashboardResponse(BaseModel):
     is_private_locked: bool = False
     created_lists: List[ReadingListResponse] = []
     saved_lists: List[ReadingListResponse] = []
+    completed_guides: List[ReadingListResponse] = []
 
 
     class Config:

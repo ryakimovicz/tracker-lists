@@ -158,10 +158,10 @@ def _get_item_progress_map(
             comp, skip = direct_map[it.id]
         else:
             comp, skip = False, False
-        if not comp and not skip and it.external_id:
-            t_str = it.item_type.value if hasattr(it.item_type, "value") else str(it.item_type)
-            if (t_str, str(it.external_id)) in global_completed:
-                comp = True
+            if it.external_id:
+                t_str = it.item_type.value if hasattr(it.item_type, "value") else str(it.item_type)
+                if (t_str, str(it.external_id)) in global_completed:
+                    comp = True
         result[it.id] = (comp, skip)
     return result
 
@@ -740,6 +740,7 @@ def remove_adopted_addition(
 
 # --- 3. Tracking / Progress for Extension Items ---
 
+@router.post("/items/{item_id}/progress")
 @router.post("/additions/items/{item_id}/progress")
 def update_addition_item_progress(
     item_id: int,

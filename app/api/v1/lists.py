@@ -81,8 +81,8 @@ def _get_guide_visible_items(rl: ReadingList) -> list:
     return all_items
 
 
-def _compute_user_guide_progress_details_map(db: Session, user_id: Optional[int], reading_lists: list) -> dict:
-    """Return {list_id: (progress_percentage, completed_count, effective_total)} for guides the user follows (SavedList)."""
+def _compute_user_guide_full_stats_map(db: Session, user_id: Optional[int], reading_lists: list) -> dict:
+    """Return {list_id: dict} with progress percentage, completion flag, and base/extension breakdown for guides the user follows (SavedList)."""
     if not user_id or not reading_lists:
         return {}
     list_ids = [rl.id for rl in reading_lists if rl and rl.id is not None]
@@ -126,8 +126,9 @@ def _compute_user_guide_progress_details_map(db: Session, user_id: Optional[int]
 
     result = {}
     for lid, vis in visible_by_list.items():
-        completed = 0
-        skipped = 0
+        base_total = len(vis)
+        base_completed = 0
+        base_skipped = 0
         base_ext_keys = set()
         for it in vis:
             if it.external_id:
@@ -135,13 +136,17 @@ def _compute_user_guide_progress_details_map(db: Session, user_id: Optional[int]
                 base_ext_keys.add((t_str, str(it.external_id)))
             is_comp, is_skip = prog_map.get(it.id, (False, False))
             if is_comp:
-                completed += 1
+                base_completed += 1
             elif is_skip:
-                skipped += 1
+                base_skipped += 1
 
-        extra_total = 0
+        ext_count = 0
+        ext_total = 0
+        ext_completed = 0
+        ext_skipped = 0
         if user_obj:
             _, _, active_ext_ids, _ = _get_user_active_and_paused_additions(db, user_obj, lid)
+            ext_count = len(active_ext_ids)
             if active_ext_ids:
                 ext_items = db.query(ListAdditionItem).filter(
                     ListAdditionItem.addition_id.in_(list(active_ext_ids))
@@ -155,17 +160,46 @@ def _compute_user_guide_progress_details_map(db: Session, user_id: Optional[int]
                         if key in seen_ext_keys:
                             continue
                         seen_ext_keys.add(key)
-                    extra_total += 1
+                    ext_total += 1
                     e_comp, e_skip = ext_prog_map.get(eit.id, (False, False))
                     if e_comp:
-                        completed += 1
+                        ext_completed += 1
                     elif e_skip:
-                        skipped += 1
+                        ext_skipped += 1
 
-        effective_total = max(0, (len(vis) + extra_total) - skipped)
-        pct = round((completed / effective_total) * 100) if effective_total > 0 else 0
-        result[lid] = (float(pct), completed, effective_total)
+        completed = base_completed + ext_completed
+        skipped = base_skipped + ext_skipped
+        effective_total = max(0, (base_total + ext_total) - skipped)
+        is_completed = bool(effective_total > 0 and completed >= effective_total)
+        if effective_total > 0:
+            raw_pct = round((completed / effective_total) * 100)
+            pct = 100 if is_completed else min(99, raw_pct)
+        else:
+            pct = 0
+
+        result[lid] = {
+            "pct": float(pct),
+            "completed": completed,
+            "effective_total": effective_total,
+            "is_completed": is_completed,
+            "base_total": base_total,
+            "base_completed": base_completed,
+            "base_skipped": base_skipped,
+            "extensions_count": ext_count,
+            "ext_total": ext_total,
+            "ext_completed": ext_completed,
+            "ext_skipped": ext_skipped,
+        }
     return result
+
+
+def _compute_user_guide_progress_details_map(db: Session, user_id: Optional[int], reading_lists: list) -> dict:
+    """Return {list_id: (progress_percentage, completed_count, effective_total)} for guides the user follows (SavedList)."""
+    stats_map = _compute_user_guide_full_stats_map(db, user_id, reading_lists)
+    return {
+        lid: (vals["pct"], vals["completed"], vals["effective_total"])
+        for lid, vals in stats_map.items()
+    }
 
 
 def _compute_user_guide_progress_map(db: Session, user_id: Optional[int], reading_lists: list) -> dict:
@@ -1251,7 +1285,7 @@ def save_list_to_library(
     # Record activity log
     from app.services.activity_service import ActivityService
     sec_desc = reading_list.section_descriptions if isinstance(reading_list.section_descriptions, dict) else {}
-    guide_img = (sec_desc.get("banner_url") if (reading_list.creator and check_user_is_pro(reading_list.creator)) else None) or reading_list.cover_image
+    guide_img = (sec_desc.get("banner_url") if (reading_list.creator and check_user_is_pro(reading_list.creator)) else None) or getattr(reading_list, "cover_image", None)
     if not guide_img:
         first_li = db.query(ListItem.image_url).filter(
             ListItem.list_id == reading_list.id,
@@ -1938,18 +1972,43 @@ def bulk_set_episodes_progress(
     if media_type_str not in ("series", "anime", "comic", "episode"):
         media_type_str = "series"
 
+    def _id_variants(raw_id: str) -> List[str]:
+        variants = [raw_id]
+        if "cv_issue_" in raw_id or "metron_issue_" in raw_id:
+            clean = (
+                raw_id.replace("cv_issue_metron_issue_", "")
+                      .replace("cv_issue_cv_issue_", "")
+                      .replace("metron_issue_", "")
+                      .replace("cv_issue_", "")
+            )
+            if clean:
+                for v in (f"metron_issue_{clean}", f"cv_issue_{clean}", f"cv_issue_metron_issue_{clean}"):
+                    if v not in variants:
+                        variants.append(v)
+        return variants
+
+    all_variant_ids = set()
+    variants_by_ext: Dict[str, List[str]] = {}
+    for ext_id in cleaned_ids:
+        vlist = _id_variants(ext_id)
+        variants_by_ext[ext_id] = vlist
+        all_variant_ids.update(vlist)
+
     existing_progs = db.query(ItemProgress).filter(
         ItemProgress.user_id == current_user.id,
-        ItemProgress.external_id.in_(cleaned_ids)
+        ItemProgress.external_id.in_(list(all_variant_ids))
     ).all()
-    progs_by_ext: Dict[str, List[ItemProgress]] = {}
+    progs_by_variant: Dict[str, List[ItemProgress]] = {}
     for p in existing_progs:
         if p.external_id:
-            progs_by_ext.setdefault(p.external_id, []).append(p)
+            progs_by_variant.setdefault(p.external_id, []).append(p)
 
     updated = 0
     for ext_id in cleaned_ids:
-        progs = progs_by_ext.get(ext_id, [])
+        vlist = variants_by_ext[ext_id]
+        progs = []
+        for v in vlist:
+            progs.extend(progs_by_variant.get(v, []))
         if req.completed:
             was_completed = any(p.is_completed for p in progs)
             if progs:
@@ -1980,7 +2039,7 @@ def bulk_set_episodes_progress(
                 p.completed_at = None
             latest_ch = db.query(ConsumptionHistory).filter(
                 ConsumptionHistory.user_id == current_user.id,
-                ConsumptionHistory.external_id == ext_id
+                ConsumptionHistory.external_id.in_(vlist)
             ).order_by(ConsumptionHistory.consumed_at.desc(), ConsumptionHistory.id.desc()).first()
             if latest_ch:
                 db.delete(latest_ch)

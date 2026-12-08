@@ -1073,6 +1073,49 @@ export const ViewGuide: React.FC = () => {
     return null;
   };
 
+  const cascadeSeriesOrComicProgress = async (targetItem: any, nextCompleted: boolean) => {
+    if (!targetItem) return;
+    const seriesTarget = parseGuideSeriesTarget(targetItem);
+    if (!seriesTarget) return;
+    try {
+      const flowItem = findFlowItemByExternalId(targetItem.external_id);
+      const allEps = await fetchGuideSeriesEpisodes(seriesTarget.seriesId, seriesTarget.kind);
+      const included = filterIncludedGuideEpisodes(
+        allEps,
+        seriesTarget,
+        {
+          include_extras: targetItem.include_extras ?? flowItem?.include_extras,
+          excluded_seasons: targetItem.excluded_seasons ?? flowItem?.excluded_seasons,
+          excluded_episode_ids: targetItem.excluded_episode_ids ?? flowItem?.excluded_episode_ids,
+        },
+        false
+      );
+      if (included.length > 0) {
+        const extIds = included.map((ep) => ep.external_id);
+        // Optimistically notify any open GuideSeriesAccordion immediately
+        window.dispatchEvent(
+          new CustomEvent('progress-updated', {
+            detail: { externalIds: extIds, completed: nextCompleted },
+          })
+        );
+        await apiClient.post('/lists/progress/bulk-set-episodes', {
+          external_ids: extIds,
+          completed: nextCompleted,
+          item_type: seriesTarget.kind === 'comic_volume' ? 'comic' : (targetItem.item_type || 'series'),
+          title: targetItem.title || '',
+        });
+        // Re-dispatch after server commit so any accordion mounted mid-flight stays in sync
+        window.dispatchEvent(
+          new CustomEvent('progress-updated', {
+            detail: { externalIds: extIds, completed: nextCompleted },
+          })
+        );
+      }
+    } catch (epErr) {
+      console.error('Failed to cascade series/comic progress:', epErr);
+    }
+  };
+
   const handleToggleItemProgress = async (itemId: number | string, skipEpisodeCascade: boolean = false) => {
     if (!guide) return;
 
@@ -1103,6 +1146,9 @@ export const ViewGuide: React.FC = () => {
       );
       try {
         await apiClient.post(`/additions/items/${rawItemId}/progress`, { is_completed: nextCompleted });
+        if (!skipEpisodeCascade) {
+          await cascadeSeriesOrComicProgress(targetItem, nextCompleted);
+        }
         window.dispatchEvent(new Event('library-updated'));
       } catch {
         fetchGuideExtensions();
@@ -1137,42 +1183,9 @@ export const ViewGuide: React.FC = () => {
     try {
       await apiClient.post(`/lists/items/${itemId}/toggle`);
 
-      // When user explicitly toggles a series/season item card, cascade completion to all included episodes
+      // When user explicitly toggles a series/season/comic volume card, cascade completion to all included episodes/issues
       if (!skipEpisodeCascade && targetItem) {
-        const seriesTarget = parseGuideSeriesTarget(targetItem);
-        if (seriesTarget) {
-          try {
-            const flowItem = findFlowItemByExternalId(targetItem.external_id);
-            const allEps = await fetchGuideSeriesEpisodes(seriesTarget.seriesId, seriesTarget.kind);
-            const included = filterIncludedGuideEpisodes(
-              allEps,
-              seriesTarget,
-              {
-                include_extras: flowItem?.include_extras,
-                excluded_seasons: flowItem?.excluded_seasons,
-                excluded_episode_ids: flowItem?.excluded_episode_ids,
-              },
-              false
-            );
-            if (included.length > 0) {
-              const extIds = included.map((ep) => ep.external_id);
-              // Optimistically notify any open GuideSeriesAccordion immediately
-              window.dispatchEvent(
-                new CustomEvent('progress-updated', {
-                  detail: { externalIds: extIds, completed: nextCompleted },
-                })
-              );
-              await apiClient.post('/lists/progress/bulk-set-episodes', {
-                external_ids: extIds,
-                completed: nextCompleted,
-                item_type: targetItem.item_type || 'series',
-                title: targetItem.title || '',
-              });
-            }
-          } catch (epErr) {
-            console.error('Failed to cascade series episode progress:', epErr);
-          }
-        }
+        await cascadeSeriesOrComicProgress(targetItem, nextCompleted);
       }
 
       window.dispatchEvent(new Event('library-updated'));
@@ -1292,8 +1305,13 @@ export const ViewGuide: React.FC = () => {
           if (previewExtension && previewExtension.id === extId && !extensions.some((e) => e.id === extId && e.is_active_for_me)) {
             return;
           }
+          const targetExt = extensions.find((e) => e.id === extId);
+          const targetItem = targetExt?.items?.find((it) => it.id === rawId);
           try {
             await apiClient.post(`/additions/items/${rawId}/progress`, { is_completed: completed });
+            if (targetItem) {
+              await cascadeSeriesOrComicProgress(targetItem, completed);
+            }
           } catch {
             // ignore individual error
           }
@@ -1304,6 +1322,7 @@ export const ViewGuide: React.FC = () => {
     if (baseNumIds.length === 0) return;
     itemIds = baseNumIds;
     const prevGuide = guide;
+    const targetBaseItems = (guide.items || []).filter((it: any) => baseNumIds.includes(it.id));
 
     // Optimistic update (0ms UI latency)
     setGuide((prev: any) => {
@@ -1326,6 +1345,9 @@ export const ViewGuide: React.FC = () => {
         item_ids: itemIds,
         completed
       });
+      await Promise.all(
+        targetBaseItems.map((it: any) => cascadeSeriesOrComicProgress(it, completed))
+      );
       window.dispatchEvent(new Event('library-updated'));
     } catch (err: any) {
       setGuide(prevGuide);
@@ -2745,6 +2767,18 @@ export const ViewGuide: React.FC = () => {
                             )}
                           </div>
                         </div>
+                        <GuideSeriesAccordion
+                          item={item}
+                          mode="viewer"
+                          language={language}
+                          isAuthenticated={Boolean(currentUser)}
+                          parentCompleted={Boolean(item.is_completed)}
+                          onSyncParentCompleted={(shouldBeCompleted) => {
+                            if (Boolean(item.is_completed) !== shouldBeCompleted) {
+                              handleToggleItemProgress(item.id, true);
+                            }
+                          }}
+                        />
                       </div>
                     );
                   })}
@@ -2979,19 +3013,31 @@ export const ViewGuide: React.FC = () => {
             const renderSingleFlowElement = (el: any, elIdx: number, inExtWrapper = false) => {
               if (el.type === 'section') {
                 const sectionIds = getSectionItemIds(el);
-                const isSectionCompleted = sectionIds.length > 0 && sectionIds.every((id: number) => itemsById.get(id)?.is_completed);
-                const isSectionSkipped = sectionIds.length > 0 && sectionIds.every((id: number) => itemsById.get(id)?.is_skipped);
+                const sectionCompletedCount = sectionIds.filter((id: any) => itemsById.get(id)?.is_completed).length;
+                const isSectionCompleted = sectionIds.length > 0 && sectionIds.every((id: any) => itemsById.get(id)?.is_completed);
+                const isSectionSkipped = sectionIds.length > 0 && sectionIds.every((id: any) => itemsById.get(id)?.is_skipped);
                 const isCollapsed = collapsedNodes[el.id] || false;
                 currentSectionCollapsed = isCollapsed;
                 
                 return (
                   <React.Fragment key={el.id}>
                     {canShowGuideImages && el.banner_url && (
-                      <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '10px', overflow: 'hidden', marginTop: '0.5rem', border: '1px solid var(--border-color)' }}>
+                      <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
                         <img src={el.banner_url} alt={el.title || 'Section cover'} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: el.banner_position || '50% 50%' }} />
                       </div>
                     )}
-                    <div id={el.id} style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem', marginTop: inExtWrapper ? 0 : (el.banner_url ? '0.25rem' : '0.5rem'), display: 'flex', gap: '0.75rem', alignItems: 'center', transition: 'background-color 2.5s ease-out' }}>
+                    <div
+                      id={el.id}
+                      style={{
+                        borderBottom: isCollapsed ? 'none' : '1px solid var(--border-color)',
+                        paddingBottom: isCollapsed ? 0 : '0.75rem',
+                        marginTop: inExtWrapper ? 0 : (el.banner_url ? '0.15rem' : 0),
+                        display: 'flex',
+                        gap: '0.75rem',
+                        alignItems: 'center',
+                        transition: 'background-color 2.5s ease-out',
+                      }}
+                    >
                     <button
                       onClick={() => toggleNodeCollapse(el.id)}
                       style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 0, display: 'flex', flexShrink: 0 }}
@@ -2999,8 +3045,28 @@ export const ViewGuide: React.FC = () => {
                       {isCollapsed ? <ChevronRight size={18} /> : <ChevronDown size={18} />}
                     </button>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <h3 style={{ color: 'var(--accent-primary)', fontSize: '1.25rem', margin: 0, fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <h3 style={{ color: 'var(--accent-primary)', fontSize: '1.18rem', margin: 0, fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                         <span>{tGuide(el.title).toUpperCase() || (language === 'es' ? 'SECCIÓN SIN TÍTULO' : 'UNTITLED SECTION')}</span>
+                        {sectionIds.length > 0 && (
+                          <span
+                            style={{
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                              padding: '0.12rem 0.5rem',
+                              borderRadius: 99,
+                              background: isSectionCompleted
+                                ? 'rgba(34, 197, 94, 0.16)'
+                                : 'color-mix(in srgb, var(--accent-primary) 12%, transparent)',
+                              color: isSectionCompleted ? '#22c55e' : 'var(--text-secondary)',
+                              border: isSectionCompleted
+                                ? '1px solid rgba(34, 197, 94, 0.35)'
+                                : '1px solid var(--border-color)',
+                              letterSpacing: '0.01em',
+                            }}
+                          >
+                            {sectionCompletedCount}/{sectionIds.length}
+                          </span>
+                        )}
                         {el.__isExtensionNode && !inExtWrapper && (
                           <span style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'none', padding: '0.12rem 0.5rem', borderRadius: 99, background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.14)', color: 'var(--accent-primary)', border: '1px dashed var(--accent-primary)' }}>
                             {el.__isPreview
@@ -3561,92 +3627,156 @@ export const ViewGuide: React.FC = () => {
               return null;
             };
 
-            // Group consecutive elements belonging to the same extension into ONE unified dashed frame
-            const groupedRuns: Array<{ extId: number | null; firstEl: any; items: Array<{ el: any; idx: number }> }> = [];
-            docFlowList.forEach((el: any, idx: number) => {
+            // Group flow into section buckets so each section has a clear, subtle visual boundary,
+            // while keeping consecutive extension nodes inside unified dashed frames.
+            type FlowRun = { extId: number | null; firstEl: any; items: Array<{ el: any; idx: number }> };
+            type SectionBucket = { sectionEl: any | null; isBaseSection: boolean; runs: FlowRun[] };
+            const sectionBuckets: SectionBucket[] = [];
+
+            const pushToBucket = (bucket: SectionBucket, el: any, idx: number) => {
               const extId = el?.__isExtensionNode ? Number(el.__extensionId) : null;
-              const prev = groupedRuns[groupedRuns.length - 1];
-              if (extId !== null && prev && prev.extId === extId) {
-                prev.items.push({ el, idx });
+              const prevRun = bucket.runs[bucket.runs.length - 1];
+              if (extId !== null && prevRun && prevRun.extId === extId) {
+                prevRun.items.push({ el, idx });
               } else {
-                groupedRuns.push({ extId, firstEl: el, items: [{ el, idx }] });
+                bucket.runs.push({ extId, firstEl: el, items: [{ el, idx }] });
+              }
+            };
+
+            docFlowList.forEach((el: any, idx: number) => {
+              const isBaseSec = el?.type === 'section' && !el.__isExtensionNode;
+              const isExtSec = el?.type === 'section' && Boolean(el.__isExtensionNode);
+              if (isBaseSec) {
+                const newBucket: SectionBucket = { sectionEl: el, isBaseSection: true, runs: [] };
+                pushToBucket(newBucket, el, idx);
+                sectionBuckets.push(newBucket);
+              } else if (isExtSec) {
+                const newBucket: SectionBucket = { sectionEl: el, isBaseSection: false, runs: [] };
+                pushToBucket(newBucket, el, idx);
+                sectionBuckets.push(newBucket);
+              } else {
+                let currentBucket = sectionBuckets[sectionBuckets.length - 1];
+                if (!currentBucket) {
+                  currentBucket = { sectionEl: null, isBaseSection: false, runs: [] };
+                  sectionBuckets.push(currentBucket);
+                }
+                pushToBucket(currentBucket, el, idx);
               }
             });
+
+            const renderFlowRun = (run: FlowRun, runKey: string) => {
+              if (run.extId !== null) {
+                const fe = run.firstEl;
+                const extObj =
+                  extensions.find((e) => e.id === run.extId) ||
+                  (previewExtension && previewExtension.id === run.extId ? previewExtension : null);
+                const extNeedsTranslate = extObj
+                  ? shouldShowTranslateButton(collectExtensionTranslatableTexts(extObj).join(' '), language)
+                  : false;
+                const extTrState = translatedExtensions[run.extId];
+                return (
+                  <div
+                    key={runKey}
+                    data-ext-preview-target={run.extId}
+                    style={{
+                      padding: '0.9rem 1rem',
+                      borderRadius: 12,
+                      border: '1.5px dashed var(--accent-primary)',
+                      background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.06)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '1.25rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '0.14rem 0.55rem', borderRadius: 99, background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.16)', color: 'var(--accent-primary)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                          <Puzzle size={12} />
+                          {fe.__isPreview
+                            ? `${language === 'es' ? 'Vista previa' : 'Preview'} · ${tGuide(fe.__extensionTitle)}`
+                            : `${language === 'es' ? 'Extensión' : 'Extension'}: ${tGuide(fe.__extensionTitle)}`}
+                        </span>
+                        {fe.__anchorOrphaned && (
+                          <span style={{ fontSize: '0.68rem', fontWeight: 600, padding: '0.1rem 0.45rem', borderRadius: 99, background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b' }}>
+                            {language === 'es' ? 'Ubicación original eliminada' : 'Original anchor removed'}
+                          </span>
+                        )}
+                      </div>
+                      {extObj && extNeedsTranslate && (
+                        <button
+                          type="button"
+                          onClick={() => handleTranslateExtension(extObj)}
+                          disabled={Boolean(extTrState?.loading)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            fontSize: '0.74rem',
+                            fontWeight: 600,
+                            padding: '0.2rem 0.58rem',
+                            borderRadius: 99,
+                            border: '1px solid var(--border-color)',
+                            background: extTrState?.show ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
+                            color: extTrState?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <Languages size={12} />
+                          {extTrState?.loading
+                            ? language === 'es' ? 'Traduciendo...' : 'Translating...'
+                            : extTrState?.show
+                            ? language === 'es' ? 'Ver original' : 'Show original'
+                            : language === 'es' ? 'Traducir' : 'Translate'}
+                        </button>
+                      )}
+                    </div>
+                    {run.items.map(({ el, idx }) => renderSingleFlowElement(el, idx, true))}
+                  </div>
+                );
+              }
+              return run.items.map(({ el, idx }) => renderSingleFlowElement(el, idx, false));
+            };
 
             return (
               <>
                 {renderInlineInsertRow('start', null, null)}
-                {groupedRuns.map((run, runIdx) => {
-                  if (run.extId !== null) {
-                    const fe = run.firstEl;
-                    const extObj =
-                      extensions.find((e) => e.id === run.extId) ||
-                      (previewExtension && previewExtension.id === run.extId ? previewExtension : null);
-                    const extNeedsTranslate = extObj
-                      ? shouldShowTranslateButton(collectExtensionTranslatableTexts(extObj).join(' '), language)
-                      : false;
-                    const extTrState = translatedExtensions[run.extId];
+                {sectionBuckets.map((bucket, bucketIdx) => {
+                  if (bucket.isBaseSection && bucket.sectionEl) {
+                    const isSecCollapsed = Boolean(collapsedNodes[bucket.sectionEl.id]);
                     return (
-                      <div
-                        key={`ext_group_${run.extId}_${runIdx}`}
-                        data-ext-preview-target={run.extId}
+                      <section
+                        key={`sec_bucket_${bucket.sectionEl.id}_${bucketIdx}`}
+                        className="view-guide-section-card"
                         style={{
-                          padding: '0.9rem 1rem',
-                          borderRadius: 12,
-                          border: '1.5px dashed var(--accent-primary)',
-                          background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.06)',
                           display: 'flex',
                           flexDirection: 'column',
-                          gap: '1.25rem',
+                          gap: isSecCollapsed ? '0' : '1.15rem',
+                          padding: isSecCollapsed
+                            ? '0.85rem clamp(0.85rem, 2.2vw, 1.25rem)'
+                            : 'clamp(0.95rem, 2.2vw, 1.25rem) clamp(0.85rem, 2.2vw, 1.25rem) clamp(1.1rem, 2.5vw, 1.4rem)',
+                          borderRadius: '14px',
+                          border: '1px solid color-mix(in srgb, var(--border-color) 82%, var(--accent-primary) 18%)',
+                          borderLeft: '3px solid color-mix(in srgb, var(--accent-primary) 55%, var(--border-color))',
+                          background: 'color-mix(in srgb, var(--bg-secondary) 42%, transparent)',
+                          boxShadow: '0 2px 10px rgba(0, 0, 0, 0.05)',
+                          marginTop: bucketIdx > 0 ? '0.45rem' : 0,
+                          transition: 'padding 0.2s ease, border-color 0.2s ease',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '0.14rem 0.55rem', borderRadius: 99, background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.16)', color: 'var(--accent-primary)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                              <Puzzle size={12} />
-                              {fe.__isPreview
-                                ? `${language === 'es' ? 'Vista previa' : 'Preview'} · ${tGuide(fe.__extensionTitle)}`
-                                : `${language === 'es' ? 'Extensión' : 'Extension'}: ${tGuide(fe.__extensionTitle)}`}
-                            </span>
-                            {fe.__anchorOrphaned && (
-                              <span style={{ fontSize: '0.68rem', fontWeight: 600, padding: '0.1rem 0.45rem', borderRadius: 99, background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b' }}>
-                                {language === 'es' ? 'Ubicación original eliminada' : 'Original anchor removed'}
-                              </span>
-                            )}
-                          </div>
-                          {extObj && extNeedsTranslate && (
-                            <button
-                              type="button"
-                              onClick={() => handleTranslateExtension(extObj)}
-                              disabled={Boolean(extTrState?.loading)}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.3rem',
-                                fontSize: '0.74rem',
-                                fontWeight: 600,
-                                padding: '0.2rem 0.58rem',
-                                borderRadius: 99,
-                                border: '1px solid var(--border-color)',
-                                background: extTrState?.show ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
-                                color: extTrState?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <Languages size={12} />
-                              {extTrState?.loading
-                                ? language === 'es' ? 'Traduciendo...' : 'Translating...'
-                                : extTrState?.show
-                                ? language === 'es' ? 'Ver original' : 'Show original'
-                                : language === 'es' ? 'Traducir' : 'Translate'}
-                            </button>
-                          )}
-                        </div>
-                        {run.items.map(({ el, idx }) => renderSingleFlowElement(el, idx, true))}
-                      </div>
+                        {bucket.runs.map((run, runIdx) => {
+                          if (isSecCollapsed && runIdx > 0) return null;
+                          return renderFlowRun(run, `sec_${bucketIdx}_run_${run.extId ?? 'base'}_${runIdx}`);
+                        })}
+                      </section>
                     );
                   }
-                  return run.items.map(({ el, idx }) => renderSingleFlowElement(el, idx, false));
+                  return (
+                    <React.Fragment key={`loose_bucket_${bucketIdx}`}>
+                      {bucket.runs.map((run, runIdx) =>
+                        renderFlowRun(run, `loose_${bucketIdx}_run_${run.extId ?? 'base'}_${runIdx}`)
+                      )}
+                    </React.Fragment>
+                  );
                 })}
                 {renderInlineInsertRow('end', null, null, true)}
               </>
