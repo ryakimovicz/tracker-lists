@@ -297,7 +297,9 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
 
     switch (activity.activity_type) {
       case 'item_status_changed':
-      case 'item_completed': {
+      case 'shelf_status':
+      case 'item_completed':
+      case 'item_progress': {
         const status = (meta.status || activity.details || '').toLowerCase();
         const isCompleted = activity.activity_type === 'item_completed' || status === 'completed' || status === 'read';
         if (isCompleted) {
@@ -339,6 +341,18 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
       case 'shelf_favorite':
       case 'item_favorited':
         return isEs ? 'Destacó en su perfil' : 'Favorited';
+      case 'account_created':
+        return isEs ? 'Se unió a Pathd' : 'Joined Pathd';
+      case 'avatar_changed':
+        return isEs ? 'Actualizó su foto de perfil' : 'Updated their profile photo';
+      case 'banner_changed':
+        return isEs ? 'Actualizó su portada de perfil' : 'Updated their profile banner';
+      case 'background_changed':
+        return isEs ? 'Actualizó el fondo de su perfil' : 'Updated their profile background';
+      case 'username_changed':
+        return isEs ? 'Cambió su nombre de usuario a' : 'Changed their username to';
+      case 'lastfm_connected':
+        return isEs ? 'Conectó su cuenta de Last.fm' : 'Connected their Last.fm account';
       default:
         return isEs ? 'Registró actividad en' : 'Logged activity on';
     }

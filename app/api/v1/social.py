@@ -862,12 +862,16 @@ _SOCIAL_BASE_EXCLUDED_TYPES = [
     "guide_created", "guide_edited", "item_added", "item_removed", "item_moved", "block_edited",
     "shelf_add", "item_added_to_library",
 ]
+_SOCIAL_FEED_ONLY_EXCLUDED_TYPES = [
+    "account_created", "avatar_changed", "banner_changed", "background_changed",
+    "username_changed", "lastfm_connected",
+]
 _COMPLETED_STATUS_VALUES = ["completed", "read", "watched"]
 
 def _social_completion_filter():
     from sqlalchemy import or_, func
     return or_(
-        UserActivityLog.activity_type != "item_status_changed",
+        ~UserActivityLog.activity_type.in_(["item_status_changed", "shelf_status"]),
         func.lower(UserActivityLog.details).in_(_COMPLETED_STATUS_VALUES)
     )
 
@@ -889,7 +893,7 @@ def get_following_feed(
     activity_records = db.query(UserActivityLog).filter(
         UserActivityLog.user_id.in_(followed_ids_query),
         UserActivityLog.is_hidden == False,
-        ~UserActivityLog.activity_type.in_(_SOCIAL_BASE_EXCLUDED_TYPES),
+        ~UserActivityLog.activity_type.in_(_SOCIAL_BASE_EXCLUDED_TYPES + _SOCIAL_FEED_ONLY_EXCLUDED_TYPES),
         _social_completion_filter()
     ).order_by(UserActivityLog.created_at.desc()).offset(skip).limit(limit).all()
 
@@ -924,7 +928,7 @@ def get_discover_feed(
     # Discover feed: activities from public users (excluding self and already-followed users),
     # not hidden, no comment/review/follow/shelf-add/in-progress events, ranked by recency + engagement
     public_users_query = db.query(User.id).filter(User.is_private == False)
-    excluded_types = _SOCIAL_BASE_EXCLUDED_TYPES + [
+    excluded_types = _SOCIAL_BASE_EXCLUDED_TYPES + _SOCIAL_FEED_ONLY_EXCLUDED_TYPES + [
         "item_reviewed", "item_rated", "guide_rated", "user_followed"
     ]
 
@@ -1046,7 +1050,7 @@ def get_my_activity_feed(
     client_lang = parts[0].lower() if parts else "es"
     client_country = parts[1].upper() if len(parts) > 1 else ("ES" if client_lang == "es" and "es-es" in accept_lang.lower() else "AR")
 
-    excluded_types = _SOCIAL_BASE_EXCLUDED_TYPES + ["user_followed"]
+    excluded_types = _SOCIAL_BASE_EXCLUDED_TYPES + _SOCIAL_FEED_ONLY_EXCLUDED_TYPES + ["user_followed"]
     activity_records = db.query(UserActivityLog).filter(
         UserActivityLog.user_id == current_user.id,
         UserActivityLog.is_hidden == False,
