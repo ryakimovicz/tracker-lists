@@ -21,7 +21,12 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
   const [premiumBilling, setPremiumBilling] = useState<'monthly' | 'annual'>('annual');
   const [showPlanChangeConfirm, setShowPlanChangeConfirm] = useState(false);
   const [updatingPaymentMethod, setUpdatingPaymentMethod] = useState(false);
-  const [previewCharge, setPreviewCharge] = useState<{ total_amount: number | null; currency: string } | null>(null);
+  const [previewCharge, setPreviewCharge] = useState<{
+    total_amount: number | null;
+    currency: string;
+    effective_at?: 'immediately' | 'next_billing_date';
+    is_downgrade?: boolean;
+  } | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [showDiscountInput, setShowDiscountInput] = useState(false);
   const [discountInput, setDiscountInput] = useState('');
@@ -939,21 +944,27 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                     {isEs ? 'Confirmar cambio de plan' : 'Confirm Plan Change'}
                   </div>
                   <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    {isEs
-                      ? 'Ya tienes una suscripción activa. Al confirmar este cambio, se cobrará el monto prorrateado en tu método de pago guardado.'
-                      : 'You already have an active subscription. Confirming this change will charge the prorated amount to your saved payment method.'}
+                    {previewCharge?.is_downgrade
+                      ? (isEs
+                          ? 'El cambio a un plan inferior se programará para el final de tu ciclo de facturación actual. Mantendrás tus beneficios actuales hasta entonces y no se te cobrará nada ahora.'
+                          : 'Downgrading will be scheduled for the end of your current billing period. You will keep your current benefits until then with no immediate charge.')
+                      : (isEs
+                          ? 'Ya tienes una suscripción activa. Al confirmar este cambio, se cobrará el monto prorrateado en tu método de pago guardado.'
+                          : 'You already have an active subscription. Confirming this change will charge the prorated amount to your saved payment method.')}
                   </p>
                   <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                     {loadingPreview
                       ? (isEs ? 'Calculando monto exacto...' : 'Calculating exact amount...')
-                      : previewCharge && previewCharge.total_amount !== null && previewCharge.total_amount !== undefined
-                        ? (() => {
-                            const formatted = `${(previewCharge.total_amount / 100).toFixed(2)} ${previewCharge.currency || 'USD'}`;
-                            return isEs
-                              ? `Monto a cobrar ahora: $${formatted}`
-                              : `Amount to be charged now: $${formatted}`;
-                          })()
-                        : (isEs ? 'No se pudo calcular el monto exacto.' : 'Could not calculate exact amount.')}
+                      : previewCharge?.is_downgrade
+                        ? (isEs ? 'Cobro inmediato: $0.00 (se aplicará al renovar)' : 'Immediate charge: $0.00 (applies at renewal)')
+                        : previewCharge && previewCharge.total_amount !== null && previewCharge.total_amount !== undefined
+                          ? (() => {
+                              const formatted = `${(previewCharge.total_amount / 100).toFixed(2)} ${previewCharge.currency || 'USD'}`;
+                              return isEs
+                                ? `Monto a cobrar ahora: $${formatted}`
+                                : `Amount to be charged now: $${formatted}`;
+                            })()
+                          : (isEs ? 'No se pudo calcular el monto exacto.' : 'Could not calculate exact amount.')}
                   </div>
                   {!showDiscountInput ? (
                     <button

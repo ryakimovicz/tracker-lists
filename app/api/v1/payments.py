@@ -48,6 +48,25 @@ def get_dodo_client() -> AsyncDodoPayments:
         environment=env
     )
 
+def _plan_rank(plan_tier: str | None, billing_cycle: str | None = "monthly") -> int:
+    tier = (plan_tier or "free").lower().strip()
+    cycle = (billing_cycle or "monthly").lower().strip()
+    if tier == "premium":
+        return 3 if cycle == "annual" else 2
+    if tier in ("streaming", "reading"):
+        return 1
+    return 0
+
+
+def _is_plan_downgrade(
+    current_tier: str | None,
+    current_cycle: str | None,
+    target_tier: str,
+    target_cycle: str,
+) -> bool:
+    return _plan_rank(target_tier, target_cycle) < _plan_rank(current_tier, current_cycle)
+
+
 @router.post("/create-checkout")
 async def create_checkout_session(
     request: Request,
@@ -77,19 +96,69 @@ async def create_checkout_session(
 
     client = get_dodo_client()
 
-    # If user already has an active subscription, change plan instead of creating a duplicate
-    if current_user.dodo_subscription_id and current_user.is_pro and not current_user.is_pro_cancelled:
+    # If user already has an active subscription (even if scheduled to cancel at period end),
+    # change plan on the existing subscription instead of creating a duplicate checkout.
+    if current_user.dodo_subscription_id and current_user.is_pro:
         try:
+            if current_user.is_pro_cancelled:
+                await client.subscriptions.update(
+                    current_user.dodo_subscription_id,
+                    cancel_at_next_billing_date=False,
+                )
+                current_user.is_pro_cancelled = False
+
+            is_downgrade = _is_plan_downgrade(
+                current_user.plan_tier,
+                current_user.billing_cycle,
+                plan,
+                billing_cycle,
+            )
+            effective_at = "next_billing_date" if is_downgrade else "immediately"
+            proration_mode = "do_not_bill" if is_downgrade else "prorated_immediately"
             discount_code = (payload.discount_code or "").strip() if payload and payload.discount_code else None
+
             change_kwargs: dict = {
                 "subscription_id": current_user.dodo_subscription_id,
                 "product_id": product_id,
-                "proration_billing_mode": "prorated_immediately",
+                "proration_billing_mode": proration_mode,
                 "quantity": 1,
+                "effective_at": effective_at,
+                "on_payment_failure": "prevent_change",
+                "cancel_scheduled_change_plan": True,
+                "metadata": {
+                    "user_id": str(current_user.id),
+                    "username": current_user.username,
+                    "plan_tier": plan,
+                    "billing_cycle": billing_cycle,
+                },
             }
             if discount_code:
-                change_kwargs["discount_code"] = discount_code
-            await client.subscriptions.change_plan(**change_kwargs)
+                change_kwargs["discount_codes"] = [discount_code]
+
+            resp = await client.subscriptions.change_plan(**change_kwargs)
+
+            payment_link = getattr(resp, "payment_link", None)
+            if payment_link:
+                db.commit()
+                return {
+                    "checkout_url": payment_link,
+                    "payment_id": getattr(resp, "payment_id", None),
+                }
+
+            if is_downgrade:
+                # Scheduled for next billing date: user keeps their current plan until period end
+                db.commit()
+                db.refresh(current_user)
+                return {
+                    "changed_plan": True,
+                    "scheduled": True,
+                    "effective_at": "next_billing_date",
+                    "plan_tier": current_user.plan_tier,
+                    "billing_cycle": current_user.billing_cycle,
+                    "scheduled_plan_tier": plan,
+                    "scheduled_billing_cycle": billing_cycle,
+                    "next_billing_date": current_user.pro_expires_at.isoformat() if current_user.pro_expires_at else None,
+                }
 
             current_user.plan_tier = plan
             current_user.billing_cycle = billing_cycle
@@ -100,6 +169,8 @@ async def create_checkout_session(
             db.refresh(current_user)
             return {
                 "changed_plan": True,
+                "scheduled": False,
+                "effective_at": "immediately",
                 "plan_tier": plan,
                 "billing_cycle": billing_cycle
             }
@@ -193,10 +264,13 @@ async def verify_payment_success(
         if matches_user and sub_status in ['active', 'succeeded', 'trialing', 'on_trial']:
             tier, cycle = resolve_plan_from_product_id(getattr(sub, 'product_id', None))
             current_user.is_pro = True
-            current_user.is_pro_cancelled = False
+            current_user.is_pro_cancelled = bool(getattr(sub, 'cancel_at_next_billing_date', False))
             current_user.plan_tier = tier
             current_user.billing_cycle = cycle
             current_user.dodo_subscription_id = sub_id
+            sub_customer_id = getattr(getattr(sub, 'customer', None), 'customer_id', None)
+            if sub_customer_id:
+                current_user.dodo_customer_id = str(sub_customer_id)
             next_billing = getattr(sub, 'next_billing_date', None) or getattr(sub, 'expires_at', None)
             if next_billing:
                 try:
@@ -212,7 +286,7 @@ async def verify_payment_success(
             return {
                 "status": "success",
                 "is_pro": True,
-                "is_pro_cancelled": False,
+                "is_pro_cancelled": current_user.is_pro_cancelled,
                 "plan_tier": current_user.plan_tier,
                 "billing_cycle": current_user.billing_cycle,
                 "pro_expires_at": current_user.pro_expires_at
@@ -225,7 +299,28 @@ async def verify_payment_success(
     return {"status": "pending", "is_pro": current_user.is_pro, "is_pro_cancelled": current_user.is_pro_cancelled, "pro_expires_at": current_user.pro_expires_at}
 
 
-async def cancel_dodo_subscription_direct(subscription_id: str) -> dict | None:
+VALID_CANCELLATION_FEEDBACK = {
+    "too_expensive",
+    "missing_features",
+    "switched_service",
+    "unused",
+    "customer_service",
+    "low_quality",
+    "too_complex",
+    "other",
+}
+
+
+class CancelSubscriptionRequest(BaseModel):
+    cancellation_feedback: str | None = None
+    cancellation_comment: str | None = None
+
+
+async def cancel_dodo_subscription_direct(
+    subscription_id: str,
+    cancellation_feedback: str | None = None,
+    cancellation_comment: str | None = None,
+) -> dict | None:
     """
     Directly requests Dodo Payments to cancel a subscription at next billing date (stops renewals)
     """
@@ -233,11 +328,16 @@ async def cancel_dodo_subscription_direct(subscription_id: str) -> dict | None:
         return None
     client = get_dodo_client()
     try:
-        sub = await client.subscriptions.update(
-            subscription_id=subscription_id,
-            cancel_at_next_billing_date=True,
-            cancel_reason="cancelled_by_customer"
-        )
+        update_kwargs: dict = {
+            "subscription_id": subscription_id,
+            "cancel_at_next_billing_date": True,
+            "cancel_reason": "cancelled_by_customer",
+        }
+        if cancellation_feedback and cancellation_feedback in VALID_CANCELLATION_FEEDBACK:
+            update_kwargs["cancellation_feedback"] = cancellation_feedback
+        if cancellation_comment and cancellation_comment.strip():
+            update_kwargs["cancellation_comment"] = cancellation_comment.strip()[:500]
+        sub = await client.subscriptions.update(**update_kwargs)
         logger.info(f"Dodo subscription {subscription_id} scheduled for cancellation at next billing date.")
         next_billing = getattr(sub, 'next_billing_date', None) or getattr(sub, 'expires_at', None)
         return {
@@ -252,6 +352,7 @@ async def cancel_dodo_subscription_direct(subscription_id: str) -> dict | None:
 
 @router.post("/cancel-subscription")
 async def cancel_my_subscription(
+    payload: CancelSubscriptionRequest | None = Body(default=None),
     current_user: User = Depends(get_current_user_allow_suspended),
     db: Session = Depends(get_db)
 ):
@@ -260,7 +361,11 @@ async def cancel_my_subscription(
     """
     sub_id = current_user.dodo_subscription_id
     if sub_id:
-        sub_info = await cancel_dodo_subscription_direct(sub_id)
+        sub_info = await cancel_dodo_subscription_direct(
+            sub_id,
+            cancellation_feedback=payload.cancellation_feedback if payload else None,
+            cancellation_comment=payload.cancellation_comment if payload else None,
+        )
         current_user.is_pro_cancelled = True
         if sub_info and sub_info.get("next_billing_date"):
             nb = sub_info["next_billing_date"]
@@ -321,6 +426,161 @@ async def update_payment_method(
         )
 
 
+@router.post("/reactivate-subscription")
+async def reactivate_my_subscription(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Restores auto-renewal on a subscription scheduled to cancel at next billing date."""
+    if not current_user.dodo_subscription_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No active Dodo Payments subscription found."
+        )
+    try:
+        client = get_dodo_client()
+        sub = await client.subscriptions.update(
+            subscription_id=current_user.dodo_subscription_id,
+            cancel_at_next_billing_date=False,
+        )
+        current_user.is_pro_cancelled = False
+        next_billing = getattr(sub, "next_billing_date", None) or getattr(sub, "expires_at", None)
+        if next_billing:
+            try:
+                if isinstance(next_billing, str):
+                    current_user.pro_expires_at = datetime.fromisoformat(next_billing.replace("Z", "+00:00"))
+                elif isinstance(next_billing, datetime):
+                    current_user.pro_expires_at = next_billing
+            except Exception:
+                pass
+        db.commit()
+        db.refresh(current_user)
+        return {
+            "status": "reactivated",
+            "is_pro_cancelled": False,
+            "pro_expires_at": current_user.pro_expires_at,
+        }
+    except Exception as e:
+        logger.error(f"Error reactivating Dodo subscription: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Could not reactivate subscription: {str(e)}"
+        )
+
+
+@router.post("/customer-portal")
+async def create_customer_portal_session(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Creates a Dodo Payments Customer Portal session (invoices, payment history, billing management)."""
+    if not settings.DODO_PAYMENTS_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Payments service is not configured"
+        )
+    client = get_dodo_client()
+    customer_id = current_user.dodo_customer_id
+
+    # Auto-resolve customer_id from active subscription if it wasn't saved yet
+    if not customer_id and current_user.dodo_subscription_id:
+        try:
+            sub = await client.subscriptions.retrieve(subscription_id=current_user.dodo_subscription_id)
+            sub_cust = getattr(getattr(sub, "customer", None), "customer_id", None)
+            if sub_cust:
+                customer_id = str(sub_cust)
+                current_user.dodo_customer_id = customer_id
+                db.commit()
+        except Exception as e:
+            logger.warning(f"Could not resolve customer_id from subscription: {e}")
+
+    if not customer_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No billing customer profile found for this account."
+        )
+
+    origin = request.headers.get("origin") or "https://pathd.net"
+    return_url = f"{origin}/settings"
+    try:
+        portal = await client.customers.customer_portal.create(
+            customer_id=customer_id,
+            return_url=return_url,
+        )
+        return {"link": getattr(portal, "link", None)}
+    except Exception as e:
+        logger.error(f"Error creating Dodo customer portal session: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Could not open billing portal: {str(e)}"
+        )
+
+
+@router.get("/subscription-status")
+async def get_subscription_status(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Returns live subscription details from Dodo Payments (next charge, scheduled change, status)."""
+    if not current_user.dodo_subscription_id or not settings.DODO_PAYMENTS_API_KEY:
+        return {
+            "has_subscription": False,
+            "status": None,
+            "scheduled_change": None,
+        }
+
+    try:
+        client = get_dodo_client()
+        sub = await client.subscriptions.retrieve(subscription_id=current_user.dodo_subscription_id)
+        sub_customer_id = getattr(getattr(sub, "customer", None), "customer_id", None)
+        if sub_customer_id and not current_user.dodo_customer_id:
+            current_user.dodo_customer_id = str(sub_customer_id)
+            db.commit()
+
+        raw_scheduled = getattr(sub, "scheduled_change", None)
+        scheduled_info = None
+        if raw_scheduled:
+            sched_product_id = (
+                raw_scheduled.get("product_id")
+                if isinstance(raw_scheduled, dict)
+                else getattr(raw_scheduled, "product_id", None)
+            )
+            sched_effective_at = (
+                raw_scheduled.get("effective_at")
+                if isinstance(raw_scheduled, dict)
+                else getattr(raw_scheduled, "effective_at", None)
+            )
+            if sched_product_id:
+                sched_tier, sched_cycle = resolve_plan_from_product_id(sched_product_id)
+                scheduled_info = {
+                    "plan_tier": sched_tier,
+                    "billing_cycle": sched_cycle,
+                    "effective_at": sched_effective_at.isoformat() if isinstance(sched_effective_at, datetime) else sched_effective_at,
+                }
+
+        next_billing = getattr(sub, "next_billing_date", None)
+        return {
+            "has_subscription": True,
+            "status": getattr(sub, "status", None),
+            "cancel_at_next_billing_date": bool(getattr(sub, "cancel_at_next_billing_date", False)),
+            "next_billing_date": next_billing.isoformat() if isinstance(next_billing, datetime) else next_billing,
+            "recurring_pre_tax_amount": getattr(sub, "recurring_pre_tax_amount", None),
+            "currency": getattr(sub, "currency", "USD"),
+            "has_payment_method": getattr(sub, "has_payment_method", True),
+            "scheduled_change": scheduled_info,
+        }
+    except Exception as e:
+        logger.warning(f"Could not fetch live Dodo subscription status: {e}")
+        return {
+            "has_subscription": bool(current_user.dodo_subscription_id),
+            "status": None,
+            "cancel_at_next_billing_date": bool(current_user.is_pro_cancelled),
+            "next_billing_date": current_user.pro_expires_at.isoformat() if current_user.pro_expires_at else None,
+            "scheduled_change": None,
+        }
+
+
 @router.post("/preview-change-plan")
 async def preview_change_plan(
     payload: CreateCheckoutRequest | None = Body(default=None),
@@ -349,23 +609,36 @@ async def preview_change_plan(
 
     try:
         client = get_dodo_client()
+        is_downgrade = _is_plan_downgrade(
+            current_user.plan_tier,
+            current_user.billing_cycle,
+            plan,
+            billing_cycle,
+        )
+        effective_at = "next_billing_date" if is_downgrade else "immediately"
+        proration_mode = "do_not_bill" if is_downgrade else "prorated_immediately"
         discount_code = (payload.discount_code or "").strip() if payload and payload.discount_code else None
         preview_kwargs: dict = {
             "subscription_id": current_user.dodo_subscription_id,
             "product_id": product_id,
-            "proration_billing_mode": "prorated_immediately",
+            "proration_billing_mode": proration_mode,
             "quantity": 1,
+            "effective_at": effective_at,
+            "on_payment_failure": "prevent_change",
+            "cancel_scheduled_change_plan": True,
         }
         if discount_code:
-            preview_kwargs["discount_code"] = discount_code
+            preview_kwargs["discount_codes"] = [discount_code]
         resp = await client.subscriptions.preview_change_plan(**preview_kwargs)
         immediate_charge = getattr(resp, "immediate_charge", None)
         summary = getattr(immediate_charge, "summary", None) if immediate_charge else None
         total_amount = getattr(summary, "total_amount", None) if summary else None
         currency = getattr(summary, "currency", "USD") if summary else "USD"
         return {
-            "total_amount": total_amount,
+            "total_amount": 0 if is_downgrade and total_amount is None else total_amount,
             "currency": currency,
+            "effective_at": effective_at,
+            "is_downgrade": is_downgrade,
         }
     except Exception as e:
         logger.error(f"Error previewing plan change: {e}", exc_info=True)
@@ -373,6 +646,32 @@ async def preview_change_plan(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Could not preview plan change: {str(e)}"
         )
+
+
+@router.delete("/cancel-scheduled-plan-change")
+async def cancel_scheduled_plan_change(
+    current_user: User = Depends(get_current_user),
+):
+    """Cancels a pending scheduled plan change on the user's active Dodo subscription."""
+    if not current_user.dodo_subscription_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No active Dodo Payments subscription found."
+        )
+    try:
+        client = get_dodo_client()
+        await client.subscriptions.cancel_change_plan(current_user.dodo_subscription_id)
+        return {"status": "cancelled"}
+    except Exception as e:
+        logger.error(f"Error cancelling scheduled plan change: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Could not cancel scheduled plan change: {str(e)}"
+        )
+
+
+_PROCESSED_WEBHOOK_IDS: dict[str, float] = {}
+_PROCESSED_WEBHOOK_MAX = 2000
 
 
 @router.post("/webhook")
@@ -387,11 +686,12 @@ async def dodo_webhook(
     body_str = raw_body.decode("utf-8")
     
     headers = request.headers
+    webhook_id = (headers.get("webhook-id") or "").strip()
     webhook_secret = settings.DODO_PAYMENTS_WEBHOOK_KEY
 
     if webhook_secret:
         webhook_headers = {
-            "webhook-id": headers.get("webhook-id", ""),
+            "webhook-id": webhook_id,
             "webhook-signature": headers.get("webhook-signature", ""),
             "webhook-timestamp": headers.get("webhook-timestamp", "")
         }
@@ -403,6 +703,16 @@ async def dodo_webhook(
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid webhook signature")
     else:
         logger.warning("Dodo Payments webhook secret not configured. Skipping verification (dev mode only).")
+
+    # Idempotency: ignore duplicate webhook retries with the same webhook-id
+    if webhook_id:
+        if webhook_id in _PROCESSED_WEBHOOK_IDS:
+            logger.info(f"Ignoring duplicate Dodo webhook-id={webhook_id}")
+            return {"status": "ignored", "reason": "Duplicate webhook-id"}
+        if len(_PROCESSED_WEBHOOK_IDS) >= _PROCESSED_WEBHOOK_MAX:
+            oldest_key = next(iter(_PROCESSED_WEBHOOK_IDS))
+            _PROCESSED_WEBHOOK_IDS.pop(oldest_key, None)
+        _PROCESSED_WEBHOOK_IDS[webhook_id] = datetime.now(timezone.utc).timestamp()
 
     try:
         payload = json.loads(body_str)
@@ -477,8 +787,28 @@ async def dodo_webhook(
     from app.models.admin_log import record_webhook_event
 
     if event_type in pro_active_events:
+        # Ignore stale payment.succeeded for a different/old subscription
+        if (
+            event_type == "payment.succeeded"
+            and subscription_id
+            and user.dodo_subscription_id
+            and str(subscription_id) != str(user.dodo_subscription_id)
+        ):
+            record_webhook_event(
+                db, event_type=event_type, status="ignored",
+                user_id=user.id, username=user.username,
+                subscription_id=str(subscription_id),
+                plan_tier=user.plan_tier,
+                detail="Ignored payment.succeeded for non-current subscription_id"
+            )
+            return {"status": "ignored", "reason": "Different subscription_id"}
+
         user.is_pro = True
-        user.is_pro_cancelled = False
+        cancel_flag = data.get("cancel_at_next_billing_date")
+        if cancel_flag is True:
+            user.is_pro_cancelled = True
+        elif cancel_flag is False or event_type != "payment.succeeded":
+            user.is_pro_cancelled = False
         product_id_hook = data.get("product_id") or ((data.get("product_cart") or [{}])[0].get("product_id") if isinstance(data.get("product_cart"), list) and len(data.get("product_cart")) > 0 else None)
         if product_id_hook:
             tier, cycle = resolve_plan_from_product_id(product_id_hook)
@@ -536,39 +866,72 @@ async def dodo_webhook(
         )
         logger.info(f"User {user.username} (ID: {user.id}) downgraded from Pro via webhook event: {event_type}")
 
+    elif event_type in ["payment.failed", "subscription.past_due"]:
+        # Keep access during grace period, record the failure, and alert the user to update their payment method
+        try:
+            from app.models.notification import Notification
+            db.add(Notification(
+                user_id=user.id,
+                actor_id=None,
+                type="system",
+                message="No pudimos procesar el cobro de tu suscripción. Actualiza tu método de pago en Configuración para no perder tus beneficios.",
+                link="/settings",
+                is_read=False,
+            ))
+            db.commit()
+        except Exception as notif_err:
+            logger.warning(f"Could not create payment failure notification: {notif_err}")
+        record_webhook_event(
+            db, event_type=event_type, status="warning",
+            user_id=user.id, username=user.username,
+            subscription_id=str(subscription_id) if subscription_id else None,
+            plan_tier=user.plan_tier,
+            detail="Payment failed / subscription past due — user notified to update payment method"
+        )
+        logger.warning(f"User {user.username} (ID: {user.id}) received {event_type} for sub={subscription_id}")
+
     elif event_type in ["subscription.updated"]:
+        changed_details = []
+        product_id_hook = data.get("product_id") or (
+            (data.get("product_cart") or [{}])[0].get("product_id")
+            if isinstance(data.get("product_cart"), list) and len(data.get("product_cart")) > 0
+            else None
+        )
+        if product_id_hook:
+            tier, cycle = resolve_plan_from_product_id(product_id_hook)
+            if tier != user.plan_tier or cycle != user.billing_cycle:
+                user.plan_tier = tier
+                user.billing_cycle = cycle
+                changed_details.append(f"Plan updated to {tier} ({cycle})")
+
+        next_billing = data.get("next_billing_date") or data.get("expires_at")
+        if next_billing:
+            try:
+                if isinstance(next_billing, str):
+                    user.pro_expires_at = datetime.fromisoformat(next_billing.replace("Z", "+00:00"))
+                elif isinstance(next_billing, datetime):
+                    user.pro_expires_at = next_billing
+            except Exception:
+                pass
+
         cancel_at_period_end = data.get("cancel_at_next_billing_date")
         if cancel_at_period_end is True:
             user.is_pro_cancelled = True
-            next_billing = data.get("next_billing_date") or data.get("expires_at")
-            if next_billing:
-                try:
-                    if isinstance(next_billing, str):
-                        user.pro_expires_at = datetime.fromisoformat(next_billing.replace("Z", "+00:00"))
-                    elif isinstance(next_billing, datetime):
-                        user.pro_expires_at = next_billing
-                except Exception:
-                    pass
-            db.commit()
-            record_webhook_event(
-                db, event_type=event_type, status="ok",
-                user_id=user.id, username=user.username,
-                subscription_id=str(subscription_id) if subscription_id else None,
-                plan_tier=user.plan_tier,
-                detail=f"Scheduled cancellation at {user.pro_expires_at}"
-            )
+            changed_details.append(f"Scheduled cancellation at {user.pro_expires_at}")
             logger.info(f"User {user.username} marked as pro_cancelled (expires at {user.pro_expires_at}).")
         elif cancel_at_period_end is False:
             user.is_pro_cancelled = False
-            db.commit()
-            record_webhook_event(
-                db, event_type=event_type, status="ok",
-                user_id=user.id, username=user.username,
-                subscription_id=str(subscription_id) if subscription_id else None,
-                plan_tier=user.plan_tier,
-                detail="Auto-renewal restored"
-            )
+            changed_details.append("Auto-renewal restored")
             logger.info(f"User {user.username} renewed auto-renewal (is_pro_cancelled=False).")
+
+        db.commit()
+        record_webhook_event(
+            db, event_type=event_type, status="ok",
+            user_id=user.id, username=user.username,
+            subscription_id=str(subscription_id) if subscription_id else None,
+            plan_tier=user.plan_tier,
+            detail="; ".join(changed_details) if changed_details else "Subscription updated"
+        )
     else:
         record_webhook_event(
             db, event_type=event_type or "unknown", status="ignored",

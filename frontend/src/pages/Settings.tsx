@@ -24,7 +24,10 @@ import {
   Monitor, 
   Crown,
   Clock,
-  LogOut 
+  LogOut,
+  CreditCard,
+  ExternalLink,
+  RotateCcw
 } from 'lucide-react';
 
 import { ProModal } from '../components/ProModal';
@@ -75,13 +78,51 @@ export const SettingsPage: React.FC = () => {
   const [cancelSubLoading, setCancelSubLoading] = useState(false);
   const [cancelSubMsg, setCancelSubMsg] = useState<string | null>(null);
   const [cancelSubError, setCancelSubError] = useState<string | null>(null);
+  const [cancellationFeedback, setCancellationFeedback] = useState<string>('');
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [paymentMethodLoading, setPaymentMethodLoading] = useState(false);
+  const [reactivateLoading, setReactivateLoading] = useState(false);
+  const [cancelScheduledLoading, setCancelScheduledLoading] = useState(false);
+  const [liveSubStatus, setLiveSubStatus] = useState<{
+    has_subscription: boolean;
+    status?: string | null;
+    cancel_at_next_billing_date?: boolean;
+    next_billing_date?: string | null;
+    recurring_pre_tax_amount?: number | null;
+    currency?: string | null;
+    has_payment_method?: boolean;
+    scheduled_change?: {
+      plan_tier: string;
+      billing_cycle: string;
+      effective_at?: string | null;
+    } | null;
+  } | null>(null);
+
+  const fetchLiveSubscriptionStatus = async () => {
+    if (!user?.has_active_subscription && !(user?.is_pro && user?.is_pro_cancelled)) {
+      setLiveSubStatus(null);
+      return;
+    }
+    try {
+      const res = await apiClient.get('/payments/subscription-status');
+      setLiveSubStatus(res.data || null);
+    } catch {
+      // ignore non-critical status preview failure
+    }
+  };
+
+  useEffect(() => {
+    fetchLiveSubscriptionStatus();
+  }, [user?.has_active_subscription, user?.is_pro, user?.is_pro_cancelled, user?.plan_tier, user?.billing_cycle]);
 
   const executeCancelSubscription = async () => {
     setCancelSubLoading(true);
     setCancelSubMsg(null);
     setCancelSubError(null);
     try {
-      const res = await apiClient.post('/payments/cancel-subscription');
+      const res = await apiClient.post('/payments/cancel-subscription', {
+        ...(cancellationFeedback ? { cancellation_feedback: cancellationFeedback } : {})
+      });
       if (res.data?.status === 'cancelled_at_period_end') {
         setCancelSubMsg(
           isEs
@@ -95,12 +136,85 @@ export const SettingsPage: React.FC = () => {
             : 'Subscription cancelled successfully.'
         );
       }
+      setCancellationFeedback('');
       await refreshProfile();
+      await fetchLiveSubscriptionStatus();
       closeModal();
     } catch (err: any) {
       setCancelSubError(err.response?.data?.detail || (isEs ? 'Error al cancelar la suscripción.' : 'Error cancelling subscription.'));
     } finally {
       setCancelSubLoading(false);
+    }
+  };
+
+  const handleReactivateSubscription = async () => {
+    setReactivateLoading(true);
+    setCancelSubMsg(null);
+    setCancelSubError(null);
+    try {
+      await apiClient.post('/payments/reactivate-subscription');
+      setCancelSubMsg(
+        isEs
+          ? 'Renovación automática reactivada. Tu suscripción continuará normalmente.'
+          : 'Auto-renewal restored. Your subscription will continue normally.'
+      );
+      await refreshProfile();
+      await fetchLiveSubscriptionStatus();
+    } catch (err: any) {
+      setCancelSubError(err.response?.data?.detail || (isEs ? 'No se pudo reactivar la suscripción.' : 'Could not reactivate subscription.'));
+    } finally {
+      setReactivateLoading(false);
+    }
+  };
+
+  const handleOpenBillingPortal = async () => {
+    setPortalLoading(true);
+    setCancelSubError(null);
+    try {
+      const res = await apiClient.post('/payments/customer-portal');
+      if (res.data?.link) {
+        window.location.href = res.data.link;
+      } else {
+        throw new Error('No portal link');
+      }
+    } catch (err: any) {
+      setCancelSubError(err.response?.data?.detail || (isEs ? 'No se pudo abrir el portal de facturación.' : 'Could not open billing portal.'));
+      setPortalLoading(false);
+    }
+  };
+
+  const handleUpdatePaymentMethod = async () => {
+    setPaymentMethodLoading(true);
+    setCancelSubError(null);
+    try {
+      const res = await apiClient.post('/payments/update-payment-method');
+      if (res.data?.payment_link) {
+        window.location.href = res.data.payment_link;
+      } else {
+        throw new Error('No payment link');
+      }
+    } catch (err: any) {
+      setCancelSubError(err.response?.data?.detail || (isEs ? 'No se pudo abrir la actualización de método de pago.' : 'Could not open payment method update.'));
+      setPaymentMethodLoading(false);
+    }
+  };
+
+  const handleCancelScheduledPlanChange = async () => {
+    setCancelScheduledLoading(true);
+    setCancelSubMsg(null);
+    setCancelSubError(null);
+    try {
+      await apiClient.delete('/payments/cancel-scheduled-plan-change');
+      setCancelSubMsg(
+        isEs
+          ? 'Cambio de plan programado cancelado. Mantendrás tu plan actual.'
+          : 'Scheduled plan change cancelled. You will stay on your current plan.'
+      );
+      await fetchLiveSubscriptionStatus();
+    } catch (err: any) {
+      setCancelSubError(err.response?.data?.detail || (isEs ? 'No se pudo cancelar el cambio programado.' : 'Could not cancel scheduled plan change.'));
+    } finally {
+      setCancelScheduledLoading(false);
     }
   };
 
@@ -903,8 +1017,33 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', alignItems: 'stretch' }}>
-              {user?.has_active_subscription && !user?.is_pro_cancelled && !user?.is_admin && !user?.is_vip && (
+              {(user?.has_active_subscription || (user?.is_pro && user?.is_pro_cancelled && liveSubStatus?.has_subscription)) && !user?.is_admin && !user?.is_vip && (
                 <>
+                  {user?.is_pro_cancelled && (
+                    <button
+                      type="button"
+                      disabled={reactivateLoading}
+                      onClick={handleReactivateSubscription}
+                      className="btn-primary"
+                      style={{
+                        background: 'var(--accent-primary)',
+                        border: 'none',
+                        color: 'var(--accent-text, #0f172a)',
+                        fontSize: '0.85rem',
+                        padding: '0.55rem 1.1rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.4rem',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <RotateCcw size={14} />
+                      {reactivateLoading
+                        ? (isEs ? 'Reactivando...' : 'Reactivating...')
+                        : (isEs ? 'Reactivar renovación' : 'Reactivate Auto-Renewal')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setShowProModal(true)}
@@ -915,17 +1054,43 @@ export const SettingsPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    disabled={cancelSubLoading}
-                    onClick={handleCancelSubscription}
+                    disabled={paymentMethodLoading}
+                    onClick={handleUpdatePaymentMethod}
                     className="btn-secondary"
-                    style={{ color: '#ef4444', borderColor: 'rgba(239, 68, 68, 0.4)', fontSize: '0.85rem', padding: '0.55rem 1.1rem' }}
+                    style={{ fontSize: '0.85rem', padding: '0.55rem 1.1rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
                   >
-                    {cancelSubLoading ? (isEs ? 'Cancelando...' : 'Cancelling...') : (isEs ? 'Cancelar suscripción' : 'Cancel Subscription')}
+                    <CreditCard size={14} />
+                    {paymentMethodLoading
+                      ? (isEs ? 'Abriendo...' : 'Opening...')
+                      : (isEs ? 'Método de pago' : 'Payment Method')}
                   </button>
+                  <button
+                    type="button"
+                    disabled={portalLoading}
+                    onClick={handleOpenBillingPortal}
+                    className="btn-secondary"
+                    style={{ fontSize: '0.85rem', padding: '0.55rem 1.1rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
+                  >
+                    <ExternalLink size={14} />
+                    {portalLoading
+                      ? (isEs ? 'Abriendo...' : 'Opening...')
+                      : (isEs ? 'Facturas y pagos' : 'Invoices & Billing')}
+                  </button>
+                  {!user?.is_pro_cancelled && (
+                    <button
+                      type="button"
+                      disabled={cancelSubLoading}
+                      onClick={handleCancelSubscription}
+                      className="btn-secondary"
+                      style={{ color: '#ef4444', borderColor: 'rgba(239, 68, 68, 0.4)', fontSize: '0.85rem', padding: '0.55rem 1.1rem' }}
+                    >
+                      {cancelSubLoading ? (isEs ? 'Cancelando...' : 'Cancelling...') : (isEs ? 'Cancelar suscripción' : 'Cancel Subscription')}
+                    </button>
+                  )}
                 </>
               )}
 
-              {(!user?.is_pro || (!user?.has_active_subscription && !user?.is_admin && !user?.is_vip)) && (
+              {(!user?.is_pro || (!user?.has_active_subscription && !(user?.is_pro_cancelled && liveSubStatus?.has_subscription) && !user?.is_admin && !user?.is_vip)) && (
                 <button
                   type="button"
                   onClick={() => setShowProModal(true)}
@@ -951,6 +1116,78 @@ export const SettingsPage: React.FC = () => {
               )}
             </div>
           </div>
+
+          {/* Live Payment Issue Alert (past_due / on_hold) */}
+          {(liveSubStatus?.status === 'past_due' || liveSubStatus?.status === 'on_hold') && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', background: 'rgba(239, 68, 68, 0.12)', color: '#f87171', border: '1px solid rgba(239, 68, 68, 0.4)', padding: '0.8rem 1rem', borderRadius: 10, fontSize: '0.84rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: '1 1 220px' }}>
+                <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                <span>
+                  {isEs
+                    ? 'Hubo un problema al procesar el último cobro de tu suscripción. Actualiza tu método de pago para evitar interrupciones.'
+                    : 'There was an issue processing your latest renewal payment. Update your payment method to avoid service interruption.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={paymentMethodLoading}
+                onClick={handleUpdatePaymentMethod}
+                className="btn-primary"
+                style={{ fontSize: '0.78rem', padding: '0.4rem 0.85rem', flexShrink: 0 }}
+              >
+                {isEs ? 'Actualizar método de pago' : 'Update Payment Method'}
+              </button>
+            </div>
+          )}
+
+          {/* Scheduled Plan Change Banner */}
+          {liveSubStatus?.scheduled_change && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', background: 'rgba(245, 158, 11, 0.1)', color: 'var(--text-primary)', border: '1px solid rgba(245, 158, 11, 0.35)', padding: '0.8rem 1rem', borderRadius: 10, fontSize: '0.84rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: '1 1 220px' }}>
+                <Clock size={16} color="#f59e0b" style={{ flexShrink: 0 }} />
+                <span>
+                  {(() => {
+                    const sc = liveSubStatus.scheduled_change!;
+                    const targetLabel = sc.plan_tier === 'streaming'
+                      ? (isEs ? 'Pack de Streaming' : 'Streaming Pack')
+                      : sc.plan_tier === 'reading'
+                        ? (isEs ? 'Pack de Lectura' : 'Reading Pack')
+                        : sc.billing_cycle === 'annual'
+                          ? (isEs ? 'Pack Premium Anual' : 'Annual Premium Pack')
+                          : (isEs ? 'Pack Premium Mensual' : 'Monthly Premium Pack');
+                    const effDate = sc.effective_at || liveSubStatus.next_billing_date;
+                    const dateStr = effDate ? new Date(effDate).toLocaleDateString() : (isEs ? 'la próxima renovación' : 'next renewal');
+                    return isEs
+                      ? `Tienes un cambio programado a ${targetLabel} para el ${dateStr}. Mantienes tu plan actual hasta entonces.`
+                      : `You have a scheduled change to ${targetLabel} on ${dateStr}. You keep your current plan until then.`;
+                  })()}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={cancelScheduledLoading}
+                onClick={handleCancelScheduledPlanChange}
+                className="btn-secondary"
+                style={{ fontSize: '0.78rem', padding: '0.38rem 0.8rem', flexShrink: 0 }}
+              >
+                {cancelScheduledLoading
+                  ? (isEs ? 'Cancelando...' : 'Cancelling...')
+                  : (isEs ? 'Cancelar cambio' : 'Cancel Change')}
+              </button>
+            </div>
+          )}
+
+          {/* Recurring Billing Summary */}
+          {liveSubStatus?.has_subscription && !user?.is_pro_cancelled && liveSubStatus.recurring_pre_tax_amount != null && liveSubStatus.next_billing_date && (
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <CreditCard size={13} />
+              <span>
+                {isEs
+                  ? `Próxima renovación: $${(liveSubStatus.recurring_pre_tax_amount / 100).toFixed(2)} ${liveSubStatus.currency || 'USD'} el ${new Date(liveSubStatus.next_billing_date).toLocaleDateString()}`
+                  : `Next renewal: $${(liveSubStatus.recurring_pre_tax_amount / 100).toFixed(2)} ${liveSubStatus.currency || 'USD'} on ${new Date(liveSubStatus.next_billing_date).toLocaleDateString()}`}
+              </span>
+            </div>
+          )}
 
           {cancelSubMsg && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', border: '1px solid #10b981', padding: '0.75rem 1rem', borderRadius: 10, fontSize: '0.85rem' }}>
@@ -1449,21 +1686,81 @@ export const SettingsPage: React.FC = () => {
       )}
 
       {/* Cancel Subscription Modal */}
-      <ConfirmModal
-        isOpen={showCancelSubModal}
-        title={isEs ? '¿Cancelar renovación Premium?' : 'Cancel Premium Renewal?'}
-        message={
-          isEs
-            ? 'No se te volverá a cobrar ningún cargo futuro y mantendrás el acceso completo a todas las funciones Premium hasta que finalice el ciclo que ya pagaste.'
-            : 'You will retain full access to all Premium features until the end of your current billing period, and you will not be charged again.'
-        }
-        confirmText={isEs ? 'Confirmar cancelación' : 'Confirm Cancellation'}
-        cancelText={isEs ? 'Mantener Plan' : 'Keep Plan'}
-        type="warning"
-        isLoading={cancelSubLoading}
-        onConfirm={executeCancelSubscription}
-        onClose={closeModal}
-      />
+      {showCancelSubModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.72)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 2000,
+            padding: '1rem',
+          }}
+          onMouseDown={(e) => { isBackdropMouseDownRef.current = e.target === e.currentTarget; }}
+          onMouseUp={(e) => {
+            if (e.target === e.currentTarget && isBackdropMouseDownRef.current) closeModal();
+            isBackdropMouseDownRef.current = false;
+          }}
+        >
+          <div
+            className="glass-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: '100%', maxWidth: '440px', padding: '1.5rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '1rem' }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary)' }}>
+                {isEs ? '¿Cancelar renovación automática?' : 'Cancel Auto-Renewal?'}
+              </h3>
+              <button type="button" onClick={closeModal} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '0.2rem' }}>
+                <X size={18} />
+              </button>
+            </div>
+            <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              {isEs
+                ? 'No se te volverá a cobrar ningún cargo futuro y mantendrás el acceso completo a tu plan hasta que finalice el ciclo que ya pagaste.'
+                : 'You will retain full access to your plan until the end of your current billing period, and you will not be charged again.'}
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+              <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                {isEs ? '¿Por qué decides cancelar? (opcional)' : 'Why are you cancelling? (optional)'}
+              </label>
+              <select
+                className="input-field"
+                value={cancellationFeedback}
+                onChange={(e) => setCancellationFeedback(e.target.value)}
+                style={{ fontSize: '0.85rem', padding: '0.55rem 0.75rem' }}
+              >
+                <option value="">{isEs ? 'Prefiero no decir' : 'Prefer not to say'}</option>
+                <option value="too_expensive">{isEs ? 'Es demasiado caro' : 'Too expensive'}</option>
+                <option value="missing_features">{isEs ? 'Faltan funciones que necesito' : 'Missing features'}</option>
+                <option value="unused">{isEs ? 'No lo estoy usando lo suficiente' : 'Not using it enough'}</option>
+                <option value="switched_service">{isEs ? 'Cambié a otro servicio' : 'Switched to another service'}</option>
+                <option value="too_complex">{isEs ? 'Me resulta complejo de usar' : 'Too complex'}</option>
+                <option value="other">{isEs ? 'Otro motivo' : 'Other'}</option>
+              </select>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.25rem' }}>
+              <button type="button" onClick={closeModal} disabled={cancelSubLoading} className="btn-secondary" style={{ fontSize: '0.85rem', padding: '0.55rem 1rem' }}>
+                {isEs ? 'Mantener plan' : 'Keep Plan'}
+              </button>
+              <button
+                type="button"
+                onClick={executeCancelSubscription}
+                disabled={cancelSubLoading}
+                className="btn-primary"
+                style={{ background: '#ef4444', border: 'none', color: '#fff', fontSize: '0.85rem', padding: '0.55rem 1rem' }}
+              >
+                {cancelSubLoading
+                  ? (isEs ? 'Cancelando...' : 'Cancelling...')
+                  : (isEs ? 'Confirmar cancelación' : 'Confirm Cancellation')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Logout Confirmation Modal */}
       <ConfirmModal
