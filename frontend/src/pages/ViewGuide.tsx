@@ -1074,7 +1074,8 @@ export const ViewGuide: React.FC = () => {
   };
 
   const cascadeSeriesOrComicProgress = async (targetItem: any, nextCompleted: boolean) => {
-    if (!targetItem) return;
+    // Unmarking an item in a guide only unmarks it locally in the guide — never wipe global episode/issue progress
+    if (!targetItem || !nextCompleted) return;
     const seriesTarget = parseGuideSeriesTarget(targetItem);
     if (!seriesTarget) return;
     try {
@@ -1526,14 +1527,31 @@ export const ViewGuide: React.FC = () => {
 
   const handleOpenItemDetails = (item: any) => {
     if (!item) return;
+    const seriesTarget = parseGuideSeriesTarget(item);
+    const isSeasonOrExtrasBundle =
+      seriesTarget && (seriesTarget.kind === 'season' || seriesTarget.kind === 'extras');
     const targetType = item.item_type || 'movie';
-    const targetId = item.external_id || item.id;
+    const rawExtId = isSeasonOrExtrasBundle ? seriesTarget.seriesId : item.external_id;
+    const targetId = rawExtId || item.id;
+
+    // Pass a clean media object (never guide ListItem fields like list_id, guide ListItem id, or is_completed)
+    // so ItemDetailsModal opens the real work modal (with seasons/episodes, comic issues, shelf status, etc.)
+    const cleanMediaItem: any = {
+      item_type: targetType,
+      external_id: rawExtId || undefined,
+      title: isSeasonOrExtrasBundle
+        ? String(item.title || '').replace(/\s*-\s*(Season|Temporada)\s+\d+$/i, '').replace(/\s*-\s*Extras$/i, '').trim() || item.title
+        : item.title,
+      image_url: item.image_url || undefined,
+      release_date: item.release_date || undefined,
+    };
+
     if (targetType && targetId) {
-      navigate(`/item/${targetType}/${targetId}`, {
-        state: { backgroundLocation: location, item: { ...item, list_id: parseInt(id as string, 10) } }
+      navigate(`/item/${targetType}/${encodeURIComponent(String(targetId))}`, {
+        state: { backgroundLocation: location, item: cleanMediaItem }
       });
     } else {
-      setSelectedItem({ ...item, list_id: parseInt(id as string, 10) });
+      setSelectedItem(cleanMediaItem);
     }
   };
 
