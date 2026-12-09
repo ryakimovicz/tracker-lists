@@ -3465,13 +3465,13 @@ export const ViewGuide: React.FC = () => {
                               data-ext-preview-target={sub.__isExtensionNode ? sub.__extensionId : undefined}
                               className="view-guide-subblock"
                               style={{
-                                borderLeft: sub.__isExtensionNode ? '2px dashed var(--accent-primary)' : '2px dashed var(--border-color)',
+                                borderLeft: (sub.__isExtensionNode && !inExtWrapper) ? '2px dashed var(--accent-primary)' : '2px dashed var(--border-color)',
                                 display: 'flex',
                                 flexDirection: 'column',
                                 gap: '0.5rem',
                                 transition: 'background-color 2.5s ease-out',
                                 borderRadius: '8px',
-                                ...(sub.__isExtensionNode ? { padding: '0.55rem 0.7rem', background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.06)' } : {}),
+                                ...(sub.__isExtensionNode && !inExtWrapper ? { padding: '0.55rem 0.7rem', background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.06)' } : {}),
                               }}
                             >
                               <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -3484,7 +3484,7 @@ export const ViewGuide: React.FC = () => {
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', flexWrap: 'wrap' }}>
                                     <h5 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700 }}>{tGuide(sub.title) || (language === 'es' ? 'Subbloque sin título' : 'Untitled Subblock')}</h5>
-                                    {sub.__isExtensionNode && (
+                                    {sub.__isExtensionNode && !inExtWrapper && (
                                       <span style={{ fontSize: '0.66rem', fontWeight: 700, padding: '0.08rem 0.42rem', borderRadius: 99, background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.16)', color: 'var(--accent-primary)' }}>
                                         {sub.__isPreview
                                           ? `${language === 'es' ? 'Vista previa' : 'Preview'} · ${sub.__extensionTitle}`
