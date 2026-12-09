@@ -237,6 +237,12 @@ def _serialize_addition(
 
     items = list(addition.items or [])
     prog_map = _get_item_progress_map(db, current_user.id if current_user else None, items)
+    consumed_ext_ids: Set[str] = set()
+    if current_user and items:
+        from app.api.v1.lists import _get_user_consumed_external_ids
+        cand_ext_ids = [it.external_id for it in items if it.external_id]
+        if cand_ext_ids:
+            consumed_ext_ids = _get_user_consumed_external_ids(db, current_user.id, cand_ext_ids)
     item_responses = [
         ListAdditionItemResponse(
             id=it.id,
@@ -253,6 +259,7 @@ def _serialize_addition(
             metadata_label=it.metadata_label,
             is_completed=prog_map.get(it.id, (False, False))[0],
             is_skipped=prog_map.get(it.id, (False, False))[1],
+            already_consumed=bool(it.external_id and it.external_id in consumed_ext_ids),
         )
         for it in items
     ]
@@ -760,7 +767,7 @@ def update_addition_item_progress(
     if vis == "private" and addition.user_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
-    from app.models.social import SavedList
+    from app.models.saved_list import SavedList
     is_following_guide = db.query(SavedList.id).filter(
         SavedList.user_id == current_user.id,
         SavedList.list_id == addition.list_id,

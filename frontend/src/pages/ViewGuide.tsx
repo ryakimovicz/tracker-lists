@@ -1268,6 +1268,7 @@ export const ViewGuide: React.FC = () => {
     try {
       const res = await apiClient.post(`/lists/${guide.id}/mark-consumed`);
       const markedIds = new Set<number>(res.data?.marked_item_ids || []);
+      const markedExtIds = new Set<number>(res.data?.marked_addition_item_ids || []);
       if (markedIds.size > 0) {
         setGuide((prev: any) => {
           if (!prev) return null;
@@ -1282,6 +1283,20 @@ export const ViewGuide: React.FC = () => {
             ...computeGuideCounts(updatedItems)
           };
         });
+      }
+      if (markedExtIds.size > 0) {
+        setExtensions((prev) =>
+          prev.map((e) => ({
+            ...e,
+            items: (e.items || []).map((it) =>
+              markedExtIds.has(it.id)
+                ? { ...it, is_completed: true, is_skipped: false }
+                : it
+            ),
+          }))
+        );
+      }
+      if (markedIds.size > 0 || markedExtIds.size > 0) {
         window.dispatchEvent(new Event('library-updated'));
       }
     } catch {
@@ -1481,6 +1496,31 @@ export const ViewGuide: React.FC = () => {
     >
       <Check size={Math.round(size * 0.6)} strokeWidth={3} />
     </button>
+    );
+  };
+
+  const renderAlreadyConsumedBadge = (alreadyConsumed?: boolean) => {
+    if (isSaved || extComposer || previewExtension || !currentUser || !alreadyConsumed) return null;
+    return (
+      <span
+        title={language === 'es' ? 'Ya consumiste esta obra anteriormente' : 'You have already consumed this item'}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '0.28rem',
+          fontSize: '0.7rem',
+          fontWeight: 700,
+          padding: '0.18rem 0.52rem',
+          borderRadius: 99,
+          background: 'rgba(34, 197, 94, 0.14)',
+          color: '#22c55e',
+          border: '1px solid rgba(34, 197, 94, 0.32)',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <Check size={11} strokeWidth={3} />
+        <span>{language === 'es' ? 'Ya consumida' : 'Consumed'}</span>
+      </span>
     );
   };
 
@@ -2613,9 +2653,81 @@ export const ViewGuide: React.FC = () => {
         </div>
         )}
 
+        {/* Already-Consumed Preview Banner (when user hasn't followed the guide yet) */}
+        {!previewExtension && currentUser && !isSaved && (() => {
+          const consumedCount = itemsList.filter((i: any) => i.already_consumed).length;
+          if (consumedCount <= 0) return null;
+          const totalGuideItems = itemsList.length;
+          return (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                flexWrap: 'wrap',
+                padding: '0.65rem 0.9rem',
+                borderRadius: '10px',
+                background: 'rgba(34, 197, 94, 0.08)',
+                border: '1px solid rgba(34, 197, 94, 0.28)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: '1 1 200px', minWidth: 0 }}>
+                <CheckCheck size={16} color="#22c55e" style={{ flexShrink: 0 }} />
+                <span style={{ fontSize: '0.84rem', color: 'var(--text-primary)', lineHeight: 1.35 }}>
+                  {language === 'es'
+                    ? (consumedCount === 1
+                        ? `Ya consumiste 1 de ${totalGuideItems} obras de esta guía.`
+                        : `Ya consumiste ${consumedCount} de ${totalGuideItems} obras de esta guía.`)
+                    : (consumedCount === 1
+                        ? `You have already consumed 1 of ${totalGuideItems} items in this guide.`
+                        : `You have already consumed ${consumedCount} of ${totalGuideItems} items in this guide.`)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleToggleSaveGuide(false)}
+                disabled={isTogglingSave}
+                className="btn-primary"
+                style={{
+                  fontSize: '0.78rem',
+                  padding: '0.32rem 0.78rem',
+                  borderRadius: '8px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  flexShrink: 0,
+                }}
+              >
+                <Plus size={14} />
+                <span>{language === 'es' ? 'Agregar guía' : 'Add guide'}</span>
+              </button>
+            </div>
+          );
+        })()}
+
         {/* Dismissible Sync Already-Consumed Banner */}
         {!previewExtension && currentUser && isSaved && !dismissedSyncBanner && (() => {
-          const unmarkedConsumedCount = itemsList.filter((i: any) => i.already_consumed && !i.is_completed).length;
+          const baseUnmarkedCount = itemsList.filter((i: any) => i.already_consumed && !i.is_completed).length;
+          const baseExtKeys = new Set(
+            itemsList.filter((i: any) => i.external_id).map((i: any) => `${i.item_type}:${i.external_id}`)
+          );
+          const seenExtKeys = new Set(baseExtKeys);
+          let extUnmarkedCount = 0;
+          for (const ext of extensions) {
+            if (!ext.is_active_for_me) continue;
+            for (const eit of (ext.items || []) as any[]) {
+              if (eit.external_id) {
+                const k = `${eit.item_type}:${eit.external_id}`;
+                if (seenExtKeys.has(k)) continue;
+                seenExtKeys.add(k);
+              }
+              if (eit.already_consumed && !eit.is_completed) {
+                extUnmarkedCount += 1;
+              }
+            }
+          }
+          const unmarkedConsumedCount = baseUnmarkedCount + extUnmarkedCount;
           if (unmarkedConsumedCount <= 0) return null;
           return (
             <div
@@ -2765,6 +2877,7 @@ export const ViewGuide: React.FC = () => {
                               24,
                               item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed')
                             )}
+                            {renderAlreadyConsumedBadge(item.already_consumed)}
                           </div>
                         </div>
                         <GuideSeriesAccordion
@@ -3266,6 +3379,7 @@ export const ViewGuide: React.FC = () => {
                                       24,
                                       item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed')
                                     )}
+                                    {renderAlreadyConsumedBadge(item.already_consumed)}
                                   </div>
                                 </div>
                                 <GuideSeriesAccordion
@@ -3460,6 +3574,7 @@ export const ViewGuide: React.FC = () => {
                                               22,
                                               item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed')
                                             )}
+                                            {renderAlreadyConsumedBadge(item.already_consumed)}
                                           </div>
                                         </div>
                                         <GuideSeriesAccordion
@@ -3568,6 +3683,7 @@ export const ViewGuide: React.FC = () => {
                                             24,
                                             item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed')
                                           )}
+                                          {renderAlreadyConsumedBadge(item.already_consumed)}
                                         </div>
                                       </div>
                                       <GuideSeriesAccordion

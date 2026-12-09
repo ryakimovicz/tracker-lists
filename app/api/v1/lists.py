@@ -2264,12 +2264,23 @@ def mark_already_consumed_in_guide(
                 detail="You must follow this guide to track progress"
             )
 
-    items = reading_list.items
-    candidate_ext_ids = [it.external_id for it in items if it.external_id]
+    items = _get_guide_visible_items(reading_list) if not _is_tracker_list(db, reading_list) else reading_list.items
+
+    from app.models.addition import ListAdditionItem
+    from app.api.v1.additions import _get_user_active_and_paused_additions
+    _, _, active_ext_ids, _ = _get_user_active_and_paused_additions(db, current_user, list_id)
+    ext_items = (
+        db.query(ListAdditionItem).filter(ListAdditionItem.addition_id.in_(list(active_ext_ids))).all()
+        if active_ext_ids else []
+    )
+
+    candidate_ext_ids = [it.external_id for it in items if it.external_id] + [
+        eit.external_id for eit in ext_items if eit.external_id
+    ]
     consumed_ext_ids = _get_user_consumed_external_ids(db, current_user.id, candidate_ext_ids)
 
     if not consumed_ext_ids:
-        return {"marked_item_ids": [], "marked_count": 0}
+        return {"marked_item_ids": [], "marked_addition_item_ids": [], "marked_count": 0}
 
     item_ids = [it.id for it in items]
     existing_progs = {
@@ -2280,8 +2291,18 @@ def mark_already_consumed_in_guide(
         ).all()
     } if item_ids else {}
 
+    ext_item_ids = [eit.id for eit in ext_items]
+    existing_ext_progs = {
+        p.addition_item_id: p
+        for p in db.query(ItemProgress).filter(
+            ItemProgress.user_id == current_user.id,
+            ItemProgress.addition_item_id.in_(ext_item_ids)
+        ).all()
+    } if ext_item_ids else {}
+
     now_dt = datetime.now(timezone.utc)
     marked_item_ids = []
+    marked_addition_item_ids = []
 
     for item in items:
         if not item.external_id or item.external_id not in consumed_ext_ids:
@@ -2305,10 +2326,31 @@ def mark_already_consumed_in_guide(
             ))
         marked_item_ids.append(item.id)
 
+    for eit in ext_items:
+        if not eit.external_id or eit.external_id not in consumed_ext_ids:
+            continue
+        prog = existing_ext_progs.get(eit.id)
+        if prog:
+            if prog.is_completed:
+                continue
+            prog.is_completed = True
+            prog.is_skipped = False
+            prog.completed_at = now_dt
+        else:
+            db.add(ItemProgress(
+                user_id=current_user.id,
+                addition_item_id=eit.id,
+                is_completed=True,
+                is_skipped=False,
+                completed_at=now_dt
+            ))
+        marked_addition_item_ids.append(eit.id)
+
     db.commit()
     return {
         "marked_item_ids": marked_item_ids,
-        "marked_count": len(marked_item_ids)
+        "marked_addition_item_ids": marked_addition_item_ids,
+        "marked_count": len(marked_item_ids) + len(marked_addition_item_ids)
     }
 
 # 11. Reverse Lookup: See which lists contain this item

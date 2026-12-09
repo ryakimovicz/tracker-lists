@@ -47,6 +47,7 @@ class ListAdditionItemResponse(BaseModel):
     metadata_label: Optional[str] = None
     is_completed: bool = False
     is_skipped: bool = False
+    already_consumed: bool = False
 
     class Config:
         from_attributes = True
