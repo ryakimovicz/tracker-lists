@@ -1578,6 +1578,16 @@ def toggle_item_progress(
         )
         
     is_tracker = _is_tracker_list(db, reading_list)
+    if not is_tracker:
+        is_following = db.query(SavedList.id).filter(
+            SavedList.user_id == current_user.id,
+            SavedList.list_id == reading_list.id
+        ).first()
+        if not is_following:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You must follow this guide to track progress"
+            )
     if is_tracker:
         if item.external_id:
             progress = db.query(ItemProgress).filter(
@@ -2050,7 +2060,19 @@ def bulk_toggle_items_progress(
 ):
     from app.services.activity_service import ActivityService
     reading_list = db.query(ReadingList).filter(ReadingList.id == list_id).first()
+    if not reading_list:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
     is_tracker = _is_tracker_list(db, reading_list)
+    if not is_tracker:
+        is_following = db.query(SavedList.id).filter(
+            SavedList.user_id == current_user.id,
+            SavedList.list_id == reading_list.id
+        ).first()
+        if not is_following:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You must follow this guide to track progress"
+            )
     now_dt = datetime.now(timezone.utc)
 
     for item_id in req_body.item_ids:
@@ -2151,6 +2173,16 @@ def bulk_skip_items_progress(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have access to this list")
 
     is_tracker = _is_tracker_list(db, reading_list)
+    if not is_tracker:
+        is_following = db.query(SavedList.id).filter(
+            SavedList.user_id == current_user.id,
+            SavedList.list_id == reading_list.id
+        ).first()
+        if not is_following:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You must follow this guide to track progress"
+            )
     now_dt = datetime.now(timezone.utc)
 
     for item_id in req_body.item_ids:
@@ -2220,6 +2252,17 @@ def mark_already_consumed_in_guide(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have access to this list"
         )
+
+    if not _is_tracker_list(db, reading_list):
+        is_following = db.query(SavedList.id).filter(
+            SavedList.user_id == current_user.id,
+            SavedList.list_id == reading_list.id
+        ).first()
+        if not is_following:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You must follow this guide to track progress"
+            )
 
     items = reading_list.items
     candidate_ext_ids = [it.external_id for it in items if it.external_id]
@@ -2504,6 +2547,16 @@ def toggle_item_skip(
         )
         
     is_tracker = _is_tracker_list(db, reading_list)
+    if not is_tracker:
+        is_following = db.query(SavedList.id).filter(
+            SavedList.user_id == current_user.id,
+            SavedList.list_id == reading_list.id
+        ).first()
+        if not is_following:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You must follow this guide to track progress"
+            )
     if is_tracker and item.external_id:
         progress = db.query(ItemProgress).filter(
             ItemProgress.user_id == current_user.id,

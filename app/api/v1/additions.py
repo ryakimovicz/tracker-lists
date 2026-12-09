@@ -760,6 +760,17 @@ def update_addition_item_progress(
     if vis == "private" and addition.user_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
+    from app.models.social import SavedList
+    is_following_guide = db.query(SavedList.id).filter(
+        SavedList.user_id == current_user.id,
+        SavedList.list_id == addition.list_id,
+    ).first()
+    if not is_following_guide:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You must follow this guide to track progress",
+        )
+
     now_dt = datetime.now(timezone.utc)
     prog = db.query(ItemProgress).filter(
         ItemProgress.user_id == current_user.id,

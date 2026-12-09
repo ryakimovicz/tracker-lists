@@ -1117,7 +1117,7 @@ export const ViewGuide: React.FC = () => {
   };
 
   const handleToggleItemProgress = async (itemId: number | string, skipEpisodeCascade: boolean = false) => {
-    if (!guide) return;
+    if (!guide || !isSaved) return;
 
     if (typeof itemId === 'string' && itemId.startsWith('ext_')) {
       const parts = itemId.split('_');
@@ -1196,7 +1196,7 @@ export const ViewGuide: React.FC = () => {
   };
 
   const handleToggleItemSkip = async (itemId: number | string) => {
-    if (!guide) return;
+    if (!guide || !isSaved) return;
 
     if (typeof itemId === 'string' && itemId.startsWith('ext_')) {
       const parts = itemId.split('_');
@@ -1263,7 +1263,7 @@ export const ViewGuide: React.FC = () => {
   };
 
   const handleMarkAlreadyConsumed = async () => {
-    if (!guide || isMarkingConsumed) return;
+    if (!guide || !isSaved || isMarkingConsumed) return;
     setIsMarkingConsumed(true);
     try {
       const res = await apiClient.post(`/lists/${guide.id}/mark-consumed`);
@@ -1292,7 +1292,7 @@ export const ViewGuide: React.FC = () => {
   };
 
   const handleBulkToggle = async (itemIds: Array<number | string>, completed: boolean) => {
-    if (!guide || itemIds.length === 0) return;
+    if (!guide || !isSaved || itemIds.length === 0) return;
     const extStringIds = itemIds.filter((x): x is string => typeof x === 'string' && x.startsWith('ext_'));
     const baseNumIds = itemIds.filter((x): x is number => typeof x === 'number');
 
@@ -1356,7 +1356,7 @@ export const ViewGuide: React.FC = () => {
   };
 
   const handleBulkSkip = async (itemIds: Array<number | string>, skipped: boolean) => {
-    if (!guide || itemIds.length === 0) return;
+    if (!guide || !isSaved || itemIds.length === 0) return;
     const extStringIds = itemIds.filter((x): x is string => typeof x === 'string' && x.startsWith('ext_'));
     const baseNumIds = itemIds.filter((x): x is number => typeof x === 'number');
 
@@ -1416,7 +1416,7 @@ export const ViewGuide: React.FC = () => {
     size: number,
     title: string
   ) => {
-    if (extComposer || previewExtension) return null;
+    if (extComposer || previewExtension || !isSaved) return null;
     return (
     <button
       type="button"
@@ -1453,7 +1453,7 @@ export const ViewGuide: React.FC = () => {
     size: number,
     title: string
   ) => {
-    if (extComposer || previewExtension) return null;
+    if (extComposer || previewExtension || !isSaved) return null;
     return (
     <button
       type="button"
@@ -2524,7 +2524,7 @@ export const ViewGuide: React.FC = () => {
               );
             })}
           </div>
-          {itemsList.some((i: any) => !i.is_completed && !i.is_skipped) && (
+          {isSaved && itemsList.some((i: any) => !i.is_completed && !i.is_skipped) && (
             <button
               type="button"
               onClick={() => {
@@ -2614,7 +2614,7 @@ export const ViewGuide: React.FC = () => {
         )}
 
         {/* Dismissible Sync Already-Consumed Banner */}
-        {!previewExtension && currentUser && !dismissedSyncBanner && (() => {
+        {!previewExtension && currentUser && isSaved && !dismissedSyncBanner && (() => {
           const unmarkedConsumedCount = itemsList.filter((i: any) => i.already_consumed && !i.is_completed).length;
           if (unmarkedConsumedCount <= 0) return null;
           return (
@@ -2771,7 +2771,7 @@ export const ViewGuide: React.FC = () => {
                           item={item}
                           mode="viewer"
                           language={language}
-                          isAuthenticated={Boolean(currentUser)}
+                          isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer}
                           parentCompleted={Boolean(item.is_completed)}
                           onSyncParentCompleted={(shouldBeCompleted) => {
                             if (Boolean(item.is_completed) !== shouldBeCompleted) {
@@ -3277,7 +3277,7 @@ export const ViewGuide: React.FC = () => {
                                   }}
                                   mode="viewer"
                                   language={language}
-                                  isAuthenticated={Boolean(currentUser)}
+                                  isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer}
                                   parentCompleted={Boolean(item.is_completed)}
                                   onSyncParentCompleted={(shouldBeCompleted) => {
                                     if (Boolean(item.is_completed) !== shouldBeCompleted) {
@@ -3471,7 +3471,7 @@ export const ViewGuide: React.FC = () => {
                                           }}
                                           mode="viewer"
                                           language={language}
-                                          isAuthenticated={Boolean(currentUser)}
+                                          isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer}
                                           parentCompleted={Boolean(item.is_completed)}
                                           onSyncParentCompleted={(shouldBeCompleted) => {
                                             if (Boolean(item.is_completed) !== shouldBeCompleted) {
@@ -3579,7 +3579,7 @@ export const ViewGuide: React.FC = () => {
                                         }}
                                         mode="viewer"
                                         language={language}
-                                        isAuthenticated={Boolean(currentUser)}
+                                        isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer}
                                         parentCompleted={Boolean(item.is_completed)}
                                         onSyncParentCompleted={(shouldBeCompleted) => {
                                           if (Boolean(item.is_completed) !== shouldBeCompleted) {
