@@ -504,6 +504,7 @@ const CustomCard = ({
   title, 
   coverUrl, 
   itemType,
+  posterItemType,
   rawItem,
   subtitle1, 
   subtitle2, 
@@ -529,6 +530,7 @@ const CustomCard = ({
   title: string; 
   coverUrl?: string; 
   itemType?: string;
+  posterItemType?: string;
   rawItem?: any;
   subtitle1?: string; 
   subtitle2?: string; 
@@ -634,7 +636,7 @@ const CustomCard = ({
         <MediaPoster
           src={coverUrl}
           title={title}
-          itemType={itemType || 'movie'}
+          itemType={posterItemType || itemType || 'movie'}
           height="100%"
           width="100%"
           borderRadius={0}
@@ -2709,6 +2711,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       title={g.list_title}
       coverUrl={coverUrl}
       itemType="guide"
+      posterItemType={g.item_type}
       guideLocationParts={guideLocationParts}
       preSubtitle={insideTop}
       themeColor={guideThemeColor}

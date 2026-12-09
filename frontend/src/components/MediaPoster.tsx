@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Film, Tv, Book, BookOpen, Gamepad2, Disc, Sparkles } from 'lucide-react';
+import { Film, Tv, Book, BookOpen, Gamepad2, Disc, Sparkles, MessageSquare, MessageCircle } from 'lucide-react';
 
 interface MediaPosterProps {
   src?: string | null;
@@ -89,7 +89,7 @@ export const MediaPoster: React.FC<MediaPosterProps> = ({
         };
       case 'comic':
         return {
-          icon: <BookOpen size={36} color="var(--color-comic)" />,
+          icon: <MessageSquare size={36} color="var(--color-comic)" />,
           color: 'var(--color-comic)',
           bg: isLight
             ? 'linear-gradient(145deg, rgba(220, 38, 38, 0.18) 0%, rgba(254, 242, 242, 0.95) 100%)'
@@ -98,7 +98,7 @@ export const MediaPoster: React.FC<MediaPosterProps> = ({
         };
       case 'manga':
         return {
-          icon: <BookOpen size={36} color="var(--color-manga)" />,
+          icon: <MessageCircle size={36} color="var(--color-manga)" />,
           color: 'var(--color-manga)',
           bg: isLight
             ? 'linear-gradient(145deg, rgba(37, 99, 235, 0.18) 0%, rgba(239, 246, 255, 0.95) 100%)'
@@ -125,6 +125,16 @@ export const MediaPoster: React.FC<MediaPosterProps> = ({
             ? 'linear-gradient(145deg, rgba(21, 128, 61, 0.18) 0%, rgba(240, 253, 244, 0.95) 100%)'
             : 'linear-gradient(145deg, rgba(29, 185, 84, 0.12) 0%, rgba(15, 23, 42, 0.95) 100%)',
           label: 'Música'
+        };
+      case 'guide':
+      case 'custom':
+        return {
+          icon: <BookOpen size={36} color="var(--color-guide, #2DD4BF)" />,
+          color: 'var(--color-guide, #2DD4BF)',
+          bg: isLight
+            ? 'linear-gradient(145deg, rgba(45, 212, 191, 0.20) 0%, rgba(240, 253, 250, 0.95) 100%)'
+            : 'linear-gradient(145deg, rgba(45, 212, 191, 0.12) 0%, rgba(15, 23, 42, 0.95) 100%)',
+          label: ''
         };
       default:
         return {

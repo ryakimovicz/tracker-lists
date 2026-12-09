@@ -40,8 +40,8 @@ export function parseGuideSeriesTarget(item: any): GuideSeriesTarget | null {
   const extId = String(item.external_id || '').trim();
   if (!extId) return null;
 
-  // Individual episode — not expandable
-  if (extId.startsWith('tvm-ep-') || itemType === 'episode') {
+  // Individual episode or manual custom item — not expandable
+  if (extId.startsWith('tvm-ep-') || extId.startsWith('manual-') || itemType === 'episode') {
     return null;
   }
 

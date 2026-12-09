@@ -39,6 +39,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   const [searchTab, setSearchTab] = useState<'search' | 'manual'>('search');
   const [manualTitle, setManualTitle] = useState('');
   const [manualDescription, setManualDescription] = useState('');
+  const [manualType, setManualType] = useState<'movie' | 'series' | 'anime' | 'book' | 'comic' | 'manga' | 'game' | 'custom'>('custom');
 
   const runSearch = async (tabValue: string) => {
     if (!searchQuery.trim()) return;
@@ -66,7 +67,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
     if (!manualTitle.trim()) return;
     
     onSelectItem({
-      item_type: 'manual',
+      item_type: manualType,
       title: manualTitle.trim(),
       description: manualDescription.trim() || undefined,
       external_id: `manual-${Date.now()}`
@@ -150,6 +151,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
           onClick={() => {
             setSearchTab('manual');
             if (!manualTitle && searchQuery) setManualTitle(searchQuery);
+            if (activeSearchTab !== 'all') setManualType(activeSearchTab);
           }}
           style={{ flex: 1, padding: '0.5rem', background: 'transparent', border: 'none', borderBottom: searchTab === 'manual' ? '2px solid var(--accent-primary)' : '2px solid transparent', color: searchTab === 'manual' ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: 600, cursor: 'pointer' }}
         >
@@ -480,6 +482,46 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
         </>
       ) : (
         <form onSubmit={handleManualAdd} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', flex: 1 }}>
+          <div className="form-group">
+            <label className="form-label">
+              {language === 'es' ? 'Tipo de obra' : 'Media Type'} <span style={{ color: 'var(--accent-primary)' }}>*</span>
+            </label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+              {(['movie', 'series', 'anime', 'book', 'comic', 'manga', 'game', 'custom'] as const).map((typeKey) => {
+                const isSelected = manualType === typeKey;
+                const catColor = typeKey === 'custom' ? 'var(--color-guide, #2DD4BF)' : getCategoryColor(typeKey);
+                const label = typeKey === 'custom'
+                  ? (language === 'es' ? 'Otro' : 'Other')
+                  : getCategorySingularLabel(typeKey, language);
+                return (
+                  <button
+                    key={typeKey}
+                    type="button"
+                    onClick={() => setManualType(typeKey)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      padding: '0.35rem 0.68rem',
+                      borderRadius: '999px',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      border: `1px solid ${isSelected ? catColor : 'var(--border-color)'}`,
+                      background: isSelected
+                        ? `color-mix(in srgb, ${catColor} 20%, transparent)`
+                        : 'var(--bg-secondary)',
+                      color: isSelected ? catColor : 'var(--text-secondary)',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    {typeKey !== 'custom' && getCategoryIcon(typeKey, { size: 13 })}
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <div className="form-group">
             <label className="form-label">{language === 'es' ? 'Título del Elemento' : 'Item Title'} <span style={{ color: 'var(--accent-primary)' }}>*</span></label>
             <input
