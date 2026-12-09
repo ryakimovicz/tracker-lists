@@ -385,6 +385,23 @@ def get_public_lists(
     ).order_by(ReadingList.created_at.desc()).offset(skip).limit(limit).all()
     return lists
 
+def _get_user_real_created_guide_ids(db: Session, user_id: int) -> List[int]:
+    """Return IDs of real user-created guides ordered by created_at asc, excluding internal Tracker lists."""
+    tracker_ids = {
+        row[0]
+        for row in db.query(UserLibraryItem.tracking_list_id).filter(
+            UserLibraryItem.tracking_list_id.isnot(None)
+        ).all()
+    }
+    rows = db.query(ReadingList.id, ReadingList.title).filter(
+        ReadingList.creator_id == user_id
+    ).order_by(ReadingList.created_at.asc()).all()
+    return [
+        rid for rid, title in rows
+        if rid not in tracker_ids and not (title and title.startswith("Tracker: "))
+    ]
+
+
 # 2. Create a reading list
 @router.post("/", response_model=ReadingListResponse, status_code=status.HTTP_201_CREATED)
 def create_list(
@@ -395,7 +412,7 @@ def create_list(
     from app.api.v1.users import get_effective_plan_tier
     is_premium_tier = (get_effective_plan_tier(current_user) == "premium")
     if not is_premium_tier:
-        existing_created = db.query(ReadingList).filter(ReadingList.creator_id == current_user.id).count()
+        existing_created = len(_get_user_real_created_guide_ids(db, current_user.id))
         if existing_created >= 2:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -623,7 +640,7 @@ def get_list_details(
             if get_effective_plan_tier(current_user) == "premium":
                 can_edit = True
             else:
-                user_lists_ids = [l.id for l in db.query(ReadingList.id).filter(ReadingList.creator_id == current_user.id).order_by(ReadingList.created_at.asc()).limit(2).all()]
+                user_lists_ids = _get_user_real_created_guide_ids(db, current_user.id)[:2]
                 can_edit = reading_list.id in user_lists_ids
 
     # Fetch list items and their progress
@@ -987,7 +1004,7 @@ def update_list(
         is_premium_tier = (get_effective_plan_tier(current_user) == "premium")
         if not is_premium_tier:
             # Check if this list is among the first 2 created
-            user_lists_ids = [l.id for l in db.query(ReadingList.id).filter(ReadingList.creator_id == current_user.id).order_by(ReadingList.created_at.asc()).limit(2).all()]
+            user_lists_ids = _get_user_real_created_guide_ids(db, current_user.id)[:2]
             if reading_list.id not in user_lists_ids:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -1138,7 +1155,7 @@ def add_item_to_list(
             )
         from app.api.v1.users import get_effective_plan_tier
         if get_effective_plan_tier(current_user) != "premium":
-            user_lists_ids = [l.id for l in db.query(ReadingList.id).filter(ReadingList.creator_id == current_user.id).order_by(ReadingList.created_at.asc()).limit(2).all()]
+            user_lists_ids = _get_user_real_created_guide_ids(db, current_user.id)[:2]
             if reading_list.id not in user_lists_ids:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -1197,7 +1214,7 @@ def delete_item_from_list(
             )
         from app.api.v1.users import get_effective_plan_tier
         if get_effective_plan_tier(current_user) != "premium":
-            user_lists_ids = [l.id for l in db.query(ReadingList.id).filter(ReadingList.creator_id == current_user.id).order_by(ReadingList.created_at.asc()).limit(2).all()]
+            user_lists_ids = _get_user_real_created_guide_ids(db, current_user.id)[:2]
             if reading_list.id not in user_lists_ids:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
