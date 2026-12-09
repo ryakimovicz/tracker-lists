@@ -82,13 +82,13 @@ const pruneLocalStorage = () => {
         keysToRemove.push(k);
       }
     }
-    // Remove description caches first, then older cache keys
+    // Remove description caches first, then large episode/list caches (never evict tiny next_candidate keys)
     const descKeys = keysToRemove.filter(k => k.includes('_desc_'));
     if (descKeys.length > 0) {
       descKeys.forEach(k => localStorage.removeItem(k));
     } else {
-      // Remove half of the series cache keys
-      keysToRemove.slice(0, Math.ceil(keysToRemove.length / 2)).forEach(k => localStorage.removeItem(k));
+      const evictable = keysToRemove.filter(k => !k.includes('next_candidate_'));
+      evictable.slice(0, Math.ceil(evictable.length / 2)).forEach(k => localStorage.removeItem(k));
     }
   } catch (e) {
     // ignore
@@ -122,12 +122,46 @@ export const setCachedSeries = (key: string, data: any) => {
   if (isLanguageSpecificKey(key)) {
     writeRaw(`${lang}_${key}`);
   } else {
-    // Store globally so it is available regardless of UI language
+    // Store once globally (avoids 3x localStorage bloat and quota eviction)
     writeRaw(key);
-    // Also keep es_ and en_ in sync for backwards compatibility
-    writeRaw(`es_${key}`);
-    writeRaw(`en_${key}`);
+    try {
+      localStorage.removeItem(`series_cache_v2_es_${key}`);
+      localStorage.removeItem(`series_cache_v2_en_${key}`);
+    } catch {}
   }
+};
+
+const CAUGHT_UP_STORAGE_KEY = 'pathd_caught_up_items_v1';
+
+const readCaughtUpMap = (): Record<string, number> => {
+  try {
+    const raw = localStorage.getItem(CAUGHT_UP_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+export const isItemMarkedCaughtUp = (itemId: string | number | null | undefined): boolean => {
+  if (itemId == null) return false;
+  const map = readCaughtUpMap();
+  return Boolean(map[String(itemId)]);
+};
+
+export const setItemMarkedCaughtUp = (itemId: string | number | null | undefined, caughtUp: boolean) => {
+  if (itemId == null) return;
+  try {
+    const map = readCaughtUpMap();
+    const k = String(itemId);
+    if (caughtUp) {
+      map[k] = Date.now();
+    } else {
+      delete map[k];
+    }
+    localStorage.setItem(CAUGHT_UP_STORAGE_KEY, JSON.stringify(map));
+  } catch {}
 };
 
 export const removeCachedSeries = (key: string) => {

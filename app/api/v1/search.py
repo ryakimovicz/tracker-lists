@@ -529,6 +529,45 @@ def search_all_media(
     return combined
 
 
+from pydantic import BaseModel as _PydanticBaseModel
+
+
+class BatchSeriesEpisodesRequest(_PydanticBaseModel):
+    external_ids: List[str]
+
+
+@router.post("/series/batch-episodes")
+def get_batch_series_episodes(req: BatchSeriesEpisodesRequest):
+    """Fetch episodes for multiple series/animes concurrently in one request."""
+    unique_ids: List[str] = []
+    seen = set()
+    for raw in (req.external_ids or []):
+        sid = str(raw or "").strip()
+        if sid and sid not in seen:
+            seen.add(sid)
+            unique_ids.append(sid)
+        if len(unique_ids) >= 30:
+            break
+
+    if not unique_ids:
+        return {}
+
+    def _fetch_one(sid: str) -> Tuple[str, List[dict]]:
+        try:
+            if sid.startswith("anime_"):
+                return sid, AnilistService.get_anime_episodes(sid) or []
+            return sid, TVMazeService.get_all_episodes(sid) or []
+        except Exception:
+            return sid, []
+
+    results: Dict[str, List[dict]] = {}
+    max_workers = min(6, len(unique_ids))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+        for sid, eps in executor.map(_fetch_one, unique_ids):
+            results[sid] = eps
+    return results
+
+
 @router.get("/series/{series_id}/episodes")
 def get_all_episodes(
     series_id: str,

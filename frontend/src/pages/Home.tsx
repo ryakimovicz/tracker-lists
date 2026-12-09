@@ -6,7 +6,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { getGuideImportanceStyle, type ImportanceBadgeStyle } from '../utils/guideImportance';
 import { useEffectiveSearchParams } from '../hooks/useEffectiveSearchParams';
-import { getCachedSeries, setCachedSeries, clearCachedSeriesMatching, getCachedSeriesMetadata, setCachedSeriesMetadata } from '../utils/seriesCache';
+import { getCachedSeries, setCachedSeries, clearCachedSeriesMatching, getCachedSeriesMetadata, setCachedSeriesMetadata, isItemMarkedCaughtUp, setItemMarkedCaughtUp } from '../utils/seriesCache';
 import { updateCachedShelfItem, getCachedShelfItems } from '../utils/shelfCache';
 import { sortComicIssues } from '../utils/comicOrder';
 import {
@@ -954,6 +954,70 @@ const CustomCard = ({
   );
 };
 
+const inFlightSeriesEpisodes = new Map<string, Promise<any[]>>();
+
+const prefetchBatchSeriesEpisodes = (externalIds: string[]) => {
+  const missing: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of externalIds) {
+    const extId = String(raw || '').trim();
+    if (!extId || seen.has(extId)) continue;
+    seen.add(extId);
+    const cached = getCachedSeries(`${extId}_all_episodes`);
+    if (Array.isArray(cached) && cached.length > 0) continue;
+    if (inFlightSeriesEpisodes.has(extId)) continue;
+    missing.push(extId);
+  }
+  if (missing.length === 0) return;
+
+  const batchPromise = apiClient
+    .post('/search/series/batch-episodes', { external_ids: missing })
+    .then((res) => (res.data && typeof res.data === 'object' ? res.data : {}))
+    .catch(() => ({} as Record<string, any[]>));
+
+  for (const extId of missing) {
+    const perIdPromise = batchPromise
+      .then((map: Record<string, any[]>) => {
+        const eps = Array.isArray(map[extId]) ? map[extId] : [];
+        if (eps.length > 0) {
+          setCachedSeries(`${extId}_all_episodes`, eps);
+        }
+        return eps;
+      })
+      .finally(() => {
+        inFlightSeriesEpisodes.delete(extId);
+      });
+    inFlightSeriesEpisodes.set(extId, perIdPromise);
+  }
+};
+
+const getSeriesEpisodesFast = (externalId: string, isComic: boolean): Promise<any[]> => {
+  const cacheKeyAll = `${externalId}_all_episodes`;
+  const cachedAllEps = getCachedSeries(cacheKeyAll);
+  if (cachedAllEps && Array.isArray(cachedAllEps) && cachedAllEps.length > 0) {
+    return Promise.resolve(cachedAllEps);
+  }
+  const existing = inFlightSeriesEpisodes.get(externalId);
+  if (existing) {
+    return existing;
+  }
+  const promise = apiClient
+    .get(isComic ? `/search/comic/volume/${externalId}/issues` : `/search/series/${externalId}/episodes`)
+    .then((res) => {
+      const data = Array.isArray(res.data) ? res.data : [];
+      if (data.length > 0) {
+        setCachedSeries(cacheKeyAll, data);
+      }
+      return data;
+    })
+    .catch(() => [])
+    .finally(() => {
+      inFlightSeriesEpisodes.delete(externalId);
+    });
+  inFlightSeriesEpisodes.set(externalId, promise);
+  return promise;
+};
+
 const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, themeTextColor, actionIcon = 'check', variant = 'episode' }: { item: any, onUpdate: () => void, language: string, onOpenSeries: (item: any) => void, themeColor?: string, themeTextColor?: string, actionIcon?: 'check' | 'play', variant?: 'episode' | 'poster' }) => {
   const { user } = useAuth();
   const [isCoverRevealed, setIsCoverRevealed] = useState(false);
@@ -1129,10 +1193,11 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
     ? computeNextCandidate(initialCachedList)
     : { nextEp: null, isCaughtUp: false, initialLoad: true };
   const initialSavedNext = getCachedSeries(`next_candidate_${item.id}`);
+  const initialPersistedCaughtUp = isItemMarkedCaughtUp(item.id);
 
   const initialNextEp = initialComputed.nextEp || initialSavedNext?.nextEp || null;
-  const initialIsCaughtUp = initialComputed.nextEp ? false : (initialComputed.isCaughtUp || initialSavedNext?.isCaughtUp || false);
-  const initialIsLoading = (initialComputed.initialLoad && !initialSavedNext) ? true : false;
+  const initialIsCaughtUp = initialComputed.nextEp ? false : (initialComputed.isCaughtUp || initialSavedNext?.isCaughtUp || initialPersistedCaughtUp || false);
+  const initialIsLoading = (initialComputed.initialLoad && !initialSavedNext && !initialPersistedCaughtUp) ? true : false;
 
   const [nextEp, setNextEp] = useState<any>(initialNextEp);
   const [isCaughtUp, setIsCaughtUp] = useState<boolean>(initialIsCaughtUp);
@@ -1161,7 +1226,7 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
 
     setIsLoading(true);
     try {
-      // Run queries in parallel for high speed
+      // Run tracking list and episodes fetch in parallel (using shared batch episodes cache/in-flight map)
       const listPromise = item.tracking_list_id
         ? apiClient.get(`/lists/${item.tracking_list_id}`).then(res => res.data.items || []).catch(err => {
             if (err?.response?.status === 404) {
@@ -1172,32 +1237,9 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
           })
         : Promise.resolve([]);
 
-      const cachedSeries = getCachedSeriesMetadata(item.external_id);
-      const seriesPromise = isComic
-        ? Promise.resolve(null)
-        : (cachedSeries && cachedSeries.seasons
-            ? Promise.resolve(cachedSeries)
-            : apiClient.get(`/search/series/${item.external_id}`).then(res => {
-                const filteredSeasons = (res.data?.seasons || []).filter((s: any) => s.season_number > 0);
-                const data = { ...res.data, seasons: filteredSeasons };
-                if (filteredSeasons.length > 0) {
-                  setCachedSeriesMetadata(item.external_id, data);
-                }
-                return data;
-              }).catch(() => null)
-          );
+      const episodesPromise = getSeriesEpisodesFast(item.external_id, isComic);
 
-      const cacheKeyAll = `${item.external_id}_all_episodes`;
-      const cachedAllEps = getCachedSeries(cacheKeyAll);
-      const episodesPromise = (cachedAllEps && Array.isArray(cachedAllEps) && cachedAllEps.length > 0)
-        ? Promise.resolve(cachedAllEps)
-        : apiClient.get(isComic ? `/search/comic/volume/${item.external_id}/issues` : `/search/series/${item.external_id}/episodes`)
-            .then(res => {
-              setCachedSeries(cacheKeyAll, res.data);
-              return res.data;
-            }).catch(() => []);
-
-      const [currentTracked, seriesData, allEps] = await Promise.all([listPromise, seriesPromise, episodesPromise]);
+      const [currentTracked, allEps] = await Promise.all([listPromise, episodesPromise]);
 
       if (Date.now() < optimisticLockUntilRef.current && !force) {
         // We are currently applying an optimistic mark seen, do not overwrite state with potentially stale server response
@@ -1209,30 +1251,26 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
         setCachedSeries(`list_${item.tracking_list_id}`, currentTracked);
       }
 
-      if (!isComic && seriesData) {
-        const filteredSeasons = seriesData.seasons || [];
-        if (filteredSeasons.length === 0) {
-          setIsInitialLoad(false);
-          return;
-        }
-      }
-
       const recomputed = computeNextCandidate(currentTracked, allEps);
       if (recomputed.nextEp) {
         setNextEp(recomputed.nextEp);
         setIsCaughtUp(false);
+        setItemMarkedCaughtUp(item.id, false);
         setCachedSeries(`next_candidate_${item.id}`, { nextEp: recomputed.nextEp, isCaughtUp: false });
       } else if (recomputed.isCaughtUp) {
         setIsCaughtUp(true);
         setNextEp(null);
+        setItemMarkedCaughtUp(item.id, true);
         setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
       } else {
         const allEpsCount = Array.isArray(allEps) ? allEps.length : 0;
         if (allEpsCount > 0 && Array.isArray(currentTracked) && currentTracked.length > 0) {
           setIsCaughtUp(true);
+          setItemMarkedCaughtUp(item.id, true);
           setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
         } else {
           setIsCaughtUp(false);
+          setItemMarkedCaughtUp(item.id, false);
         }
         setNextEp(null);
       }
@@ -1377,7 +1415,10 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
       setNextEp(nextCandidate);
       if (isLastEpisodeOfAll) {
         setIsCaughtUp(true);
+        setItemMarkedCaughtUp(item.id, true);
         setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
+      } else {
+        setItemMarkedCaughtUp(item.id, false);
       }
     }, 250);
 
@@ -3193,6 +3234,18 @@ export const Home: React.FC = () => {
 
       let currentLib = libRes.status === 'fulfilled' ? (libRes.value.data || []) : [];
       
+      // Pre-warm all uncached active series/anime episodes in one server-parallel batch request
+      const activeSeriesIds = (currentLib || [])
+        .filter((i: any) =>
+          (i.status === 'watching' || i.status === 'plan_to_watch') &&
+          (i.item_type === 'series' || i.item_type === 'anime') &&
+          i.external_id
+        )
+        .map((i: any) => String(i.external_id));
+      if (activeSeriesIds.length > 0) {
+        prefetchBatchSeriesEpisodes(activeSeriesIds);
+      }
+
       // Render the dashboard immediately and cache in localStorage & sessionStorage
       setLibraryItems(currentLib);
       try {
