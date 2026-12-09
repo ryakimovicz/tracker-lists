@@ -539,8 +539,5 @@ export function collectExtensionTranslatableTexts(ext: GuideExtension): string[]
       }
     }
   }
-  for (const it of ext.items || []) {
-    add(it.custom_notes);
-  }
   return Array.from(texts);
 }
