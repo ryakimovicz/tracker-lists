@@ -323,6 +323,7 @@ export const ItemRouteModal: React.FC<ItemRouteModalProps> = ({ onClose, onUpdat
   if (loading) {
     return (
       <div
+        className="item-details-modal-overlay"
         style={{
           position: 'fixed',
           top: 0,
@@ -347,6 +348,7 @@ export const ItemRouteModal: React.FC<ItemRouteModalProps> = ({ onClose, onUpdat
     const timeInfo = formatResetInfo(rateLimitInfo.resetAt, language);
     return (
       <div
+        className="item-details-modal-overlay"
         style={{
           position: 'fixed',
           top: 0,
@@ -426,6 +428,7 @@ export const ItemRouteModal: React.FC<ItemRouteModalProps> = ({ onClose, onUpdat
   if (error || !item) {
     return (
       <div
+        className="item-details-modal-overlay"
         style={{
           position: 'fixed',
           top: 0,

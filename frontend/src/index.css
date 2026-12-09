@@ -272,6 +272,17 @@ body {
   box-sizing: border-box;
 }
 
+@media (min-width: 769px) {
+  body:has(.sidebar) .item-details-modal-overlay,
+  body:has(.sidebar) .music-details-modal-overlay {
+    left: 250px !important;
+    right: 0 !important;
+    width: auto !important;
+    padding-right: var(--main-content-margin-right, 0px) !important;
+    box-sizing: border-box !important;
+  }
+}
+
 .main-content {
   flex: 1;
   min-width: 0;
@@ -4610,6 +4621,7 @@ h1, h2, h3, h4, h5, h6 {
 
   /* Item details, Activity post, Media picker (?modal=media) & Customize modals (?modal=avatar, ?modal=banner, ?modal=background) on mobile: stay between top header (56px) and bottom nav (60px) */
   .item-details-modal-overlay,
+  .music-details-modal-overlay,
   .activity-modal-overlay,
   .klipy-modal-overlay,
   .customize-selector-modal-overlay,
@@ -4628,6 +4640,13 @@ h1, h2, h3, h4, h5, h6 {
     margin: 0 !important;
     border-radius: 0 !important;
     z-index: 1200 !important;
+  }
+
+  .item-details-modal-overlay,
+  .music-details-modal-overlay {
+    height: auto !important;
+    max-height: none !important;
+    z-index: 950 !important;
   }
 
   .item-details-modal-card,
