@@ -556,6 +556,8 @@ def get_batch_series_episodes(req: BatchSeriesEpisodesRequest):
         try:
             if sid.startswith("anime_"):
                 return sid, AnilistService.get_anime_episodes(sid) or []
+            if sid.startswith("metron_series_") or sid.startswith("cv_vol_") or sid.startswith("metron_"):
+                return sid, MetronService.get_comic_volume_issues(sid) or []
             return sid, TVMazeService.get_all_episodes(sid) or []
         except Exception:
             return sid, []

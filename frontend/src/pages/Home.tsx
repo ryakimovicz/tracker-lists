@@ -3234,13 +3234,18 @@ export const Home: React.FC = () => {
 
       let currentLib = libRes.status === 'fulfilled' ? (libRes.value.data || []) : [];
       
-      // Pre-warm all uncached active series/anime episodes in one server-parallel batch request
+      // Pre-warm all uncached active series/anime/tracked-comic episodes in one server-parallel batch request
       const activeSeriesIds = (currentLib || [])
-        .filter((i: any) =>
-          (i.status === 'watching' || i.status === 'plan_to_watch') &&
-          (i.item_type === 'series' || i.item_type === 'anime') &&
-          i.external_id
-        )
+        .filter((i: any) => {
+          if (!i.external_id || i.custom_badge === 'from_guide') return false;
+          if ((i.status === 'watching' || i.status === 'plan_to_watch') && (i.item_type === 'series' || i.item_type === 'anime')) {
+            return true;
+          }
+          if ((i.status === 'reading' || i.status === 'plan_to_read') && i.item_type === 'comic' && i.tracking_list_id) {
+            return true;
+          }
+          return false;
+        })
         .map((i: any) => String(i.external_id));
       if (activeSeriesIds.length > 0) {
         prefetchBatchSeriesEpisodes(activeSeriesIds);

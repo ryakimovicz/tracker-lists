@@ -1527,21 +1527,10 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
             external_id=target_external_id,
             title=target_title,
             image_url=target_image_url,
+            custom_badge="from_guide",
             status=status_val,
             completed_at=datetime.now(timezone.utc)
         )
-        if target_item_type in ("series", "anime"):
-            private_list = ReadingList(
-                creator_id=user_id,
-                title=f"Tracker: {target_title}",
-                description=f"Auto-generated episode tracking for '{target_title}'",
-                visibility=VisibilityEnum.PRIVATE
-            )
-            db.add(private_list)
-            db.commit()
-            db.refresh(private_list)
-            lib_item.tracking_list_id = private_list.id
-            
         db.add(lib_item)
         db.commit()
     else:
@@ -2782,6 +2771,7 @@ def check_series_completion(user_id: int, ep_external_id: str):
                             external_id=show_ext_id,
                             title=show_name,
                             image_url=show_image,
+                            custom_badge="from_guide",
                             status=UserLibraryStatusEnum.COMPLETED,
                             completed_at=now_dt,
                             imdb_id=show_ext_id
