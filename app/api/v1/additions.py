@@ -667,9 +667,16 @@ def adopt_addition(
     auto_followed_guide = False
     if not existing_save:
         if not is_premium:
-            saved_count = db.query(func.count(SavedList.id)).filter(
-                SavedList.user_id == current_user.id
-            ).scalar() or 0
+            saved_count = (
+                db.query(func.count(SavedList.id))
+                .join(ReadingList, SavedList.list_id == ReadingList.id)
+                .filter(
+                    SavedList.user_id == current_user.id,
+                    ~ReadingList.title.like("Tracker: %"),
+                )
+                .scalar()
+                or 0
+            )
             if saved_count >= 3:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,

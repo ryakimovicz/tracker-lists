@@ -80,6 +80,7 @@ export const ExtensionEditor: React.FC = () => {
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
   const [customTitle, setCustomTitle] = useState('');
+  const [customItemType, setCustomItemType] = useState<string>('custom');
   const [expandedBaseIds, setExpandedBaseIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -1098,18 +1099,33 @@ export const ExtensionEditor: React.FC = () => {
             )}
 
             {/* Manual custom item */}
-            <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem' }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+            <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                 {language === 'es' ? 'O agregar un ítem manual' : 'Or add a custom item'}
               </div>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <select
+                  className="input-field"
+                  value={customItemType}
+                  onChange={(e) => setCustomItemType(e.target.value)}
+                  style={{ width: 'auto', minWidth: '125px', fontSize: '0.84rem' }}
+                >
+                  <option value="movie">{language === 'es' ? 'Película' : 'Movie'}</option>
+                  <option value="series">{language === 'es' ? 'Serie' : 'TV Show'}</option>
+                  <option value="anime">Anime</option>
+                  <option value="book">{language === 'es' ? 'Libro' : 'Book'}</option>
+                  <option value="comic">{language === 'es' ? 'Cómic' : 'Comic'}</option>
+                  <option value="manga">Manga</option>
+                  <option value="game">{language === 'es' ? 'Juego' : 'Game'}</option>
+                  <option value="custom">{language === 'es' ? 'Otro' : 'Other'}</option>
+                </select>
                 <input
                   type="text"
                   className="input-field"
                   value={customTitle}
                   onChange={(e) => setCustomTitle(e.target.value)}
                   placeholder={language === 'es' ? 'Título personalizado...' : 'Custom title...'}
-                  style={{ flex: 1 }}
+                  style={{ flex: 1, minWidth: '160px' }}
                 />
                 <button
                   type="button"
@@ -1118,7 +1134,7 @@ export const ExtensionEditor: React.FC = () => {
                   onClick={() => {
                     if (!customTitle.trim()) return;
                     attachItemToTarget({
-                      item_type: 'custom',
+                      item_type: customItemType || 'custom',
                       external_id: null,
                       title: customTitle.trim(),
                       importance_rank: 3,
