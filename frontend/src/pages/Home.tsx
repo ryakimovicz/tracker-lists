@@ -1186,6 +1186,22 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
         if (minSeen === maxSeen && minSeen > 0) {
           return { nextEp: null, isCaughtUp: true, initialLoad: false };
         }
+
+        // For series & anime: if all aired regular episodes are caught up (only old specials remain unmarked),
+        // treat the show as caught up instead of keeping it in "Continuar" for skipped specials.
+        if (!isComic) {
+          const regularAiredIndices = aired
+            .map((ep: any, idx: number) => (!isSpecialEpisode(ep) ? idx : -1))
+            .filter((idx: number) => idx !== -1);
+          if (regularAiredIndices.length > 0) {
+            const regCounts = regularAiredIndices.map((idx: number) => airedCounts[idx]);
+            const minReg = Math.min(...regCounts);
+            const maxReg = Math.max(...regCounts);
+            if (minReg === maxReg && minReg > 0) {
+              return { nextEp: null, isCaughtUp: true, initialLoad: false };
+            }
+          }
+        }
         
         // Pick the next episode in chronological order starting right after the latest completed one
         const targetCycle = minSeen + 1;
@@ -1199,14 +1215,21 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
 
         let candidate = null;
         if (lastWatchedIndex !== -1 && lastWatchedIndex + 1 < aired.length) {
-          candidate = aired.slice(lastWatchedIndex + 1).find((_, idx) => airedCounts[lastWatchedIndex + 1 + idx] < targetCycle) || null;
+          // Prefer next regular episode after last watched; only show a special if it aired AFTER last watched
+          candidate = aired.slice(lastWatchedIndex + 1).find((ep: any, idx: number) => !isSpecialEpisode(ep) && airedCounts[lastWatchedIndex + 1 + idx] < targetCycle)
+            || aired.slice(lastWatchedIndex + 1).find((_: any, idx: number) => airedCounts[lastWatchedIndex + 1 + idx] < targetCycle)
+            || null;
         }
         if (!candidate) {
-          candidate = aired.find((_, idx) => airedCounts[idx] < targetCycle) || null;
+          // Never wrap backwards to old unwatched specials; only wrap back if there is an unwatched regular episode
+          candidate = aired.find((ep: any, idx: number) => (isComic || !isSpecialEpisode(ep)) && airedCounts[idx] < targetCycle) || null;
         }
 
         if (candidate) {
           return { nextEp: candidate, isCaughtUp: false, initialLoad: false };
+        }
+        if (!isComic && maxSeen > 0) {
+          return { nextEp: null, isCaughtUp: true, initialLoad: false };
         }
       }
     }
@@ -3721,8 +3744,14 @@ export const Home: React.FC = () => {
         if (allEps && Array.isArray(allEps) && allEps.length > 0) {
           const isAiredCheck = (ep: any) => {
             if (isComic) return true;
-            const isExtra = ep.is_extra || ep.ep_type === 'insignificant_special' || (ep.season_number === 0 && !ep.is_significant_special && ep.ep_type !== 'significant_special');
-            if (isExtra) return false;
+            const isExtraOrSpecial =
+              ep.is_extra ||
+              ep.ep_type === 'insignificant_special' ||
+              ep.is_significant_special ||
+              ep.ep_type === 'significant_special' ||
+              ep.season_number === 0 ||
+              ep.episode_number == null;
+            if (isExtraOrSpecial) return false;
             if (ep.airstamp) return new Date(ep.airstamp).getTime() <= nowMs;
             if (ep.airdate || ep.air_date) {
               const ad = ep.airdate || ep.air_date;
