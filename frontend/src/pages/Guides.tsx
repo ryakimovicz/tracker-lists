@@ -719,7 +719,7 @@ export const Guides: React.FC = () => {
   };
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', width: '100%', paddingBottom: '5.5rem' }}>
+    <div className="guides-page-container" style={{ maxWidth: '1200px', margin: '0 auto', width: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', flex: '1 0 auto', paddingBottom: '5.5rem' }}>
       {/* Subtabs Bar */}
       <div
         ref={subtabsContainerRef}

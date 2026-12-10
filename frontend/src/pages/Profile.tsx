@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate, useLocation, useSearchParams, useParams, Link } from 'react-router-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
@@ -1293,7 +1293,7 @@ export const Profile: React.FC = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, [activeProfileTab, mainTabs, profile, moveDesktopProfileIndicator]);
 
-  const isCarouselFilter = ((hasMusic ? currentProfileStep === 6 : currentProfileStep === 3) && favoritesMediaFilter === 'all');
+  const isCarouselFilter = ((hasMusic ? currentProfileStep === 7 : currentProfileStep === 4) && favoritesMediaFilter === 'all');
 
   const [favoritesPage, setFavoritesPage] = useState(1);
   const [shelfViewMode, setShelfViewMode] = useState<'grid' | 'list'>(() => {
@@ -1315,6 +1315,8 @@ export const Profile: React.FC = () => {
     setShelfVisibleRows(4);
   }, [mediaFilter, shelfStatusFilter, shelfSearchQuery, shelfViewMode]);
   const shelfContainerRef = useRef<HTMLDivElement>(null);
+  const shelfCategoryFiltersRef = useRef<HTMLDivElement>(null);
+  const favoritesCategoryFiltersRef = useRef<HTMLDivElement>(null);
   const shelfScrollRef = useRef<HTMLDivElement>(null);
   const shelfListScrollRef = useRef<HTMLDivElement>(null);
   const [canShelfScrollLeft, setCanShelfScrollLeft] = useState(false);
@@ -1871,6 +1873,55 @@ export const Profile: React.FC = () => {
       return false;
     });
   }, [favorites, profile, currentUser]);
+
+  useLayoutEffect(() => {
+    const container =
+      activeProfileTab === 'shelf'
+        ? shelfCategoryFiltersRef.current
+        : activeProfileTab === 'favorites'
+        ? favoritesCategoryFiltersRef.current
+        : null;
+    if (!container) return;
+
+    const updateCompactMode = () => {
+      container.classList.remove('profile-category-filters-compact');
+      const buttons = container.querySelectorAll<HTMLElement>('.profile-category-tab');
+      if (buttons.length === 0) return;
+
+      const rowTops: number[] = [];
+      buttons.forEach((btn) => {
+        const top = btn.offsetTop;
+        if (!rowTops.some((r) => Math.abs(r - top) <= 4)) {
+          rowTops.push(top);
+        }
+      });
+
+      if (rowTops.length >= 3) {
+        container.classList.add('profile-category-filters-compact');
+      }
+    };
+
+    updateCompactMode();
+
+    let lastWidth = container.clientWidth;
+    const ro = new ResizeObserver((entries) => {
+      const nextWidth = entries[0]?.contentRect?.width ?? container.clientWidth;
+      if (Math.abs(nextWidth - lastWidth) > 1) {
+        lastWidth = nextWidth;
+        updateCompactMode();
+      }
+    });
+    ro.observe(container);
+
+    return () => ro.disconnect();
+  }, [
+    activeProfileTab,
+    libraryItems.length,
+    displayedFavorites.length,
+    language,
+    profile?.category_order,
+    currentUser?.category_order,
+  ]);
 
   // Favorites Drag and Drop reordering states & edge scroller
   interface FavPointerDrag {
@@ -5004,7 +5055,10 @@ export const Profile: React.FC = () => {
         zIndex: 1,
         display: 'flex', 
         flexDirection: 'column', 
+        flex: '1 0 auto',
         gap: '2.5rem', 
+        width: '100%',
+        minWidth: 0,
         maxWidth: '1200px', 
         margin: '0 auto', 
         padding: '2rem 0',
@@ -5841,7 +5895,7 @@ export const Profile: React.FC = () => {
           {/* Sticky Shelf Controls (Category Filters, Status Subfilters, Search & View Toggle) */}
           {activeProfileTab === 'shelf' && (
             <div ref={shelfControlsWrapperRef} className="profile-shelf-controls-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'flex-start' }}>
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <div ref={shelfCategoryFiltersRef} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', width: '100%' }}>
                 {(() => {
                   const orderedMedia = getOrderedCategories(profile?.category_order || currentUser?.category_order);
                   const baseTypes = ['all', ...orderedMedia] as const;
@@ -6009,26 +6063,39 @@ export const Profile: React.FC = () => {
 
           {/* Sticky Favorites Category Filter Selectors */}
           {activeProfileTab === 'favorites' && displayedFavorites.length > 0 && (
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <div ref={favoritesCategoryFiltersRef} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', width: '100%' }}>
               {(() => {
                 const orderedMedia = getOrderedCategories(profile?.category_order || currentUser?.category_order);
                 const baseTypes = ['all', ...orderedMedia] as const;
-                const allowedTypes = baseTypes.filter(type => {
-                  if (type === 'all') return true;
-                  if (type === 'series') return displayedFavorites.some(item => item.item_type === 'series' || item.item_type === 'episode' || item.item_type === 'season' || item.external_id?.startsWith('tvm-ep-'));
-                  if (type === 'anime') return displayedFavorites.some(item => item.item_type === 'anime');
-                  return displayedFavorites.some(item => item.item_type === type);
-                });
+                const getFavTypeCount = (type: string) => {
+                  if (type === 'all') return displayedFavorites.length;
+                  if (type === 'series') {
+                    return displayedFavorites.filter(item => item.item_type === 'series' || item.item_type === 'episode' || item.item_type === 'season' || item.external_id?.startsWith('tvm-ep-')).length;
+                  }
+                  return displayedFavorites.filter(item => item.item_type === type).length;
+                };
+                const allowedTypes = baseTypes.filter(type => getFavTypeCount(type) > 0);
                 return allowedTypes.map(type => {
                   const typeColor = type === 'all' ? 'var(--color-user, #F472B6)' : `var(--color-${type})`;
                   const typeTextColor = type === 'all' ? '#ffffff' : `var(--color-text-${type})`;
                   const isSelected = favoritesMediaFilter === type;
+                  const typeCount = getFavTypeCount(type);
+                  const typeLabel = type === 'all' ? (language === 'es' ? 'Todo' : 'All') :
+                    type === 'movie' ? (language === 'es' ? 'Películas' : 'Movies') :
+                    type === 'series' ? (language === 'es' ? 'Series' : 'TV Shows') :
+                    type === 'anime' ? 'Anime' :
+                    type === 'book' ? (language === 'es' ? 'Libros' : 'Books') :
+                    type === 'comic' ? (language === 'es' ? 'Cómics' : 'Comics') :
+                    type === 'manga' ? 'Mangas' :
+                    type === 'game' ? (language === 'es' ? 'Juegos' : 'Games') :
+                    type === 'music' ? (language === 'es' ? 'Música' : 'Music') : type;
 
                   return (
                     <button
                       key={type}
                       onClick={() => setFavoritesMediaFilter(type as any)}
                       className={`profile-category-tab ${isSelected ? 'selected' : ''}`}
+                      title={typeLabel}
                       style={{
                         padding: '0.35rem 0.85rem',
                         fontSize: '0.85rem',
@@ -6040,17 +6107,22 @@ export const Profile: React.FC = () => {
                         '--tab-text': typeTextColor
                       } as React.CSSProperties}
                     >
-                      {getCategoryIcon(type, { size: 14, color: isSelected ? typeTextColor : typeColor })}
-                      <span>
-                        {type === 'all' ? (language === 'es' ? 'Todo' : 'All') :
-                         type === 'movie' ? (language === 'es' ? 'Películas' : 'Movies') :
-                         type === 'series' ? (language === 'es' ? 'Series' : 'TV Shows') :
-                         type === 'anime' ? 'Anime' :
-                         type === 'book' ? (language === 'es' ? 'Libros' : 'Books') :
-                         type === 'comic' ? (language === 'es' ? 'Cómics' : 'Comics') :
-                         type === 'manga' ? 'Mangas' :
-                         type === 'game' ? (language === 'es' ? 'Juegos' : 'Games') :
-                         type === 'music' ? (language === 'es' ? 'Música' : 'Music') : type}
+                      <span className="profile-category-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                        {getCategoryIcon(type, { size: 14, color: isSelected ? typeTextColor : typeColor })}
+                      </span>
+                      <span className="profile-category-label">
+                        {typeLabel}
+                      </span>
+                      <span
+                        className="profile-category-count"
+                        style={{
+                          fontSize: '0.78rem',
+                          opacity: isSelected ? 0.85 : 0.6,
+                          fontWeight: isSelected ? 600 : 500,
+                          lineHeight: 'inherit'
+                        }}
+                      >
+                        ({typeCount})
                       </span>
                     </button>
                   );
@@ -6063,7 +6135,7 @@ export const Profile: React.FC = () => {
       {/* Tab Contents with SwipeViewPager */}
       <SwipeViewPager
         currentIndex={currentProfileStep}
-        totalSlides={hasMusic ? 8 : 5}
+        totalSlides={hasMusic ? 9 : 6}
         onSlideChange={goToProfileStep}
         onScrollProgress={handleScrollProgress}
         className="profile-swipe-pager"
@@ -6861,7 +6933,7 @@ export const Profile: React.FC = () => {
                                 cursor: canReorderFavorites ? (favPointerDrag?.isDragging ? 'grabbing' : 'grab') : undefined,
                                 userSelect: 'none',
                                 WebkitUserDrag: 'none',
-                                touchAction: canReorderFavorites ? 'none' : 'auto',
+                                touchAction: canReorderFavorites ? (favPointerDrag?.isDragging ? 'none' : 'pan-x pan-y') : 'auto',
                                 transition: 'opacity 0.2s ease, transform 0.2s ease',
                                 backdropFilter: 'none',
                                 WebkitBackdropFilter: 'none',
@@ -7152,7 +7224,7 @@ export const Profile: React.FC = () => {
                               cursor: canReorderFavorites ? (favPointerDrag?.isDragging ? 'grabbing' : 'grab') : 'pointer',
                               userSelect: 'none',
                               WebkitUserDrag: 'none',
-                              touchAction: canReorderFavorites ? (favPointerDrag?.isDragging ? 'none' : 'pan-y') : 'auto',
+                              touchAction: canReorderFavorites ? (favPointerDrag?.isDragging ? 'none' : 'pan-x pan-y') : 'auto',
                               transform: (favActiveTouchCardId === item.id && !isBeingDragged) ? 'scale(1.02)' : undefined,
                               transition: 'opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease',
                               boxShadow: (favActiveTouchCardId === item.id) ? '0 0 14px rgba(244, 114, 182, 0.45)' : undefined

@@ -1503,7 +1503,7 @@ export const Search: React.FC = () => {
   }, [selectedItem, currentShelfItem]);
 
   return (
-    <div className="explore-page-container" style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+    <div className="explore-page-container" style={{ maxWidth: '1200px', width: '100%', minWidth: 0, margin: '0 auto', display: 'flex', flexDirection: 'column', flex: '1 0 auto', gap: '2rem' }}>
       
       {/* Unified Sticky Header for Explore: Search bar, category filters, and subtabs */}
       <div className="explore-sticky-header-wrapper">
@@ -1744,6 +1744,7 @@ export const Search: React.FC = () => {
           totalSlides={2}
           onSlideChange={goToExploreStep}
           onScrollProgress={handleScrollProgress}
+          className="explore-swipe-pager"
           ignoreSelector={isExploreShowingAll ? '.horizontal-scroll-container, .horizontal-scroll-content, .scroll-fade-zone, .scroll-nav-arrow, .home-scroll-carousel' : undefined}
         >
           {/* Slide 0: Novedades */}

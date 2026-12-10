@@ -838,7 +838,7 @@ export const Social: React.FC = () => {
   };
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+    <div style={{ maxWidth: '1200px', width: '100%', minWidth: 0, margin: '0 auto', display: 'flex', flexDirection: 'column', flex: '1 0 auto', gap: '2rem' }}>
       {/* Unified Underline Tabs Bar */}
       <div
         ref={socialTabsContainerRef}

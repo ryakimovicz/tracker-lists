@@ -97,7 +97,8 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
         flexDirection: 'column',
         flex: '1 0 auto',
         width: '100%',
-        minWidth: 0
+        minWidth: 0,
+        maxWidth: '100%'
       }}
     >
       <div
@@ -106,7 +107,9 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
           display: activeTab === 'home' ? 'flex' : 'none',
           flexDirection: 'column',
           flex: '1 0 auto',
-          width: '100%'
+          width: '100%',
+          minWidth: 0,
+          maxWidth: '100%'
         }}
       >
         {(visitedTabs.home || activeTab === 'home') && (
@@ -122,7 +125,9 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
           display: activeTab === 'social' ? 'flex' : 'none',
           flexDirection: 'column',
           flex: '1 0 auto',
-          width: '100%'
+          width: '100%',
+          minWidth: 0,
+          maxWidth: '100%'
         }}
       >
         {(visitedTabs.social || activeTab === 'social') && (
@@ -138,7 +143,9 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
           display: activeTab === 'guides' ? 'flex' : 'none',
           flexDirection: 'column',
           flex: '1 0 auto',
-          width: '100%'
+          width: '100%',
+          minWidth: 0,
+          maxWidth: '100%'
         }}
       >
         {(visitedTabs.guides || activeTab === 'guides') && (
@@ -154,7 +161,9 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
           display: activeTab === 'search' ? 'flex' : 'none',
           flexDirection: 'column',
           flex: '1 0 auto',
-          width: '100%'
+          width: '100%',
+          minWidth: 0,
+          maxWidth: '100%'
         }}
       >
         {(visitedTabs.search || activeTab === 'search') && (
@@ -170,7 +179,9 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
           display: activeTab === 'profile' ? 'flex' : 'none',
           flexDirection: 'column',
           flex: '1 0 auto',
-          width: '100%'
+          width: '100%',
+          minWidth: 0,
+          maxWidth: '100%'
         }}
       >
         {(visitedTabs.profile || activeTab === 'profile') && (

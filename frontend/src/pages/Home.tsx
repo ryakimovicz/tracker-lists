@@ -5159,7 +5159,7 @@ export const Home: React.FC = () => {
   };
 
   return (
-    <div className="home-main-container" style={{ maxWidth: "1200px", width: "100%", margin: "0 auto", display: "flex", flexDirection: "column", flex: "1 0 auto", gap: "2rem" }}>
+    <div className="home-main-container" style={{ maxWidth: "1200px", width: "100%", minWidth: 0, margin: "0 auto", display: "flex", flexDirection: "column", flex: "1 0 auto", gap: "2rem" }}>
       
       {/* Sticky Header: Tabs + Category Filters unified below tabs */}
       <div className="home-sticky-header-wrapper">
