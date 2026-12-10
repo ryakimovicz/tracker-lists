@@ -2269,19 +2269,23 @@ def get_user_profile_stats(
             raise HTTPException(status_code=403, detail="This profile is private")
 
     owner_tier = get_effective_plan_tier(target_user)
-    return compute_user_profile_stats(
-        db=db,
-        target_user=target_user,
-        owner_tier=owner_tier,
-        range_key=range,
-        year=year,
-        date_from=date_from,
-        date_to=date_to,
-        category=category,
-        status_filter=status_filter,
-        min_rating=min_rating,
-        guide_id=guide_id,
-        include_reconsumptions=include_reconsumptions,
-    )
+    try:
+        return compute_user_profile_stats(
+            db=db,
+            target_user=target_user,
+            owner_tier=owner_tier,
+            range_key=range,
+            year=year,
+            date_from=date_from,
+            date_to=date_to,
+            category=category,
+            status_filter=status_filter,
+            min_rating=min_rating,
+            guide_id=guide_id,
+            include_reconsumptions=include_reconsumptions,
+        )
+    except Exception as exc:
+        logger.exception("Failed computing profile stats for user %s: %s", user_id, exc)
+        raise HTTPException(status_code=500, detail=f"Stats error: {type(exc).__name__}: {str(exc)}")
 
 

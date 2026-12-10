@@ -235,6 +235,32 @@ def auto_migrate_schema():
                 except Exception as e:
                     logger.warning(f"Auto-migration: Failed to alter details column length: {e}")
 
+        if "item_progress" in inspector.get_table_names():
+            existing_prog_cols = {col["name"] for col in inspector.get_columns("item_progress")}
+            prog_cols_to_add = [
+                ("addition_item_id", "INTEGER"),
+                ("item_type", "VARCHAR(50)"),
+                ("external_id", "VARCHAR(100)"),
+                ("completed_at", "TIMESTAMP"),
+                ("is_skipped", "BOOLEAN DEFAULT FALSE"),
+            ]
+            for col_name, col_type in prog_cols_to_add:
+                if col_name not in existing_prog_cols:
+                    try:
+                        with engine.begin() as conn:
+                            conn.execute(text(f"ALTER TABLE item_progress ADD COLUMN {col_name} {col_type};"))
+                        logger.info(f"Auto-migration: Added column '{col_name}' to item_progress table.")
+                    except Exception as e:
+                        logger.warning(f"Auto-migration: Failed to add column '{col_name}' to item_progress: {e}")
+
+        if "media_metadata_cache" not in inspector.get_table_names():
+            try:
+                from app.models.media_metadata import MediaMetadataCache
+                MediaMetadataCache.__table__.create(bind=engine, checkfirst=True)
+                logger.info("Auto-migration: Created media_metadata_cache table.")
+            except Exception as e:
+                logger.warning(f"Auto-migration: Failed to create media_metadata_cache: {e}")
+
         if "comments" in inspector.get_table_names():
             existing_comm_cols = {col["name"] for col in inspector.get_columns("comments")}
             if "is_deleted" not in existing_comm_cols:

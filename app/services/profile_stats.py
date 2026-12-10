@@ -277,40 +277,56 @@ def compute_user_profile_stats(
         .all()
     )
 
-    reviews: List[MediaReview] = (
-        db.query(MediaReview)
-        .filter(
-            MediaReview.user_id == target_user.id,
-            MediaReview.parent_id.is_(None),
-            MediaReview.is_deleted.is_(False),
-            MediaReview.rating.isnot(None),
+    reviews: List[MediaReview] = []
+    try:
+        reviews = (
+            db.query(MediaReview)
+            .filter(
+                MediaReview.user_id == target_user.id,
+                MediaReview.parent_id.is_(None),
+                (MediaReview.is_deleted.is_(False)) | (MediaReview.is_deleted.is_(None)),
+                MediaReview.rating.isnot(None),
+            )
+            .all()
         )
-        .all()
-    )
+    except Exception:
+        db.rollback()
 
-    consumptions: List[ConsumptionHistory] = (
-        db.query(ConsumptionHistory)
-        .filter(
-            ConsumptionHistory.user_id == target_user.id,
-            ConsumptionHistory.external_id.isnot(None),
+    consumptions: List[ConsumptionHistory] = []
+    try:
+        consumptions = (
+            db.query(ConsumptionHistory)
+            .filter(
+                ConsumptionHistory.user_id == target_user.id,
+                ConsumptionHistory.external_id.isnot(None),
+            )
+            .order_by(ConsumptionHistory.consumed_at.asc())
+            .all()
         )
-        .order_by(ConsumptionHistory.consumed_at.asc())
-        .all()
-    )
+    except Exception:
+        db.rollback()
 
     # Episode / Comic issue progress rows
-    unit_progress_rows = (
-        db.query(ItemProgress.item_type, ItemProgress.external_id, ItemProgress.completed_at)
-        .filter(
-            ItemProgress.user_id == target_user.id,
-            ItemProgress.is_completed.is_(True),
-            ItemProgress.item_type.in_(["episode", "anime_episode", "comic_issue", "comic"]),
-            ItemProgress.external_id.isnot(None),
+    unit_progress_rows = []
+    try:
+        unit_progress_rows = (
+            db.query(ItemProgress.item_type, ItemProgress.external_id, ItemProgress.completed_at)
+            .filter(
+                ItemProgress.user_id == target_user.id,
+                ItemProgress.is_completed.is_(True),
+                ItemProgress.item_type.in_(["episode", "anime_episode", "comic_issue", "comic"]),
+                ItemProgress.external_id.isnot(None),
+            )
+            .all()
         )
-        .all()
-    )
+    except Exception:
+        db.rollback()
 
-    completed_guides_count, followed_guides_count, available_guides = _count_completed_guides(db, target_user.id)
+    try:
+        completed_guides_count, followed_guides_count, available_guides = _count_completed_guides(db, target_user.id)
+    except Exception:
+        db.rollback()
+        completed_guides_count, followed_guides_count, available_guides = 0, 0, []
 
     # Build maps
     rating_by_key: Dict[Tuple[str, str], float] = {}
@@ -492,8 +508,8 @@ def compute_user_profile_stats(
     ratings_by_category = [
         {
             "category": c,
-            "average": round(sum(vals) / len(vals), 2),
-            "count": len(vals),
+            "average": round(sum(cat_ratings[c]) / len(cat_ratings[c]), 2),
+            "count": len(cat_ratings[c]),
         }
         for c in ALL_MEDIA_CATEGORIES
         if c in cat_ratings and cat_ratings[c]
