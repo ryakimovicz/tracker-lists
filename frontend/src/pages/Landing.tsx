@@ -22,7 +22,8 @@ import {
   ArrowUpDown,
   Infinity as InfinityIcon,
   Sparkles,
-  Shield
+  Shield,
+  BarChart3
 } from 'lucide-react';
 import { getCategoryIcon } from '../utils/categoryOrder';
 import { PROFILE_THEME_COLORS, getProfileTheme } from '../utils/profileThemes';
@@ -514,6 +515,7 @@ export const Landing: React.FC = () => {
                     { icon: Heart, text: '1 obra favorita destacada por categoría en tu perfil' },
                     { icon: Compass, text: 'Hasta 3 guías de la comunidad seguidas a la vez' },
                     { icon: Users, text: 'Reseñas, puntuaciones, comentarios y feed social' },
+                    { icon: BarChart3, text: 'Estadísticas básicas de perfil (totales, notas y guías completadas)' },
                     { icon: Shield, text: 'Perfil público o privado cuando quieras' }
                   ]
                 : [
@@ -521,6 +523,7 @@ export const Landing: React.FC = () => {
                     { icon: Heart, text: '1 featured favorite work per category on your profile' },
                     { icon: Compass, text: 'Up to 3 simultaneously followed community guides' },
                     { icon: Users, text: 'Reviews, ratings, comments, and social feed' },
+                    { icon: BarChart3, text: 'Basic profile statistics (totals, ratings & completed guides)' },
                     { icon: Shield, text: 'Public or private profile anytime' }
                   ]
             },
@@ -543,6 +546,7 @@ export const Landing: React.FC = () => {
                     { icon: Heart, text: 'Hasta 10 favoritos en Películas, Series y Anime' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con tus obras de Streaming' },
                     { icon: RotateCcw, text: 'Historial completo de re-consumo en Streaming' },
+                    { icon: BarChart3, text: 'Estadísticas avanzadas en Streaming (tiempo visto, top gustos, tendencias y rachas)' },
                     { icon: ArrowUpDown, text: 'Reordena tus categorías de Streaming a tu gusto' }
                   ]
                 : [
@@ -550,6 +554,7 @@ export const Landing: React.FC = () => {
                     { icon: Heart, text: 'Up to 10 favorites in Movies, TV Shows & Anime' },
                     { icon: ImageIcon, text: 'Profile banners & backgrounds from your Streaming titles' },
                     { icon: RotateCcw, text: 'Full re-consumption history across Streaming' },
+                    { icon: BarChart3, text: 'Advanced Streaming statistics (watch time, top genres, trends & streaks)' },
                     { icon: ArrowUpDown, text: 'Freely reorder your Streaming categories' }
                   ]
             },
@@ -571,12 +576,14 @@ export const Landing: React.FC = () => {
                     { icon: Heart, text: 'Hasta 10 favoritos en Libros, Cómics y Mangas' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con tus obras de Lectura' },
                     { icon: RotateCcw, text: 'Historial completo de re-consumo en Lectura' },
+                    { icon: BarChart3, text: 'Estadísticas avanzadas en Lectura (páginas, números, capítulos, top gustos y rachas)' },
                     { icon: ArrowUpDown, text: 'Reordena tus categorías de Lectura a tu gusto' }
                   ]
                 : [
                     { icon: Heart, text: 'Up to 10 favorites in Books, Comics & Manga' },
                     { icon: ImageIcon, text: 'Profile banners & backgrounds from your Reading titles' },
                     { icon: RotateCcw, text: 'Full re-consumption history across Reading' },
+                    { icon: BarChart3, text: 'Advanced Reading statistics (pages, issues, chapters, top genres & streaks)' },
                     { icon: ArrowUpDown, text: 'Freely reorder your Reading categories' }
                   ]
             },
@@ -597,6 +604,7 @@ export const Landing: React.FC = () => {
                     { icon: Palette, text: 'Personaliza el color de acento en toda la interfaz' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con cualquier obra del catálogo' },
                     { icon: EyeOff, text: 'Desenfoque anti-spoilers e historial completo de re-consumo' },
+                    { icon: BarChart3, text: 'Estadísticas completas + Cross-Media (Juegos, comparativa anual y filtros por guía)' },
                     { icon: Crown, text: 'Insignia Premium destacada en tu perfil y comentarios' }
                   ]
                 : [
@@ -606,6 +614,7 @@ export const Landing: React.FC = () => {
                     { icon: Palette, text: 'Custom accent theme color across the entire app' },
                     { icon: ImageIcon, text: 'Profile banners & backgrounds from any title in the catalog' },
                     { icon: EyeOff, text: 'Anti-spoiler episode blur & full re-consumption history' },
+                    { icon: BarChart3, text: 'Full + Cross-Media statistics (Games, year-over-year comparison & guide filters)' },
                     { icon: Crown, text: 'Premium badge featured on your profile and comments' }
                   ]
             }

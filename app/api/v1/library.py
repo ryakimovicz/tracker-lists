@@ -485,6 +485,11 @@ def mark_library_item_consumed(
     db.add(ch)
     db.commit()
     db.refresh(item)
+    try:
+        from app.services.stats_metadata import ensure_metadata_cached_async
+        ensure_metadata_cached_async(db, ch.item_type, item.external_id)
+    except Exception:
+        pass
     return item
 
 @router.post("/", response_model=LibraryItemResponse, status_code=status.HTTP_201_CREATED)
@@ -723,6 +728,12 @@ def add_to_library(
                 metadata={"item_type": "music"}
             )
     
+    try:
+        from app.services.stats_metadata import ensure_metadata_cached_async
+        ensure_metadata_cached_async(db, t_str, item_in.external_id)
+    except Exception:
+        pass
+
     return new_lib_item
 
 @router.get("/shelf")
@@ -1455,6 +1466,15 @@ def update_library_item(
 
     db.commit()
     db.refresh(lib_item)
+    try:
+        from app.services.stats_metadata import ensure_metadata_cached_async
+        ensure_metadata_cached_async(
+            db,
+            lib_item.item_type.value if hasattr(lib_item.item_type, "value") else lib_item.item_type,
+            lib_item.external_id,
+        )
+    except Exception:
+        pass
     return lib_item
 
 @router.delete("/{library_item_id}", status_code=status.HTTP_204_NO_CONTENT)

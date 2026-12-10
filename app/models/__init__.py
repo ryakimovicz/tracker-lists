@@ -20,6 +20,7 @@ from app.models.consumption import ConsumptionHistory
 from app.models.translation import TranslationCache
 from app.models.explore_cache import ExploreGlobalCache
 from app.models.admin_log import AdminAuditLog, WebhookEventLog
+from app.models.media_metadata import MediaMetadataCache
 
 __all__ = [
     "Base",
@@ -57,5 +58,6 @@ __all__ = [
     "UserActivityLog",
     "ConsumptionHistory",
     "TranslationCache",
-    "ExploreGlobalCache"
+    "ExploreGlobalCache",
+    "MediaMetadataCache"
 ]

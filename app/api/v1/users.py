@@ -2230,3 +2230,58 @@ def bulk_check_progress(
 
     return result
 
+
+@router.get("/{user_id}/stats")
+def get_user_profile_stats(
+    user_id: int,
+    range: str = Query("all"),
+    year: Optional[int] = Query(None),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    category: str = Query("all"),
+    status_filter: str = Query("all", alias="status"),
+    min_rating: Optional[float] = Query(None),
+    guide_id: Optional[int] = Query(None),
+    include_reconsumptions: bool = Query(True),
+    current_user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+):
+    from app.services.profile_stats import compute_user_profile_stats
+
+    target_user = db.query(User).filter(User.id == user_id).first()
+    if not target_user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    is_own = current_user is not None and current_user.id == target_user.id
+    if target_user.is_private and not is_own:
+        is_following = False
+        if current_user is not None:
+            is_following = (
+                db.query(Follow)
+                .filter(
+                    Follow.follower_id == current_user.id,
+                    Follow.following_id == target_user.id,
+                )
+                .first()
+                is not None
+            )
+        if not is_following:
+            raise HTTPException(status_code=403, detail="This profile is private")
+
+    owner_tier = get_effective_plan_tier(target_user)
+    return compute_user_profile_stats(
+        db=db,
+        target_user=target_user,
+        owner_tier=owner_tier,
+        range_key=range,
+        year=year,
+        date_from=date_from,
+        date_to=date_to,
+        category=category,
+        status_filter=status_filter,
+        min_rating=min_rating,
+        guide_id=guide_id,
+        include_reconsumptions=include_reconsumptions,
+    )
+
+

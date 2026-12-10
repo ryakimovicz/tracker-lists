@@ -25,9 +25,11 @@ import { getMaxFavoritesForCategory, hasPremiumBadge, getVisibleBannerUrl, getVi
 import { resolveResponsivePosition } from '../utils/artworkPosition';
 import { useContinuousScroll } from '../hooks/useContinuousScroll';
 import { SwipeViewPager } from '../components/SwipeViewPager';
+import { ProfileStatsTab } from '../components/ProfileStatsTab';
 
 
 import {
+  BarChart3,
   BookOpen,
   Calendar,
   Grid,
@@ -715,7 +717,7 @@ export const Profile: React.FC = () => {
     libraryItemsRef.current = libraryItems;
   }, [libraryItems]);
 
-  const validProfileTabs = ['shelf', 'guides', 'favorites', 'activity', 'music'] as const;
+  const validProfileTabs = ['shelf', 'guides', 'favorites', 'activity', 'stats', 'music'] as const;
   type ProfileTab = typeof validProfileTabs[number];
 
   const profileTabParam = effectiveSearchParams?.get('tab');
@@ -1025,10 +1027,12 @@ export const Profile: React.FC = () => {
         return 4;
       }
       if (activeProfileTab === 'favorites') return 7;
-      if (activeProfileTab === 'activity') return 8;
+      if (activeProfileTab === 'stats') return 8;
+      if (activeProfileTab === 'activity') return 9;
     } else {
       if (activeProfileTab === 'favorites') return 4;
-      if (activeProfileTab === 'activity') return 5;
+      if (activeProfileTab === 'stats') return 5;
+      if (activeProfileTab === 'activity') return 6;
     }
     return 0;
   }, [activeProfileTab, activeGuidesSubTab, hasMusic, musicType]);
@@ -1106,6 +1110,12 @@ export const Profile: React.FC = () => {
       newParams.delete('type');
       newParams.delete('period');
     } else if ((hasMusic && step === 8) || (!hasMusic && step === 5)) {
+      nextTab = 'stats';
+      newParams.set('tab', 'stats');
+      newParams.delete('subtab');
+      newParams.delete('type');
+      newParams.delete('period');
+    } else if ((hasMusic && step === 9) || (!hasMusic && step === 6)) {
       nextTab = 'activity';
       newParams.set('tab', 'activity');
       newParams.delete('subtab');
@@ -1144,7 +1154,7 @@ export const Profile: React.FC = () => {
       profileTabsNavRef.current.style.setProperty('--profile-indicator-color', indColor);
     }
 
-    const mainTabCount = hasMusic ? 5 : 4;
+    const mainTabCount = hasMusic ? 6 : 5;
     for (let i = 0; i < mainTabCount; i++) {
       const el = profileTabBtnRefs.current[i];
       if (!el) continue;
@@ -1183,7 +1193,7 @@ export const Profile: React.FC = () => {
   }, [goToProfileStep]);
 
   const handleScrollProgress = useCallback((progress: number) => {
-    const totalSlidesCount = hasMusic ? 9 : 6;
+    const totalSlidesCount = hasMusic ? 10 : 7;
     const clamped = Math.min(totalSlidesCount - 1, Math.max(0, progress));
 
     const mainProg = computeMainProgress(clamped, hasMusic);
@@ -1213,7 +1223,7 @@ export const Profile: React.FC = () => {
       profileTabsNavRef.current.style.setProperty('--profile-indicator-color', indColor);
     }
 
-    const mainTabCount = hasMusic ? 5 : 4;
+    const mainTabCount = hasMusic ? 6 : 5;
     for (let i = 0; i < mainTabCount; i++) {
       const el = profileTabBtnRefs.current[i];
       if (!el) continue;
@@ -1252,7 +1262,7 @@ export const Profile: React.FC = () => {
   }, [hasMusic, computeMainProgress]);
 
   const mainTabs = useMemo(() => {
-    const tabs: { id: 'shelf' | 'guides' | 'music' | 'favorites' | 'activity'; label: string; color: string; step: number }[] = [
+    const tabs: { id: 'shelf' | 'guides' | 'music' | 'favorites' | 'activity' | 'stats'; label: string; color: string; step: number }[] = [
       { id: 'shelf', label: language === 'es' ? 'Estantería' : 'Shelf', color: 'var(--accent-primary)', step: 0 },
       { id: 'guides', label: language === 'es' ? 'Guías' : 'Guides', color: 'var(--color-guide, #2DD4BF)', step: 1 },
     ];
@@ -1260,7 +1270,8 @@ export const Profile: React.FC = () => {
       tabs.push({ id: 'music', label: language === 'es' ? 'Música' : 'Music', color: 'var(--color-music, #1DB954)', step: 4 });
     }
     tabs.push({ id: 'favorites', label: language === 'es' ? 'Favoritos' : 'Favorites', color: '#F472B6', step: hasMusic ? 7 : 4 });
-    tabs.push({ id: 'activity', label: language === 'es' ? 'Actividad' : 'Activity', color: 'var(--accent-primary)', step: hasMusic ? 8 : 5 });
+    tabs.push({ id: 'stats', label: language === 'es' ? 'Estadísticas' : 'Stats', color: '#38bdf8', step: hasMusic ? 8 : 5 });
+    tabs.push({ id: 'activity', label: language === 'es' ? 'Actividad' : 'Activity', color: 'var(--accent-primary)', step: hasMusic ? 9 : 6 });
     return tabs;
   }, [language, hasMusic]);
 
@@ -5656,12 +5667,13 @@ export const Profile: React.FC = () => {
               gap: '1.5rem',
               position: 'relative',
               '--tab-progress': String(computeMainProgress(currentProfileStep, hasMusic)),
-              '--profile-tab-count': hasMusic ? '5' : '4',
+              '--profile-tab-count': hasMusic ? '6' : '5',
               '--profile-indicator-color': (
                 activeProfileTab === 'shelf' ? 'var(--accent-primary)' :
                 activeProfileTab === 'guides' ? 'var(--color-guide, #2DD4BF)' :
                 activeProfileTab === 'music' ? 'var(--color-music, #1DB954)' :
                 activeProfileTab === 'activity' ? 'var(--accent-primary)' :
+                activeProfileTab === 'stats' ? '#38bdf8' :
                 '#F472B6'
               )
             } as React.CSSProperties}
@@ -5729,6 +5741,8 @@ export const Profile: React.FC = () => {
                       </svg>
                     ) : tab.id === 'activity' ? (
                       <History size={18} strokeWidth={isActive ? 2.2 : 1.8} />
+                    ) : tab.id === 'stats' ? (
+                      <BarChart3 size={18} strokeWidth={isActive ? 2.2 : 1.8} />
                     ) : (
                       <Heart size={18} fill={isActive ? 'currentColor' : 'none'} strokeWidth={isActive ? 2 : 1.8} />
                     )}
@@ -6135,7 +6149,7 @@ export const Profile: React.FC = () => {
       {/* Tab Contents with SwipeViewPager */}
       <SwipeViewPager
         currentIndex={currentProfileStep}
-        totalSlides={hasMusic ? 9 : 6}
+        totalSlides={hasMusic ? 10 : 7}
         onSlideChange={goToProfileStep}
         onScrollProgress={handleScrollProgress}
         className="profile-swipe-pager"
@@ -7384,7 +7398,20 @@ export const Profile: React.FC = () => {
         </div>
         </div>
 
-        {/* Slide 4 (or 7 with music): Activity History */}
+        {/* Slide 5 (or 8 with music): Statistics */}
+        <div key="stats" style={{ width: '100%', flex: 1 }}>
+          {profile?.id && activeProfileTab === 'stats' && (
+            <ProfileStatsTab
+              userId={profile.id}
+              language={language}
+              isOwnProfile={isOwnProfile}
+              categoryOrder={profile?.category_order || currentUser?.category_order}
+              onOpenProModal={() => setShowProModal(true)}
+            />
+          )}
+        </div>
+
+        {/* Slide 6 (or 9 with music): Activity History */}
         <div key="activity" style={{ width: '100%', flex: 1 }}>
           <div className="profile-activity-history-section" style={{ textAlign: 'left', paddingTop: '0.25rem' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>

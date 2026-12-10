@@ -353,6 +353,13 @@ h1, h2, h3, h4, h5, h6 {
     border-color: rgba(255, 255, 255, 0.1);
   }
 
+.profile-stats-root .glass-card,
+.profile-stats-root .glass-card:hover {
+  transform: none !important;
+  box-shadow: var(--card-shadow) !important;
+  transition: none !important;
+}
+
 /* Fixed solid styling for popups and modals (No hover jitter, scaling or blur ghosting) */
 .modal-card {
   background: var(--bg-primary);
@@ -1310,41 +1317,13 @@ h1, h2, h3, h4, h5, h6 {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: transparent;
+  background: var(--bg-primary);
   padding: 0.5rem 0.75rem 0.75rem 0.75rem;
   margin: 0 -0.75rem 0.25rem -0.75rem;
   border-radius: 0 0 14px 14px;
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
-  isolation: isolate;
-}
-
-.profile-sticky-header-wrapper::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: rgba(11, 15, 25, 0.78);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.26);
-  opacity: 0;
-  pointer-events: none;
-  will-change: opacity;
-  transition: opacity 0.16s ease;
-}
-
-.profile-sticky-header-wrapper.is-stuck::before {
-  opacity: 1;
-}
-
-[data-theme="light"] .profile-sticky-header-wrapper::before {
-  background: rgba(255, 255, 255, 0.84);
-  border-bottom-color: rgba(15, 23, 42, 0.08);
-  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.1);
 }
 
 /* Explore Sticky Header on Desktop (Search bar, loose category filters, and subtabs together) */
@@ -3249,19 +3228,15 @@ h1, h2, h3, h4, h5, h6 {
     position: sticky !important;
     top: calc(56px + env(safe-area-inset-top, 0px)) !important;
     z-index: 50 !important;
-    background: transparent !important;
-    padding: 0.35rem 0.75rem 0.65rem 0.75rem !important;
-    margin: 0 -0.75rem 0.35rem -0.75rem !important;
-    border-radius: 0 0 12px 12px !important;
+    background: var(--bg-primary) !important;
+    padding: 0.35rem 1rem 0.65rem 1rem !important;
+    margin: 0 -1rem 0.35rem -1rem !important;
+    border-radius: 0 !important;
     gap: 0.55rem !important;
   }
 
   .profile-sticky-header-wrapper::before {
-    background: rgba(11, 15, 25, 0.84) !important;
-  }
-
-  [data-theme="light"] .profile-sticky-header-wrapper::before {
-    background: rgba(255, 255, 255, 0.88) !important;
+    display: none !important;
   }
 
   .explore-sticky-header-wrapper {
