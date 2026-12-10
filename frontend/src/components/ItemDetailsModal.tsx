@@ -5,7 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
-import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, Languages } from 'lucide-react';
+import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, Languages, Loader2 } from 'lucide-react';
 
 
 
@@ -1603,6 +1603,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const [isLoadingSeasonEpisodes, setIsLoadingSeasonEpisodes] = useState(false);
   const [isLoadingSeasons, setIsLoadingSeasons] = useState(false);
   const [isLoadingMetadata, setIsLoadingMetadata] = useState(false);
+  const [bulkProgressLabel, setBulkProgressLabel] = useState<string | null>(null);
+  const [loadingSeasonNum, setLoadingSeasonNum] = useState<number | null>(null);
   const [contentRateLimit, setContentRateLimit] = useState<{ category: string; resetAt: number; reason: string } | null>(null);
 
   const formatContentResetInfo = (resetAtSecs: number, lang: string) => {
@@ -2430,6 +2432,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       }
     }
 
+    setBulkProgressLabel(
+      targetCompleted
+        ? (language === 'es' ? (isComic ? 'Marcando números...' : 'Marcando episodios...') : (isComic ? 'Marking issues...' : 'Marking episodes...'))
+        : (language === 'es' ? 'Actualizando progreso...' : 'Updating progress...')
+    );
     try {
       const res = await apiClient.post(`/lists/${effectiveListId}/bulk-toggle-all-seasons`, {
         episodes: targetEps.length > 0 ? targetEps : (cachedAll || null),
@@ -2575,6 +2582,10 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     } catch (err: any) {
       if (opSeq !== toggleAllSeqRef.current) return;
       console.error("Bulk toggle all seasons failed:", err?.response?.data || err);
+    } finally {
+      if (opSeq === toggleAllSeqRef.current) {
+        setBulkProgressLabel(null);
+      }
     }
   };
 
@@ -6764,6 +6775,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       if (!effectiveListId) return;
     }
 
+    setBulkProgressLabel(
+      language === 'es'
+        ? `Marcando ${episodesToMark.length} ${isComic ? 'números' : 'episodios'}...`
+        : `Marking ${episodesToMark.length} ${isComic ? 'issues' : 'episodes'}...`
+    );
     try {
       const toggleRes = await apiClient.post(`/lists/${effectiveListId}/bulk-toggle-episodes`, {
         episodes: episodesToMark
@@ -6868,6 +6884,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       onUpdate && onUpdate(updatedSelected);
     } catch (err) {
       console.error("Bulk toggle missing episodes failed", err);
+    } finally {
+      setBulkProgressLabel(null);
     }
   };
 
@@ -8661,8 +8679,17 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                 transition: 'all 0.2s ease'
                               }}
                             >
-                              <CheckCheck size={16} strokeWidth={2.5} />
-                              <span>{language === 'es' ? 'Todo visto' : 'All watched'}</span>
+                              {bulkProgressLabel ? (
+                                <>
+                                  <Loader2 size={15} className="spin" />
+                                  <span>{bulkProgressLabel}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <CheckCheck size={16} strokeWidth={2.5} />
+                                  <span>{language === 'es' ? 'Todo visto' : 'All watched'}</span>
+                                </>
+                              )}
                             </button>
                             <button
                               type="button"
@@ -8867,11 +8894,30 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   {/* TV Series Season / Comic Volume Accordion Tracking */}
                   {(selectedItem.item_type === 'series' || selectedItem.item_type === 'anime' || selectedItem.item_type === 'comic') && !isEpisode && (
                     <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                      <h4 style={{ margin: 0, fontSize: '1.1rem' }}>
-                        {selectedItem.item_type === 'comic' 
-                          ? (language === 'es' ? 'Seguimiento de números' : 'Issues Tracking')
-                          : (language === 'es' ? 'Temporadas' : 'Seasons')}
-                      </h4>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+                        <h4 style={{ margin: 0, fontSize: '1.1rem' }}>
+                          {selectedItem.item_type === 'comic' 
+                            ? (language === 'es' ? 'Seguimiento de números' : 'Issues Tracking')
+                            : (language === 'es' ? 'Temporadas' : 'Seasons')}
+                        </h4>
+                        {bulkProgressLabel && (
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            fontSize: '0.76rem',
+                            fontWeight: 600,
+                            color: `var(--color-${selectedItem.item_type || 'series'})`,
+                            background: `color-mix(in srgb, var(--color-${selectedItem.item_type || 'series'}) 12%, transparent)`,
+                            border: `1px solid color-mix(in srgb, var(--color-${selectedItem.item_type || 'series'}) 35%, transparent)`,
+                            padding: '0.2rem 0.6rem',
+                            borderRadius: '999px'
+                          }}>
+                            <Loader2 size={13} className="spin" />
+                            <span>{bulkProgressLabel}</span>
+                          </span>
+                        )}
+                      </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                         {selectedItem.item_type === 'comic' ? (
                           (() => {
@@ -9692,6 +9738,12 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                             });
                                             setGlobalProgress(prev => ({ ...prev, ...newProgress }));
 
+                                            setLoadingSeasonNum(s.season_number);
+                                            setBulkProgressLabel(
+                                              language === 'es'
+                                                ? `Guardando Temporada ${s.season_number}...`
+                                                : `Saving Season ${s.season_number}...`
+                                            );
                                             try {
                                               await apiClient.post(`/lists/${effectiveListId}/bulk-toggle-season`, {
                                                 season_number: s.season_number,
@@ -9710,6 +9762,9 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                               onUpdate && onUpdate();
                                             } catch (err) {
                                               console.error("Failed to mark season as completed", err);
+                                            } finally {
+                                              setLoadingSeasonNum(null);
+                                              setBulkProgressLabel(null);
                                             }
                                           }}
                                           style={{
@@ -9741,7 +9796,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                           }}
                                           title={isSeasonDone ? (language === 'es' ? 'Temporada completa' : 'Completed') : isSeasonPartial ? (language === 'es' ? 'Regular completo (pendientes especiales)' : 'Regular completed') : ''}
                                         >
-                                          <Check size={12} strokeWidth={3} />
+                                          {loadingSeasonNum === s.season_number ? <Loader2 size={12} className="spin" /> : <Check size={12} strokeWidth={3} />}
                                         </button>
                                       </div>
                                     </div>
