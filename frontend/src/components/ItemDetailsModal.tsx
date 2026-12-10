@@ -9270,7 +9270,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
                               const s = item.season;
                               const isSeasonActive = activeSeason === s.season_number;
-                              const { isSeasonDone, isSeasonPartial } = (() => {
+                              const seasonAccentVar = `var(--color-${selectedItem.item_type || 'series'})`;
+                              const { isSeasonDone, isSeasonPartial, watchedCount } = (() => {
                                 const cacheKeyAll = `${selectedItem.external_id}_all_episodes`;
                                 const cachedAll = getCachedSeries(cacheKeyAll) || [];
 
@@ -9306,26 +9307,30 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                   seasonEps = cachedAll.filter((e: any) => e.season_number === s.season_number);
                                 }
 
-                                if (!seasonEps || seasonEps.length === 0) return { isSeasonDone: false, isSeasonPartial: false };
+                                if (!seasonEps || seasonEps.length === 0) return { isSeasonDone: false, isSeasonPartial: false, watchedCount: 0 };
 
                                 const isExtrasSeason = s.season_number === 0 || s.is_extras;
                                 if (isExtrasSeason) {
-                                  const extrasAllDone = seasonEps.length > 0 && seasonEps.every((e: any) => isEpWatched(e.id, e.season_number, e.episode_number));
+                                  const wCount = seasonEps.filter((e: any) => isEpWatched(e.id, e.season_number, e.episode_number)).length;
+                                  const extrasAllDone = seasonEps.length > 0 && wCount === seasonEps.length;
                                   return {
                                     isSeasonDone: extrasAllDone,
-                                    isSeasonPartial: false
+                                    isSeasonPartial: false,
+                                    watchedCount: wCount
                                   };
                                 }
 
                                 const regularEps = seasonEps.filter((e: any) => !e.is_extra && e.ep_type !== 'insignificant_special' && !e.is_significant_special && e.ep_type !== 'significant_special');
                                 const sigSpecials = seasonEps.filter((e: any) => e.is_significant_special || e.ep_type === 'significant_special');
 
+                                const wCount = seasonEps.filter((e: any) => isEpWatched(e.id, e.season_number, e.episode_number)).length;
                                 const regularAllDone = regularEps.length > 0 && regularEps.every((e: any) => isEpWatched(e.id, e.season_number, e.episode_number));
                                 const sigAllDone = sigSpecials.length === 0 || sigSpecials.every((e: any) => isEpWatched(e.id, e.season_number, e.episode_number));
 
                                 return {
                                   isSeasonDone: regularAllDone && sigAllDone,
-                                  isSeasonPartial: regularAllDone && !sigAllDone
+                                  isSeasonPartial: regularAllDone && !sigAllDone,
+                                  watchedCount: wCount
                                 };
                               })();
 
@@ -9338,12 +9343,18 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                 : ((getCachedSeries(`${selectedItem.external_id}_all_episodes`) || []).filter((e: any) => e.season_number === s.season_number));
 
                               const countUnitLabel = language === 'es' ? 'capítulos' : 'episodes';
+                              const totalSeasonEpCount = displayedSeasonEps.length > 0 ? displayedSeasonEps.length : s.episode_count;
 
                               return (
-                                <div key={`season_${s.season_number}`} style={{ border: '1px solid var(--border-color)', borderRadius: '6px', overflow: 'hidden' }}>
+                                <div
+                                  key={`season_${s.season_number}`}
+                                  className={`season-accordion-card${isSeasonActive ? ' is-expanded' : ''}`}
+                                  style={{ '--season-accent': seasonAccentVar } as React.CSSProperties}
+                                >
                                     <div
                                       role="button"
                                       tabIndex={0}
+                                      className="season-accordion-header"
                                       onClick={() => {
                                         hasManuallyToggledSeasonRef.current = true;
                                         if (isSeasonActive) {
@@ -9354,29 +9365,18 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                           handleLoadSeasonEpisodes(selectedItem.external_id, s.season_number);
                                         }
                                       }}
-                                      style={{
-                                        width: '100%',
-                                        padding: '0.75rem 1rem',
-                                        background: 'var(--bg-secondary)',
-                                        border: 'none',
-                                        color: 'var(--text-primary)',
-                                        fontWeight: 600,
-                                        textAlign: 'left',
-                                        cursor: 'pointer',
-                                        display: 'flex',
-                                        justifyContent: 'space-between',
-                                        alignItems: 'center'
-                                      }}
                                     >
-                                      {/* Left side: Chevron icon and Season Title matching Home rows */}
+                                      {/* Left side: Chevron icon and Season Title */}
                                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, flex: 1 }}>
-                                        <span style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--text-muted)', flexShrink: 0 }}>
-                                          {isSeasonActive ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                                        <span style={{ display: 'inline-flex', alignItems: 'center', color: isSeasonActive ? seasonAccentVar : 'var(--text-muted)', flexShrink: 0, transition: 'color 0.18s ease' }}>
+                                          {isSeasonActive ? <ChevronDown size={18} strokeWidth={2.5} /> : <ChevronRight size={18} strokeWidth={2.2} />}
                                         </span>
-                                        <span style={{ minWidth: 0 }}>
-                                          {seasonLabel}
-                                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginLeft: '0.5rem', fontWeight: 400 }}>
-                                            ({displayedSeasonEps.length > 0 ? displayedSeasonEps.length : s.episode_count} {countUnitLabel})
+                                        <span style={{ minWidth: 0, display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', rowGap: '0.2rem' }}>
+                                          <span>{seasonLabel}</span>
+                                          <span className="season-count-pill">
+                                            {watchedCount > 0 && watchedCount < totalSeasonEpCount
+                                              ? `${watchedCount}/${totalSeasonEpCount} ${countUnitLabel}`
+                                              : `${totalSeasonEpCount} ${countUnitLabel}`}
                                           </span>
                                         </span>
                                       </div>
@@ -9494,11 +9494,12 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
                                     {isSeasonActive && (
                                        <div 
+                                         className="season-episodes-drawer"
                                          onWheel={() => { hasUserScrolledSeasonContainerRef.current = true; }}
                                          onTouchMove={() => { hasUserScrolledSeasonContainerRef.current = true; }}
                                          onMouseDown={() => { hasUserScrolledSeasonContainerRef.current = true; }}
-                                         style={{ position: 'relative', padding: '0.5rem', background: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '220px', overflowY: 'auto' }}
                                        >
+                                         <div className="season-episodes-rail">
                                          {contentRateLimit && displayedSeasonEps.length === 0 && (contentRateLimit.resetAt * 1000 > Date.now()) ? (
                                             (() => {
                                               const reset = formatContentResetInfo(contentRateLimit.resetAt, language);
@@ -9582,10 +9583,10 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                return (
                                                 <div
                                                   key={ep.id || `s${s.season_number}_e${ep.episode_number}`}
-                                                  className="episode-item-row"
+                                                  className={`episode-item-row${isCompleted ? ' is-completed' : ''}`}
                                                   ref={(el) => {
                                                     if (el && isCandidateNext && !hasUserScrolledSeasonContainerRef.current) {
-                                                      const container = el.parentElement;
+                                                      const container = el.closest('.season-episodes-drawer') as HTMLElement | null;
                                                       if (container) {
                                                         const prevEl = el.previousElementSibling as HTMLElement | null;
                                                         const targetEl = prevEl || el;
@@ -9621,19 +9622,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                       parent_series: selectedItem
                                                     });
                                                   }}
-                                                  style={{
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'space-between',
-                                                    padding: '0.4rem 0.6rem',
-                                                    background: 'var(--bg-secondary)',
-                                                    border: '1px solid var(--border-color)',
-                                                    borderRadius: '4px',
-                                                    gap: '0.75rem',
-                                                    cursor: 'pointer'
-                                                  }}
                                                 >
-                                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, overflow: 'hidden', flex: 1 }}>
+                                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0, overflow: 'hidden', flex: 1 }}>
                                                     {isSpecial && (
                                                       <span style={{
                                                         fontSize: '0.68rem',
@@ -9664,8 +9654,13 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                         {language === 'es' ? 'Extra' : 'Extra'}
                                                       </span>
                                                     )}
-                                                    <span style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={ep.name || 'Untitled'}>
-                                                      {(ep.episode_number ? `${ep.episode_number}. ` : '') + (ep.name || 'Untitled')}
+                                                    {ep.episode_number != null && (
+                                                      <span className="episode-num-badge">
+                                                        {`E${ep.episode_number < 10 ? `0${ep.episode_number}` : ep.episode_number}`}
+                                                      </span>
+                                                    )}
+                                                    <span style={{ fontSize: '0.84rem', fontWeight: 450, color: isCompleted ? 'var(--text-secondary)' : 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={ep.name || 'Untitled'}>
+                                                      {ep.name || 'Untitled'}
                                                     </span>
                                                   </div>
                                                   <div style={{ position: 'relative', flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
@@ -9714,6 +9709,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                             );
                                           });
                                         })()}
+                                        </div>
                                       </div>
                                     )}
                                 </div>

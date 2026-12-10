@@ -6659,6 +6659,126 @@ html.easter-take-on-me body > div {
   font-size: 0.78rem;
 }
 
+/* Series / Anime modal: distinct visual hierarchy between Seasons and Episodes */
+.season-accordion-card {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg-primary);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.season-accordion-card.is-expanded {
+  border-color: color-mix(in srgb, var(--season-accent, var(--accent-primary)) 42%, var(--border-color));
+  box-shadow: 0 4px 14px -6px rgba(0, 0, 0, 0.28);
+}
+
+.season-accordion-header {
+  width: 100%;
+  padding: 0.78rem 1rem;
+  background: var(--bg-tertiary);
+  border: none;
+  border-left: 3px solid transparent;
+  color: var(--text-primary);
+  font-size: 0.94rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.season-accordion-header:hover {
+  background: color-mix(in srgb, var(--season-accent, var(--accent-primary)) 7%, var(--bg-tertiary));
+}
+
+.season-accordion-card.is-expanded .season-accordion-header {
+  background: color-mix(in srgb, var(--season-accent, var(--accent-primary)) 12%, var(--bg-tertiary));
+  border-left-color: var(--season-accent, var(--accent-primary));
+  border-bottom: 1px solid color-mix(in srgb, var(--season-accent, var(--accent-primary)) 22%, var(--border-color));
+}
+
+.season-count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--bg-primary) 72%, transparent);
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  padding: 0.12rem 0.55rem;
+  margin-left: 0.55rem;
+  flex-shrink: 0;
+}
+
+.season-episodes-drawer {
+  position: relative;
+  padding: 0.45rem 0.55rem 0.5rem 0.9rem;
+  background: var(--bg-primary);
+  box-shadow: inset 0 6px 10px -8px rgba(0, 0, 0, 0.35);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.season-episodes-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  border-left: 2px solid color-mix(in srgb, var(--season-accent, var(--accent-primary)) 30%, var(--border-color));
+  padding-left: 0.55rem;
+}
+
+.season-episodes-rail .episode-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.42rem 0.55rem;
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom-color: color-mix(in srgb, var(--border-color) 42%, transparent);
+  border-radius: 6px;
+  gap: 0.7rem;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.season-episodes-rail .episode-item-row:last-child {
+  border-bottom-color: transparent;
+}
+
+.season-episodes-rail .episode-item-row:hover {
+  background: color-mix(in srgb, var(--bg-secondary) 80%, transparent);
+  border-color: color-mix(in srgb, var(--border-color) 60%, transparent);
+}
+
+.episode-num-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  padding: 0.1rem 0.36rem;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  background: var(--bg-secondary);
+  border: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+  flex-shrink: 0;
+}
+
+.episode-item-row.is-completed .episode-num-badge {
+  color: var(--season-accent, var(--accent-primary));
+  background: color-mix(in srgb, var(--season-accent, var(--accent-primary)) 12%, transparent);
+  border-color: color-mix(in srgb, var(--season-accent, var(--accent-primary)) 32%, transparent);
+}
+
 
 
 
