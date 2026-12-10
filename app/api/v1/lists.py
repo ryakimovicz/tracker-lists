@@ -1369,8 +1369,11 @@ def unsave_list_from_library(
 def auto_add_to_library(db: Session, user_id: int, item: ListItem):
     if not item.external_id:
         return
-        
+    ext_str = str(item.external_id).strip()
     target_item_type = item.item_type.value if hasattr(item.item_type, 'value') else item.item_type
+    # Manual / custom guide items must never be added to the user's shelf
+    if ext_str.startswith("manual-") or str(target_item_type or "").lower() == "custom":
+        return
     target_external_id = item.external_id
     target_title = item.title
     target_image_url = item.image_url

@@ -807,8 +807,14 @@ def update_addition_item_progress(
             prog.is_completed = False
             prog.completed_at = None
 
-    # Sync global completion for external media items when completed
-    if prog.is_completed and add_item.external_id:
+    # Sync global completion for external media items when completed (skip manual/custom items)
+    t_str_check = add_item.item_type.value if hasattr(add_item.item_type, "value") else str(add_item.item_type)
+    if (
+        prog.is_completed
+        and add_item.external_id
+        and not str(add_item.external_id).strip().startswith("manual-")
+        and t_str_check.lower() != "custom"
+    ):
         t_str = add_item.item_type.value if hasattr(add_item.item_type, "value") else str(add_item.item_type)
         existing_global = db.query(ItemProgress).filter(
             ItemProgress.user_id == current_user.id,

@@ -377,7 +377,7 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
                 className="swipe-pager-slide is-transitioning slide-out-custom"
                 style={{
                   height: 'auto',
-                  minHeight: 'calc(100dvh - 160px)',
+                  minHeight: 0,
                   overflow: 'visible',
                   visibility: 'visible',
                   zIndex: 1,
@@ -399,7 +399,7 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
               className="swipe-pager-slide is-transitioning slide-in-target"
               style={{
                 height: 'auto',
-                minHeight: 'calc(100dvh - 160px)',
+                minHeight: 0,
                 overflow: 'visible',
                 visibility: 'visible',
                 zIndex: 2,

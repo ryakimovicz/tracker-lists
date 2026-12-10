@@ -27,6 +27,7 @@ import { getOrderedCategories, getCategoryLabel, getCategoryIcon, sortFilterTabs
 import { getMaxFavoritesForCategory, canUseAntiSpoiler } from '../utils/planPermissions';
 import { prefetchMediaDetails } from '../utils/prefetch';
 import { useContinuousScroll } from '../hooks/useContinuousScroll';
+import { useHideOnScroll } from '../hooks/useHideOnScroll';
 import { SwipeViewPager } from '../components/SwipeViewPager';
 
 export const getTagClass = (type: string) => {
@@ -2807,20 +2808,10 @@ export const Home: React.FC = () => {
       });
     }
 
-    if (tab === 'guides') {
-      showFiltersRef.current = false;
-      setShowFiltersOnScroll(false);
-    } else {
-      showFiltersRef.current = true;
-      setShowFiltersOnScroll(true);
-    }
-
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'instant' });
-      lastScrollYRef.current = 0;
-      scrollAccumulatorRef.current = 0;
-      lastToggleTimeRef.current = Date.now();
     }
+    resetFiltersScroll(tab !== 'guides');
     const newParams = new URLSearchParams(effectiveSearchParams || searchParams);
     if (tab === "watching") {
       newParams.delete('tab');
@@ -2897,14 +2888,11 @@ export const Home: React.FC = () => {
   const isUserTouchingSwipeRef = useRef(false);
   const upcomingScrollTimeoutRef = useRef<any>(null);
 
-  // Scroll direction state for category filters:
-  // When scrolling down past threshold, filters hide.
-  // When scrolling up intentionally, filters reappear smoothly without flickering.
-  const [showFiltersOnScroll, setShowFiltersOnScroll] = useState<boolean>(true);
-  const showFiltersRef = useRef<boolean>(true);
-  const lastScrollYRef = useRef<number>(0);
-  const scrollAccumulatorRef = useRef<number>(0);
-  const lastToggleTimeRef = useRef<number>(0);
+  // Mobile hide-on-scroll filter bar (anti-oscillation, layout-shift safe)
+  const {
+    showFiltersOnScroll,
+    resetFiltersScroll,
+  } = useHideOnScroll({ disabledRef: isGuidesTabRef });
 
   // Mobile Double-Back Exit confirmation (especially for PWA / installed webapp)
   const [showExitToast, setShowExitToast] = useState(false);
@@ -2966,90 +2954,6 @@ export const Home: React.FC = () => {
     };
   }, []);
 
-  useEffect(() => {
-    // Only monitor scroll behavior on mobile screens (width <= 768)
-    if (typeof window === 'undefined') return;
-
-    lastScrollYRef.current = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
-    let ticking = false;
-    
-    const handleScroll = () => {
-      if (isGuidesTabRef.current) return;
-      if (window.innerWidth > 768) {
-        if (!showFiltersRef.current) {
-          showFiltersRef.current = true;
-          setShowFiltersOnScroll(true);
-        }
-        return;
-      }
-
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          const currentScrollY = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
-          const delta = currentScrollY - lastScrollYRef.current;
-          lastScrollYRef.current = currentScrollY;
-
-          // When near the very top of the page (<= 30px), keep filters visible without any flickering
-          if (currentScrollY <= 30) {
-            if (!showFiltersRef.current) {
-              showFiltersRef.current = true;
-              setShowFiltersOnScroll(true);
-              lastToggleTimeRef.current = Date.now();
-            }
-            scrollAccumulatorRef.current = 0;
-            ticking = false;
-            return;
-          }
-
-          // Ignore micro jitter noise (< 3px)
-          if (Math.abs(delta) < 3) {
-            ticking = false;
-            return;
-          }
-
-          // Cool-down check: don't toggle back and forth while transition animation is active (300ms)
-          const now = Date.now();
-          if (now - lastToggleTimeRef.current < 300) {
-            ticking = false;
-            return;
-          }
-
-          // Reset accumulator when changing scroll direction
-          if ((delta > 0 && scrollAccumulatorRef.current < 0) || (delta < 0 && scrollAccumulatorRef.current > 0)) {
-            scrollAccumulatorRef.current = 0;
-          }
-
-          scrollAccumulatorRef.current += delta;
-
-          // HIDE: Only hide if currently visible, scrolled past header (> 70px), and accumulated > 50px downward scroll
-          if (showFiltersRef.current) {
-            if (currentScrollY > 70 && scrollAccumulatorRef.current > 50) {
-              showFiltersRef.current = false;
-              setShowFiltersOnScroll(false);
-              scrollAccumulatorRef.current = 0;
-              lastToggleTimeRef.current = now;
-            }
-          }
-          // SHOW: Only show if currently hidden and accumulated > 50px upward scroll
-          else {
-            if (scrollAccumulatorRef.current < -50) {
-              showFiltersRef.current = true;
-              setShowFiltersOnScroll(true);
-              scrollAccumulatorRef.current = 0;
-              lastToggleTimeRef.current = now;
-            }
-          }
-
-          ticking = false;
-        });
-        ticking = true;
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
   // Mobile swipe tab navigation order:
   // Continuar (0) ↔ Guías (1) ↔ No comenzado (2) ↔ Terminado (3) ↔ Abandonado (4) ↔ Próximos Calendario (5) ↔ Próximos Por confirmar (6)
   const getCurrentHomeStep = (): number => {
@@ -3088,20 +2992,10 @@ export const Home: React.FC = () => {
       el.style.setProperty('--tab-act', i === progressIdx ? '1' : '0');
     });
 
-    if (nextTab === 'guides') {
-      showFiltersRef.current = false;
-      setShowFiltersOnScroll(false);
-    } else {
-      showFiltersRef.current = true;
-      setShowFiltersOnScroll(true);
-    }
-
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'instant' });
-      lastScrollYRef.current = 0;
-      scrollAccumulatorRef.current = 0;
-      lastToggleTimeRef.current = Date.now();
     }
+    resetFiltersScroll(nextTab !== 'guides');
     const newParams = new URLSearchParams(effectiveSearchParams || searchParams);
     if (step === 0) {
       newParams.delete('tab');

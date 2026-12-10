@@ -6,6 +6,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { useEffectiveSearchParams } from '../hooks/useEffectiveSearchParams';
+import { useHideOnScroll } from '../hooks/useHideOnScroll';
 import { apiClient } from '../api/client';
 import { ItemDetailsModal } from '../components/ItemDetailsModal';
 import { MediaPoster } from '../components/MediaPoster';
@@ -1165,7 +1166,6 @@ export const Search: React.FC = () => {
 
   const handleTabClick = (tabValue: any) => {
     setActiveTab(tabValue);
-    showFiltersRef.current = true;
     setShowFiltersOnScroll(true);
     const cleanQuery = query.trim();
     if (cleanQuery && submittedQuery) {
@@ -1478,94 +1478,11 @@ export const Search: React.FC = () => {
   const currentShelfItem = selectedItem ? findInShelfMap(shelfMap, selectedItem.item_type, selectedItem.external_id) : null;
   const isFavorite = Boolean(currentShelfItem?.is_favorite);
 
-  // Scroll direction state for explore category filters (matches Home behavior)
-  const [showFiltersOnScroll, setShowFiltersOnScroll] = useState<boolean>(true);
-  const showFiltersRef = useRef<boolean>(true);
-  const lastScrollYRef = useRef<number>(0);
-  const scrollAccumulatorRef = useRef<number>(0);
-  const lastToggleTimeRef = useRef<number>(0);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    lastScrollYRef.current = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
-    let ticking = false;
-
-    const handleScroll = () => {
-      if (window.innerWidth > 768) {
-        if (!showFiltersRef.current) {
-          showFiltersRef.current = true;
-          setShowFiltersOnScroll(true);
-        }
-        return;
-      }
-
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          const currentScrollY = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
-          const delta = currentScrollY - lastScrollYRef.current;
-          lastScrollYRef.current = currentScrollY;
-
-          // When near the very top of the page (<= 30px), keep filters visible without any flickering
-          if (currentScrollY <= 30) {
-            if (!showFiltersRef.current) {
-              showFiltersRef.current = true;
-              setShowFiltersOnScroll(true);
-              lastToggleTimeRef.current = Date.now();
-            }
-            scrollAccumulatorRef.current = 0;
-            ticking = false;
-            return;
-          }
-
-          // Ignore tiny noise (< 3px)
-          if (Math.abs(delta) < 3) {
-            ticking = false;
-            return;
-          }
-
-          // Cool-down check: don't toggle back and forth while transition animation is active (300ms)
-          const now = Date.now();
-          if (now - lastToggleTimeRef.current < 300) {
-            ticking = false;
-            return;
-          }
-
-          // Reset accumulator when changing scroll direction
-          if ((delta > 0 && scrollAccumulatorRef.current < 0) || (delta < 0 && scrollAccumulatorRef.current > 0)) {
-            scrollAccumulatorRef.current = 0;
-          }
-
-          scrollAccumulatorRef.current += delta;
-
-          // HIDE: Only hide if currently visible, scrolled past header (> 70px), and accumulated > 50px downward scroll
-          if (showFiltersRef.current) {
-            if (currentScrollY > 70 && scrollAccumulatorRef.current > 50) {
-              showFiltersRef.current = false;
-              setShowFiltersOnScroll(false);
-              scrollAccumulatorRef.current = 0;
-              lastToggleTimeRef.current = now;
-            }
-          }
-          // SHOW: Only show if currently hidden and accumulated > 50px upward scroll
-          else {
-            if (scrollAccumulatorRef.current < -50) {
-              showFiltersRef.current = true;
-              setShowFiltersOnScroll(true);
-              scrollAccumulatorRef.current = 0;
-              lastToggleTimeRef.current = now;
-            }
-          }
-
-          ticking = false;
-        });
-        ticking = true;
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  // Mobile hide-on-scroll filter bar (anti-oscillation, layout-shift safe)
+  const {
+    showFiltersOnScroll,
+    setShowFiltersOnScroll,
+  } = useHideOnScroll();
 
   const modalItem = React.useMemo(() => {
     if (!selectedItem) return null;
