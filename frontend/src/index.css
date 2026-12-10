@@ -2029,6 +2029,10 @@ h1, h2, h3, h4, h5, h6 {
     display: none !important;
   }
 
+  body {
+    min-height: 100dvh;
+  }
+
   /* Full-width container and adjusted content flow */
   .app-container {
     flex-direction: column;
@@ -2042,6 +2046,9 @@ h1, h2, h3, h4, h5, h6 {
     width: 100%;
     max-width: 100vw;
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
   }
 
   /* -------------------------------------------------------------------------
@@ -5229,6 +5236,7 @@ h1, h2, h3, h4, h5, h6 {
   display: flex !important;
   width: 100% !important;
   overflow-x: auto !important;
+  overflow-y: hidden !important;
   scroll-snap-type: x mandatory !important;
   -webkit-overflow-scrolling: touch !important;
   scrollbar-width: none !important;
@@ -5237,7 +5245,7 @@ h1, h2, h3, h4, h5, h6 {
   touch-action: pan-x pan-y !important;
   overscroll-behavior-x: contain !important;
   align-items: flex-start !important;
-  flex: 0 0 auto !important;
+  flex: 1 0 auto !important;
   min-height: 0 !important;
   padding-bottom: 0.5rem !important;
 }

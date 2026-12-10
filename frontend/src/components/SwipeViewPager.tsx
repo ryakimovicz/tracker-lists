@@ -35,7 +35,7 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
   const [swipeScrollY, setSwipeScrollY] = useState<number>(0);
   const lastSwipedIndexRef = useRef<number | null>(null);
   const isDraggingRef = useRef(false);
-  const [isDragging, setIsDragging] = useState(false);
+  const [isHorizontalSwiping, setIsHorizontalSwiping] = useState(false);
   const [isScrolling, setIsScrolling] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
   const [targetIndex, setTargetIndex] = useState<number>(currentIndex);
@@ -109,6 +109,7 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
     swipeScrollYRef.current = 0;
     setSwipeScrollY(0);
     isHorizontalSwipeRef.current = false;
+    setIsHorizontalSwiping(false);
 
     // Notify slide change FIRST so parent updates tab state before window.scrollTo
     onSlideChange(newIndex);
@@ -124,6 +125,7 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
       setSwipeScrollY(0);
       isHorizontalSwipeRef.current = false;
     }
+    setIsHorizontalSwiping(false);
   }, []);
 
   // Handle programmatic tab changes (e.g. clicking a tab in the header)
@@ -203,6 +205,7 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
     const isMovingAway = Math.abs(el.scrollLeft - currentIndexRef.current * width) > 4;
     if (isMovingAway && !isHorizontalSwipeRef.current) {
       isHorizontalSwipeRef.current = true;
+      setIsHorizontalSwiping(true);
       const currentScrollY = typeof window !== 'undefined' ? window.scrollY : 0;
       if (currentScrollY > 0) {
         swipeScrollYRef.current = currentScrollY;
@@ -269,8 +272,8 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
     }
 
     isDraggingRef.current = true;
-    setIsDragging(true);
     isHorizontalSwipeRef.current = false;
+    setIsHorizontalSwiping(false);
     touchStartXRef.current = e.touches[0].clientX;
     touchStartYRef.current = e.touches[0].clientY;
 
@@ -288,6 +291,7 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
     const dy = Math.abs(e.touches[0].clientY - touchStartYRef.current);
     if (dx > 6 && dx > dy) {
       isHorizontalSwipeRef.current = true;
+      setIsHorizontalSwiping(true);
       if (typeof document !== 'undefined') {
         document.body.classList.add('is-swipe-dragging');
       }
@@ -301,7 +305,7 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
 
   const handleTouchEnd = () => {
     isDraggingRef.current = false;
-    setIsDragging(false);
+    setIsHorizontalSwiping(false);
     if (typeof document !== 'undefined') {
       document.body.classList.remove('is-swipe-dragging');
     }
@@ -415,7 +419,7 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
         const isCurrent = idx === currentIndex;
         const isTarget = idx === targetIndex;
         const isNear = Math.abs(idx - currentIndex) <= 1 || Math.abs(idx - targetIndex) <= 1;
-        const isActivelyMoving = isDragging || isScrolling || isAnimating || swipeScrollY > 0;
+        const isActivelyMoving = isHorizontalSwiping || isScrolling || isAnimating || swipeScrollY > 0;
         const shouldBeFullHeight = isCurrent || (isActivelyMoving && (isTarget || isNear));
 
         return (

@@ -93,7 +93,9 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
     <div
       className="main-tabs-keeper-container"
       style={{
-        display: isVisible ? 'block' : 'none',
+        display: isVisible ? 'flex' : 'none',
+        flexDirection: 'column',
+        flex: '1 0 auto',
         width: '100%',
         minWidth: 0
       }}
@@ -101,7 +103,9 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
       <div
         id="tab-view-home"
         style={{
-          display: activeTab === 'home' ? 'block' : 'none',
+          display: activeTab === 'home' ? 'flex' : 'none',
+          flexDirection: 'column',
+          flex: '1 0 auto',
           width: '100%'
         }}
       >
@@ -115,7 +119,9 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
       <div
         id="tab-view-social"
         style={{
-          display: activeTab === 'social' ? 'block' : 'none',
+          display: activeTab === 'social' ? 'flex' : 'none',
+          flexDirection: 'column',
+          flex: '1 0 auto',
           width: '100%'
         }}
       >
@@ -129,7 +135,9 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
       <div
         id="tab-view-guides"
         style={{
-          display: activeTab === 'guides' ? 'block' : 'none',
+          display: activeTab === 'guides' ? 'flex' : 'none',
+          flexDirection: 'column',
+          flex: '1 0 auto',
           width: '100%'
         }}
       >
@@ -143,7 +151,9 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
       <div
         id="tab-view-search"
         style={{
-          display: activeTab === 'search' ? 'block' : 'none',
+          display: activeTab === 'search' ? 'flex' : 'none',
+          flexDirection: 'column',
+          flex: '1 0 auto',
           width: '100%'
         }}
       >
@@ -157,7 +167,9 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
       <div
         id="tab-view-profile"
         style={{
-          display: activeTab === 'profile' ? 'block' : 'none',
+          display: activeTab === 'profile' ? 'flex' : 'none',
+          flexDirection: 'column',
+          flex: '1 0 auto',
           width: '100%'
         }}
       >
