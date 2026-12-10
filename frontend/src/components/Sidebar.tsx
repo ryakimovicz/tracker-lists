@@ -137,7 +137,7 @@ export const Sidebar: React.FC = () => {
     <div className="sidebar">
       {/* Title */}
       <div style={{ padding: '0.5rem 0 1.5rem 0', flexShrink: 0 }}>
-        <BrandLogo />
+        <BrandLogo enableEasterEggs={true} />
       </div>
 
 

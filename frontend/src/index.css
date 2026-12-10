@@ -6274,5 +6274,147 @@ h1, h2, h3, h4, h5, h6 {
   flex-wrap: wrap !important;
 }
 
+/* =========================================================================
+   Pathd Brand Logo Easter Eggs
+   ========================================================================= */
+@keyframes easterPatHand {
+  0%   { transform: translate(-50%, -18px) rotate(-14deg) scale(0.8); opacity: 0; }
+  12%  { transform: translate(-50%, -10px) rotate(-10deg) scale(1); opacity: 1; }
+  24%  { transform: translate(-50%, 1px) rotate(6deg) scale(1.04); opacity: 1; }
+  38%  { transform: translate(-50%, -11px) rotate(-10deg) scale(1); opacity: 1; }
+  52%  { transform: translate(-50%, 1px) rotate(6deg) scale(1.04); opacity: 1; }
+  66%  { transform: translate(-50%, -11px) rotate(-10deg) scale(1); opacity: 1; }
+  80%  { transform: translate(-50%, 1px) rotate(6deg) scale(1.04); opacity: 1; }
+  92%  { transform: translate(-50%, -14px) rotate(-12deg) scale(0.95); opacity: 0.9; }
+  100% { transform: translate(-50%, -22px) rotate(-16deg) scale(0.75); opacity: 0; }
+}
+
+@keyframes easterPatSquish {
+  0%, 14%, 38%, 66%, 94%, 100% { transform: scaleX(1) scaleY(1); }
+  24%, 52%, 80% { transform: scaleX(1.07) scaleY(0.84) translateY(2px); }
+}
+
+@keyframes easterHatPop {
+  0%   { transform: translate(-50%, -18px) rotate(-22deg) scale(0.3); opacity: 0; }
+  60%  { transform: translate(-50%, 2px) rotate(-8deg) scale(1.1); opacity: 1; }
+  100% { transform: translate(-50%, 0) rotate(-10deg) scale(1); opacity: 1; }
+}
+
+@keyframes easterHahaBounce {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25%      { transform: translateY(-6px) rotate(-6deg); }
+  50%      { transform: translateY(1px) rotate(5deg); }
+  75%      { transform: translateY(-4px) rotate(-3deg); }
+}
+
+@keyframes easterLaughFloat {
+  0%   { transform: translate(0, 0) scale(0.6) rotate(var(--laugh-rot, -8deg)); opacity: 0; }
+  18%  { opacity: 1; transform: translate(calc(var(--laugh-dx, 0px) * 0.35), -14px) scale(1.05) rotate(var(--laugh-rot, -8deg)); }
+  100% { opacity: 0; transform: translate(var(--laugh-dx, 0px), -54px) scale(0.95) rotate(calc(var(--laugh-rot, -8deg) * 1.4)); }
+}
+
+@keyframes easterComicPop {
+  0%   { transform: scale(0.2) rotate(-14deg); opacity: 0; }
+  55%  { transform: scale(1.12) rotate(4deg); opacity: 1; }
+  75%  { transform: scale(0.96) rotate(-2deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes easterToastSlide {
+  0%   { transform: translate(-50%, -16px) scale(0.95); opacity: 0; }
+  100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+}
+
+@keyframes easterMatrixFade {
+  0%   { opacity: 0; }
+  10%  { opacity: 1; }
+  85%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.easter-pat-hand {
+  animation: easterPatHand 2.2s ease-in-out forwards;
+}
+
+.easter-pat-title {
+  transform-origin: center bottom;
+  animation: easterPatSquish 2.2s ease-in-out forwards;
+}
+
+.easter-hat-svg {
+  animation: easterHatPop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.easter-haha-letter {
+  animation: easterHahaBounce 0.45s ease-in-out infinite;
+}
+
+.easter-laugh-particle {
+  animation: easterLaughFloat 1.6s ease-out forwards;
+}
+
+.easter-comic-bubble {
+  animation: easterComicPop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.easter-floating-toast {
+  animation: easterToastSlide 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.easter-matrix-canvas {
+  animation: easterMatrixFade 4.2s ease-in-out forwards;
+}
+
+/* "Take On Me" (a-h-a) unified pencil-sketch-on-paper mode (works identically in Dark & Light themes) */
+html.easter-take-on-me {
+  --bg-primary: #f4f1ea !important;
+  --bg-secondary: #fbf9f4 !important;
+  --bg-tertiary: #ebe6dc !important;
+  --text-primary: #18181b !important;
+  --text-secondary: #3f3f46 !important;
+  --text-muted: #52525b !important;
+  --border-color: #27272a !important;
+  --border-glow: rgba(24, 24, 27, 0.1) !important;
+  --accent-primary: #18181b !important;
+  --accent-text: #fbf9f4 !important;
+  --card-shadow: 3px 3px 0 rgba(24, 24, 27, 0.22) !important;
+}
+
+html.easter-take-on-me body,
+html.easter-take-on-me .app-container,
+html.easter-take-on-me .sidebar,
+html.easter-take-on-me .mobile-header,
+html.easter-take-on-me .mobile-bottom-nav,
+html.easter-take-on-me .home-sticky-header-wrapper,
+html.easter-take-on-me .home-tabs-container,
+html.easter-take-on-me .profile-sticky-header-wrapper,
+html.easter-take-on-me .explore-sticky-header-wrapper,
+html.easter-take-on-me .social-tabs-container {
+  background: #f4f1ea !important;
+  color: #18181b !important;
+  border-color: #27272a !important;
+}
+
+html.easter-take-on-me .glass-card,
+html.easter-take-on-me .activity-card,
+html.easter-take-on-me .card {
+  background: #fbf9f4 !important;
+  border: 1.5px solid #27272a !important;
+  box-shadow: 3px 3px 0 rgba(24, 24, 27, 0.22) !important;
+  color: #18181b !important;
+}
+
+html.easter-take-on-me img,
+html.easter-take-on-me video {
+  filter: url(#pathd-pencil-sketch) contrast(1.55) brightness(1.1) !important;
+}
+
+html.easter-take-on-me #root,
+html.easter-take-on-me body > div {
+  filter: grayscale(1) contrast(1.06);
+  transition: filter 0.3s ease;
+}
+
+
 
 

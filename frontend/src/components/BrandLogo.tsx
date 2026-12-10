@@ -1,5 +1,15 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Hand } from 'lucide-react';
+import { useTranslation } from '../context/LanguageContext';
+import {
+  ConfettiOverlay,
+  MatrixOverlay,
+  TakeOnMeFilter,
+  EasterToast,
+  ComicAhhBubble,
+  type EasterEggId,
+} from './BrandLogoEasterEggs';
 
 interface LetterConfig {
   char: string;
@@ -15,40 +25,186 @@ const LETTERS: LetterConfig[] = [
   { char: 'd', colorVar: 'var(--color-anime)', glow: 'rgba(255, 136, 51, 0.65)' },
 ];
 
+// Ordered from longest to shortest so 4-letter sequences (e.g. "haha") win over 3-letter suffixes ("aha")
+const EASTER_SEQUENCES: EasterEggId[] = [
+  'haha',
+  'tada',
+  'data',
+  'pat',
+  'dad',
+  'hat',
+  'add',
+  'aha',
+  'php',
+  'app',
+  'ahh',
+];
+
 interface BrandLogoProps {
   fontSize?: string;
   disableLink?: boolean;
+  enableEasterEggs?: boolean;
 }
 
-export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disableLink = false }) => {
+export const BrandLogo: React.FC<BrandLogoProps> = ({
+  fontSize = '2.15rem',
+  disableLink = false,
+  enableEasterEggs = false,
+}) => {
+  const { language } = useTranslation();
+  const location = useLocation();
+  const isEs = language === 'es';
+
   // activeLetter is the letter currently highlighted by wave or hover (-1 when in idle state)
   const [activeLetter, setActiveLetter] = useState<number>(-1);
   const isHoveredRef = useRef(false);
   const lastHoveredIndexRef = useRef<number>(4);
   const timeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const logoWrapRef = useRef<HTMLSpanElement>(null);
+
+  // Sliding window buffer (last 4 letters)
+  const bufferRef = useRef<string>('');
+  const bufferResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const eggTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  // Easter egg active states
+  const [patKey, setPatKey] = useState<number>(0);
+  const [showPat, setShowPat] = useState<boolean>(false);
+  const [showHat, setShowHat] = useState<boolean>(false);
+  const [showAddGhost, setShowAddGhost] = useState<boolean>(false);
+  const [showHaha, setShowHaha] = useState<boolean>(false);
+  const [hahaKey, setHahaKey] = useState<number>(0);
+  const [confettiOrigin, setConfettiOrigin] = useState<{ x: number; y: number } | null>(null);
+  const [showTakeOnMe, setShowTakeOnMe] = useState<boolean>(false);
+  const [showMatrix, setShowMatrix] = useState<boolean>(false);
+  const [toastState, setToastState] = useState<{ variant: 'dad' | 'php' | 'app'; message: string; key: number } | null>(null);
+  const [comicAnchor, setComicAnchor] = useState<{ x: number; y: number; key: number } | null>(null);
 
   const clearAllTimeouts = () => {
     timeoutsRef.current.forEach((t) => clearTimeout(t));
     timeoutsRef.current = [];
   };
 
+  const scheduleEggTimer = useCallback((id: string, fn: () => void, ms: number) => {
+    if (eggTimersRef.current[id]) clearTimeout(eggTimersRef.current[id]);
+    eggTimersRef.current[id] = setTimeout(() => {
+      delete eggTimersRef.current[id];
+      fn();
+    }, ms);
+  }, []);
+
+  const triggerEasterEgg = useCallback((id: EasterEggId) => {
+    const rect = logoWrapRef.current?.getBoundingClientRect();
+    const center = rect
+      ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+      : { x: 100, y: 40 };
+
+    switch (id) {
+      case 'pat':
+        setShowPat(true);
+        setPatKey((k) => k + 1);
+        scheduleEggTimer('pat', () => setShowPat(false), 2250);
+        break;
+      case 'dad':
+        setToastState({ variant: 'dad', message: 'Are you winning son?', key: Date.now() });
+        scheduleEggTimer('toast', () => setToastState(null), 3400);
+        break;
+      case 'hat':
+        setShowHat((prev) => {
+          const next = !prev;
+          if (next) {
+            scheduleEggTimer('hat', () => setShowHat(false), 8000);
+          } else if (eggTimersRef.current['hat']) {
+            clearTimeout(eggTimersRef.current['hat']);
+          }
+          return next;
+        });
+        break;
+      case 'add':
+        // Only add 1 offset duplicate; cannot stack more
+        setShowAddGhost(true);
+        scheduleEggTimer('add', () => setShowAddGhost(false), 7500);
+        break;
+      case 'haha':
+        setShowHaha(true);
+        setHahaKey((k) => k + 1);
+        scheduleEggTimer('haha', () => setShowHaha(false), 2400);
+        break;
+      case 'tada':
+        setConfettiOrigin(center);
+        break;
+      case 'aha':
+        setShowTakeOnMe(true);
+        break;
+      case 'php':
+        setToastState({
+          variant: 'php',
+          message: isEs
+            ? '¡Cuidado! Territorio Python, aléjate con eso.'
+            : 'Caution! Python territory, step back with that.',
+          key: Date.now(),
+        });
+        scheduleEggTimer('toast', () => setToastState(null), 3800);
+        break;
+      case 'app':
+        setToastState({
+          variant: 'app',
+          message: isEs
+            ? '¡Próximamente optimizada en tiendas móviles!'
+            : 'Coming soon to mobile app stores — stay tuned!',
+          key: Date.now(),
+        });
+        scheduleEggTimer('toast', () => setToastState(null), 3800);
+        break;
+      case 'data':
+        setShowMatrix(true);
+        break;
+      case 'ahh':
+        setComicAnchor({ x: rect ? rect.right : center.x, y: rect ? rect.top : center.y, key: Date.now() });
+        scheduleEggTimer('ahh', () => setComicAnchor(null), 2600);
+        break;
+    }
+  }, [isEs, scheduleEggTimer]);
+
+  const recordLetterInput = useCallback((char: string) => {
+    if (!enableEasterEggs) return;
+    const next = (bufferRef.current + char.toLowerCase()).slice(-4);
+    bufferRef.current = next;
+
+    if (bufferResetTimerRef.current) clearTimeout(bufferResetTimerRef.current);
+    bufferResetTimerRef.current = setTimeout(() => {
+      bufferRef.current = '';
+    }, 2200);
+
+    for (const seq of EASTER_SEQUENCES) {
+      if (next.endsWith(seq)) {
+        bufferRef.current = '';
+        if (bufferResetTimerRef.current) {
+          clearTimeout(bufferResetTimerRef.current);
+          bufferResetTimerRef.current = null;
+        }
+        triggerEasterEgg(seq);
+        break;
+      }
+    }
+  }, [enableEasterEggs, triggerEasterEgg]);
+
   // Run the back-and-forth wave animation with a subtle pause on 'P'
   const runWave = () => {
     if (isHoveredRef.current) return;
     clearAllTimeouts();
 
-    // Sequence with extra hold time on 'P' (index 0)
     const waveTimeline: { index: number; delay: number }[] = [
-      { index: 4, delay: 0 },    // 'd' (orange)
-      { index: 3, delay: 110 },  // 'h' (red)
-      { index: 2, delay: 220 },  // 't' (purple)
-      { index: 1, delay: 330 },  // 'a' (blue)
-      { index: 0, delay: 440 },  // 'P' (green) - arrives and holds
-      { index: 1, delay: 740 },  // 'a' (blue) - returns forward after ~300ms hold on 'P'
-      { index: 2, delay: 850 },  // 't' (purple)
-      { index: 3, delay: 960 },  // 'h' (red)
-      { index: 4, delay: 1070 }, // 'd' (orange)
+      { index: 4, delay: 0 },
+      { index: 3, delay: 110 },
+      { index: 2, delay: 220 },
+      { index: 1, delay: 330 },
+      { index: 0, delay: 440 },
+      { index: 1, delay: 740 },
+      { index: 2, delay: 850 },
+      { index: 3, delay: 960 },
+      { index: 4, delay: 1070 },
     ];
 
     waveTimeline.forEach(({ index, delay }) => {
@@ -60,7 +216,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disa
       timeoutsRef.current.push(t);
     });
 
-    // Settle back to idle resting state (d painted orange at normal baseline position)
     const settleTimeout = setTimeout(() => {
       if (!isHoveredRef.current) {
         setActiveLetter(-1);
@@ -69,8 +224,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disa
     timeoutsRef.current.push(settleTimeout);
   };
 
-
-  // Schedule periodic wave every 16 seconds
   const startPeriodicWave = () => {
     if (intervalRef.current) clearInterval(intervalRef.current);
     intervalRef.current = setInterval(() => {
@@ -80,12 +233,13 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disa
     }, 16000);
   };
 
-
   useEffect(() => {
     startPeriodicWave();
     return () => {
       clearAllTimeouts();
       if (intervalRef.current) clearInterval(intervalRef.current);
+      if (bufferResetTimerRef.current) clearTimeout(bufferResetTimerRef.current);
+      Object.values(eggTimersRef.current).forEach((t) => clearTimeout(t));
     };
   }, []);
 
@@ -94,6 +248,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disa
     lastHoveredIndexRef.current = index;
     clearAllTimeouts();
     setActiveLetter(index);
+    recordLetterInput(LETTERS[index].char);
   };
 
   const triggerForwardCascade = (fromIndex: number) => {
@@ -101,10 +256,8 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disa
     lastHoveredIndexRef.current = 4;
     clearAllTimeouts();
 
-    // Immediately highlight the tapped letter
     setActiveLetter(fromIndex);
 
-    // If 'd' was tapped directly, hold briefly and settle
     if (fromIndex >= 4) {
       const settleTimeout = setTimeout(() => {
         if (!isHoveredRef.current) {
@@ -116,7 +269,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disa
       return;
     }
 
-    // Smooth cascade from tapped index forward to 'd' (index 4)
     const forwardSteps: number[] = [];
     for (let i = fromIndex + 1; i <= 4; i++) {
       forwardSteps.push(i);
@@ -133,7 +285,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disa
       timeoutsRef.current.push(t);
     });
 
-    // Return to resting position once cascade completes
     const settleTimeout = setTimeout(() => {
       if (!isHoveredRef.current) {
         setActiveLetter(-1);
@@ -155,7 +306,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disa
       return;
     }
 
-    // Smooth cascade from last hovered index forward to 'd' (index 4)
     const forwardSteps: number[] = [];
     for (let i = fromIndex + 1; i <= 4; i++) {
       forwardSteps.push(i);
@@ -171,7 +321,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disa
       timeoutsRef.current.push(t);
     });
 
-    // Return to resting position once cascade completes
     const settleTimeout = setTimeout(() => {
       if (!isHoveredRef.current) {
         setActiveLetter(-1);
@@ -190,25 +339,35 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disa
   };
 
   const handleClickLetter = (e: React.MouseEvent, idx: number) => {
+    const ch = LETTERS[idx].char.toLowerCase();
     if (disableLink) {
       e.preventDefault();
       e.stopPropagation();
       triggerForwardCascade(idx);
+      recordLetterInput(ch);
+      return;
+    }
+
+    // On desktop, allow clicking a letter to repeat it (e.g. a-d-d, a-p-p, a-h-h) without navigating away
+    if (enableEasterEggs && (bufferRef.current.endsWith(ch) || location.pathname === '/')) {
+      e.preventDefault();
+      e.stopPropagation();
+      recordLetterInput(ch);
     }
   };
 
-  const lettersContent = LETTERS.map((letter, idx) => {
-    // Is actively being animated or hovered right now
-    const isDynamicActive = activeLetter === idx;
-    // In idle state (activeLetter === -1), 'd' is always painted orange
-    const isIdleD = activeLetter === -1 && idx === 4;
+  const laughWords = isEs ? ['JA!', 'JAJA', 'JEJE', 'JAJA!', 'JIJI'] : ['HA!', 'HAHA', 'HEHE', 'HAHA!', 'LOL'];
 
+  const lettersContent = LETTERS.map((letter, idx) => {
+    const isDynamicActive = activeLetter === idx;
+    const isIdleD = activeLetter === -1 && idx === 4;
     const isColored = isDynamicActive || isIdleD;
-    const isLifted = isDynamicActive; // Only lifted while animating or hovered
+    const isLifted = isDynamicActive;
 
     return (
       <span
         key={letter.char}
+        className={showHaha ? 'easter-haha-letter' : undefined}
         onMouseEnter={() => {
           if (!disableLink) {
             handleMouseEnterLetter(idx);
@@ -221,6 +380,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disa
           color: isColored ? letter.colorVar : 'var(--text-primary)',
           textShadow: isDynamicActive ? `0 0 16px ${letter.glow}` : 'none',
           transform: isLifted ? 'translateY(-2.5px)' : 'translateY(0)',
+          animationDelay: showHaha ? `${idx * 65}ms` : undefined,
           transition: 'color 0.18s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), text-shadow 0.18s cubic-bezier(0.4, 0, 0.2, 1)',
         }}
       >
@@ -243,28 +403,28 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disa
     background: 'none',
     border: 'none',
     padding: 0,
-    cursor: 'pointer'
+    cursor: 'pointer',
+    position: 'relative',
+    zIndex: 2,
   };
 
-  if (disableLink) {
-    return (
-      <button
-        type="button"
-        className="brand-logo-text"
-        title="Pathd"
-        aria-label="Pathd"
-        onClick={handleClickLogo}
-        style={commonStyle}
-      >
-        {lettersContent}
-      </button>
-    );
-  }
-
-  return (
+  const logoElement = disableLink ? (
+    <button
+      type="button"
+      className={`brand-logo-text ${showPat ? 'easter-pat-title' : ''}`}
+      key={showPat ? `pat-${patKey}` : 'logo-btn'}
+      title="Pathd"
+      aria-label="Pathd"
+      onClick={handleClickLogo}
+      style={commonStyle}
+    >
+      {lettersContent}
+    </button>
+  ) : (
     <Link
       to="/"
-      className="brand-logo-text"
+      className={`brand-logo-text ${showPat ? 'easter-pat-title' : ''}`}
+      key={showPat ? `pat-${patKey}` : 'logo-link'}
       title="Pathd"
       onMouseLeave={handleMouseLeaveLogo}
       style={commonStyle}
@@ -272,5 +432,147 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ fontSize = '2.15rem', disa
       {lettersContent}
     </Link>
   );
-};
 
+  return (
+    <span
+      ref={logoWrapRef}
+      style={{
+        position: 'relative',
+        display: 'inline-flex',
+        alignItems: 'center',
+        overflow: 'visible',
+      }}
+    >
+      {/* a-d-d: Single offset non-interactive duplicate behind the main logo */}
+      {showAddGhost && (
+        <span
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            left: '6px',
+            top: '5px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            fontSize,
+            fontWeight: 800,
+            letterSpacing: '-0.5px',
+            lineHeight: 1,
+            opacity: 0.38,
+            pointerEvents: 'none',
+            userSelect: 'none',
+            zIndex: 1,
+            color: 'var(--text-primary)',
+          }}
+        >
+          <span>Path</span>
+          <span style={{ color: 'var(--color-anime)' }}>d</span>
+        </span>
+      )}
+
+      {/* h-a-t: Classic top hat sitting on top of the logo */}
+      {showHat && (
+        <svg
+          className="easter-hat-svg"
+          width="34"
+          height="26"
+          viewBox="0 0 44 34"
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            top: '-20px',
+            left: '32%',
+            pointerEvents: 'none',
+            zIndex: 5,
+            filter: 'drop-shadow(0 3px 5px rgba(0,0,0,0.45))',
+          }}
+        >
+          <ellipse cx="22" cy="28" rx="20" ry="4.5" fill="#1e293b" stroke="#f59e0b" strokeWidth="1.2" />
+          <path d="M11 26 L13 6 C13 4 31 4 31 6 L33 26 Z" fill="#0f172a" stroke="#334155" strokeWidth="1.2" />
+          <rect x="12" y="21" width="20" height="4.2" rx="1.5" fill="#f59e0b" />
+        </svg>
+      )}
+
+      {/* p-a-t: Cute patting hand SVG above the title */}
+      {showPat && (
+        <span
+          key={`hand-${patKey}`}
+          className="easter-pat-hand"
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            top: '-22px',
+            left: '50%',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'var(--accent-primary, #f59e0b)',
+            pointerEvents: 'none',
+            zIndex: 6,
+            filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.45))',
+          }}
+        >
+          <Hand size={22} strokeWidth={2.2} style={{ transform: 'rotate(140deg)' }} />
+        </span>
+      )}
+
+      {/* h-a-h-a: Floating laugh text particles */}
+      {showHaha && (
+        <span
+          key={`haha-${hahaKey}`}
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            zIndex: 6,
+            overflow: 'visible',
+          }}
+        >
+          {laughWords.map((word, idx) => {
+            const dx = (idx - 2) * 20;
+            const rot = (idx % 2 === 0 ? -1 : 1) * (8 + idx * 3);
+            return (
+              <span
+                key={idx}
+                className="easter-laugh-particle"
+                style={{
+                  position: 'absolute',
+                  left: `${12 + idx * 18}%`,
+                  top: '-4px',
+                  fontSize: '0.78rem',
+                  fontWeight: 900,
+                  color: LETTERS[idx % LETTERS.length].colorVar,
+                  textShadow: '0 2px 6px rgba(0,0,0,0.45)',
+                  animationDelay: `${idx * 140}ms`,
+                  ['--laugh-dx' as any]: `${dx}px`,
+                  ['--laugh-rot' as any]: `${rot}deg`,
+                }}
+              >
+                {word}
+              </span>
+            );
+          })}
+        </span>
+      )}
+
+      {logoElement}
+
+      {/* Fullscreen / Portal Easter Eggs */}
+      {confettiOrigin && (
+        <ConfettiOverlay origin={confettiOrigin} onDone={() => setConfettiOrigin(null)} />
+      )}
+      {showMatrix && <MatrixOverlay onDone={() => setShowMatrix(false)} />}
+      {showTakeOnMe && <TakeOnMeFilter onDismiss={() => setShowTakeOnMe(false)} />}
+      {toastState && (
+        <EasterToast key={toastState.key} variant={toastState.variant} message={toastState.message} />
+      )}
+      {comicAnchor && (
+        <ComicAhhBubble
+          key={comicAnchor.key}
+          anchor={{ x: comicAnchor.x, y: comicAnchor.y }}
+          text={isEs ? '¡AHH!' : 'AHH!'}
+        />
+      )}
+    </span>
+  );
+};
