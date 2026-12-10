@@ -1445,30 +1445,71 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const profileTheme = getProfileTheme(effectiveColor, isLight);
 
   
-  const [selectedItem, setSelectedItem] = useState<any>(() => {
-    if (!initialItem) return initialItem;
-    const baseFav = initialItem.is_favorite !== undefined ? initialItem.is_favorite : (isFavorite || undefined);
-    if (initialItem.id) return { ...initialItem, is_favorite: baseFav };
-    try {
-      const cached = getCachedShelfItems();
-      const map = createShelfMap(cached);
-      const matched = findInShelfMap(map, initialItem.item_type, initialItem.external_id || initialItem.id)
-        || (initialItem.cv_id ? findInShelfMap(map, initialItem.item_type, initialItem.cv_id) : undefined)
-        || (initialItem.metron_id ? findInShelfMap(map, initialItem.item_type, initialItem.metron_id) : undefined);
-      if (matched && matched.id) {
-        return {
-          ...initialItem,
-          ...matched,
-          id: matched.id,
-          status: matched.status || initialItem.status,
-          is_favorite: matched.is_favorite !== undefined ? matched.is_favorite : baseFav,
-          tracking_list_id: matched.tracking_list_id ?? initialItem.tracking_list_id,
-          completed_at: matched.completed_at ?? initialItem.completed_at
-        };
-      }
-    } catch (_) {}
-    return { ...initialItem, is_favorite: baseFav };
-  });
+  const resolveItemForCurrentUser = (rawItem: any, fallbackFav?: boolean) => {
+    if (!rawItem) return rawItem;
+    const isForeignItem = Boolean(rawItem.user_id && (!user || Number(rawItem.user_id) !== Number(user.id)));
+
+    let baseItem = rawItem;
+    if (isForeignItem) {
+      // Strip the other user's personal shelf state so the modal never flashes their status/rating/favorite
+      const {
+        id: _fId,
+        user_id: _fUserId,
+        status: _fStatus,
+        is_favorite: _fFav,
+        favorited_at: _fFavAt,
+        favorite_order: _fFavOrder,
+        completed_at: _fCompAt,
+        updated_at: _fUpdAt,
+        pages_read: _fPages,
+        tracking_list_id: _fTrackId,
+        custom_badge: _fBadge,
+        is_hundred_percent: _fHundred,
+        times_completed: _fTimes,
+        times_completed_standard: _fTimesStd,
+        times_completed_hundred: _fTimesHun,
+        last_seen_episode: _fLastEp,
+        last_seen_episode_count: _fLastEpCnt,
+        completed_episodes_count: _fCompEps,
+        rating: _fRating,
+        ...sharedMediaFields
+      } = rawItem;
+      baseItem = sharedMediaFields;
+    }
+
+    const baseFav = !isForeignItem
+      ? (baseItem.is_favorite !== undefined ? baseItem.is_favorite : fallbackFav)
+      : undefined;
+
+    if (!isForeignItem && baseItem.id) {
+      return { ...baseItem, is_favorite: baseFav };
+    }
+
+    if (user) {
+      try {
+        const cached = getCachedShelfItems();
+        const map = createShelfMap(cached);
+        const matched = findInShelfMap(map, baseItem.item_type, baseItem.external_id || baseItem.id)
+          || (baseItem.cv_id ? findInShelfMap(map, baseItem.item_type, baseItem.cv_id) : undefined)
+          || (baseItem.metron_id ? findInShelfMap(map, baseItem.item_type, baseItem.metron_id) : undefined);
+        if (matched && matched.id) {
+          return {
+            ...baseItem,
+            ...matched,
+            id: matched.id,
+            status: matched.status || baseItem.status,
+            is_favorite: matched.is_favorite !== undefined ? matched.is_favorite : baseFav,
+            tracking_list_id: matched.tracking_list_id ?? baseItem.tracking_list_id,
+            completed_at: matched.completed_at ?? baseItem.completed_at
+          };
+        }
+      } catch (_) {}
+    }
+
+    return { ...baseItem, is_favorite: baseFav };
+  };
+
+  const [selectedItem, setSelectedItem] = useState<any>(() => resolveItemForCurrentUser(initialItem, isFavorite || undefined));
 
   useEffect(() => {
     if (isFavorite !== undefined) {
@@ -3363,27 +3404,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     setComicVisibleCount(100);
     
     const initModal = async (incomingItem: any) => {
-      let item = incomingItem;
-      if (item && !item.id) {
-        try {
-          const cached = getCachedShelfItems();
-          const map = createShelfMap(cached);
-          const matched = findInShelfMap(map, item.item_type, item.external_id || item.id)
-            || (item.cv_id ? findInShelfMap(map, item.item_type, item.cv_id) : undefined)
-            || (item.metron_id ? findInShelfMap(map, item.item_type, item.metron_id) : undefined);
-          if (matched && matched.id) {
-            item = {
-              ...item,
-              ...matched,
-              id: matched.id,
-              status: matched.status || item.status,
-              is_favorite: matched.is_favorite ?? item.is_favorite,
-              tracking_list_id: matched.tracking_list_id ?? item.tracking_list_id,
-              completed_at: matched.completed_at ?? item.completed_at
-            };
-          }
-        } catch (_) {}
-      }
+      let item = resolveItemForCurrentUser(incomingItem);
 
       // 1. Render item immediately with whatever data we already have
       const initialMangaMax = item.item_type === 'manga' && item.chapters
@@ -3698,9 +3719,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
         // 3. Asynchronously fetch personal library state and freshest series metadata in parallel
         const isOwnItem = isOwnProfile || !incomingItem.user_id || incomingItem.user_id === user?.id;
-        const effectiveTrackingListId = isOwnItem
-          ? (incomingItem.tracking_list_id || incomingItem.parent_series?.tracking_list_id)
-          : undefined;
+        const effectiveTrackingListId = item.tracking_list_id || (isOwnItem ? incomingItem.parent_series?.tracking_list_id : undefined);
 
         if (user && effectiveTrackingListId) {
           apiClient.get(`/lists/${effectiveTrackingListId}`).then(listRes => {
