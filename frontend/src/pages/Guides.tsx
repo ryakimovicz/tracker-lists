@@ -12,7 +12,7 @@ import { ProModal } from '../components/ProModal';
 import {
   Bookmark,
   BookOpen,
-  Clock,
+  Rocket,
   Lock,
   Pencil,
   Plus,
@@ -849,7 +849,7 @@ export const Guides: React.FC = () => {
           } as React.CSSProperties}
         >
           <span className="explore-subtab-icon">
-            <Clock size={17} />
+            <Rocket size={17} />
           </span>
           <span className="explore-subtab-label">
             {language === 'es' ? 'Nuevas' : 'New'}
@@ -1083,7 +1083,7 @@ export const Guides: React.FC = () => {
                 gap: '0.85rem',
               }}
             >
-              <Clock size={38} style={{ opacity: 0.5, color: 'var(--color-guide, #2DD4BF)' }} />
+              <Rocket size={38} style={{ opacity: 0.5, color: 'var(--color-guide, #2DD4BF)' }} />
               <div style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                 {language === 'es' ? 'Aún no hay guías públicas disponibles.' : 'No public guides available yet.'}
               </div>
