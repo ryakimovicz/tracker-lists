@@ -11,6 +11,7 @@ from app.api.v1.admin import router as admin_router
 from app.api.v1.translate import router as translate_router
 from app.api.v1.payments import router as payments_router
 from app.api.v1.notifications import router as notifications_router
+from app.api.v1.seo import router as seo_router
 
 api_router = APIRouter()
 
@@ -26,4 +27,5 @@ api_router.include_router(additions_router, prefix="/additions", tags=["addition
 api_router.include_router(admin_router, prefix="/admin", tags=["admin"])
 api_router.include_router(translate_router, prefix="/translate", tags=["translate"])
 api_router.include_router(payments_router, prefix="/payments", tags=["payments"])
+api_router.include_router(seo_router, tags=["seo"])
 

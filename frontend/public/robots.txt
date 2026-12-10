@@ -2,8 +2,29 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /settings
+Disallow: /create
+Disallow: /customize
 Disallow: /verify-email
 Disallow: /reset-password
 Disallow: /forgot-password
+Disallow: /suspended
 
+# Explicitly welcome AI search & answer engine crawlers (GEO / AEO)
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+# LLM discovery files: https://pathd.net/llms.txt and https://pathd.net/llms-full.txt
 Sitemap: https://pathd.net/sitemap.xml
+Sitemap: https://pathd.net/api/v1/sitemap.xml

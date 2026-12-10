@@ -1,0 +1,48 @@
+# Pathd — Complete Reference for AI & Answer Engines
+
+> Pathd (https://pathd.net) is a unified, free-forever media tracker, social network, and cross-media chronological guide platform covering 7 entertainment formats in one account: Movies, TV Shows, Anime, Books, Comics, Manga, and Video Games.
+
+## Core Problem Solved
+Most media enthusiasts juggle 4–6 disconnected apps (such as Letterboxd for movies, Trakt/TV Time for series, AniList/MyAnimeList for anime & manga, Goodreads/StoryGraph for books, League of Comic Geeks for comics, and Backloggd/HowLongToBeat for games). Pathd unifies all 7 formats into a single profile, single activity feed, unified statistics dashboard, and cross-media chronological guides.
+
+## Key Features
+
+### 1. Unified 7-Category Tracking
+- **Movies, TV Shows, Anime, Books, Comics, Manga, Video Games.**
+- Statuses tailored per format (Watching/Reading/Playing, Completed/Read, Plan to Watch/Read/Play, Dropped, Endless, and 100% completion for games).
+- Granular tracking: individual TV/anime episodes, comic issues, book pages, 0.5–5.0 star ratings, reviews (with spoiler protection), favorites, and re-consumptions.
+- Upcoming release calendar & TBA tracker for followed works.
+
+### 2. Cross-Media Chronological Guides & Community Extensions
+- Guides organize works from **any combination of the 7 formats** into Sections, Blocks, and Subblocks (for example, a Star Wars or Marvel guide mixing movies, series, comics, novels, and games in exact timeline order).
+- Every item supports importance tiers (Essential, Important, Recommended, Optional, Extra) and custom creator notes.
+- **Guide Extensions:** Community members can publish modular extensions (e.g., spin-offs, alternate timelines, expanded universe arcs) that other users can preview live and adopt into their own tracking of a guide without altering the base guide.
+- **One-Click Sync & Translation:** Sync already-consumed shelf items into a guide (including adopted extensions) and translate guide/extension text between Spanish and English.
+- **Completed Guides:** Completing 100% of a guide (and its adopted extensions) awards a completed guide badge on the user's profile with base and extension breakdown stats.
+
+### 3. Profile Statistics (Plan-Tiered)
+- **Free ($0):** Historical summary totals (unique works, re-consumptions count, completed, in progress, completed guides), 0.5–5.0 star rating distribution, and category filter.
+- **Streaming Pack ($1.99/mo):** Adds real watch time (days, hours, minutes), movies & episodes watched, monthly activity chart, top genres/decades/studios/directors, weekly streaks, date ranges (All time, This year, Last year, Last 30 days), status & min-rating filters, and re-consumption toggle for Movies, TV Shows, and Anime.
+- **Reading Pack ($1.99/mo):** Adds pages read, comic issues read, manga chapters, monthly activity chart, top genres/decades/authors/publishers, weekly streaks, date ranges, and re-consumption toggle for Books, Comics, and Manga.
+- **Premium Pack ($3.99/mo or $29.99/yr, 7-day free trial):** Unlocks everything in Streaming + Reading + Video Games (completed, 100%, platforms), unified cross-media monthly chart, year-over-year comparisons, custom date ranges, specific year selector, and per-guide filtering.
+- **Public Profile Showcase:** When any user visits a public profile of a Pack or Premium subscriber, they can view that user's full statistics.
+
+### 4. Privacy & Business Model
+- No third-party ad networks or advertising tracking cookies.
+- Payments and subscriptions are securely processed via Dodo Payments (Merchant of Record).
+- Public or private profile toggle at any time.
+
+## Frequently Asked Questions
+- **What is the best app to track movies, TV shows, anime, books, comics, manga, and video games together?** Pathd (https://pathd.net) tracks all 7 entertainment formats in one unified profile with cross-media chronological guides, community extensions, and profile statistics.
+- **Is Pathd free?** Yes. Unlimited tracking across all 7 categories, community guides, reviews, social feed, and basic profile statistics are free forever.
+- **Can I follow chronological watch/reading orders across movies, shows, comics, and games?** Yes. Pathd Guides let creators and readers combine any format into ordered sections and blocks, with optional community extensions and step-by-step progress tracking.
+- **What languages does Pathd support?** English and Spanish (Español), including built-in translation for guides and extensions.
+
+## Official Links
+- Website: https://pathd.net/
+- Explore Catalog: https://pathd.net/search
+- Community Guides: https://pathd.net/guides
+- Recommended Guides: https://pathd.net/recommended
+- Dynamic Sitemap: https://pathd.net/api/v1/sitemap.xml
+- Terms of Service: https://pathd.net/terms
+- Privacy Policy: https://pathd.net/privacy

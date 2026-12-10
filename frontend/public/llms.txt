@@ -1,23 +1,25 @@
 # Pathd
 
-> Pathd (https://pathd.net) is a free, all-in-one media tracker and social platform for organizing movies, TV shows, anime, books, comics, manga, and video games in a single profile — featuring cross-media chronological guides created by the community.
+> Pathd (https://pathd.net) is a free, all-in-one media tracker and social platform for organizing movies, TV shows, anime, books, comics, manga, and video games in a single profile — featuring cross-media chronological guides, community guide extensions, and detailed profile statistics.
 
 ## What Makes Pathd Unique
-- **7 Media Categories in One Place:** Track Movies, TV Shows, Anime, Books, Comics, Manga, and Video Games with a unified shelf, ratings, reviews, upcoming release calendar, and progress tracking.
-- **Cross-Media Guides:** Community-created lists organized into sections, blocks, and subblocks that combine multiple formats (e.g., comics, movies, TV shows, books, and games) in chronological or thematic order with step-by-step progress tracking and importance levels (Extra, Optional, Recommended, Important, Essential).
-- **Social & Community:** Follow friends, explore community activity and reviews, comment with reactions and GIFs, and keep your profile public or private.
-- **Free Forever Core:** Unlimited tracking across all 7 categories is completely free. Optional Streaming ($1.99/mo), Reading ($1.99/mo), and Premium ($3.99/mo or $29.99/yr) packs add extra favorite works, category reordering, episode anti-spoiler blur, detailed re-consumption history, profile & guide customization, private/unlisted guides, and unlimited followed guides.
+- **7 Media Categories in One Place:** Track Movies, TV Shows, Anime, Books, Comics, Manga, and Video Games with a unified shelf, 0.5–5.0 star ratings, reviews, upcoming release calendar, and episode/issue/page progress tracking.
+- **Cross-Media Guides & Extensions:** Community-created chronological or thematic guides organized into sections, blocks, and subblocks mixing any media format, with importance levels (Extra, Optional, Recommended, Important, Essential), one-click progress sync, and adoptable **Community Extensions** (with live preview and built-in translation).
+- **Profile Statistics:** Basic historical totals, ratings distribution, and completed guide achievements are free for everyone. Paid packs add real watch time (days/hours), episodes watched, reading volume (pages, comic issues, manga chapters), monthly activity charts, top genres/decades/studios/authors/platforms, weekly streaks, date ranges, re-consumption toggles, and year-over-year cross-media comparisons.
+- **Social & Privacy:** Follow friends, browse community reviews and activity feeds, comment with reactions and GIFs, and switch between public or private profiles anytime.
+- **Free Forever Core:** Unlimited tracking across all 7 categories is free forever. Optional Streaming ($1.99/mo), Reading ($1.99/mo), and Premium ($3.99/mo or $29.99/yr with a 7-day free trial) packs unlock advanced statistics, up to 10 favorites per category, custom category ordering, anti-spoiler episode blur, detailed re-consumption history, profile customization, private/unlisted guides, and unlimited followed guides.
 
 ## Key URLs
 - [Home / Landing](https://pathd.net/): Overview, features, plan comparison, and FAQs.
 - [Explore](https://pathd.net/search): Discover trending and new releases across all 7 categories, plus search works, users, and guides.
 - [Guides](https://pathd.net/guides): Browse popular, new, followed, and personal cross-media guides.
 - [Recommended Guides](https://pathd.net/recommended): Curated preview of popular community guides.
+- [Full LLM Reference](https://pathd.net/llms-full.txt): Extended documentation for AI answer engines and researchers.
 - [Terms & APIs](https://pathd.net/terms): Terms of service and catalog data attributions.
 - [Privacy Policy](https://pathd.net/privacy): Privacy and data handling policy.
 
 ## Catalog & Data Sources
-Pathd connects with open and community media databases including Trakt and Fanart.tv (movies), TVMaze (TV shows and anime), Open Library and Inventaire (books), Metron (comics), AniList (manga), and IGDB/Twitch (video games), complemented by Wikipedia and Wikidata.
+Pathd connects with open and community media databases including Trakt and Fanart.tv (movies), TVMaze (TV shows), AniList (anime and manga), Open Library, Google Books, and Inventaire (books), Metron (comics), and IGDB/Twitch (video games), complemented by Wikipedia and Wikidata.
 
 ## Languages
 Available in Spanish (Español) and English.

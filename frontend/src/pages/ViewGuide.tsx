@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiClient } from '../api/client';
+import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { getUserPlanTier, canCustomizeColor } from '../utils/planPermissions';
 import { getProfileTheme } from '../utils/profileThemes';
 import { getGuideImportanceStyle } from '../utils/guideImportance';
@@ -96,6 +97,54 @@ export const ViewGuide: React.FC = () => {
   const isLight = resolvedTheme === 'light';
 
   const [guide, setGuide] = useState<any | null>(null);
+
+  const guideJsonLd = useMemo(() => {
+    if (!guide || guide.visibility !== 'public') return null;
+    const items = Array.isArray(guide.items) ? guide.items : [];
+    const schema: Record<string, any> = {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name: guide.title,
+      description: guide.description || `${guide.title} — cross-media chronological guide on Pathd.`,
+      url: `https://pathd.net/guide/${guide.id}`,
+      numberOfItems: items.length,
+      itemListOrder: 'https://schema.org/ItemListOrderAscending',
+      itemListElement: items.slice(0, 25).map((it: any, idx: number) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        name: it.title,
+      })),
+    };
+    if (guide.creator_username) {
+      schema.author = {
+        '@type': 'Person',
+        name: guide.creator_username,
+        url: `https://pathd.net/user/${guide.creator_username}`,
+      };
+    }
+    if (guide.average_rating && guide.ratings_count > 0) {
+      schema.aggregateRating = {
+        '@type': 'AggregateRating',
+        ratingValue: Number(guide.average_rating).toFixed(1),
+        ratingCount: guide.ratings_count,
+        bestRating: 5,
+        worstRating: 0.5,
+      };
+    }
+    return schema;
+  }, [guide]);
+
+  useDocumentMeta({
+    title: guide?.title ? `${guide.title} • Pathd Guide` : undefined,
+    description: guide?.description
+      ? String(guide.description).slice(0, 160)
+      : guide?.title
+      ? `${guide.title} — cross-media chronological guide on Pathd.`
+      : undefined,
+    canonical: guide?.id ? `https://pathd.net/guide/${guide.id}` : undefined,
+    ogImage: guide?.banner_url || (Array.isArray(guide?.covers) && guide.covers[0]) || undefined,
+    jsonLd: guideJsonLd,
+  });
   const [isSaved, setIsSaved] = useState(false);
   const [isTogglingSave, setIsTogglingSave] = useState(false);
   const [isMarkingConsumed, setIsMarkingConsumed] = useState(false);

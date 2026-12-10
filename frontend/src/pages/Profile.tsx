@@ -24,6 +24,7 @@ import { getOrderedCategories, getCategoryIcon } from '../utils/categoryOrder';
 import { getMaxFavoritesForCategory, hasPremiumBadge, getVisibleBannerUrl, getVisibleBackgroundUrl } from '../utils/planPermissions';
 import { resolveResponsivePosition } from '../utils/artworkPosition';
 import { useContinuousScroll } from '../hooks/useContinuousScroll';
+import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { SwipeViewPager } from '../components/SwipeViewPager';
 import { ProfileStatsTab } from '../components/ProfileStatsTab';
 
@@ -1038,6 +1039,36 @@ export const Profile: React.FC = () => {
   }, [activeProfileTab, activeGuidesSubTab, hasMusic, musicType]);
 
   const currentProfileStep = getCurrentProfileStep();
+
+  const isPublicUserRoute = Boolean(usernameParam && profile && !(profile as any).is_private);
+  const profileJsonLd = useMemo(() => {
+    if (!isPublicUserRoute || !profile?.username) return null;
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'ProfilePage',
+      mainEntity: {
+        '@type': 'Person',
+        name: profile.username,
+        alternateName: `@${profile.username}`,
+        url: `https://pathd.net/user/${profile.username}`,
+        image: profile.photo_url || undefined,
+      },
+    };
+  }, [isPublicUserRoute, profile?.username, profile?.photo_url]);
+
+  useDocumentMeta({
+    title: isPublicUserRoute && profile?.username ? `${profile.username} • Pathd` : undefined,
+    description:
+      isPublicUserRoute && profile?.username
+        ? `Explore ${profile.username}'s media shelf, guides, favorites, and stats on Pathd.`
+        : undefined,
+    canonical:
+      isPublicUserRoute && profile?.username
+        ? `https://pathd.net/user/${profile.username}`
+        : undefined,
+    ogImage: isPublicUserRoute ? profile?.banner_url || profile?.photo_url || undefined : undefined,
+    jsonLd: profileJsonLd,
+  });
 
   // Gestural tracking refs
   const profileTabsNavRef = useRef<HTMLDivElement>(null);
