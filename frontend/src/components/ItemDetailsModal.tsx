@@ -9342,8 +9342,10 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                 ? seasonEpisodes[s.season_number]
                                 : ((getCachedSeries(`${selectedItem.external_id}_all_episodes`) || []).filter((e: any) => e.season_number === s.season_number));
 
-                              const countUnitLabel = language === 'es' ? 'capítulos' : 'episodes';
                               const totalSeasonEpCount = displayedSeasonEps.length > 0 ? displayedSeasonEps.length : s.episode_count;
+                              const countUnitLabel = totalSeasonEpCount === 1
+                                ? (language === 'es' ? 'episodio' : 'episode')
+                                : (language === 'es' ? 'episodios' : 'episodes');
 
                               return (
                                 <div
@@ -9522,7 +9524,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                   </div>
                                                   <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
                                                     {language === 'es'
-                                                      ? 'Se ha alcanzado temporalmente el cupo de solicitudes de la API de series. No se pudieron cargar los capítulos en este momento.'
+                                                      ? 'Se ha alcanzado temporalmente el cupo de solicitudes de la API de series. No se pudieron cargar los episodios en este momento.'
                                                       : 'The API rate limit has been reached. Episodes could not be loaded at this time.'}
                                                   </p>
                                                   <div style={{ fontSize: '0.8rem', color: '#f59e0b', fontWeight: 500, marginTop: '0.2rem' }}>
@@ -9539,7 +9541,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                            </div>
                                          ) : displayedSeasonEps.length === 0 ? (
                                            <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                             {language === 'es' ? 'No se encontraron capítulos.' : 'No episodes found.'}
+                                             {language === 'es' ? 'No se encontraron episodios.' : 'No episodes found.'}
                                            </div>
                                          ) : (() => {
                                              const nextCandidate = (() => {
@@ -12468,7 +12470,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
                     <div style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
                       {language === 'es'
-                        ? `Opciones para toda la temporada ${seasonActionItem.season_number} (${seasonActionItem.episode_count || 0} capítulos)`
+                        ? `Opciones para toda la temporada ${seasonActionItem.season_number} (${seasonActionItem.episode_count || 0} ${(seasonActionItem.episode_count || 0) === 1 ? 'episodio' : 'episodios'})`
                         : `Options for Season ${seasonActionItem.season_number} (${seasonActionItem.episode_count || 0} episodes)`
                       }
                     </div>
