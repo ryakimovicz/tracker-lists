@@ -1601,6 +1601,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const [seasonEpisodes, setSeasonEpisodes] = useState<{ [seasonNumber: number]: any[] }>({});
   const [globalProgress, setGlobalProgress] = useState<Record<string, boolean>>({});
   const [isLoadingSeasonEpisodes, setIsLoadingSeasonEpisodes] = useState(false);
+  const [isLoadingSeasons, setIsLoadingSeasons] = useState(false);
   const [isLoadingMetadata, setIsLoadingMetadata] = useState(false);
   const [contentRateLimit, setContentRateLimit] = useState<{ category: string; resetAt: number; reason: string } | null>(null);
 
@@ -3840,18 +3841,50 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
         if ((item.item_type === 'series' || item.item_type === 'anime') && !isActualEpisode && item.external_id) {
           const seriesId = item.external_id;
-          const cacheKeyMeta = `${seriesId}_metadata`;
           const cacheKeyAll = `${seriesId}_all_episodes`;
+          const descCacheKeyForSeries = `desc_${item.item_type}_${seriesId}`;
           const cachedMeta = getCachedSeriesMetadata(seriesId);
           const cachedAll = getCachedSeries(cacheKeyAll) || getCachedSeries(`${seriesId}_all_episodes_v2`);
+          const cachedDescForSeries = getCachedSeries(descCacheKeyForSeries);
 
-          const hasValidSeasons = cachedMeta && Array.isArray(cachedMeta.seasons) && (
+          const hasValidSeasons = Boolean(cachedMeta && Array.isArray(cachedMeta.seasons) && (
             cachedMeta.seasons.length > 1 ||
             (cachedMeta.seasons.length === 1 && (!cachedAll || !cachedAll.some((e: any) => (e.season_number || 1) > 1)))
+          ));
+          const hasSeriesDesc = Boolean(
+            (item.description && String(item.description).trim().length > 0) ||
+            (cachedDescForSeries?.description && String(cachedDescForSeries.description).trim().length > 0) ||
+            (cachedMeta?.description && String(cachedMeta.description).trim().length > 0) ||
+            (cachedMeta?.overview && String(cachedMeta.overview).trim().length > 0)
           );
 
-          if (!hasValidSeasons) {
+          let pendingSeriesFetches = 1; // episodes fetch below
+          const markOneSeriesFetchDone = () => {
+            pendingSeriesFetches = Math.max(0, pendingSeriesFetches - 1);
+            if (pendingSeriesFetches === 0) {
+              setIsLoadingSeasons(false);
+            }
+          };
+
+          if (!hasValidSeasons && (!cachedAll || !Array.isArray(cachedAll) || cachedAll.length === 0)) {
+            setIsLoadingSeasons(true);
+          } else {
+            setIsLoadingSeasons(false);
+          }
+
+          if (!hasValidSeasons || !hasSeriesDesc) {
+            pendingSeriesFetches += 1;
+            if (!hasSeriesDesc) {
+              setIsLoadingMetadata(true);
+            }
             apiClient.get(`/search/series/${seriesId}`).then(seriesRes => {
+              const limCat = seriesRes.headers?.['x-category-rate-limited'];
+              const rst = Number(seriesRes.headers?.['x-category-rate-limit-reset'] || 0);
+              const rsn = seriesRes.headers?.['x-category-rate-limit-reason'] || 'temporary_limit';
+              if (limCat && rst > 0) {
+                setContentRateLimit({ category: limCat, resetAt: rst, reason: rsn });
+              }
+
               const seriesData = seriesRes.data || {};
               let rawSeasons = seriesData?.seasons || [];
               if (rawSeasons.length === 0) {
@@ -3868,6 +3901,12 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                 }
               }
 
+              const resolvedDesc = seriesData.description || seriesData.overview || '';
+              const resolvedDate = seriesData.release_date || seriesData.first_air_date || null;
+              if (resolvedDesc || resolvedDate) {
+                setCachedSeries(descCacheKeyForSeries, { description: resolvedDesc, release_date: resolvedDate });
+              }
+
               if (rawSeasons.length > 0) {
                 const sortedSeasons = [...rawSeasons].sort((a: any, b: any) => {
                   if (a.season_number === 0) return 1;
@@ -3875,31 +3914,42 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   return a.season_number - b.season_number;
                 });
                 setCachedSeriesMetadata(seriesId, { ...seriesData, seasons: sortedSeasons });
-                const resolvedDesc = seriesData.description || seriesData.overview;
-                const resolvedDate = seriesData.release_date || seriesData.first_air_date;
                 if (seriesData.title || resolvedDesc || resolvedDate) {
                   setSelectedItem((prev: any) => prev ? {
                     ...prev,
                     ...(seriesData.title ? { title: seriesData.title } : {}),
                     ...(!prev.description && resolvedDesc ? { description: resolvedDesc } : {}),
                     ...(!prev.release_date && resolvedDate ? { release_date: resolvedDate } : {}),
+                    ...(resolvedDesc ? { custom_notes: JSON.stringify({ description: resolvedDesc, release_date: resolvedDate || prev.release_date || null }) } : {}),
                   } : null);
                 }
                 setSeasons(prev => (prev && prev.length > sortedSeasons.length ? prev : sortedSeasons));
+                setIsLoadingSeasons(false);
                 if (!hasManuallyToggledSeasonRef.current) {
                   const targetSeason = calculateDefaultActiveSeason(cachedAll || [], sortedSeasons, globalProgress, episodes, false);
                   setActiveSeason(targetSeason);
                 }
-              } else if (seriesData.description || seriesData.overview || seriesData.release_date || seriesData.first_air_date) {
-                const resolvedDesc = seriesData.description || seriesData.overview;
-                const resolvedDate = seriesData.release_date || seriesData.first_air_date;
+              } else if (resolvedDesc || resolvedDate) {
                 setSelectedItem((prev: any) => prev ? {
                   ...prev,
                   ...(!prev.description && resolvedDesc ? { description: resolvedDesc } : {}),
                   ...(!prev.release_date && resolvedDate ? { release_date: resolvedDate } : {}),
+                  ...(resolvedDesc ? { custom_notes: JSON.stringify({ description: resolvedDesc, release_date: resolvedDate || prev.release_date || null }) } : {}),
                 } : null);
               }
-            }).catch(console.error);
+            }).catch(err => {
+              const hdrs = err.response?.headers || {};
+              const limCat = hdrs['x-category-rate-limited'] || (err.response?.status === 429 ? (item.item_type === 'anime' ? 'anime' : 'series') : null);
+              const rst = Number(hdrs['x-category-rate-limit-reset'] || 0);
+              const rsn = hdrs['x-category-rate-limit-reason'] || (err.response?.status === 429 ? 'daily_limit' : 'temporary_limit');
+              if (limCat && rst > 0) {
+                setContentRateLimit({ category: limCat, resetAt: rst, reason: rsn });
+              }
+              console.error(err);
+            }).finally(() => {
+              setIsLoadingMetadata(false);
+              markOneSeriesFetchDone();
+            });
           } else if (cachedMeta) {
             const resolvedDesc = cachedMeta.description || cachedMeta.overview;
             const resolvedDate = cachedMeta.release_date || cachedMeta.first_air_date;
@@ -3909,8 +3959,10 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                 ...(cachedMeta.title ? { title: cachedMeta.title } : {}),
                 ...(!prev.description && resolvedDesc ? { description: resolvedDesc } : {}),
                 ...(!prev.release_date && resolvedDate ? { release_date: resolvedDate } : {}),
+                ...(resolvedDesc ? { custom_notes: JSON.stringify({ description: resolvedDesc, release_date: resolvedDate || prev.release_date || null }) } : {}),
               } : null);
             }
+            setIsLoadingMetadata(false);
           }
 
           // Background network sync: always fetch latest episodes in background so newly released episodes appear seamlessly
@@ -3926,16 +3978,20 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
               setCachedSeries(cacheKeyAll, res.data);
               setCachedSeries(`${seriesId}_all_episodes_v2`, res.data);
               processAllEps(res.data);
+              setIsLoadingSeasons(false);
             }
           }).catch(err => {
             const hdrs = err.response?.headers || {};
-            const limCat = hdrs['x-category-rate-limited'] || (err.response?.status === 429 ? 'series' : null);
+            const limCat = hdrs['x-category-rate-limited'] || (err.response?.status === 429 ? (item.item_type === 'anime' ? 'anime' : 'series') : null);
             const rst = Number(hdrs['x-category-rate-limit-reset'] || 0);
             const rsn = hdrs['x-category-rate-limit-reason'] || (err.response?.status === 429 ? 'daily_limit' : 'temporary_limit');
             if (limCat && rst > 0) {
               setContentRateLimit({ category: limCat, resetAt: rst, reason: rsn });
             }
-          }).finally(() => setIsLoadingSeasonEpisodes(false));
+          }).finally(() => {
+            setIsLoadingSeasonEpisodes(false);
+            markOneSeriesFetchDone();
+          });
 
         if (!cachedAll || !Array.isArray(cachedAll) || cachedAll.length === 0) {
           setIsLoadingSeasonEpisodes(true);
@@ -4447,6 +4503,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
             };
           });
           setIsLoadingMetadata(false);
+        } else if ((item.item_type === 'series' || item.item_type === 'anime') && item.external_id) {
+          // Handled directly by /search/series/{external_id} above (exact ID lookup instead of fragile title search)
         } else {
           setIsLoadingMetadata(true);
           apiClient.get('/search/', { params: { q: item.title, type: item.item_type === 'anime' ? 'series' : item.item_type } })
@@ -8746,7 +8804,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   )}
 
                   {/* TV Series Season / Comic Volume Accordion Tracking */}
-                  {(selectedItem.item_type === 'series' || selectedItem.item_type === 'anime' || selectedItem.item_type === 'comic') && (seasons.length > 0 || selectedItem.item_type === 'comic') && !isEpisode && (
+                  {(selectedItem.item_type === 'series' || selectedItem.item_type === 'anime' || selectedItem.item_type === 'comic') && !isEpisode && (
                     <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                       <h4 style={{ margin: 0, fontSize: '1.1rem' }}>
                         {selectedItem.item_type === 'comic' 
@@ -9074,6 +9132,120 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                               </div>
                             );
                           })()
+                        ) : seasons.length === 0 ? (
+                          isLoadingSeasons ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                              <div className="skeleton" style={{ height: '46px', width: '100%', borderRadius: '10px' }} />
+                              <div className="skeleton" style={{ height: '46px', width: '100%', borderRadius: '10px' }} />
+                            </div>
+                          ) : contentRateLimit && (contentRateLimit.resetAt * 1000 > Date.now()) ? (
+                            (() => {
+                              const reset = formatContentResetInfo(contentRateLimit.resetAt, language);
+                              return (
+                                <div style={{
+                                  padding: '0.9rem 1rem',
+                                  borderRadius: '10px',
+                                  border: '1px solid rgba(245, 158, 11, 0.4)',
+                                  background: 'rgba(245, 158, 11, 0.08)',
+                                  color: 'var(--text-primary)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '0.35rem',
+                                  fontSize: '0.84rem'
+                                }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 600, color: '#f59e0b' }}>
+                                    <Clock size={15} />
+                                    <span>{language === 'es' ? 'Límite de consultas alcanzado' : 'Rate limit reached'}</span>
+                                  </div>
+                                  <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                                    {language === 'es'
+                                      ? 'No se pudieron cargar las temporadas en este momento por el límite temporal de la API.'
+                                      : 'Seasons could not be loaded right now due to the temporary API rate limit.'}
+                                  </p>
+                                  <div style={{ fontSize: '0.78rem', color: '#f59e0b', fontWeight: 500 }}>
+                                    {language === 'es'
+                                      ? `Disponible nuevamente: ${reset.fullTimeDisplay} (${reset.relativeDisplay})`
+                                      : `Available again: ${reset.fullTimeDisplay} (${reset.relativeDisplay})`}
+                                  </div>
+                                </div>
+                              );
+                            })()
+                          ) : (
+                            <div style={{
+                              padding: '0.9rem 1rem',
+                              borderRadius: '10px',
+                              border: '1px solid var(--border-color)',
+                              background: 'var(--bg-secondary)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '0.75rem',
+                              fontSize: '0.84rem',
+                              color: 'var(--text-secondary)'
+                            }}>
+                              <span>
+                                {language === 'es'
+                                  ? 'No se pudieron cargar las temporadas.'
+                                  : 'Could not load seasons.'}
+                              </span>
+                              {selectedItem.external_id && (
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  style={{ padding: '0.35rem 0.75rem', fontSize: '0.78rem', flexShrink: 0 }}
+                                  onClick={() => {
+                                    const sid = selectedItem.external_id;
+                                    setIsLoadingSeasons(true);
+                                    setContentRateLimit(null);
+                                    Promise.allSettled([
+                                      apiClient.get(`/search/series/${sid}`).then(seriesRes => {
+                                        const seriesData = seriesRes.data || {};
+                                        const rawSeasons = seriesData?.seasons || [];
+                                        if (rawSeasons.length > 0) {
+                                          const sorted = [...rawSeasons].sort((a: any, b: any) => (a.season_number === 0 ? 1 : b.season_number === 0 ? -1 : a.season_number - b.season_number));
+                                          setCachedSeriesMetadata(sid, { ...seriesData, seasons: sorted });
+                                          setSeasons(sorted);
+                                        }
+                                        const resolvedDesc = seriesData.description || seriesData.overview;
+                                        const resolvedDate = seriesData.release_date || seriesData.first_air_date;
+                                        if (resolvedDesc || resolvedDate) {
+                                          setSelectedItem((prev: any) => prev ? {
+                                            ...prev,
+                                            ...(!prev.description && resolvedDesc ? { description: resolvedDesc } : {}),
+                                            ...(!prev.release_date && resolvedDate ? { release_date: resolvedDate } : {}),
+                                            ...(resolvedDesc ? { custom_notes: JSON.stringify({ description: resolvedDesc, release_date: resolvedDate || prev.release_date || null }) } : {}),
+                                          } : null);
+                                        }
+                                      }),
+                                      apiClient.get(`/search/series/${sid}/episodes`).then(epRes => {
+                                        if (Array.isArray(epRes.data) && epRes.data.length > 0) {
+                                          setCachedSeries(`${sid}_all_episodes`, epRes.data);
+                                          setCachedSeries(`${sid}_all_episodes_v2`, epRes.data);
+                                          const grouped: { [k: number]: any[] } = {};
+                                          epRes.data.forEach((ep: any) => {
+                                            const sNum = ep.is_extra || ep.ep_type === 'insignificant_special' ? 0 : (ep.season_number ?? 1);
+                                            if (!grouped[sNum]) grouped[sNum] = [];
+                                            grouped[sNum].push(ep);
+                                          });
+                                          setSeasonEpisodes(prev => ({ ...prev, ...grouped }));
+                                          const derived = Object.keys(grouped)
+                                            .map(k => parseInt(k))
+                                            .filter(k => k > 0)
+                                            .sort((a, b) => a - b)
+                                            .map(sNum => ({ id: sNum, season_number: sNum, episode_count: grouped[sNum].length }));
+                                          if (derived.length > 0) {
+                                            setSeasons(prev => (prev && prev.length > derived.length ? prev : derived));
+                                          }
+                                        }
+                                      })
+                                    ]).finally(() => setIsLoadingSeasons(false));
+                                  }}
+                                >
+                                  {language === 'es' ? 'Reintentar' : 'Retry'}
+                                </button>
+                              )}
+                            </div>
+                          )
                         ) : (
                           (() => {
                             // 1. Calculate air date range for each regular season
