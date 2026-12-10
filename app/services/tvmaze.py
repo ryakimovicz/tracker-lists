@@ -171,38 +171,8 @@ class TVMazeService:
 
     @staticmethod
     def get_localized_title(show_id: int, original_name: str, lang: str = 'es', country_code: str = 'AR', cache_only: bool = False) -> str:
-        if lang != 'es':
-            return original_name
-
-        akas = TVMazeService.get_show_akas(show_id, cache_only=cache_only)
-        if not akas:
-            return original_name
-
-        clean_country = (country_code or 'AR').upper()
-        is_spain_user = (clean_country == 'ES')
-
-        latam_title = None
-        spain_title = None
-        other_es_title = None
-
-        for aka in akas:
-            aka_name = aka.get("name")
-            if not aka_name:
-                continue
-            aka_country = aka.get("country")
-            c_code = (aka_country.get("code") or "").upper() if aka_country else ""
-
-            if c_code == 'ES':
-                spain_title = aka_name
-            elif c_code in LATAM_COUNTRY_CODES:
-                latam_title = aka_name
-
-        # Priority resolution: strictly Spanish regions
-        if is_spain_user:
-            return spain_title or latam_title or original_name
-        else:
-            # Latin America or any other region with Spanish language active
-            return latam_title or spain_title or original_name
+        """Always preserve the original series/anime title for consistency across search, modals, and shelves."""
+        return original_name
 
     @classmethod
     def search_shows(cls, query: str, is_anime: bool = False, lang: str = 'es', country_code: str = 'AR') -> List[SearchResultItem]:
@@ -248,10 +218,8 @@ class TVMazeService:
                 pop_score = float(weight) if weight is not None else None
                 show_id_int = show.get("id")
 
-                # If AKAs are already in memory cache, use them; otherwise use raw_show_name instantly
+                # Always display the original title (TVMaze search still matches AKAs natively)
                 localized_name = raw_show_name
-                if show_id_int and show_id_int in _TVMAZE_AKAS_CACHE:
-                    localized_name = TVMazeService.get_localized_title(show_id_int, raw_show_name, lang, country_code)
 
                 # Extract network or reputable streaming platform as creator
                 net_name = extract_network_or_platform(show)
