@@ -4,6 +4,7 @@ from typing import Dict, List, Optional
 class SearchResultItem(BaseModel):
     external_id: str
     title: str
+    original_title: Optional[str] = None
     image_url: Optional[str] = None
     description: Optional[str] = None
     item_type: str  # 'manga', 'comic', etc.

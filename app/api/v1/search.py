@@ -169,61 +169,69 @@ def rank_search_results(
             return int(title_match.group(1))
         return 0
 
-    def calculate_score(item: SearchResultItem):
-        title_clean = item.title.lower().strip()
+    def score_title_text(raw_title: str) -> float:
+        title_clean = raw_title.lower().strip()
         title_base = re.sub(r'\s*\(\d{4}\)$', '', title_clean).strip()
         norm_title = re.sub(r'\s*\(\d{4}\)', '', title_clean).replace('#', ' ')
         norm_title = " ".join(norm_title.split())
         norm_query = re.sub(r'\s*\(\d{4}\)', '', query_clean).replace('#', ' ')
         norm_query = " ".join(norm_query.split())
-        score = 0.0
+        t_score = 0.0
 
         # Exact match with user's original query
         if title_clean == query_clean or title_base == query_clean or norm_title == norm_query:
-            score += 1500.0
+            t_score += 1500.0
         elif title_clean.startswith(query_clean) or title_base.startswith(query_clean) or norm_title.startswith(norm_query):
-            score += 800.0
+            t_score += 800.0
         elif query_clean in title_clean or norm_query in norm_title:
-            score += 400.0
+            t_score += 400.0
 
         # Query number specificity boost & penalty
         if has_number_in_query:
             title_numbers = re.findall(r'\b\d+\b', norm_title)
             if all(num in title_numbers for num in query_numbers):
-                score += 800.0
+                t_score += 800.0
             else:
-                score -= 600.0
+                t_score -= 600.0
 
         # Exact or prefix match with expanded variations (e.g. "batman" for query "batm")
         for idx, var in enumerate(var_terms):
             var_weight = max(1.0, 4.0 - idx)
             if title_clean == var or title_base == var:
-                score += 1200.0 * var_weight / 4.0
+                t_score += 1200.0 * var_weight / 4.0
             elif title_clean.startswith(var) or title_base.startswith(var):
-                score += 700.0 * var_weight / 4.0
+                t_score += 700.0 * var_weight / 4.0
             elif var in title_clean:
-                score += 350.0 * var_weight / 4.0
+                t_score += 350.0 * var_weight / 4.0
 
         # Word boundary and prefix matches
         title_words = title_clean.split()
         for tw in title_words:
             if tw == query_clean:
-                score += 300.0
+                t_score += 300.0
             elif tw.startswith(query_clean):
-                score += 180.0
+                t_score += 180.0
             for var in var_terms:
                 if tw == var:
-                    score += 200.0
+                    t_score += 200.0
                 elif tw.startswith(var):
-                    score += 120.0
+                    t_score += 120.0
 
         # Overlapping words
         common_words = set(query_words).intersection(set(title_words))
-        score += len(common_words) * 100.0
+        t_score += len(common_words) * 100.0
 
         # Prefer concise/shorter titles on equivalent matches
-        if len(item.title) > 0:
-            score += (1.0 / len(item.title)) * 150.0
+        if len(raw_title) > 0:
+            t_score += (1.0 / len(raw_title)) * 150.0
+
+        return t_score
+
+    def calculate_score(item: SearchResultItem):
+        score = score_title_text(item.title)
+        orig_title = getattr(item, "original_title", None)
+        if orig_title and orig_title != item.title:
+            score = max(score, score_title_text(orig_title))
 
         # Cosmetic DLC penalty
         if getattr(item, "badge", None) == "dlc":

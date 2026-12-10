@@ -260,6 +260,7 @@ class TVMazeService:
                     SearchResultItem(
                         external_id=f"tvm_{show.get('id')}",
                         title=localized_name,
+                        original_title=raw_show_name if raw_show_name != localized_name else None,
                         image_url=image_url,
                         description=show_summary,
                         item_type="anime" if is_anime else "series",
