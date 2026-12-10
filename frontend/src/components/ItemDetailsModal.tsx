@@ -1899,7 +1899,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
 
     const targetIndex = sortedAllEps.findIndex((itemEp: any) => {
-      if (ep.id && (String(itemEp.id) === String(ep.id) || itemEp.external_id === ep.external_id || itemEp.external_id === `tvm-ep-${ep.id}`)) return true;
+      if (ep.id && (String(itemEp.id) === String(ep.id) || (itemEp.external_id && itemEp.external_id === `tvm-ep-${ep.id}`))) return true;
+      if (ep.external_id && itemEp.external_id && itemEp.external_id === ep.external_id) return true;
       if (itemEp.season_number === targetSeason && itemEp.episode_number === targetEpNumber) return true;
       return false;
     });
@@ -1917,14 +1918,13 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     });
 
     (episodes || []).forEach((x: any) => {
-      if (x.is_completed || x.completed_at) {
-        if (x.id) {
-          completedEpIds.add(String(x.id));
-          completedEpIds.add(`tvm-ep-${x.id}`);
-        }
-        if (x.external_id) {
-          completedEpIds.add(x.external_id);
-          const cleanX = x.external_id.replace('tvm-ep-', '');
+      const extKey = x.external_id ? String(x.external_id) : '';
+      const explicitGlobal = extKey && globalProgress[extKey] !== undefined ? Boolean(globalProgress[extKey]) : undefined;
+      const isRowCompleted = explicitGlobal !== undefined ? explicitGlobal : Boolean(x.is_completed);
+      if (isRowCompleted) {
+        if (extKey) {
+          completedEpIds.add(extKey);
+          const cleanX = extKey.replace('tvm-ep-', '');
           completedEpIds.add(cleanX);
           completedEpIds.add(`tvm-ep-${cleanX}`);
         }
@@ -2000,14 +2000,13 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       }
     });
     (episodes || []).forEach((x: any) => {
-      if (x.is_completed || x.completed_at) {
-        if (x.id) {
-          completedEpIds.add(String(x.id));
-          completedEpIds.add(`tvm-ep-${x.id}`);
-        }
-        if (x.external_id) {
-          completedEpIds.add(x.external_id);
-          const cleanX = x.external_id.replace('tvm-ep-', '');
+      const extKey = x.external_id ? String(x.external_id) : '';
+      const explicitGlobal = extKey && globalProgress[extKey] !== undefined ? Boolean(globalProgress[extKey]) : undefined;
+      const isRowCompleted = explicitGlobal !== undefined ? explicitGlobal : Boolean(x.is_completed);
+      if (isRowCompleted) {
+        if (extKey) {
+          completedEpIds.add(extKey);
+          const cleanX = extKey.replace('tvm-ep-', '');
           completedEpIds.add(cleanX);
           completedEpIds.add(`tvm-ep-${cleanX}`);
         }
@@ -2324,16 +2323,62 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     setSelectedItem(optimisticItem);
     onUpdate && onUpdate(optimisticItem);
 
-    // 2. Optimistic UI: Immediately mark all currently known episodes so seasons and episode rows update in 0ms!
+    // Helper: filter episodes strictly according to the chosen scope (seasons_only / seasons_and_specials / extras_only / all)
+    const filterEpsByScope = (epsList: any[]): any[] => {
+      if (!Array.isArray(epsList) || epsList.length === 0) return [];
+      let filtered = [...epsList];
+      if (!isComic) {
+        if (scope === 'seasons_only') {
+          filtered = filtered.filter((ep: any) => (
+            !ep.is_significant_special &&
+            !ep.is_extra &&
+            ep.season_number > 0 &&
+            ep.episode_number != null &&
+            ep.ep_type !== 'significant_special' &&
+            ep.ep_type !== 'insignificant_special'
+          ));
+        } else if (scope === 'seasons_and_specials') {
+          filtered = filtered.filter((ep: any) => (
+            !ep.is_extra &&
+            ep.ep_type !== 'insignificant_special' &&
+            ep.season_number !== 0
+          ));
+        } else if (scope === 'extras_only') {
+          filtered = filtered.filter((ep: any) => (
+            ep.is_extra ||
+            ep.ep_type === 'insignificant_special' ||
+            ep.season_number === 0
+          ));
+        }
+
+        // Filter out unaired episodes when marking as watched: only mark episodes that already aired
+        if (action !== 'remove') {
+          const nowMs = Date.now();
+          filtered = filtered.filter((ep: any) => {
+            if (ep.airstamp) return new Date(ep.airstamp).getTime() <= nowMs;
+            if (ep.airdate || ep.air_date) {
+              const ad = ep.airdate || ep.air_date;
+              const at = ep.airtime || '00:00';
+              return new Date(`${ad}T${at}:00Z`).getTime() <= nowMs;
+            }
+            return true;
+          });
+        }
+      }
+      return filtered;
+    };
+
+    // 2. Optimistic UI: Immediately mark only the episodes matching the chosen scope so seasons and episode rows update in 0ms!
     const cacheKeyAll = `${selectedItem.external_id}_all_episodes`;
     let cachedAll = passedEpisodes || getCachedSeries(cacheKeyAll);
     const existingKnown: any[] = (cachedAll && Array.isArray(cachedAll) && cachedAll.length > 0)
       ? cachedAll
       : (episodes && episodes.length > 0 ? episodes : Object.values(seasonEpisodes).flat());
 
-    if (existingKnown.length > 0) {
+    const optimisticTargetEps = filterEpsByScope(existingKnown);
+    if (optimisticTargetEps.length > 0) {
       const newProg: Record<string, boolean> = {};
-      existingKnown.forEach((ep: any) => {
+      optimisticTargetEps.forEach((ep: any) => {
         if (isComic) {
           const cleanEpId = String(ep.id || ep.external_id || '').replace('cv_issue_', '').replace('cv_', '');
           const idKey = `cv_issue_${cleanEpId}`;
@@ -2372,7 +2417,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
           cachedAll = epRes.data;
           setCachedSeries(cacheKeyAll, cachedAll);
           const extraProg: Record<string, boolean> = {};
-          cachedAll.forEach((ep: any) => {
+          filterEpsByScope(cachedAll).forEach((ep: any) => {
             if (isComic) {
               const cleanEpId = String(ep.id || ep.external_id || '').replace('cv_issue_', '').replace('cv_', '');
               const idKey = `cv_issue_${cleanEpId}`;
@@ -2407,30 +2452,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
 
     // Filter cachedAll according to chosen scope
-    let targetEps: any[] = cachedAll && Array.isArray(cachedAll) ? [...cachedAll] : [];
-    if (!isComic && targetEps.length > 0) {
-      if (scope === 'seasons_only') {
-        targetEps = targetEps.filter((ep: any) => !ep.is_significant_special && !ep.is_extra && ep.season_number > 0 && ep.ep_type !== 'significant_special' && ep.ep_type !== 'insignificant_special');
-      } else if (scope === 'seasons_and_specials') {
-        targetEps = targetEps.filter((ep: any) => !ep.is_extra && ep.ep_type !== 'insignificant_special' && ep.season_number !== 0);
-      } else if (scope === 'extras_only') {
-        targetEps = targetEps.filter((ep: any) => ep.is_extra || ep.ep_type === 'insignificant_special' || ep.season_number === 0);
-      }
-
-      // Filter out unaired episodes when marking as watched: only mark episodes that already aired
-      if (action !== 'remove') {
-        const nowMs = Date.now();
-        targetEps = targetEps.filter((ep: any) => {
-          if (ep.airstamp) return new Date(ep.airstamp).getTime() <= nowMs;
-          if (ep.airdate || ep.air_date) {
-            const ad = ep.airdate || ep.air_date;
-            const at = ep.airtime || '00:00';
-            return new Date(`${ad}T${at}:00Z`).getTime() <= nowMs;
-          }
-          return true;
-        });
-      }
-    }
+    const targetEps: any[] = filterEpsByScope(cachedAll || []);
 
     setBulkProgressLabel(
       targetCompleted
@@ -11752,10 +11774,17 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                               } catch (err) {}
                             }
                             const allEps = cachedAll || [];
-                            const hasSpecials = allEps.some((ep: any) => (ep.is_significant_special || ep.ep_type === 'significant_special') && !ep.is_extra);
-                            const hasExtras = allEps.some((ep: any) => ep.is_extra || ep.ep_type === 'insignificant_special' || ep.season_number === 0);
-                            if (!hasSpecials && !hasExtras) {
-                              await handleToggleAllEpisodes('remove', 'all');
+                            const isEpWatchedNow = (ep: any) => {
+                              if (!ep || !ep.id) return false;
+                              const extId = typeof ep.id === 'string' && ep.id.startsWith('tvm-ep-') ? ep.id : `tvm-ep-${ep.id}`;
+                              if (globalProgress[extId] !== undefined) return !!globalProgress[extId];
+                              const found = (episodes || []).find((x: any) => x.external_id === extId || x.id === ep.id);
+                              return found ? (globalProgress[found.external_id] !== undefined ? !!globalProgress[found.external_id] : !!found.is_completed) : false;
+                            };
+                            const hasWatchedSpecials = allEps.some((ep: any) => (ep.is_significant_special || ep.ep_type === 'significant_special') && !ep.is_extra && isEpWatchedNow(ep));
+                            const hasWatchedExtras = allEps.some((ep: any) => (ep.is_extra || ep.ep_type === 'insignificant_special' || ep.season_number === 0) && isEpWatchedNow(ep));
+                            if (!hasWatchedSpecials && !hasWatchedExtras) {
+                              await handleToggleAllEpisodes('remove', 'seasons_only');
                             } else {
                               setPendingSeriesScopeAction('remove');
                               setShowSeriesScopeModal(true);
@@ -11847,7 +11876,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
                 // Determine which options to show
                 const showSeasonsOption = !isRemove ? true : (watchedSeasonsCount > 0 || hasWatchedRegularDb || selectedItem?.status === 'completed');
-                const showSpecialsOption = !isRemove ? hasSpecials : (hasSpecials && (watchedSpecialsCount > 0 || watchedSeasonsCount > 0 || hasWatchedRegularDb));
+                const showSpecialsOption = !isRemove ? hasSpecials : (hasSpecials && watchedSpecialsCount > 0);
                 const showAllOption = !isRemove ? hasExtras : (hasExtras && watchedExtrasCount > 0);
                 const showExtrasOnlyOption = isRemove && hasExtras && watchedExtrasCount > 0 && watchedSeasonsCount === 0 && watchedSpecialsCount === 0 && !hasWatchedRegularDb;
 
