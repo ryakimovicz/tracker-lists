@@ -84,7 +84,7 @@ export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onClose, isModal }
           </h1>
         </div>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '2rem' }}>
-          {isEs ? 'Última actualización: 2 de diciembre de 2026' : 'Last updated: December 2, 2026'}
+          {isEs ? 'Última actualización: 10 de diciembre de 2026' : 'Last updated: December 10, 2026'}
         </p>
 
         <section style={{ marginBottom: '2rem' }}>
@@ -99,7 +99,7 @@ export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onClose, isModal }
           <ul style={{ color: 'var(--text-secondary)', paddingLeft: '1.5rem' }}>
             <li><strong>{isEs ? 'Datos de Cuenta:' : 'Account Data:'}</strong> {isEs ? 'Tu correo electrónico, nombre de usuario y contraseña hasheada de forma segura.' : 'Your email address, username, and securely hashed password.'}</li>
             <li><strong>{isEs ? 'Autenticación con Google:' : 'Google Sign-In:'}</strong> {isEs ? 'Si inicias sesión con Google, recibimos tu nombre, correo electrónico y foto de perfil pública para autenticarte.' : 'If you sign in using Google, we receive your name, email address, and public profile picture to authenticate you.'}</li>
-            <li><strong>{isEs ? 'Contenido de Usuario:' : 'User Content:'}</strong> {isEs ? 'Listas de seguimiento, guías creadas, notas, progreso de lectura/visionado, reseñas y comentarios.' : 'Tracking lists, created guides, notes, reading/watching progress, reviews, and comments.'}</li>
+            <li><strong>{isEs ? 'Contenido de Usuario:' : 'User Content:'}</strong> {isEs ? 'Listas de seguimiento, guías creadas, extensiones de guías, notas, progreso de lectura/visionado, historial de re-consumo, reseñas y comentarios.' : 'Tracking lists, created guides, guide extensions, notes, reading/watching progress, re-consumption history, reviews, and comments.'}</li>
           </ul>
         </section>
 
@@ -114,6 +114,7 @@ export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onClose, isModal }
           </p>
           <ul style={{ color: 'var(--text-secondary)', paddingLeft: '1.5rem' }}>
             <li>{isEs ? 'Permitirte organizar tu progreso y sincronizar tus listas en todos tus dispositivos.' : 'Allow you to organize your progress and sync your lists across all your devices.'}</li>
+            <li>{isEs ? 'Generar tus estadísticas de perfil (totales, tiempo visto, volumen de lectura, calificaciones, actividad mensual y preferencias de géneros/creadores) exclusivamente a partir de tu propio historial en Pathd. Estas estadísticas son visibles para otros usuarios cuando tu perfil es público y quedan restringidas si activas el perfil privado.' : 'Generate your profile statistics (totals, watch time, reading volume, ratings, monthly activity, and genre/creator preferences) strictly from your own tracking history on Pathd. These statistics are visible to other users when your profile is public and restricted when you enable a private profile.'}</li>
             <li>{isEs ? 'Gestionar la seguridad de tu sesión mediante cookies y tokens encriptados.' : 'Manage your session security via encrypted tokens and cookies.'}</li>
             <li>{isEs ? 'Nunca vendemos, alquilamos ni compartimos tu información personal con anunciantes o terceros.' : 'We never sell, rent, or share your personal information with advertisers or third parties.'}</li>
           </ul>

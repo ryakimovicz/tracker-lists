@@ -84,7 +84,7 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({ onClose, isModal
           </h1>
         </div>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '2rem' }}>
-          {isEs ? 'Última actualización: 2 de diciembre de 2026' : 'Last updated: December 2, 2026'}
+          {isEs ? 'Última actualización: 10 de diciembre de 2026' : 'Last updated: December 10, 2026'}
         </p>
 
         <section style={{ marginBottom: '2rem' }}>
@@ -121,8 +121,8 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({ onClose, isModal
           </h2>
           <p style={{ color: 'var(--text-secondary)' }}>
             {isEs
-              ? 'Pathd ofrece acceso opcional a suscripciones de pago (Pack de Streaming, Pack de Lectura y Pack Premium) que desbloquean funciones avanzadas de personalización y seguimiento:'
-              : 'Pathd offers optional paid subscriptions (Streaming Pack, Reading Pack, and Premium Pack) that unlock advanced customization and tracking features:'}
+              ? 'Pathd ofrece acceso opcional a suscripciones de pago (Pack de Streaming, Pack de Lectura y Pack Premium) que desbloquean funciones avanzadas de personalización, estadísticas y seguimiento:'
+              : 'Pathd offers optional paid subscriptions (Streaming Pack, Reading Pack, and Premium Pack) that unlock advanced customization, statistics, and tracking features:'}
           </p>
           <ul style={{ color: 'var(--text-secondary)', paddingLeft: '1.5rem', marginTop: '0.5rem' }}>
             <li>
@@ -159,8 +159,8 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({ onClose, isModal
           </h2>
           <p style={{ color: 'var(--text-secondary)' }}>
             {isEs
-              ? 'Al crear listas, guías, notas, reseñas, comentarios o aportes dentro de Pathd:'
-              : 'When creating lists, guides, notes, reviews, comments, or contributions within Pathd:'}
+              ? 'Al crear listas, guías, extensiones de guías, notas, reseñas, comentarios o aportes dentro de Pathd:'
+              : 'When creating lists, guides, guide extensions, notes, reviews, comments, or contributions within Pathd:'}
           </p>
           <ul style={{ color: 'var(--text-secondary)', paddingLeft: '1.5rem', marginTop: '0.5rem' }}>
             <li>
