@@ -1863,29 +1863,27 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
 
     // Series / Anime Episodes Logic
-    // Filter only canonical episodes (regular and significant specials, ignore extras/insignificant specials)
-    const canonicalEps = allEps.filter((e: any) => !e.is_extra && e.season_number > 0);
+    // Exclude extras and optional specials when checking consecutive missing regular episodes,
+    // so skipping specials never triggers false "mark previous" prompts when the previous regular episode is already watched.
+    const isOptionalSpecial = (e: any) => Boolean(
+      e.is_extra ||
+      e.ep_type === 'insignificant_special' ||
+      e.is_significant_special ||
+      e.ep_type === 'significant_special' ||
+      e.season_number === 0 ||
+      e.episode_number == null
+    );
+    if (isOptionalSpecial(ep)) {
+      return [];
+    }
+    const canonicalEps = allEps.filter((e: any) => !isOptionalSpecial(e) && e.season_number > 0);
 
     const sortedAllEps = [...canonicalEps].sort((a: any, b: any) => {
       const sA = a.season_number || 1;
       const sB = b.season_number || 1;
       if (sA !== sB) return sA - sB;
-      const hasNumA = a.episode_number != null;
-      const hasNumB = b.episode_number != null;
-      if (hasNumA && hasNumB && a.episode_number !== b.episode_number) {
-        return a.episode_number - b.episode_number;
-      }
-      const rawDateA = a.airstamp || a.air_date;
-      const rawDateB = b.airstamp || b.air_date;
-      if (rawDateA && rawDateB) {
-        const dateA = new Date(rawDateA).getTime();
-        const dateB = new Date(rawDateB).getTime();
-        if (!Number.isNaN(dateA) && !Number.isNaN(dateB) && dateA !== dateB) {
-          return dateA - dateB;
-        }
-      }
-      if (hasNumA !== hasNumB) {
-        return hasNumA ? -1 : 1;
+      if (a.episode_number !== b.episode_number) {
+        return (a.episode_number || 0) - (b.episode_number || 0);
       }
       return (a.id || 0) - (b.id || 0);
     });
@@ -1930,6 +1928,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         }
         if (x.season_number != null && x.episode_number != null) {
           completedEpKeys.add(`s${x.season_number}_e${x.episode_number}`);
+        } else if (x.title) {
+          const mSe = String(x.title).match(/S(\d+)E(\d+)/i);
+          if (mSe) {
+            completedEpKeys.add(`s${parseInt(mSe[1], 10)}_e${parseInt(mSe[2], 10)}`);
+          }
         }
       }
     });
@@ -1949,7 +1952,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     let precedingEps: any[] = [];
     if (targetIndex > 0) {
       precedingEps = sortedAllEps.slice(0, targetIndex);
-    } else {
+    } else if (targetIndex < 0) {
       precedingEps = sortedAllEps.filter((itemEp: any) => {
         const s = itemEp.season_number || 1;
         const e = itemEp.episode_number ?? 0;
@@ -1961,7 +1964,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
     if (precedingEps.length === 0) return [];
 
-    // Find closest previous completed episode
+    // Walk backwards and stop at the first already-marked episode:
+    // only return the contiguous unmarked episodes immediately preceding the target.
     let lastMarkedIndex = -1;
     for (let i = precedingEps.length - 1; i >= 0; i--) {
       if (isEpCompleted(precedingEps[i])) {
@@ -1971,10 +1975,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
 
     const sliceStart = lastMarkedIndex !== -1 ? lastMarkedIndex + 1 : 0;
-    const candidates = precedingEps.slice(sliceStart);
-    const missing = candidates.filter((itemEp: any) => !isEpCompleted(itemEp));
-
-    return missing;
+    return precedingEps.slice(sliceStart);
   };
 
   const getMissingPreviousEpisodesForSeason = (s: any) => {
@@ -1986,15 +1987,76 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
     const targetSeason = s.season_number;
 
-    return allEps.filter((itemEp: any) => {
-      if (itemEp.is_extra || itemEp.season_number === 0) return false;
-      const isBeforeSeason = itemEp.season_number < targetSeason;
-      if (!isBeforeSeason) return false;
-
-      const dbEp = (episodes || []).find(x => x.external_id === `tvm-ep-${itemEp.id}` || x.id === itemEp.id);
-      const isCompleted = !!globalProgress[`tvm-ep-${itemEp.id}`] || !!dbEp?.is_completed;
-      return !isCompleted;
+    const completedEpIds = new Set<string>();
+    const completedEpKeys = new Set<string>();
+    Object.keys(globalProgress).forEach(k => {
+      if (globalProgress[k]) {
+        completedEpIds.add(k);
+        const cleanK = k.replace('tvm-ep-', '');
+        completedEpIds.add(cleanK);
+        completedEpIds.add(`tvm-ep-${cleanK}`);
+      }
     });
+    (episodes || []).forEach((x: any) => {
+      if (x.is_completed || x.completed_at) {
+        if (x.id) {
+          completedEpIds.add(String(x.id));
+          completedEpIds.add(`tvm-ep-${x.id}`);
+        }
+        if (x.external_id) {
+          completedEpIds.add(x.external_id);
+          const cleanX = x.external_id.replace('tvm-ep-', '');
+          completedEpIds.add(cleanX);
+          completedEpIds.add(`tvm-ep-${cleanX}`);
+        }
+        if (x.season_number != null && x.episode_number != null) {
+          completedEpKeys.add(`s${x.season_number}_e${x.episode_number}`);
+        } else if (x.title) {
+          const mSe = String(x.title).match(/S(\d+)E(\d+)/i);
+          if (mSe) {
+            completedEpKeys.add(`s${parseInt(mSe[1], 10)}_e${parseInt(mSe[2], 10)}`);
+          }
+        }
+      }
+    });
+
+    const isEpCompleted = (itemEp: any) => {
+      const epIdStr = String(itemEp.id);
+      const extKey = `tvm-ep-${epIdStr}`;
+      if (completedEpIds.has(extKey) || completedEpIds.has(epIdStr) || (itemEp.external_id && completedEpIds.has(itemEp.external_id))) {
+        return true;
+      }
+      if (itemEp.season_number != null && itemEp.episode_number != null && completedEpKeys.has(`s${itemEp.season_number}_e${itemEp.episode_number}`)) {
+        return true;
+      }
+      return false;
+    };
+
+    const precedingRegularEps = allEps
+      .filter((itemEp: any) => (
+        !itemEp.is_extra &&
+        itemEp.ep_type !== 'insignificant_special' &&
+        !itemEp.is_significant_special &&
+        itemEp.ep_type !== 'significant_special' &&
+        itemEp.season_number > 0 &&
+        itemEp.episode_number != null &&
+        itemEp.season_number < targetSeason
+      ))
+      .sort((a: any, b: any) => (a.season_number - b.season_number) || ((a.episode_number || 0) - (b.episode_number || 0)));
+
+    if (precedingRegularEps.length === 0) return [];
+
+    // Walk backwards from the last regular episode before targetSeason and stop at the first already-marked one
+    let lastMarkedIndex = -1;
+    for (let i = precedingRegularEps.length - 1; i >= 0; i--) {
+      if (isEpCompleted(precedingRegularEps[i])) {
+        lastMarkedIndex = i;
+        break;
+      }
+    }
+
+    const sliceStart = lastMarkedIndex !== -1 ? lastMarkedIndex + 1 : 0;
+    return precedingRegularEps.slice(sliceStart);
   };
 
   const handleSendMediaReport = async () => {
