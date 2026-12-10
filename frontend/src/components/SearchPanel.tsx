@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search as SearchIcon, Plus, X } from 'lucide-react';
+import { Search as SearchIcon, Plus, X, Clock } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { sortFilterTabs, getCategoryIcon, getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
@@ -40,17 +40,66 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   const [manualTitle, setManualTitle] = useState('');
   const [manualDescription, setManualDescription] = useState('');
   const [manualType, setManualType] = useState<'movie' | 'series' | 'anime' | 'book' | 'comic' | 'manga' | 'game' | 'custom'>('custom');
+  const [rateLimitNotice, setRateLimitNotice] = useState<string | null>(null);
+  const [hasSearched, setHasSearched] = useState(false);
+
+  const formatWaitLabel = (resetUnixSec: number) => {
+    const diffSec = Math.max(1, Math.ceil((resetUnixSec * 1000 - Date.now()) / 1000));
+    if (diffSec < 60) {
+      return language === 'es' ? `${diffSec}s` : `${diffSec}s`;
+    }
+    const mins = Math.ceil(diffSec / 60);
+    return language === 'es' ? `${mins} min` : `${mins} min`;
+  };
 
   const runSearch = async (tabValue: string) => {
     if (!searchQuery.trim()) return;
 
     setIsSearching(true);
+    setRateLimitNotice(null);
+    setHasSearched(true);
     try {
       const response = tabValue === 'all'
         ? await apiClient.get('/search/all', { params: { q: searchQuery } })
         : await apiClient.get('/search/', { params: { q: searchQuery, type: tabValue } });
-      setSearchResults(response.data);
+      setSearchResults(response.data || []);
+
+      const headers = response.headers || {};
+      const limCat = headers['x-category-rate-limited'];
+      const limCats = headers['x-categories-rate-limited'];
+      const resetAt = Number(headers['x-category-rate-limit-reset'] || 0);
+      if (limCat) {
+        const waitText = resetAt * 1000 > Date.now()
+          ? (language === 'es' ? ` Intenta nuevamente en ~${formatWaitLabel(resetAt)}.` : ` Try again in ~${formatWaitLabel(resetAt)}.`)
+          : (language === 'es' ? ' Espera unos segundos e intenta de nuevo.' : ' Please wait a few seconds and try again.');
+        setRateLimitNotice(
+          language === 'es'
+            ? `Se alcanzó temporalmente el límite de búsquedas en vivo para ${getCategorySingularLabel(limCat, language)}.${waitText}`
+            : `Live search limit temporarily reached for ${getCategorySingularLabel(limCat, language)}.${waitText}`
+        );
+      } else if (limCats) {
+        const labels = String(limCats)
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean)
+          .map(c => getCategorySingularLabel(c, language))
+          .join(', ');
+        if (labels) {
+          setRateLimitNotice(
+            language === 'es'
+              ? `Límite temporal de búsquedas alcanzado en: ${labels}. Espera unos segundos e intenta de nuevo.`
+              : `Temporary search limit reached for: ${labels}. Please wait a few seconds and try again.`
+          );
+        }
+      }
     } catch (err: any) {
+      if (err?.response?.status === 429) {
+        setRateLimitNotice(
+          t('errRateLimit') || (language === 'es'
+            ? 'Demasiadas búsquedas seguidas. Espera unos segundos e intenta de nuevo.'
+            : 'Too many searches in a row. Please wait a few seconds and try again.')
+        );
+      }
       console.error(err);
     } finally {
       setIsSearching(false);
@@ -277,9 +326,28 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
           </div>
 
           <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingRight: '0.25rem' }}>
-            {searchResults.length === 0 && !isSearching && (
+            {rateLimitNotice && !isSearching && (
+              <div style={{
+                padding: '0.65rem 0.8rem',
+                borderRadius: '8px',
+                background: 'rgba(245, 158, 11, 0.1)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                color: '#f59e0b',
+                fontSize: '0.78rem',
+                lineHeight: 1.4,
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '0.5rem'
+              }}>
+                <Clock size={15} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+                <span>{rateLimitNotice}</span>
+              </div>
+            )}
+            {searchResults.length === 0 && !isSearching && !rateLimitNotice && (
               <p style={{ color: 'var(--text-secondary)', textAlign: 'center', margin: '2rem 0', fontSize: '0.85rem' }}>
-                {language === 'es' ? 'Escribe y busca para ver resultados.' : 'Type and search to display results.'}
+                {hasSearched
+                  ? (language === 'es' ? 'No se encontraron elementos.' : 'No items found.')
+                  : (language === 'es' ? 'Escribe y busca para ver resultados.' : 'Type and search to display results.')}
               </p>
             )}
             {(() => {

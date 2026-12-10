@@ -78,6 +78,7 @@ export const ExtensionEditor: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchCategory, setSearchCategory] = useState('movie');
   const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searchRateLimitNotice, setSearchRateLimitNotice] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [customTitle, setCustomTitle] = useState('');
   const [customItemType, setCustomItemType] = useState<string>('custom');
@@ -241,12 +242,32 @@ export const ExtensionEditor: React.FC = () => {
     if (e) e.preventDefault();
     if (!searchQuery.trim()) return;
     setSearching(true);
+    setSearchRateLimitNotice(null);
     try {
       const res = await apiClient.get('/search/', {
-        params: { q: searchQuery.trim(), item_type: searchCategory },
+        params: { q: searchQuery.trim(), type: searchCategory },
       });
       setSearchResults(Array.isArray(res.data) ? res.data : []);
-    } catch {
+      const headers = res.headers || {};
+      const limCat = headers['x-category-rate-limited'];
+      const resetAt = Number(headers['x-category-rate-limit-reset'] || 0);
+      if (limCat) {
+        const diffSec = resetAt * 1000 > Date.now() ? Math.max(1, Math.ceil((resetAt * 1000 - Date.now()) / 1000)) : 0;
+        const waitStr = diffSec > 0 ? (diffSec < 60 ? `${diffSec}s` : `${Math.ceil(diffSec / 60)} min`) : '';
+        setSearchRateLimitNotice(
+          language === 'es'
+            ? `Se alcanzó temporalmente el límite de búsquedas en vivo.${waitStr ? ` Intenta nuevamente en ~${waitStr}.` : ' Espera unos segundos e intenta de nuevo.'}`
+            : `Live search limit temporarily reached.${waitStr ? ` Try again in ~${waitStr}.` : ' Please wait a few seconds and try again.'}`
+        );
+      }
+    } catch (err: any) {
+      if (err?.response?.status === 429) {
+        setSearchRateLimitNotice(
+          language === 'es'
+            ? 'Demasiadas búsquedas seguidas. Espera unos segundos e intenta de nuevo.'
+            : 'Too many searches in a row. Please wait a few seconds and try again.'
+        );
+      }
       setSearchResults([]);
     } finally {
       setSearching(false);
@@ -1101,6 +1122,25 @@ export const ExtensionEditor: React.FC = () => {
                 {language === 'es' ? 'Buscar' : 'Search'}
               </button>
             </form>
+
+            {searchRateLimitNotice && !searching && (
+              <div style={{
+                padding: '0.6rem 0.75rem',
+                borderRadius: 10,
+                background: 'rgba(245, 158, 11, 0.1)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                color: '#f59e0b',
+                fontSize: '0.8rem',
+                lineHeight: 1.4,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                marginBottom: '0.75rem',
+              }}>
+                <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                <span>{searchRateLimitNotice}</span>
+              </div>
+            )}
 
             {searchResults.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: 300, overflowY: 'auto', marginBottom: '0.85rem' }}>
