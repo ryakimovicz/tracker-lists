@@ -1047,28 +1047,37 @@ export const ExtensionEditor: React.FC = () => {
                 {searchQuery && (
                   <button
                     type="button"
-                    onClick={() => {
+                    onPointerDown={(e) => {
+                      e.preventDefault();
                       setSearchQuery('');
                       setSearchResults([]);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSearchQuery('');
+                        setSearchResults([]);
+                      }
                     }}
                     title={language === 'es' ? 'Limpiar búsqueda' : 'Clear search'}
                     aria-label={language === 'es' ? 'Limpiar búsqueda' : 'Clear search'}
                     style={{
                       position: 'absolute',
-                      right: '0.4rem',
+                      right: '0.3rem',
                       top: 0,
                       bottom: 0,
                       margin: 'auto 0',
                       background: 'transparent',
                       border: 'none',
-                      width: '28px',
-                      height: '28px',
+                      width: '34px',
+                      height: '34px',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       cursor: 'pointer',
                       color: 'var(--text-muted)',
                       padding: 0,
+                      touchAction: 'manipulation',
                     }}
                   >
                     <span

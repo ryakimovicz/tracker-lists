@@ -6135,29 +6135,39 @@ export const Profile: React.FC = () => {
                   {shelfSearchQuery && (
                     <button
                       type="button"
-                      onClick={() => {
+                      onPointerDown={(e) => {
+                        e.preventDefault();
                         setShelfSearchQuery('');
                         setTranslatedShelfQuery('');
                         setCurrentPage(1);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setShelfSearchQuery('');
+                          setTranslatedShelfQuery('');
+                          setCurrentPage(1);
+                        }
                       }}
                       title={language === 'es' ? 'Limpiar búsqueda' : 'Clear search'}
                       aria-label={language === 'es' ? 'Limpiar búsqueda' : 'Clear search'}
                       style={{
                         position: 'absolute',
-                        right: '0.45rem',
+                        right: '0.35rem',
                         top: 0,
                         bottom: 0,
                         margin: 'auto 0',
                         background: 'transparent',
                         border: 'none',
-                        width: '30px',
-                        height: '30px',
+                        width: '34px',
+                        height: '34px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         cursor: 'pointer',
                         color: 'var(--text-muted)',
                         padding: 0,
+                        touchAction: 'manipulation',
                       }}
                     >
                       <span

@@ -264,12 +264,24 @@ export const Login: React.FC = () => {
             <Lock size={16} color="var(--text-muted)" style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)' }} />
             <button
               type="button"
-              onClick={() => setShowPassword(!showPassword)}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                setShowPassword((prev) => !prev);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setShowPassword((prev) => !prev);
+                }
+              }}
               style={{
                 position: 'absolute',
-                right: '0.75rem',
-                top: '50%',
-                transform: 'translateY(-50%)',
+                right: '0.35rem',
+                top: 0,
+                bottom: 0,
+                margin: 'auto 0',
+                width: '36px',
+                height: '36px',
                 background: 'transparent',
                 border: 'none',
                 color: 'var(--text-muted)',
@@ -277,9 +289,11 @@ export const Login: React.FC = () => {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: '0.25rem',
+                padding: 0,
+                touchAction: 'manipulation',
               }}
               title={showPassword ? t('authHidePassword') : t('authShowPassword')}
+              aria-label={showPassword ? t('authHidePassword') : t('authShowPassword')}
             >
               {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
