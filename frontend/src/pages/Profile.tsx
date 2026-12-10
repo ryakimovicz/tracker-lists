@@ -5995,7 +5995,7 @@ export const Profile: React.FC = () => {
             <div ref={shelfControlsWrapperRef} className="profile-shelf-controls-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'flex-start' }}>
               <div ref={shelfCategoryFiltersRef} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', width: '100%' }}>
                 {(() => {
-                  const orderedMedia = getOrderedCategories(profile?.category_order || currentUser?.category_order);
+                  const orderedMedia = getOrderedCategories(isOwnProfile ? (profile?.category_order || currentUser?.category_order) : profile?.category_order);
                   const baseTypes = ['all', ...orderedMedia] as const;
                   const allowedTypes = baseTypes.filter(type => {
                     if (type === 'all') return true;
@@ -6221,7 +6221,7 @@ export const Profile: React.FC = () => {
           {activeProfileTab === 'favorites' && displayedFavorites.length > 0 && (
             <div ref={favoritesCategoryFiltersRef} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', width: '100%' }}>
               {(() => {
-                const orderedMedia = getOrderedCategories(profile?.category_order || currentUser?.category_order);
+                const orderedMedia = getOrderedCategories(isOwnProfile ? (profile?.category_order || currentUser?.category_order) : profile?.category_order);
                 const baseTypes = ['all', ...orderedMedia] as const;
                 const getFavTypeCount = (type: string) => {
                   if (type === 'all') return displayedFavorites.length;
@@ -7547,7 +7547,7 @@ export const Profile: React.FC = () => {
               userId={profile.id}
               language={language}
               isOwnProfile={isOwnProfile}
-              categoryOrder={profile?.category_order || currentUser?.category_order}
+              categoryOrder={isOwnProfile ? (profile?.category_order || currentUser?.category_order) : profile?.category_order}
               onOpenProModal={() => setShowProModal(true)}
             />
           )}
