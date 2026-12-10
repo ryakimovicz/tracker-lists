@@ -4,6 +4,7 @@ import { Home, Users, Compass, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
 import { prefetchRoute } from '../utils/prefetch';
+import { preloadMainTab, type MainTabType } from './MainTabsKeeper';
 import { GuideIcon } from './CreateGuideIcon';
 
 export const MobileBottomNav: React.FC = () => {
@@ -21,33 +22,38 @@ export const MobileBottomNav: React.FC = () => {
   const userIdParam = searchParams.get('user_id');
   const isOtherUserProfile = currentPath === '/profile' && !!userIdParam && String(userIdParam) !== String(user?.id);
 
-  const navItems = [
+  const navItems: { to: string; tab: MainTabType; label: string; icon: any; isActive: boolean }[] = [
     {
       to: '/',
+      tab: 'home',
       label: t('navHome') || 'Inicio',
       icon: Home,
       isActive: currentPath === '/'
     },
     {
       to: '/social',
+      tab: 'social',
       label: t('navSocial') || 'Social',
       icon: Users,
       isActive: currentPath.startsWith('/social')
     },
     {
       to: '/guides',
+      tab: 'guides',
       label: t('navGuides') || 'Guías',
       icon: 'guides',
       isActive: currentPath.startsWith('/guides') || currentPath.startsWith('/create')
     },
     {
       to: '/search',
+      tab: 'search',
       label: t('navExplore') || 'Explorar',
       icon: Compass,
       isActive: currentPath.startsWith('/search')
     },
     {
       to: '/profile',
+      tab: 'profile',
       label: t('navProfile') || 'Perfil',
       icon: User,
       isActive: (currentPath === '/profile' || currentPath.startsWith('/profile')) && !isOtherUserProfile
@@ -64,6 +70,10 @@ export const MobileBottomNav: React.FC = () => {
             key={item.to}
             to={item.to}
             className={`mobile-bottom-nav-item ${activeClass}`}
+            onPointerDown={() => {
+              preloadMainTab(item.tab);
+              prefetchRoute(item.to);
+            }}
             onClick={() => {
               if (item.isActive) {
                 if (item.to === '/search') {

@@ -1,13 +1,43 @@
-import React, { useState, useRef, useLayoutEffect, Suspense } from 'react';
+import React, { useState, useRef, useLayoutEffect, useEffect, Suspense } from 'react';
 import { PathdLoader } from './PathdLoader';
+import { prefetchRoute } from '../utils/prefetch';
 
-const Home = React.lazy(() => import('../pages/Home'));
-const Social = React.lazy(() => import('../pages/Social'));
-const Guides = React.lazy(() => import('../pages/Guides'));
-const Search = React.lazy(() => import('../pages/Search'));
-const Profile = React.lazy(() => import('../pages/Profile'));
+const TAB_LOADERS = {
+  home: () => import('../pages/Home'),
+  social: () => import('../pages/Social'),
+  guides: () => import('../pages/Guides'),
+  search: () => import('../pages/Search'),
+  profile: () => import('../pages/Profile'),
+};
+
+const Home = React.lazy(TAB_LOADERS.home);
+const Social = React.lazy(TAB_LOADERS.social);
+const Guides = React.lazy(TAB_LOADERS.guides);
+const Search = React.lazy(TAB_LOADERS.search);
+const Profile = React.lazy(TAB_LOADERS.profile);
 
 export type MainTabType = 'home' | 'social' | 'guides' | 'search' | 'profile';
+
+const ALL_MAIN_TABS: MainTabType[] = ['home', 'social', 'guides', 'search', 'profile'];
+const TAB_TO_ROUTE: Record<MainTabType, string> = {
+  home: '/',
+  social: '/social',
+  guides: '/guides',
+  search: '/search',
+  profile: '/profile',
+};
+
+const preloadedChunks = new Set<MainTabType>();
+
+export const preloadMainTab = (tab: MainTabType) => {
+  if (!preloadedChunks.has(tab)) {
+    preloadedChunks.add(tab);
+    TAB_LOADERS[tab]().catch(() => {
+      preloadedChunks.delete(tab);
+    });
+  }
+  prefetchRoute(TAB_TO_ROUTE[tab]);
+};
 
 interface MainTabsKeeperProps {
   activeTab: MainTabType | null;
@@ -38,11 +68,52 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
   const wasVisibleRef = useRef<boolean>(isVisible);
 
   // Guarantee that whenever a tab is active and visible, it is marked as visited immediately
-  React.useEffect(() => {
+  useEffect(() => {
     if (isVisible && activeTab) {
       setVisitedTabs(prev => prev[activeTab] ? prev : { ...prev, [activeTab]: true });
     }
   }, [activeTab, isVisible]);
+
+  // Background warm-up: after initial paint, staggered-preload and silently pre-mount
+  // the remaining main tabs so switching between Home, Social, Guides, Explore, and Profile is 0ms instant.
+  useEffect(() => {
+    let cancelled = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+
+    const remainingTabs = ALL_MAIN_TABS.filter(t => t !== activeTab);
+    const startWarmup = () => {
+      remainingTabs.forEach((tab, idx) => {
+        const t = setTimeout(() => {
+          if (cancelled) return;
+          preloadMainTab(tab);
+          TAB_LOADERS[tab]()
+            .then(() => {
+              if (!cancelled) {
+                setVisitedTabs(prev => (prev[tab] ? prev : { ...prev, [tab]: true }));
+              }
+            })
+            .catch(() => {});
+        }, idx * 320);
+        timers.push(t);
+      });
+    };
+
+    const ric = (window as any).requestIdleCallback;
+    let idleId: any = null;
+    if (typeof ric === 'function') {
+      idleId = ric(startWarmup, { timeout: 900 });
+    } else {
+      timers.push(setTimeout(startWarmup, 450));
+    }
+
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+      if (idleId !== null && typeof (window as any).cancelIdleCallback === 'function') {
+        (window as any).cancelIdleCallback(idleId);
+      }
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const currentScrollY = window.scrollY || document.documentElement.scrollTop || 0;
@@ -113,7 +184,7 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
         }}
       >
         {(visitedTabs.home || activeTab === 'home') && (
-          <Suspense fallback={<PathdLoader fullScreen />}>
+          <Suspense fallback={activeTab === 'home' ? <PathdLoader fullScreen /> : null}>
             <Home />
           </Suspense>
         )}
@@ -131,7 +202,7 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
         }}
       >
         {(visitedTabs.social || activeTab === 'social') && (
-          <Suspense fallback={<PathdLoader fullScreen />}>
+          <Suspense fallback={activeTab === 'social' ? <PathdLoader fullScreen /> : null}>
             <Social />
           </Suspense>
         )}
@@ -149,7 +220,7 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
         }}
       >
         {(visitedTabs.guides || activeTab === 'guides') && (
-          <Suspense fallback={<PathdLoader fullScreen />}>
+          <Suspense fallback={activeTab === 'guides' ? <PathdLoader fullScreen /> : null}>
             <Guides />
           </Suspense>
         )}
@@ -167,7 +238,7 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
         }}
       >
         {(visitedTabs.search || activeTab === 'search') && (
-          <Suspense fallback={<PathdLoader fullScreen />}>
+          <Suspense fallback={activeTab === 'search' ? <PathdLoader fullScreen /> : null}>
             <Search />
           </Suspense>
         )}
@@ -185,7 +256,7 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
         }}
       >
         {(visitedTabs.profile || activeTab === 'profile') && (
-          <Suspense fallback={<PathdLoader fullScreen />}>
+          <Suspense fallback={activeTab === 'profile' ? <PathdLoader fullScreen /> : null}>
             <Profile />
           </Suspense>
         )}
