@@ -2912,6 +2912,18 @@ export const Home: React.FC = () => {
       backPressTimeRef.current = 0;
       setShowExitToast(false);
       if (exitToastTimerRef.current) clearTimeout(exitToastTimerRef.current);
+      return;
+    }
+
+    // Re-arm the Home guard whenever returning to '/' from another top-level section (Social, Guides, Explore, Profile)
+    // so pressing Back on Home stays on Home (landing on the '/' entry below the guard, never jumping back to Social/etc.)
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      const st = window.history.state as any;
+      const alreadyGuarded = Boolean(st && (st.pathd_home_guard || st.usr?.pathd_home_guard));
+      if (!alreadyGuarded) {
+        const curLoc = window.location.pathname + window.location.search + window.location.hash;
+        window.history.pushState({ pathd_home_guard: true }, '', curLoc);
+      }
     }
   }, [location.pathname, location.search]);
 
