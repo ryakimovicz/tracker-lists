@@ -5271,7 +5271,7 @@ h1, h2, h3, h4, h5, h6 {
   min-width: 100% !important;
   max-width: 100% !important;
   scroll-snap-align: start !important;
-  scroll-snap-stop: normal !important;
+  scroll-snap-stop: always !important;
   box-sizing: border-box !important;
   display: flex !important;
   flex-direction: column !important;
@@ -5302,6 +5302,10 @@ h1, h2, h3, h4, h5, h6 {
   pointer-events: none !important;
   height: 0 !important;
   overflow: hidden !important;
+}
+
+.swipe-pager-slide.is-outside-window {
+  display: none !important;
 }
 
 .swipe-pager-slide.is-transitioning {

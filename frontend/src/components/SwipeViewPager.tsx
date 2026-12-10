@@ -66,8 +66,6 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
   }, []);
 
   // Synchronous transition detection during render:
-  // When currentIndex changes via a tab click (programmatic jump), immediately configure the direct transition
-  // in the exact same render pass so the CSS keyframes trigger with zero latency and perfect synchronization!
   if (currentIndex !== prevPropIndex) {
     setPrevPropIndex(currentIndex);
     setTargetIndex(currentIndex);
@@ -98,7 +96,14 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
   const currentIndexRef = useRef(currentIndex);
   currentIndexRef.current = currentIndex;
 
-  // Settle slide change once the new slide has actually been reached by finger swipe
+  // Physical 3-slide window: only [currentIndex - 1, currentIndex, currentIndex + 1]
+  // exist in the scrollable flex layout, making it physically impossible to swipe
+  // past more than 1 adjacent tab in a single gesture (zero jitter, 100% native).
+  const windowStart = Math.max(0, currentIndex - 1);
+  const windowStartRef = useRef(windowStart);
+  windowStartRef.current = windowStart;
+  const localCurrentIndex = currentIndex - windowStart;
+
   const settleSlideChange = useCallback((newIndex: number) => {
     if (newIndex === currentIndexRef.current) return;
     if (lastSwipedIndexRef.current === newIndex) return;
@@ -111,7 +116,6 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
     isHorizontalSwipeRef.current = false;
     setIsHorizontalSwiping(false);
 
-    // Notify slide change FIRST so parent updates tab state before window.scrollTo
     onSlideChange(newIndex);
 
     if (hadScroll && typeof window !== 'undefined') {
@@ -128,27 +132,46 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
     setIsHorizontalSwiping(false);
   }, []);
 
+  // Reposition scrollLeft synchronously BEFORE paint whenever the 3-slide window shifts
+  // (e.g. right after settling a finger swipe or finishing a direct tab transition).
+  useLayoutEffect(() => {
+    if (!isMobile || directTransition) return;
+    const el = containerRef.current;
+    if (!el) return;
+    const width = el.clientWidth;
+    if (width <= 0) return;
+
+    const targetLeft = localCurrentIndex * width;
+    if (Math.abs(el.scrollLeft - targetLeft) > 1) {
+      isProgrammaticScrollRef.current = true;
+      el.scrollLeft = targetLeft;
+      el.scrollTo({ left: targetLeft, behavior: 'instant' as any });
+      requestAnimationFrame(() => {
+        isProgrammaticScrollRef.current = false;
+      });
+    }
+  }, [isMobile, currentIndex, localCurrentIndex, directTransition]);
+
   // Handle programmatic tab changes (e.g. clicking a tab in the header)
-  // useLayoutEffect runs BEFORE paint so animation starts in the exact same frame as the tab click!
   useLayoutEffect(() => {
     if (!isMobile || !directTransition) return;
     const el = containerRef.current;
     if (!el) return;
 
-    const { toIndex } = directTransition;
+    const { toIndex, direction } = directTransition;
     if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current);
 
     isProgrammaticScrollRef.current = true;
     const width = el.clientWidth;
     if (width > 0) {
-      // Pre-position container immediately at target slide offset BEFORE painting.
-      // Because incoming slide animates into translateX(0%), when the animation finishes
-      // it is already at its exact natural scroll position — eliminating any end-of-transition flicker!
-      el.scrollLeft = toIndex * width;
-      el.scrollTo({ left: toIndex * width, behavior: 'instant' as any });
+      // Only 2 slides are visible during directTransition:
+      // forward => [from(0), to(1)], so to sits at 1 * width
+      // backward => [to(0), from(1)], so to sits at 0
+      const targetLeft = direction === 'forward' ? width : 0;
+      el.scrollLeft = targetLeft;
+      el.scrollTo({ left: targetLeft, behavior: 'instant' as any });
     }
 
-    // Settle at toIndex after 240ms (matches .home-tabs-sliding-indicator CSS transition)
     const TRANSITION_DURATION = 240;
     transitionTimerRef.current = setTimeout(() => {
       setDirectTransition(null);
@@ -177,8 +200,9 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
 
     const setPosition = () => {
       const width = el.clientWidth;
-      if (width > 0) {
-        el.scrollTo({ left: currentIndexRef.current * width, behavior: 'instant' as any });
+      if (width > 0 && !directTransitionRef.current) {
+        const localIdx = currentIndexRef.current - windowStartRef.current;
+        el.scrollTo({ left: localIdx * width, behavior: 'instant' as any });
         if (onScrollProgress) {
           onScrollProgress(currentIndexRef.current);
         }
@@ -200,9 +224,10 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
 
     if (isProgrammaticScrollRef.current || directTransitionRef.current) return;
 
-    // When the user starts sliding away from the current tab on mobile,
-    // capture the current scroll offset so incoming tabs appear starting from the top
-    const isMovingAway = Math.abs(el.scrollLeft - currentIndexRef.current * width) > 4;
+    const wStart = windowStartRef.current;
+    const localCur = currentIndexRef.current - wStart;
+
+    const isMovingAway = Math.abs(el.scrollLeft - localCur * width) > 4;
     if (isMovingAway && !isHorizontalSwipeRef.current) {
       isHorizontalSwipeRef.current = true;
       setIsHorizontalSwiping(true);
@@ -213,23 +238,21 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
       }
     }
 
-    const currentProgress = el.scrollLeft / width;
+    const globalProgress = wStart + el.scrollLeft / width;
     if (onScrollProgress) {
-      onScrollProgress(currentProgress);
+      onScrollProgress(globalProgress);
     }
 
     setIsScrolling(true);
 
-    const nearest = Math.round(currentProgress);
-    if (nearest >= 0 && nearest < totalSlides) {
-      setTargetIndex(nearest);
-      // Only notify parent when slide has fully settled and user is not actively dragging
-      if (!isDraggingRef.current && Math.abs(el.scrollLeft - nearest * width) <= 5) {
-        if (nearest !== currentIndexRef.current) {
-          settleSlideChange(nearest);
-        } else {
-          cancelSwipeScroll();
-        }
+    const nearest = Math.max(0, Math.min(totalSlides - 1, Math.round(globalProgress)));
+    setTargetIndex(nearest);
+    const nearestLocalLeft = (nearest - wStart) * width;
+    if (!isDraggingRef.current && Math.abs(el.scrollLeft - nearestLocalLeft) <= 5) {
+      if (nearest !== currentIndexRef.current) {
+        settleSlideChange(nearest);
+      } else {
+        cancelSwipeScroll();
       }
     }
 
@@ -243,29 +266,20 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
       const finalWidth = containerRef.current.clientWidth;
       if (finalWidth <= 0) return;
 
-      const finalNearest = Math.round(containerRef.current.scrollLeft / finalWidth);
-      if (finalNearest >= 0 && finalNearest < totalSlides) {
-        setTargetIndex(finalNearest);
-        if (finalNearest !== currentIndexRef.current) {
-          settleSlideChange(finalNearest);
-        } else {
-          cancelSwipeScroll();
-        }
+      const finalGlobal = windowStartRef.current + containerRef.current.scrollLeft / finalWidth;
+      const finalNearest = Math.max(0, Math.min(totalSlides - 1, Math.round(finalGlobal)));
+      setTargetIndex(finalNearest);
+      if (finalNearest !== currentIndexRef.current) {
+        settleSlideChange(finalNearest);
+      } else {
+        cancelSwipeScroll();
       }
     }, 120);
   }, [isMobile, totalSlides, onScrollProgress, settleSlideChange, cancelSwipeScroll]);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    // If a direct transition is currently animating, finish it immediately so the user can interact
     if (directTransitionRef.current) {
       if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current);
-      const target = directTransitionRef.current.toIndex;
-      if (containerRef.current) {
-        const width = containerRef.current.clientWidth;
-        if (width > 0) {
-          containerRef.current.scrollTo({ left: target * width, behavior: 'instant' as any });
-        }
-      }
       setDirectTransition(null);
       setIsAnimating(false);
       isProgrammaticScrollRef.current = false;
@@ -313,15 +327,16 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
       containerRef.current.style.overflowX = 'auto';
       const width = containerRef.current.clientWidth;
       if (width > 0) {
-        const nearest = Math.round(containerRef.current.scrollLeft / width);
-        if (nearest >= 0 && nearest < totalSlides) {
-          setTargetIndex(nearest);
-          if (Math.abs(containerRef.current.scrollLeft - nearest * width) <= 5) {
-            if (nearest !== currentIndexRef.current) {
-              settleSlideChange(nearest);
-            } else {
-              cancelSwipeScroll();
-            }
+        const wStart = windowStartRef.current;
+        const globalProgress = wStart + containerRef.current.scrollLeft / width;
+        const nearest = Math.max(0, Math.min(totalSlides - 1, Math.round(globalProgress)));
+        setTargetIndex(nearest);
+        const nearestLocalLeft = (nearest - wStart) * width;
+        if (Math.abs(containerRef.current.scrollLeft - nearestLocalLeft) <= 5) {
+          if (nearest !== currentIndexRef.current) {
+            settleSlideChange(nearest);
+          } else {
+            cancelSwipeScroll();
           }
         }
       }
@@ -355,25 +370,15 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
 
           if (!isFrom && !isTo) {
             return (
-              <div
-                key={idx}
-                className="swipe-pager-slide is-hidden-slide"
-                style={{
-                  visibility: 'hidden',
-                  opacity: 0,
-                  pointerEvents: 'none',
-                  height: 0,
-                  overflow: 'hidden'
-                }}
-              >
+              <div key={idx} className="swipe-pager-slide is-outside-window">
                 {child}
               </div>
             );
           }
 
           if (isFrom) {
-            const fromStart = (toIndex - fromIndex) * 100;
-            const fromTarget = direction === 'forward' ? fromStart - 100 : fromStart + 100;
+            const fromStart = direction === 'forward' ? 100 : -100;
+            const fromTarget = 0;
 
             return (
               <div
@@ -415,12 +420,21 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
           );
         }
 
-        // Normal continuous mode (swiping or idle)
+        // Normal continuous mode: only [currentIndex - 1, currentIndex, currentIndex + 1]
+        // participate in the horizontal scroll track.
+        const isInWindow = Math.abs(idx - currentIndex) <= 1;
+        if (!isInWindow) {
+          return (
+            <div key={idx} className="swipe-pager-slide is-outside-window">
+              {child}
+            </div>
+          );
+        }
+
         const isCurrent = idx === currentIndex;
         const isTarget = idx === targetIndex;
-        const isNear = Math.abs(idx - currentIndex) <= 1 || Math.abs(idx - targetIndex) <= 1;
         const isActivelyMoving = isHorizontalSwiping || isScrolling || isAnimating || swipeScrollY > 0;
-        const shouldBeFullHeight = isCurrent || (isActivelyMoving && (isTarget || isNear));
+        const shouldBeFullHeight = isCurrent || (isActivelyMoving && (isTarget || isInWindow));
 
         return (
           <div
