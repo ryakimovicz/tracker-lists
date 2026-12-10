@@ -137,19 +137,85 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
   };
 
   const lastDoubleTapTimeRef = useRef(0);
+  const touchGestureRef = useRef<{
+    x: number;
+    y: number;
+    scrollY: number;
+    startTime: number;
+    moved: boolean;
+  } | null>(null);
+  const lastTapMetaRef = useRef<{ x: number; y: number; scrollY: number }>({ x: 0, y: 0, scrollY: 0 });
+
+  const handleCardTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) {
+      touchGestureRef.current = null;
+      lastTapRef.current = 0;
+      return;
+    }
+    const touch = e.touches[0];
+    touchGestureRef.current = {
+      x: touch.clientX,
+      y: touch.clientY,
+      scrollY: typeof window !== 'undefined' ? window.scrollY : 0,
+      startTime: Date.now(),
+      moved: false,
+    };
+  };
+
+  const handleCardTouchMove = (e: React.TouchEvent) => {
+    const gesture = touchGestureRef.current;
+    if (!gesture || gesture.moved) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    if (Math.abs(touch.clientX - gesture.x) > 10 || Math.abs(touch.clientY - gesture.y) > 10) {
+      gesture.moved = true;
+      lastTapRef.current = 0;
+    }
+  };
+
+  const handleCardTouchCancel = () => {
+    touchGestureRef.current = null;
+    lastTapRef.current = 0;
+  };
 
   // Double tap handler for mobile screens on the activity card
   const handleCardTouchEnd = (e: React.TouchEvent) => {
+    const gesture = touchGestureRef.current;
+    touchGestureRef.current = null;
+
     // If the touch originated from an interactive button, skip double tap
     const target = e.target as HTMLElement | null;
     if (target?.closest('button') || target?.closest('a')) {
+      lastTapRef.current = 0;
       return;
     }
 
+    const touch = e.changedTouches[0];
+    const currentScrollY = typeof window !== 'undefined' ? window.scrollY : 0;
     const now = Date.now();
-    const timeSinceLastTap = now - lastTapRef.current;
 
-    if (timeSinceLastTap > 0 && timeSinceLastTap < 320) {
+    // Ignore drags, scrolls, or long presses — only accept crisp stationary taps
+    if (
+      !gesture ||
+      !touch ||
+      gesture.moved ||
+      Math.abs(touch.clientX - gesture.x) > 10 ||
+      Math.abs(touch.clientY - gesture.y) > 10 ||
+      Math.abs(currentScrollY - gesture.scrollY) > 5 ||
+      now - gesture.startTime > 260
+    ) {
+      lastTapRef.current = 0;
+      return;
+    }
+
+    const timeSinceLastTap = now - lastTapRef.current;
+    const lastMeta = lastTapMetaRef.current;
+    const isNearLastTap =
+      Math.abs(touch.clientX - lastMeta.x) <= 45 &&
+      Math.abs(touch.clientY - lastMeta.y) <= 45 &&
+      Math.abs(currentScrollY - lastMeta.scrollY) <= 5;
+
+    if (timeSinceLastTap > 0 && timeSinceLastTap < 300 && isNearLastTap) {
       // Double tap confirmed!
       lastDoubleTapTimeRef.current = now;
       lastTapRef.current = 0;
@@ -173,6 +239,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
       }
     } else {
       lastTapRef.current = now;
+      lastTapMetaRef.current = { x: touch.clientX, y: touch.clientY, scrollY: currentScrollY };
     }
   };
 
@@ -1427,7 +1494,10 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
     return (
       <div
         className="glass-card social-feed-card"
+        onTouchStart={handleCardTouchStart}
+        onTouchMove={handleCardTouchMove}
         onTouchEnd={handleCardTouchEnd}
+        onTouchCancel={handleCardTouchCancel}
         style={{
           padding: '1.25rem',
           borderRadius: '16px',
