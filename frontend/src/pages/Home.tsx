@@ -2821,7 +2821,7 @@ export const Home: React.FC = () => {
     if (tab !== "upcoming") {
       newParams.delete('view');
     }
-    setSearchParams(newParams);
+    setSearchParams(newParams, { replace: true, state: { pathd_home_guard: true } });
   };
   
   const [libraryItems, setLibraryItems] = useState<any[]>(() => {
@@ -2894,50 +2894,92 @@ export const Home: React.FC = () => {
     resetFiltersScroll,
   } = useHideOnScroll({ disabledRef: isGuidesTabRef });
 
-  // Mobile Double-Back Exit confirmation (especially for PWA / installed webapp)
+  // Mobile Double-Back Exit confirmation (only on Continuar tab, never when closing modals/subroutes)
   const [showExitToast, setShowExitToast] = useState(false);
   const exitToastTimerRef = useRef<any>(null);
   const backPressTimeRef = useRef<number>(0);
+  const activeHomeTabRef = useRef<HomeTab>(activeHomeTab);
+  activeHomeTabRef.current = activeHomeTab;
+  const prevPathnameRef = useRef<string>(location.pathname);
+  const prevSearchRef = useRef<string>(location.search);
+  const goToHomeStepRef = useRef<(step: number) => void>(() => {});
 
   useEffect(() => {
-    // Only engage double-back interception on mobile screens
+    prevPathnameRef.current = location.pathname;
+    prevSearchRef.current = location.search;
+    // Whenever we leave Home or open a modal, cancel any pending exit toast
+    if (location.pathname !== '/' || new URLSearchParams(location.search).has('modal')) {
+      backPressTimeRef.current = 0;
+      setShowExitToast(false);
+      if (exitToastTimerRef.current) clearTimeout(exitToastTimerRef.current);
+    }
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    // Only engage mobile back interception on mobile screens
     if (typeof window === 'undefined') return;
     if (window.innerWidth > 768) return;
 
-    // Push dummy state to the history stack so the first back button triggers popstate instead of exiting
-    const currentLoc = window.location.pathname + window.location.search + window.location.hash;
-    window.history.pushState({ pathd_home_guard: true }, '', currentLoc);
+    // Push guard state on Home so pressing Back triggers popstate instead of immediately exiting
+    if (window.location.pathname === '/' && !(window.history.state && (window.history.state as any).pathd_home_guard)) {
+      const currentLoc = window.location.pathname + window.location.search + window.location.hash;
+      window.history.pushState({ pathd_home_guard: true }, '', currentLoc);
+    }
 
     const handlePopState = (e: PopStateEvent) => {
-      // Only intercept back navigation when the user is actually on Home ('/')
+      // Only intercept back navigation when the resulting URL is Home ('/')
       if (window.location.pathname !== '/') {
         return;
       }
 
-      // If an overlay modal route is active, let router handle modal navigation
-      if (
-        window.location.pathname.startsWith('/item/') ||
-        window.location.pathname.startsWith('/post/') ||
-        window.location.pathname.startsWith('/music/')
-      ) {
+      // If we LANDED ON our guard entry (e.state?.pathd_home_guard === true), it means the user
+      // just closed a modal/subroute (e.g. /item/*, /post/*, /music/*, ?modal=...) via X button or Back,
+      // popping that upper entry back down onto the Home guard. Never show the exit toast or switch tabs!
+      if (e.state && ((e.state as any).pathd_home_guard || (e.state as any).usr?.pathd_home_guard)) {
+        backPressTimeRef.current = 0;
+        setShowExitToast(false);
+        if (exitToastTimerRef.current) clearTimeout(exitToastTimerRef.current);
         return;
       }
 
+      // Safety net: if we somehow arrived from a non-Home pathname or closed a ?modal= query without hitting the guard
+      const prevPath = prevPathnameRef.current;
+      const prevHadModalParam = new URLSearchParams(prevSearchRef.current).has('modal');
+      const curHasModalParam = new URLSearchParams(window.location.search).has('modal');
+      if (prevPath !== '/' || (prevHadModalParam && !curHasModalParam)) {
+        backPressTimeRef.current = 0;
+        setShowExitToast(false);
+        if (exitToastTimerRef.current) clearTimeout(exitToastTimerRef.current);
+        prevPathnameRef.current = window.location.pathname;
+        prevSearchRef.current = window.location.search;
+        const curLoc = window.location.pathname + window.location.search + window.location.hash;
+        window.history.pushState({ pathd_home_guard: true }, '', curLoc);
+        return;
+      }
+
+      // If currently on any Home tab other than Continuar ('watching'), go back to Continuar
+      if (activeHomeTabRef.current !== 'watching') {
+        backPressTimeRef.current = 0;
+        setShowExitToast(false);
+        if (exitToastTimerRef.current) clearTimeout(exitToastTimerRef.current);
+        window.history.pushState({ pathd_home_guard: true }, '', '/');
+        goToHomeStepRef.current(0);
+        return;
+      }
+
+      // Already on Continuar ('watching'): require double-back within 2 seconds to exit
       const now = Date.now();
       const elapsed = now - backPressTimeRef.current;
 
-      // If user tapped back within 2 seconds of the prompt, allow exit
       if (backPressTimeRef.current > 0 && elapsed < 2000) {
         if (exitToastTimerRef.current) clearTimeout(exitToastTimerRef.current);
         setShowExitToast(false);
-        // Step back through the history stack to exit the app
         window.history.back();
         return;
       }
 
-      // First back press: re-push guard state, record time and display toast
       backPressTimeRef.current = now;
-      window.history.pushState({ pathd_home_guard: true }, '', currentLoc);
+      window.history.pushState({ pathd_home_guard: true }, '', '/');
       setShowExitToast(true);
 
       if (exitToastTimerRef.current) clearTimeout(exitToastTimerRef.current);
@@ -3019,8 +3061,9 @@ export const Home: React.FC = () => {
       newParams.set('tab', 'upcoming');
       newParams.set('view', 'tba');
     }
-    setSearchParams(newParams);
+    setSearchParams(newParams, { replace: true, state: { pathd_home_guard: true } });
   };
+  goToHomeStepRef.current = goToHomeStep;
 
   const currentHomeStep = getCurrentHomeStep();
 
