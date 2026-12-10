@@ -81,6 +81,28 @@ export const cleanComicIssueName = (rawName?: string, issueNum?: any, volumeTitl
   return name;
 };
 
+// Fast O(1) lookup set of completed episode/issue external_ids hydrated from ItemProgress via /lists/batch-items
+let globalCompletedExtIdSet = new Set<string>();
+
+const isEpCompletedGlobally = (ep: any, isComic: boolean): boolean => {
+  if (!ep || globalCompletedExtIdSet.size === 0) return false;
+  if (isComic) {
+    const cleanId = String(ep.id || ep.external_id || '').replace('cv_issue_', '').replace('metron_issue_', '').replace('metron_', '').replace('cv_', '');
+    return (
+      globalCompletedExtIdSet.has(`cv_issue_${cleanId}`) ||
+      globalCompletedExtIdSet.has(`metron_issue_${cleanId}`) ||
+      globalCompletedExtIdSet.has(cleanId) ||
+      (ep.external_id ? globalCompletedExtIdSet.has(String(ep.external_id)) : false)
+    );
+  }
+  const cleanTvmId = String(ep.id || '').replace('tvm-ep-', '');
+  return (
+    globalCompletedExtIdSet.has(`tvm-ep-${cleanTvmId}`) ||
+    globalCompletedExtIdSet.has(cleanTvmId) ||
+    (ep.external_id ? globalCompletedExtIdSet.has(String(ep.external_id)) : false)
+  );
+};
+
 // --- Helper Components ---
 
 const getSavedMode = (key?: string): 'one-row' | 'two-rows' | 'collapsed' => {
@@ -1111,7 +1133,7 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
       // 1. Prioritize any issue/episode explicitly currently in progress (reading/watching or pages_read > 0 and not complete)
       const inProgressCandidate = sortedValidEps.find((ep: any) => {
         const t = getTracked(ep);
-        if (t && t.is_completed) return false;
+        if ((t && t.is_completed) || isEpCompletedGlobally(ep, isComic)) return false;
         const cached = isComic ? getIssueCachedState(ep) : null;
         if (cached && cached.status === 'read') return false;
         if (cached && (cached.status === 'reading' || (cached.pages_read && cached.pages_read > 0))) {
@@ -1129,7 +1151,7 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
 
       const aired = sortedValidEps.filter((ep: any) => {
         const t = getTracked(ep);
-        if (t && (t.is_completed || t.status === 'reading' || (t.pages_read && t.pages_read > 0))) {
+        if ((t && (t.is_completed || t.status === 'reading' || (t.pages_read && t.pages_read > 0))) || isEpCompletedGlobally(ep, isComic)) {
           return true;
         }
         const cached = isComic ? getIssueCachedState(ep) : null;
@@ -1155,7 +1177,9 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
       if (aired.length > 0) {
         const airedCounts = aired.map((ep: any) => {
           const t = getTracked(ep);
-          return (t?.consumption_count !== undefined) ? t.consumption_count : (t?.is_completed ? 1 : 0);
+          const listCount = (t?.consumption_count !== undefined) ? t.consumption_count : (t?.is_completed ? 1 : 0);
+          if (listCount > 0) return listCount;
+          return isEpCompletedGlobally(ep, isComic) ? 1 : 0;
         });
         const minSeen = Math.min(...airedCounts);
         const maxSeen = Math.max(...airedCounts);
@@ -1308,12 +1332,38 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
       }
     };
 
+    const handleBatchSynced = () => {
+      if (Date.now() < optimisticLockUntilRef.current) return;
+      const freshList = item.tracking_list_id ? getCachedSeries(`list_${item.tracking_list_id}`) : [];
+      const freshEps = getCachedSeries(`${item.external_id}_all_episodes`);
+      if (Array.isArray(freshList)) {
+        setTrackedEpisodes(freshList);
+      }
+      if (Array.isArray(freshEps) && freshEps.length > 0 && Array.isArray(freshList)) {
+        const recomputed = computeNextCandidate(freshList, freshEps);
+        if (recomputed.nextEp) {
+          setNextEp(recomputed.nextEp);
+          setIsCaughtUp(false);
+          setItemMarkedCaughtUp(item.id, false);
+          setCachedSeries(`next_candidate_${item.id}`, { nextEp: recomputed.nextEp, isCaughtUp: false });
+        } else if (recomputed.isCaughtUp) {
+          setIsCaughtUp(true);
+          setNextEp(null);
+          setItemMarkedCaughtUp(item.id, true);
+          setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
+        }
+        setIsInitialLoad(false);
+      }
+    };
+
     window.addEventListener('library-updated', handleUpdate);
     window.addEventListener('progress-updated', handleUpdate);
+    window.addEventListener('home-batch-synced', handleBatchSynced);
 
     return () => {
       window.removeEventListener('library-updated', handleUpdate);
       window.removeEventListener('progress-updated', handleUpdate);
+      window.removeEventListener('home-batch-synced', handleBatchSynced);
       if (justCheckedTimerRef.current) clearTimeout(justCheckedTimerRef.current);
     };
   }, [item.id, item.status, item.tracking_list_id]);
@@ -3283,21 +3333,27 @@ export const Home: React.FC = () => {
         setIsSyncingEpisodes(true);
         (async () => {
           try {
-            // Hydrate ALL active tracking lists in 1 single SQL-batched HTTP request + wait for batch episodes
+            // Hydrate ALL active tracking lists + global ItemProgress in 1 single SQL-batched HTTP request + wait for batch episodes
             const listIdsToFetch = Array.from(new Set(trackingSeries.map((i: any) => Number(i.tracking_list_id)).filter(Boolean)));
             const batchListsPromise = listIdsToFetch.length > 0
               ? apiClient.post('/lists/batch-items', { list_ids: listIdsToFetch })
-                  .then(res => res.data?.lists || {})
-                  .catch(() => ({}))
-              : Promise.resolve({});
+                  .then(res => res.data || { lists: {}, completed_external_ids: [] })
+                  .catch(() => ({ lists: {}, completed_external_ids: [] }))
+              : Promise.resolve({ lists: {}, completed_external_ids: [] });
 
-            const [, batchListsMap] = await Promise.all([batchEpisodesPromise, batchListsPromise]);
+            const [, batchPayload] = await Promise.all([batchEpisodesPromise, batchListsPromise]);
+            const batchListsMap = batchPayload?.lists || {};
+            if (Array.isArray(batchPayload?.completed_external_ids)) {
+              globalCompletedExtIdSet = new Set(batchPayload.completed_external_ids.map((x: any) => String(x)));
+            }
 
             Object.entries(batchListsMap || {}).forEach(([lid, listItems]) => {
               if (Array.isArray(listItems)) {
                 setCachedSeries(`list_${lid}`, listItems);
               }
             });
+            // Notify all mounted NextEpisodeCards to recompute immediately from the fresh server batch cache (0 extra requests)
+            window.dispatchEvent(new Event('home-batch-synced'));
 
             let allCollectedFutureEps: any[] = [];
             for (const item of trackingSeries) {
@@ -3705,7 +3761,9 @@ export const Home: React.FC = () => {
               });
               const airedCounts = airedEps.map(ep => {
                 const t = getEpTracked(ep);
-                return (t?.consumption_count !== undefined) ? t.consumption_count : (t?.is_completed ? 1 : 0);
+                const listCount = (t?.consumption_count !== undefined) ? t.consumption_count : (t?.is_completed ? 1 : 0);
+                if (listCount > 0) return listCount;
+                return isEpCompletedGlobally(ep, isComic) ? 1 : 0;
               });
               const minAired = Math.min(...airedCounts);
               const maxAired = Math.max(...airedCounts);

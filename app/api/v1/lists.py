@@ -621,6 +621,7 @@ def get_batch_tracking_list_items(
     # 2. Fetch user's ItemProgress once
     prog_by_item_id = {}
     prog_by_ext_id = {}
+    completed_ext_ids = []
     progress_rows = db.query(
         ItemProgress.list_item_id,
         ItemProgress.external_id,
@@ -635,6 +636,8 @@ def get_batch_tracking_list_items(
             prog_by_item_id[p_lid] = (bool(p_comp), bool(p_skip), p_dt)
         if p_eid:
             prog_by_ext_id[p_eid] = (bool(p_comp), bool(p_skip), p_dt)
+            if p_comp:
+                completed_ext_ids.append(p_eid)
 
     # 3. Fetch ConsumptionHistory counts for these external_ids in chunks
     all_eids = list({it.external_id for it in all_items if it.external_id})
@@ -662,9 +665,12 @@ def get_batch_tracking_list_items(
         is_comp = p[0] if p else False
         is_skip = p[1] if p else False
         comp_at = p[2].isoformat() if (p and p[2]) else None
-        c_cnt = cons_counts.get(it.external_id, 0) if it.external_id else 0
-        if is_comp and c_cnt == 0:
-            c_cnt = 1
+        if is_comp:
+            c_cnt = cons_counts.get(it.external_id, 0) if it.external_id else 0
+            if c_cnt == 0:
+                c_cnt = 1
+        else:
+            c_cnt = 0
 
         lists_map[str(it.list_id)].append({
             "id": it.id,
@@ -680,7 +686,7 @@ def get_batch_tracking_list_items(
             "consumption_count": c_cnt,
         })
 
-    return {"lists": lists_map}
+    return {"lists": lists_map, "completed_external_ids": completed_ext_ids}
 
 
 @router.get("/{list_id}", response_model=ReadingListDetailsResponse)
