@@ -72,7 +72,8 @@ class TVMazeService:
 
     @classmethod
     def _rate_limit_tvmaze(cls) -> bool:
-        """Enforce respectful sliding window pacing (max 18 req / 10s) and honor circuit breaker."""
+        """Enforce respectful sliding window pacing (max 18 req / 10s) without ever sleeping inside the lock."""
+        sleep_outside_lock = 0.0
         with cls._rate_limit_lock:
             now = time.time()
 
@@ -80,8 +81,8 @@ class TVMazeService:
             if cls._blocked_until > now:
                 wait_time = cls._blocked_until - now
                 if wait_time <= 1.0:
-                    time.sleep(wait_time)
-                    now = time.time()
+                    sleep_outside_lock = wait_time
+                    now = now + wait_time
                 else:
                     logger.info(f"TVMaze circuit breaker holding requests (blocked for {wait_time:.1f}s remaining)")
                     return False
@@ -92,27 +93,32 @@ class TVMazeService:
 
             # 3. Controlled cap: max 18 requests per 10 seconds (TVMaze allows 20)
             if len(cls._request_timestamps) >= 18:
-                sleep_needed = 10.0 - (now - cls._request_timestamps[0]) + 0.1
+                sleep_needed = 10.0 - (now - cls._request_timestamps[0]) + 0.08
+                if sleep_needed > 1.5:
+                    # Fast-fail instead of creating a 10s-100s thread lock convoy
+                    logger.info(f"TVMaze burst window full (next slot in {sleep_needed:.2f}s); failing fast to prevent queue hang")
+                    return False
                 if sleep_needed > 0:
-                    if sleep_needed <= 10.5:
-                        logger.info(f"TVMaze sliding window rate pacing (18/10s), waiting {sleep_needed:.2f}s...")
-                        time.sleep(sleep_needed)
-                        now = time.time()
-                        while cls._request_timestamps and cls._request_timestamps[0] <= now - 10.0:
-                            cls._request_timestamps.popleft()
-                    else:
-                        # Heavy burst - gracefully drop without falsely tripping the global circuit breaker
-                        return False
+                    sleep_outside_lock = max(sleep_outside_lock, sleep_needed)
+                    now = time.time() + sleep_outside_lock
+                    while cls._request_timestamps and cls._request_timestamps[0] <= now - 10.0:
+                        cls._request_timestamps.popleft()
 
             # 4. Enforce minimum spacing of 0.06 seconds between consecutive requests
             if cls._request_timestamps:
-                elapsed = now - cls._request_timestamps[-1]
-                if elapsed < 0.06:
-                    time.sleep(0.06 - elapsed)
-                    now = time.time()
+                next_allowed = cls._request_timestamps[-1] + 0.06
+                if next_allowed > now:
+                    extra = next_allowed - now
+                    if sleep_outside_lock + extra > 1.5:
+                        return False
+                    sleep_outside_lock += extra
+                    now = next_allowed
 
             cls._request_timestamps.append(now)
-            return True
+
+        if sleep_outside_lock > 0:
+            time.sleep(sleep_outside_lock)
+        return True
 
     @classmethod
     def _tvmaze_request(cls, url: str, timeout: int = 5) -> Optional[Any]:
@@ -295,7 +301,7 @@ class TVMazeService:
             if now - ts < _TVMAZE_CACHE_TTL:
                 return cached_detail
 
-        url = f"https://api.tvmaze.com/shows/{real_id}"
+        url = f"https://api.tvmaze.com/shows/{real_id}?embed=seasons"
         data = cls._tvmaze_request(url, timeout=5)
         if data and isinstance(data, dict):
             seasons = []
@@ -311,7 +317,10 @@ class TVMazeService:
                     if s_num is not None and s_num > 0:
                         eps_per_season[s_num] = eps_per_season.get(s_num, 0) + 1
 
-            seasons_data = cls._tvmaze_request(f"https://api.tvmaze.com/shows/{real_id}/seasons", timeout=5)
+            embedded = data.get("_embedded") if isinstance(data.get("_embedded"), dict) else {}
+            seasons_data = embedded.get("seasons") if isinstance(embedded.get("seasons"), list) else None
+            if seasons_data is None:
+                seasons_data = cls._tvmaze_request(f"https://api.tvmaze.com/shows/{real_id}/seasons", timeout=5)
             if seasons_data and isinstance(seasons_data, list):
                 for s in seasons_data:
                     num = s.get("number")

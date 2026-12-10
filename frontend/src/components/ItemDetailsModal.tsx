@@ -3966,6 +3966,9 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
           }
 
           // Background network sync: always fetch latest episodes in background so newly released episodes appear seamlessly
+          if (!cachedAll || !Array.isArray(cachedAll) || cachedAll.length === 0) {
+            setIsLoadingSeasonEpisodes(true);
+          }
           apiClient.get(`/search/series/${seriesId}/episodes`).then(res => {
             const limCat = res.headers?.['x-category-rate-limited'];
             const rst = Number(res.headers?.['x-category-rate-limit-reset'] || 0);
@@ -3992,10 +3995,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
             setIsLoadingSeasonEpisodes(false);
             markOneSeriesFetchDone();
           });
-
-        if (!cachedAll || !Array.isArray(cachedAll) || cachedAll.length === 0) {
-          setIsLoadingSeasonEpisodes(true);
-        }
       }
 
         // Comic Volume loading (structured like series with seasons/issues)
@@ -9731,8 +9730,21 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                              {language === 'es' ? 'Cargando contenido...' : 'Loading...'}
                                            </div>
                                          ) : displayedSeasonEps.length === 0 ? (
-                                           <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                             {language === 'es' ? 'No se encontraron episodios.' : 'No episodes found.'}
+                                           <div style={{ padding: '0.85rem 1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                                             <span>{language === 'es' ? 'No se encontraron episodios.' : 'No episodes found.'}</span>
+                                             {selectedItem.external_id && (
+                                               <button
+                                                 type="button"
+                                                 className="btn-secondary"
+                                                 style={{ padding: '0.3rem 0.65rem', fontSize: '0.76rem', flexShrink: 0 }}
+                                                 onClick={(e) => {
+                                                   e.stopPropagation();
+                                                   handleLoadSeasonEpisodes(selectedItem.external_id, s.season_number);
+                                                 }}
+                                               >
+                                                 {language === 'es' ? 'Reintentar' : 'Retry'}
+                                               </button>
+                                             )}
                                            </div>
                                          ) : (() => {
                                              const nextCandidate = (() => {

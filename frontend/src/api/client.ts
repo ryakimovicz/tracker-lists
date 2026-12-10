@@ -5,6 +5,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 20000,
   withCredentials: true, // Necessary to send and receive HttpOnly cookies (refresh_token)
   headers: {
     'Content-Type': 'application/json',
