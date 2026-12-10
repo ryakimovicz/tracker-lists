@@ -3856,18 +3856,42 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   return a.season_number - b.season_number;
                 });
                 setCachedSeriesMetadata(seriesId, { ...seriesData, seasons: sortedSeasons });
-                if (seriesData.title) {
-                  setSelectedItem((prev: any) => prev ? { ...prev, title: seriesData.title } : null);
+                const resolvedDesc = seriesData.description || seriesData.overview;
+                const resolvedDate = seriesData.release_date || seriesData.first_air_date;
+                if (seriesData.title || resolvedDesc || resolvedDate) {
+                  setSelectedItem((prev: any) => prev ? {
+                    ...prev,
+                    ...(seriesData.title ? { title: seriesData.title } : {}),
+                    ...(!prev.description && resolvedDesc ? { description: resolvedDesc } : {}),
+                    ...(!prev.release_date && resolvedDate ? { release_date: resolvedDate } : {}),
+                  } : null);
                 }
                 setSeasons(prev => (prev && prev.length > sortedSeasons.length ? prev : sortedSeasons));
                 if (!hasManuallyToggledSeasonRef.current) {
                   const targetSeason = calculateDefaultActiveSeason(cachedAll || [], sortedSeasons, globalProgress, episodes, false);
                   setActiveSeason(targetSeason);
                 }
+              } else if (seriesData.description || seriesData.overview || seriesData.release_date || seriesData.first_air_date) {
+                const resolvedDesc = seriesData.description || seriesData.overview;
+                const resolvedDate = seriesData.release_date || seriesData.first_air_date;
+                setSelectedItem((prev: any) => prev ? {
+                  ...prev,
+                  ...(!prev.description && resolvedDesc ? { description: resolvedDesc } : {}),
+                  ...(!prev.release_date && resolvedDate ? { release_date: resolvedDate } : {}),
+                } : null);
               }
             }).catch(console.error);
-          } else if (cachedMeta?.title) {
-            setSelectedItem((prev: any) => prev ? { ...prev, title: cachedMeta.title } : null);
+          } else if (cachedMeta) {
+            const resolvedDesc = cachedMeta.description || cachedMeta.overview;
+            const resolvedDate = cachedMeta.release_date || cachedMeta.first_air_date;
+            if (cachedMeta.title || resolvedDesc || resolvedDate) {
+              setSelectedItem((prev: any) => prev ? {
+                ...prev,
+                ...(cachedMeta.title ? { title: cachedMeta.title } : {}),
+                ...(!prev.description && resolvedDesc ? { description: resolvedDesc } : {}),
+                ...(!prev.release_date && resolvedDate ? { release_date: resolvedDate } : {}),
+              } : null);
+            }
           }
 
           // Background network sync: always fetch latest episodes in background so newly released episodes appear seamlessly

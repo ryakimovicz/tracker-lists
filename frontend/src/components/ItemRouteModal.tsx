@@ -155,8 +155,26 @@ export const ItemRouteModal: React.FC<ItemRouteModalProps> = ({ onClose, onUpdat
       return;
     }
 
+    const hasPreviewItem = Boolean(
+      (matchesCurrentId(navItem) && navItem?.title) ||
+      (item && matchesCurrentId(item) && item?.title)
+    );
+
+    // If we already have the shelf/card item (title, poster, id), open ItemDetailsModal
+    // immediately (0ms) instead of blocking on a full-screen spinner.
+    if (hasPreviewItem) {
+      setLoading(false);
+      // Series & anime modals already fetch their full metadata, seasons, and episodes
+      // internally (and cache them in seriesCache), so skip the redundant blocking lookup.
+      if (type === 'series' || type === 'anime') {
+        return;
+      }
+    }
+
     let isMounted = true;
-    setLoading(true);
+    if (!hasPreviewItem) {
+      setLoading(true);
+    }
     setError(null);
 
     apiClient.get('/search/lookup', {
