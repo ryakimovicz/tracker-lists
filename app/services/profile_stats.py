@@ -346,16 +346,23 @@ def compute_user_profile_stats(
     meta_map: Dict[Tuple[str, str], Dict[str, Any]] = {}
     cached_pairs: Set[Tuple[str, str]] = set()
     if ext_ids:
-        meta_rows = (
-            db.query(MediaMetadataCache)
-            .filter(MediaMetadataCache.external_id.in_(ext_ids))
-            .all()
-        )
-        for row in meta_rows:
-            pair = (row.item_type.lower(), str(row.external_id))
-            cached_pairs.add(pair)
-            if (row.failed_attempts or 0) == 0:
-                meta_map[pair] = parse_metadata_row(row)
+        try:
+            meta_rows = (
+                db.query(MediaMetadataCache)
+                .filter(MediaMetadataCache.external_id.in_(ext_ids))
+                .all()
+            )
+            for row in meta_rows:
+                pair = (row.item_type.lower(), str(row.external_id))
+                cached_pairs.add(pair)
+                if (row.failed_attempts or 0) == 0:
+                    meta_map[pair] = parse_metadata_row(row)
+        except Exception:
+            db.rollback()
+            try:
+                MediaMetadataCache.__table__.create(bind=db.get_bind(), checkfirst=True)
+            except Exception:
+                pass
 
     missing_pairs: List[Tuple[str, str]] = []
     if owner_tier != "free":

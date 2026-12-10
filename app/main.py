@@ -6,6 +6,7 @@ from slowapi import _rate_limit_exceeded_handler
 from app.core.config import settings
 from app.core.database import engine, Base
 from app.core.limiter import limiter
+import app.models  # noqa: F401 - ensure all SQLAlchemy models are registered before create_all
 from app.api.v1 import api_router
 
 from sqlalchemy import inspect, text
