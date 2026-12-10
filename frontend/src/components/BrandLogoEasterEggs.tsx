@@ -221,7 +221,8 @@ export const TakeOnMeFilter: React.FC<TakeOnMeFilterProps> = ({ onDismiss }) => 
   return ReactDOM.createPortal(
     <svg width="0" height="0" style={{ position: 'fixed', pointerEvents: 'none' }} aria-hidden="true">
       <defs>
-        <filter id="pathd-pencil-sketch" colorInterpolationFilters="sRGB">
+        {/* Light mode: dark graphite strokes on light paper */}
+        <filter id="pathd-pencil-sketch-light" colorInterpolationFilters="sRGB">
           <feColorMatrix type="saturate" values="0" result="gray" />
           <feConvolveMatrix
             in="gray"
@@ -237,6 +238,25 @@ export const TakeOnMeFilter: React.FC<TakeOnMeFilterProps> = ({ onDismiss }) => 
           </feComponentTransfer>
           <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" result="noise" />
           <feDisplacementMap in="inverted" in2="noise" scale="1.6" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+
+        {/* Dark mode: light chalk/pencil strokes on dark paper */}
+        <filter id="pathd-pencil-sketch-dark" colorInterpolationFilters="sRGB">
+          <feColorMatrix type="saturate" values="0" result="gray" />
+          <feConvolveMatrix
+            in="gray"
+            order="3"
+            kernelMatrix="-1 -1 -1 -1 8.8 -1 -1 -1 -1"
+            preserveAlpha="true"
+            result="edges"
+          />
+          <feComponentTransfer in="edges" result="chalk">
+            <feFuncR type="table" tableValues="0.07 0.96" />
+            <feFuncG type="table" tableValues="0.07 0.96" />
+            <feFuncB type="table" tableValues="0.08 0.96" />
+          </feComponentTransfer>
+          <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" result="noise" />
+          <feDisplacementMap in="chalk" in2="noise" scale="1.6" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </defs>
     </svg>,

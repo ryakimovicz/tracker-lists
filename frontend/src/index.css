@@ -6369,8 +6369,54 @@ h1, h2, h3, h4, h5, h6 {
   animation: easterMatrixFade 4.2s ease-in-out forwards;
 }
 
-/* "Take On Me" (a-h-a) unified pencil-sketch-on-paper mode (works identically in Dark & Light themes) */
+/* "Take On Me" (a-h-a) pencil-sketch mode:
+   - Dark theme: dark charcoal paper with light chalk/pencil lines
+   - Light theme: warm light paper with dark graphite lines */
 html.easter-take-on-me {
+  --bg-primary: #111216 !important;
+  --bg-secondary: #17191f !important;
+  --bg-tertiary: #20232b !important;
+  --text-primary: #f4f4f5 !important;
+  --text-secondary: #d4d4d8 !important;
+  --text-muted: #a1a1aa !important;
+  --border-color: #e4e4e7 !important;
+  --border-glow: rgba(244, 244, 245, 0.12) !important;
+  --accent-primary: #f4f4f5 !important;
+  --accent-text: #111216 !important;
+  --card-shadow: 3px 3px 0 rgba(244, 244, 245, 0.22) !important;
+}
+
+html.easter-take-on-me body,
+html.easter-take-on-me .app-container,
+html.easter-take-on-me .sidebar,
+html.easter-take-on-me .mobile-header,
+html.easter-take-on-me .mobile-bottom-nav,
+html.easter-take-on-me .home-sticky-header-wrapper,
+html.easter-take-on-me .home-tabs-container,
+html.easter-take-on-me .profile-sticky-header-wrapper,
+html.easter-take-on-me .explore-sticky-header-wrapper,
+html.easter-take-on-me .social-tabs-container {
+  background: #111216 !important;
+  color: #f4f4f5 !important;
+  border-color: #e4e4e7 !important;
+}
+
+html.easter-take-on-me .glass-card,
+html.easter-take-on-me .activity-card,
+html.easter-take-on-me .card {
+  background: #17191f !important;
+  border: 1.5px solid #e4e4e7 !important;
+  box-shadow: 3px 3px 0 rgba(244, 244, 245, 0.2) !important;
+  color: #f4f4f5 !important;
+}
+
+html.easter-take-on-me img,
+html.easter-take-on-me video {
+  filter: url(#pathd-pencil-sketch-dark) contrast(1.45) brightness(1.08) !important;
+}
+
+/* Light theme override: warm paper with dark graphite lines */
+html[data-theme="light"].easter-take-on-me {
   --bg-primary: #f4f1ea !important;
   --bg-secondary: #fbf9f4 !important;
   --bg-tertiary: #ebe6dc !important;
@@ -6384,33 +6430,33 @@ html.easter-take-on-me {
   --card-shadow: 3px 3px 0 rgba(24, 24, 27, 0.22) !important;
 }
 
-html.easter-take-on-me body,
-html.easter-take-on-me .app-container,
-html.easter-take-on-me .sidebar,
-html.easter-take-on-me .mobile-header,
-html.easter-take-on-me .mobile-bottom-nav,
-html.easter-take-on-me .home-sticky-header-wrapper,
-html.easter-take-on-me .home-tabs-container,
-html.easter-take-on-me .profile-sticky-header-wrapper,
-html.easter-take-on-me .explore-sticky-header-wrapper,
-html.easter-take-on-me .social-tabs-container {
+html[data-theme="light"].easter-take-on-me body,
+html[data-theme="light"].easter-take-on-me .app-container,
+html[data-theme="light"].easter-take-on-me .sidebar,
+html[data-theme="light"].easter-take-on-me .mobile-header,
+html[data-theme="light"].easter-take-on-me .mobile-bottom-nav,
+html[data-theme="light"].easter-take-on-me .home-sticky-header-wrapper,
+html[data-theme="light"].easter-take-on-me .home-tabs-container,
+html[data-theme="light"].easter-take-on-me .profile-sticky-header-wrapper,
+html[data-theme="light"].easter-take-on-me .explore-sticky-header-wrapper,
+html[data-theme="light"].easter-take-on-me .social-tabs-container {
   background: #f4f1ea !important;
   color: #18181b !important;
   border-color: #27272a !important;
 }
 
-html.easter-take-on-me .glass-card,
-html.easter-take-on-me .activity-card,
-html.easter-take-on-me .card {
+html[data-theme="light"].easter-take-on-me .glass-card,
+html[data-theme="light"].easter-take-on-me .activity-card,
+html[data-theme="light"].easter-take-on-me .card {
   background: #fbf9f4 !important;
   border: 1.5px solid #27272a !important;
   box-shadow: 3px 3px 0 rgba(24, 24, 27, 0.22) !important;
   color: #18181b !important;
 }
 
-html.easter-take-on-me img,
-html.easter-take-on-me video {
-  filter: url(#pathd-pencil-sketch) contrast(1.55) brightness(1.1) !important;
+html[data-theme="light"].easter-take-on-me img,
+html[data-theme="light"].easter-take-on-me video {
+  filter: url(#pathd-pencil-sketch-light) contrast(1.55) brightness(1.1) !important;
 }
 
 html.easter-take-on-me #root,
