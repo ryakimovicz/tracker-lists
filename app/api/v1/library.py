@@ -921,30 +921,93 @@ def get_library(
             except Exception:
                 db.rollback()
 
-    # For series, anime, and tracked comic volumes, query episode/issue consumption counts if tracked to get accurate completions and last seen episode/issue count
+    # For series, anime, and tracked comic volumes, batch-query episode/issue progress in 3 SQL queries total (instead of 4N queries)
     series_items = [it for it in items if it.item_type in ("series", "anime", "comic") and it.tracking_list_id]
     series_times_map = {}
     series_last_ep_count_map = {}
     series_completed_eps_count_map = {}
     if series_items:
+        import re
+        from collections import defaultdict
         from app.models.list_item import ListItem
-        for s_it in series_items:
-            list_eps = db.query(ListItem.id, ListItem.title, ListItem.external_id).filter(
-                ListItem.list_id == s_it.tracking_list_id,
-                ListItem.external_id.isnot(None)
-            ).all()
-            ep_eids = [le.external_id for le in list_eps if le.external_id]
-            if ep_eids:
-                from collections import defaultdict
-                ep_c = db.query(
+        from app.models.item_progress import ItemProgress
+
+        tracking_ids = list({s_it.tracking_list_id for s_it in series_items if s_it.tracking_list_id})
+        all_list_eps = db.query(
+            ListItem.list_id,
+            ListItem.id,
+            ListItem.title,
+            ListItem.external_id
+        ).filter(
+            ListItem.list_id.in_(tracking_ids),
+            ListItem.external_id.isnot(None)
+        ).all() if tracking_ids else []
+
+        eps_by_list = defaultdict(list)
+        all_ep_eids = set()
+        all_lep_ids = []
+        all_lep_match = set()
+        for row in all_list_eps:
+            eps_by_list[row.list_id].append(row)
+            if row.external_id:
+                all_ep_eids.add(row.external_id)
+                all_lep_match.add(row.external_id)
+                all_lep_match.add(row.external_id.replace('cv_issue_', '').replace('tvm-ep-', ''))
+            if row.id:
+                all_lep_ids.append(row.id)
+
+        # Batched ConsumptionHistory (count + max consumed_at) across all episode external_ids
+        ep_c_dict = {}
+        ep_max_ch_dict = {}
+        if all_ep_eids:
+            ep_eids_list = list(all_ep_eids)
+            chunk_size = 500
+            for idx in range(0, len(ep_eids_list), chunk_size):
+                chunk = ep_eids_list[idx:idx + chunk_size]
+                ep_c_rows = db.query(
                     ConsumptionHistory.external_id,
-                    func.count(ConsumptionHistory.id)
+                    func.count(ConsumptionHistory.id),
+                    func.max(ConsumptionHistory.consumed_at)
                 ).filter(
                     ConsumptionHistory.user_id == target_user_id,
-                    ConsumptionHistory.external_id.in_(ep_eids)
+                    ConsumptionHistory.external_id.in_(chunk)
                 ).group_by(ConsumptionHistory.external_id).all()
-                ep_c_dict = dict(ep_c)
-                
+                for eid, cnt, max_dt in ep_c_rows:
+                    ep_c_dict[eid] = cnt
+                    ep_max_ch_dict[eid] = max_dt
+
+        # Batched ItemProgress across all tracked episodes for this user
+        prog_item_ids = set()
+        prog_ext_ids = set()
+        prog_completed_at_by_item_id = {}
+        prog_completed_at_by_ext_id = {}
+        if all_lep_ids or all_lep_match:
+            all_prog_recs = db.query(
+                ItemProgress.list_item_id,
+                ItemProgress.external_id,
+                ItemProgress.completed_at
+            ).filter(
+                ItemProgress.user_id == target_user_id,
+                ItemProgress.is_completed == True
+            ).all()
+            for p_lid, p_eid, p_dt in all_prog_recs:
+                if p_lid is not None:
+                    prog_item_ids.add(p_lid)
+                    if p_dt:
+                        prev_dt = prog_completed_at_by_item_id.get(p_lid)
+                        if prev_dt is None or p_dt > prev_dt:
+                            prog_completed_at_by_item_id[p_lid] = p_dt
+                if p_eid:
+                    prog_ext_ids.add(p_eid)
+                    if p_dt:
+                        prev_dt = prog_completed_at_by_ext_id.get(p_eid)
+                        if prev_dt is None or p_dt > prev_dt:
+                            prog_completed_at_by_ext_id[p_eid] = p_dt
+
+        for s_it in series_items:
+            list_eps = eps_by_list.get(s_it.tracking_list_id, [])
+            ep_eids = [le.external_id for le in list_eps if le.external_id]
+            if ep_eids:
                 is_done = s_it.status in (UserLibraryStatusEnum.READ, UserLibraryStatusEnum.COMPLETED) or s_it.completed_at is not None
                 if is_done:
                     min_c = min(ep_c_dict.get(eid, 0) for eid in ep_eids) if ep_eids else 1
@@ -952,65 +1015,59 @@ def get_library(
                 else:
                     series_times_map[s_it.external_id] = 0
 
-                if list_eps:
-                    from app.models.item_progress import ItemProgress
-                    lep_ids = [it.id for it in list_eps if it.id]
-                    lep_exts = [it.external_id for it in list_eps if it.external_id]
-                    clean_lep_exts = [eid.replace('cv_issue_', '').replace('tvm-ep-', '') for eid in lep_exts]
-                    all_lep_match = set(lep_exts + clean_lep_exts)
-                    
-                    prog_recs = db.query(ItemProgress).filter(
-                        ItemProgress.user_id == target_user_id,
-                        ItemProgress.is_completed == True,
-                        (ItemProgress.list_item_id.in_(lep_ids) | ItemProgress.external_id.in_(list(all_lep_match)))
-                    ).all() if (lep_ids or all_lep_match) else []
-                    
-                    prog_item_ids = {p.list_item_id for p in prog_recs if p.list_item_id}
-                    prog_ext_ids = {p.external_id for p in prog_recs if p.external_id}
-                    
-                    c_titles = [
-                        it.title for it in list_eps
-                        if (it.id in prog_item_ids or it.external_id in prog_ext_ids or (it.external_id and it.external_id.replace('cv_issue_', '') in prog_ext_ids)) and it.title
-                    ]
-                    series_completed_eps_count_map[s_it.id] = len(c_titles)
-                    if c_titles:
-                        import re
-                        if s_it.item_type == "comic":
-                            def parse_issue_num(t):
-                                m = re.search(r'#(\d+(\.\d+)?)', t)
-                                return float(m.group(1)) if m else -1.0
-                            sorted_c_titles = sorted(c_titles, key=parse_issue_num)
-                            s_it.last_seen_episode = sorted_c_titles[-1]
-                        else:
-                            ep_tups = []
-                            for t_str in c_titles:
-                                m_ep = re.search(r'S(\d+)E(\d+)', t_str, re.IGNORECASE)
-                                if m_ep:
-                                    ep_tups.append((int(m_ep.group(1)), int(m_ep.group(2)), t_str))
-                            if ep_tups:
-                                ep_tups.sort(key=lambda x: (x[0], x[1]))
-                                s_it.last_seen_episode = ep_tups[-1][2]
-                            else:
-                                s_it.last_seen_episode = c_titles[-1]
-                    else:
-                        s_it.last_seen_episode = None
+                c_titles = []
+                prog_dates = []
+                for le in list_eps:
+                    clean_cv = le.external_id.replace('cv_issue_', '') if le.external_id else None
+                    is_ep_done = (
+                        le.id in prog_item_ids
+                        or le.external_id in prog_ext_ids
+                        or (clean_cv is not None and clean_cv in prog_ext_ids)
+                    )
+                    if is_ep_done:
+                        if le.title:
+                            c_titles.append(le.title)
+                        dt_val = (
+                            prog_completed_at_by_item_id.get(le.id)
+                            or prog_completed_at_by_ext_id.get(le.external_id)
+                            or (prog_completed_at_by_ext_id.get(clean_cv) if clean_cv else None)
+                        )
+                        if dt_val:
+                            prog_dates.append(dt_val)
 
-                    # Self-heal series/comic completion date from actual episode progress records
-                    prog_dates = [p.completed_at for p in prog_recs if p.completed_at]
-                    max_prog_date = max(prog_dates) if prog_dates else None
-                    max_ch = db.query(func.max(ConsumptionHistory.consumed_at)).filter(
-                        ConsumptionHistory.user_id == target_user_id,
-                        ConsumptionHistory.external_id.in_(ep_eids)
-                    ).scalar() if ep_eids else None
-                    max_ep_date = max_prog_date or max_ch
-                    if s_it.status in (UserLibraryStatusEnum.READ, UserLibraryStatusEnum.COMPLETED) and max_ep_date:
-                        if s_it.completed_at is None or s_it.completed_at > max_ep_date:
-                            s_it.completed_at = max_ep_date
-                            has_repaired = True
+                series_completed_eps_count_map[s_it.id] = len(c_titles)
+                if c_titles:
+                    if s_it.item_type == "comic":
+                        def parse_issue_num(t):
+                            m = re.search(r'#(\d+(\.\d+)?)', t)
+                            return float(m.group(1)) if m else -1.0
+                        sorted_c_titles = sorted(c_titles, key=parse_issue_num)
+                        s_it.last_seen_episode = sorted_c_titles[-1]
+                    else:
+                        ep_tups = []
+                        for t_str in c_titles:
+                            m_ep = re.search(r'S(\d+)E(\d+)', t_str, re.IGNORECASE)
+                            if m_ep:
+                                ep_tups.append((int(m_ep.group(1)), int(m_ep.group(2)), t_str))
+                        if ep_tups:
+                            ep_tups.sort(key=lambda x: (x[0], x[1]))
+                            s_it.last_seen_episode = ep_tups[-1][2]
+                        else:
+                            s_it.last_seen_episode = c_titles[-1]
+                else:
+                    s_it.last_seen_episode = None
+
+                # Self-heal series/comic completion date from actual episode progress records
+                max_prog_date = max(prog_dates) if prog_dates else None
+                ch_dates = [ep_max_ch_dict[eid] for eid in ep_eids if ep_max_ch_dict.get(eid)]
+                max_ch = max(ch_dates) if ch_dates else None
+                max_ep_date = max_prog_date or max_ch
+                if s_it.status in (UserLibraryStatusEnum.READ, UserLibraryStatusEnum.COMPLETED) and max_ep_date:
+                    if s_it.completed_at is None or s_it.completed_at > max_ep_date:
+                        s_it.completed_at = max_ep_date
+                        has_repaired = True
 
                 if s_it.last_seen_episode:
-                    # Find matching episode / issue item by title
-                    import re
                     matched_eid = None
                     if s_it.item_type == "comic":
                         issue_m = re.search(r'#(\d+)', s_it.last_seen_episode)
@@ -1069,7 +1126,8 @@ def get_library(
             try:
                 sid_str = it.external_id.replace("tvm_", "").replace("tvm-", "")
                 if sid_str.isdigit():
-                    loc_title = TVMazeService.get_localized_title(int(sid_str), it.title, lang=client_lang, country_code=client_country)
+                    # Never block GET /library/ with external TVMaze HTTP calls; use in-memory cache only
+                    loc_title = TVMazeService.get_localized_title(int(sid_str), it.title, lang=client_lang, country_code=client_country, cache_only=True)
                     display_title = loc_title
                     if display_last_seen and it.title and loc_title != it.title:
                         # Replace parent series name in last_seen_episode format

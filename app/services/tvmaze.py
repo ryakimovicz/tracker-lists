@@ -152,12 +152,14 @@ class TVMazeService:
         return None
 
     @classmethod
-    def get_show_akas(cls, show_id: int) -> List[dict]:
+    def get_show_akas(cls, show_id: int, cache_only: bool = False) -> List[dict]:
         now = time.time()
         if show_id in _TVMAZE_AKAS_CACHE:
             ts, cached_akas = _TVMAZE_AKAS_CACHE[show_id]
             if now - ts < _TVMAZE_AKAS_TTL:
                 return cached_akas
+        if cache_only:
+            return []
         
         url = f"https://api.tvmaze.com/shows/{show_id}/akas"
         data = cls._tvmaze_request(url, timeout=3)
@@ -168,11 +170,11 @@ class TVMazeService:
         return []
 
     @staticmethod
-    def get_localized_title(show_id: int, original_name: str, lang: str = 'es', country_code: str = 'AR') -> str:
+    def get_localized_title(show_id: int, original_name: str, lang: str = 'es', country_code: str = 'AR', cache_only: bool = False) -> str:
         if lang != 'es':
             return original_name
 
-        akas = TVMazeService.get_show_akas(show_id)
+        akas = TVMazeService.get_show_akas(show_id, cache_only=cache_only)
         if not akas:
             return original_name
 

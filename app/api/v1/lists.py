@@ -566,6 +566,123 @@ def _ensure_global_external_progress(db: Session, user_id: int, item: ListItem, 
 
 
 # 3. Get list details (with progress calculated if logged in)
+class BatchListItemsRequest(BaseModel):
+    list_ids: List[int]
+
+
+@router.post("/batch-items")
+def get_batch_tracking_list_items(
+    payload: BatchListItemsRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Return tracked items + completion/consumption status for many tracking lists in 3 SQL queries total."""
+    from collections import defaultdict
+    from app.models.consumption import ConsumptionHistory
+
+    req_ids = [int(x) for x in set(payload.list_ids or []) if x]
+    if not req_ids:
+        return {"lists": {}}
+
+    # Verify user owns or tracks these lists
+    owned_list_ids = {
+        r[0] for r in db.query(ReadingList.id).filter(
+            ReadingList.id.in_(req_ids),
+            ReadingList.creator_id == current_user.id
+        ).all()
+    }
+    tracked_list_ids = {
+        r[0] for r in db.query(UserLibraryItem.tracking_list_id).filter(
+            UserLibraryItem.user_id == current_user.id,
+            UserLibraryItem.tracking_list_id.in_(req_ids)
+        ).all()
+        if r[0] is not None
+    }
+    allowed_ids = list(owned_list_ids | tracked_list_ids)
+    if not allowed_ids:
+        return {"lists": {}}
+
+    # 1. Fetch all ListItems for allowed tracking lists in one query
+    all_items = db.query(
+        ListItem.id,
+        ListItem.list_id,
+        ListItem.item_type,
+        ListItem.external_id,
+        ListItem.title,
+        ListItem.section,
+        ListItem.order_index
+    ).filter(
+        ListItem.list_id.in_(allowed_ids)
+    ).order_by(ListItem.list_id, ListItem.order_index).all()
+
+    if not all_items:
+        return {"lists": {str(lid): [] for lid in allowed_ids}}
+
+    # 2. Fetch user's ItemProgress once
+    prog_by_item_id = {}
+    prog_by_ext_id = {}
+    progress_rows = db.query(
+        ItemProgress.list_item_id,
+        ItemProgress.external_id,
+        ItemProgress.is_completed,
+        ItemProgress.is_skipped,
+        ItemProgress.completed_at
+    ).filter(
+        ItemProgress.user_id == current_user.id
+    ).all()
+    for p_lid, p_eid, p_comp, p_skip, p_dt in progress_rows:
+        if p_lid is not None:
+            prog_by_item_id[p_lid] = (bool(p_comp), bool(p_skip), p_dt)
+        if p_eid:
+            prog_by_ext_id[p_eid] = (bool(p_comp), bool(p_skip), p_dt)
+
+    # 3. Fetch ConsumptionHistory counts for these external_ids in chunks
+    all_eids = list({it.external_id for it in all_items if it.external_id})
+    cons_counts = {}
+    for idx in range(0, len(all_eids), 500):
+        chunk = all_eids[idx:idx + 500]
+        rows = db.query(
+            ConsumptionHistory.external_id,
+            func.count(ConsumptionHistory.id)
+        ).filter(
+            ConsumptionHistory.user_id == current_user.id,
+            ConsumptionHistory.external_id.in_(chunk)
+        ).group_by(ConsumptionHistory.external_id).all()
+        for eid, cnt in rows:
+            cons_counts[eid] = int(cnt or 0)
+
+    lists_map = {str(lid): [] for lid in allowed_ids}
+    for it in all_items:
+        p = prog_by_item_id.get(it.id)
+        if p is None and it.external_id:
+            p = prog_by_ext_id.get(it.external_id)
+            if p is None:
+                clean_eid = it.external_id.replace('cv_issue_', '').replace('tvm-ep-', '')
+                p = prog_by_ext_id.get(clean_eid)
+        is_comp = p[0] if p else False
+        is_skip = p[1] if p else False
+        comp_at = p[2].isoformat() if (p and p[2]) else None
+        c_cnt = cons_counts.get(it.external_id, 0) if it.external_id else 0
+        if is_comp and c_cnt == 0:
+            c_cnt = 1
+
+        lists_map[str(it.list_id)].append({
+            "id": it.id,
+            "list_id": it.list_id,
+            "item_type": it.item_type.value if hasattr(it.item_type, "value") else it.item_type,
+            "external_id": it.external_id,
+            "title": it.title,
+            "section": it.section,
+            "order_index": it.order_index,
+            "is_completed": is_comp,
+            "is_skipped": is_skip,
+            "completed_at": comp_at,
+            "consumption_count": c_cnt,
+        })
+
+    return {"lists": lists_map}
+
+
 @router.get("/{list_id}", response_model=ReadingListDetailsResponse)
 def get_list_details(
     list_id: int,

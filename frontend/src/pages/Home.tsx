@@ -1229,15 +1229,18 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
 
     setIsLoading(true);
     try {
-      // Run tracking list and episodes fetch in parallel (using shared batch episodes cache/in-flight map)
+      // Reuse batch-hydrated tracking list cache when not forcing a single-card refresh
+      const cachedListNow = item.tracking_list_id ? getCachedSeries(`list_${item.tracking_list_id}`) : null;
       const listPromise = item.tracking_list_id
-        ? apiClient.get(`/lists/${item.tracking_list_id}`).then(res => res.data.items || []).catch(err => {
-            if (err?.response?.status === 404) {
-              return [];
-            }
-            console.error("Failed to load tracking list for Home card", err);
-            return getCachedSeries(`list_${item.tracking_list_id}`) || [];
-          })
+        ? (!force && Array.isArray(cachedListNow)
+            ? Promise.resolve(cachedListNow)
+            : apiClient.get(`/lists/${item.tracking_list_id}`).then(res => res.data.items || []).catch(err => {
+                if (err?.response?.status === 404) {
+                  return [];
+                }
+                console.error("Failed to load tracking list for Home card", err);
+                return getCachedSeries(`list_${item.tracking_list_id}`) || [];
+              }))
         : Promise.resolve([]);
 
       const episodesPromise = getSeriesEpisodesFast(item.external_id, isComic);
@@ -1290,7 +1293,16 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
       fetchNextEpisode();
     }
 
-    const handleUpdate = () => {
+    const handleUpdate = (e: Event) => {
+      const detailItem = (e as CustomEvent)?.detail?.item;
+      if (detailItem) {
+        const matchesId = detailItem.id != null && String(detailItem.id) === String(item.id);
+        const matchesExt = detailItem.external_id && item.external_id && String(detailItem.external_id) === String(item.external_id);
+        const matchesList = detailItem.tracking_list_id && item.tracking_list_id && String(detailItem.tracking_list_id) === String(item.tracking_list_id);
+        if (!matchesId && !matchesExt && !matchesList) {
+          return;
+        }
+      }
       if (Date.now() >= optimisticLockUntilRef.current) {
         fetchNextEpisode(true);
       }
@@ -1883,33 +1895,17 @@ const CompletedSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColo
 
   useEffect(() => {
     let isMounted = true;
-    const fetchSeriesTotals = async () => {
+    const computeSeriesTotalsFromCache = () => {
       try {
         if (isComic) {
           const cleanVolId = String(item.external_id || '').replace('metron_series_', '').replace('metron_issue_', '').replace('metron_', '').replace('cv_vol_', '').replace('cv_issue_', '').replace('cv_', '');
           const cacheKeyAll = `${item.external_id}_all_episodes`;
-          let allEps = getCachedSeries(cacheKeyAll) || getCachedSeries(`metron_series_${cleanVolId}_all_episodes`) || getCachedSeries(`cv_vol_${cleanVolId}_all_episodes`);
-          if (!allEps || !Array.isArray(allEps) || allEps.length === 0) {
-            try {
-              const epRes = await apiClient.get(`/search/comic/volume/${item.external_id}/issues`);
-              allEps = epRes.data;
-              setCachedSeries(cacheKeyAll, allEps);
-            } catch (e) {
-              allEps = null;
-            }
-          }
+          const allEps = getCachedSeries(cacheKeyAll) || getCachedSeries(`metron_series_${cleanVolId}_all_episodes`) || getCachedSeries(`cv_vol_${cleanVolId}_all_episodes`);
           const totalIssues = (Array.isArray(allEps) && allEps.length > 0)
             ? allEps.length
-            : (item.count_of_issues || (item.seasons?.[0]?.episode_count) || 1);
+            : (item.count_of_issues || item.completed_episodes_count || (item.seasons?.[0]?.episode_count) || 1);
 
-          let trackedItems = item.tracking_list_id ? (getCachedSeries(`list_${item.tracking_list_id}`) || []) : [];
-          if ((!trackedItems || trackedItems.length === 0) && item.tracking_list_id) {
-            try {
-              const listRes = await apiClient.get(`/lists/${item.tracking_list_id}`);
-              trackedItems = listRes.data.items || [];
-              setCachedSeries(`list_${item.tracking_list_id}`, trackedItems);
-            } catch (e) {}
-          }
+          const trackedItems = item.tracking_list_id ? (getCachedSeries(`list_${item.tracking_list_id}`) || []) : [];
 
           let totalPagesSum = 0;
           if (Array.isArray(allEps) && allEps.length > 0) {
@@ -1950,41 +1946,23 @@ const CompletedSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColo
           return;
         }
 
-        const cacheKey = `series_${item.external_id}`;
+        // Never trigger per-card network requests for completed series; use cached metadata or DB completed_episodes_count
+        const cached = getCachedSeriesMetadata(item.external_id) || getCachedSeries(`series_${item.external_id}`);
         let seasonsCount = 0;
-        let cached = getCachedSeries(cacheKey);
-        if (cached && cached.seasons) {
+        if (cached && Array.isArray(cached.seasons)) {
           seasonsCount = cached.seasons.filter((s: any) => s.season_number > 0).length;
-        } else {
-          try {
-            const seriesRes = await apiClient.get(`/search/series/${item.external_id}`);
-            const filteredSeasons = (seriesRes.data?.seasons || []).filter((s: any) => s.season_number > 0);
-            seasonsCount = filteredSeasons.length;
-            if (filteredSeasons.length > 0) {
-              setCachedSeriesMetadata(item.external_id, { ...seriesRes.data, seasons: filteredSeasons });
-            }
-          } catch (e) {}
         }
 
-        const cacheKeyAll = `${item.external_id}_all_episodes`;
-        let allEps = getCachedSeries(cacheKeyAll);
-        if (!allEps) {
-          try {
-            const epRes = await apiClient.get(`/search/series/${item.external_id}/episodes`);
-            allEps = epRes.data;
-            setCachedSeries(cacheKeyAll, allEps);
-          } catch (e) {
-            allEps = null;
-          }
-        }
-
-        const totalEps = Array.isArray(allEps) ? allEps.length : 0;
+        const allEps = getCachedSeries(`${item.external_id}_all_episodes`);
+        const totalEps = Array.isArray(allEps) && allEps.length > 0
+          ? allEps.length
+          : (item.completed_episodes_count || 0);
         if (seasonsCount === 0 && Array.isArray(allEps) && allEps.length > 0) {
           const uniqueSeasons = new Set(allEps.map((ep: any) => ep.season_number).filter((s: any) => s > 0));
           seasonsCount = uniqueSeasons.size || 1;
         }
 
-        if (isMounted) {
+        if (isMounted && (seasonsCount > 0 || totalEps > 0)) {
           const totals = {
             seasons: seasonsCount || 1,
             episodes: totalEps
@@ -1993,12 +1971,16 @@ const CompletedSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColo
           setCachedSeries(`totals_${item.id}`, totals);
         }
       } catch (e) {
-        console.error("Failed to load series totals for completed card", e);
+        console.error("Failed to compute series totals for completed card", e);
       }
     };
-    fetchSeriesTotals();
-    const handleLibUpdated = () => {
-      fetchSeriesTotals();
+    computeSeriesTotalsFromCache();
+    const handleLibUpdated = (e: Event) => {
+      const detailItem = (e as CustomEvent)?.detail?.item;
+      if (detailItem && String(detailItem.id) !== String(item.id) && String(detailItem.external_id) !== String(item.external_id)) {
+        return;
+      }
+      computeSeriesTotalsFromCache();
     };
     window.addEventListener('library-updated', handleLibUpdated);
     return () => {
@@ -3184,7 +3166,8 @@ export const Home: React.FC = () => {
         apiClient.get('/users/me/feed/guides-updates')
       ]);
 
-      let currentLib = libRes.status === 'fulfilled' ? (libRes.value.data || []) : [];
+      const libSucceeded = libRes.status === 'fulfilled' && Array.isArray(libRes.value.data);
+      let currentLib = libSucceeded ? libRes.value.data : libraryItems;
       
       // Pre-warm all uncached active series/anime/tracked-comic episodes in one server-parallel batch request
       const activeSeriesIds = (currentLib || [])
@@ -3199,16 +3182,18 @@ export const Home: React.FC = () => {
           return false;
         })
         .map((i: any) => String(i.external_id));
-      if (activeSeriesIds.length > 0) {
-        prefetchBatchSeriesEpisodes(activeSeriesIds);
-      }
+      const batchEpisodesPromise = activeSeriesIds.length > 0
+        ? prefetchBatchSeriesEpisodes(activeSeriesIds)
+        : Promise.resolve();
 
-      // Render the dashboard immediately and cache in localStorage & sessionStorage
-      setLibraryItems(currentLib);
-      try {
-        localStorage.setItem('pathd_lib_cache', JSON.stringify(currentLib));
-        sessionStorage.setItem('pathd_lib_cache', JSON.stringify(currentLib));
-      } catch (e) {}
+      // Render the dashboard immediately and cache in localStorage & sessionStorage (never overwrite with empty array on transient error!)
+      if (libSucceeded) {
+        setLibraryItems(currentLib);
+        try {
+          localStorage.setItem('pathd_lib_cache', JSON.stringify(currentLib));
+          sessionStorage.setItem('pathd_lib_cache', JSON.stringify(currentLib));
+        } catch (e) {}
+      }
 
       if (
         upNextRes.status === 'fulfilled' &&
@@ -3233,9 +3218,14 @@ export const Home: React.FC = () => {
 
       if (!silent) setLoading(false);
 
-      // 2. Non-blocking background auto-sync of series/anime & metadata enrichment for standalone works
+      // 2. Non-blocking background auto-sync ONLY for active series/anime/tracked comics (never completed/dropped!)
       const nowMs = Date.now();
-      const trackingSeries = currentLib.filter((i: any) => (i.item_type === 'series' || i.item_type === 'anime' || (i.item_type === 'comic' && i.tracking_list_id)) && i.tracking_list_id);
+      const trackingSeries = currentLib.filter((i: any) =>
+        i.tracking_list_id &&
+        i.custom_badge !== 'from_guide' &&
+        ['watching', 'reading', 'plan_to_watch', 'plan_to_read'].includes(i.status) &&
+        (i.item_type === 'series' || i.item_type === 'anime' || i.item_type === 'comic')
+      );
       const standaloneItems = currentLib.filter((i: any) => ['movie', 'game', 'book', 'comic', 'manga'].includes(i.item_type) && !i.tracking_list_id);
 
       // Fetch release dates / metadata for standalone works with missing dates (cached or throttled)
@@ -3291,127 +3281,121 @@ export const Home: React.FC = () => {
 
       if (trackingSeries.length > 0) {
         setIsSyncingEpisodes(true);
-        Promise.allSettled(
-          trackingSeries.map(async (item: any) => {
-            const isComic = item.item_type === 'comic' || String(item.external_id || '').startsWith('cv_vol_') || String(item.external_id || '').startsWith('metron_series_');
-            const cacheKeyAll = `${item.external_id}_all_episodes`;
-            let allEps = getCachedSeries(cacheKeyAll);
-            if (!allEps) {
-              try {
-                const epRes = await apiClient.get(isComic ? `/search/comic/volume/${item.external_id}/issues` : `/search/series/${item.external_id}/episodes`);
-                allEps = epRes.data;
-                setCachedSeries(cacheKeyAll, allEps);
-              } catch (e) {
-                allEps = null;
+        (async () => {
+          try {
+            // Hydrate ALL active tracking lists in 1 single SQL-batched HTTP request + wait for batch episodes
+            const listIdsToFetch = Array.from(new Set(trackingSeries.map((i: any) => Number(i.tracking_list_id)).filter(Boolean)));
+            const batchListsPromise = listIdsToFetch.length > 0
+              ? apiClient.post('/lists/batch-items', { list_ids: listIdsToFetch })
+                  .then(res => res.data?.lists || {})
+                  .catch(() => ({}))
+              : Promise.resolve({});
+
+            const [, batchListsMap] = await Promise.all([batchEpisodesPromise, batchListsPromise]);
+
+            Object.entries(batchListsMap || {}).forEach(([lid, listItems]) => {
+              if (Array.isArray(listItems)) {
+                setCachedSeries(`list_${lid}`, listItems);
               }
-            }
+            });
 
-            let futureEps: any[] = [];
-            if (allEps && Array.isArray(allEps) && allEps.length > 0) {
-              let trackedEps: any[] = [];
-              try {
-                const listRes = await apiClient.get(`/lists/${item.tracking_list_id}`);
-                trackedEps = listRes.data.items || [];
-                setCachedSeries(`list_${item.tracking_list_id}`, trackedEps);
-              } catch (e) {
-                trackedEps = [];
-              }
+            let allCollectedFutureEps: any[] = [];
+            for (const item of trackingSeries) {
+              const isComic = item.item_type === 'comic' || String(item.external_id || '').startsWith('cv_vol_') || String(item.external_id || '').startsWith('metron_series_');
+              const cacheKeyAll = `${item.external_id}_all_episodes`;
+              const allEps = getCachedSeries(cacheKeyAll);
 
-              const pad = (n: number) => String(n).padStart(2, '0');
-              const getEpTracked = (ep: any) => {
-                if (isComic) {
-                  const cleanId = String(ep.id || ep.external_id || '').replace('metron_issue_', '').replace('metron_', '').replace('cv_issue_', '').replace('cv_', '');
-                  const extIdKey = String(ep.external_id || ep.id).startsWith('cv_') || String(ep.external_id || ep.id).startsWith('metron_') ? String(ep.external_id || ep.id) : `metron_issue_${cleanId}`;
-                  return trackedEps.find((t: any) => {
-                    const tCleanId = String(t.external_id || '').replace('metron_issue_', '').replace('metron_', '').replace('cv_issue_', '').replace('cv_', '');
-                    return t.external_id === extIdKey || tCleanId === cleanId || (ep.issue_number && t.title && (t.title.includes(`#${ep.issue_number}`) || t.episode_number == ep.issue_number));
-                  });
-                }
-                const epIdStr = String(ep.id || '');
-                return trackedEps.find((t: any) => {
-                  if (t.external_id === `tvm-ep-${ep.id}` || t.external_id === epIdStr || t.id === ep.id) return true;
-                  const extIdClean = String(t.external_id || '').replace('tvm-ep-', '');
-                  if (extIdClean && extIdClean === epIdStr) return true;
-                  if (t.season_number != null && t.episode_number != null) {
-                    return t.season_number === ep.season_number && t.episode_number === ep.episode_number;
-                  }
-                  if (t.title && t.title.includes(`S${pad(ep.season_number)}E${pad(ep.episode_number)}`)) return true;
-                  if (t.title && t.title.includes(`E${pad(ep.episode_number)}`) && (t.section === `Season ${ep.season_number}` || t.title.includes(`S${ep.season_number}`))) return true;
-                  return false;
-                });
-              };
-
-              // Extract future unwatched episodes / unread issues for Upcoming tab
-              allEps.forEach(ep => {
-                let epTimestamp = 0;
-                if (ep.airstamp) {
-                  epTimestamp = new Date(ep.airstamp).getTime();
-                } else if (ep.airdate || ep.air_date) {
-                  const ad = ep.airdate || ep.air_date;
-                  const at = ep.airtime || '00:00';
-                  epTimestamp = new Date(`${ad}T${at}:00Z`).getTime();
-                }
-                const isFuture = epTimestamp > nowMs;
-                if (isFuture) {
-                  let isConsumedOrReading = false;
+              if (allEps && Array.isArray(allEps) && allEps.length > 0) {
+                const trackedEps: any[] = getCachedSeries(`list_${item.tracking_list_id}`) || [];
+                const pad = (n: number) => String(n).padStart(2, '0');
+                const getEpTracked = (ep: any) => {
                   if (isComic) {
                     const cleanId = String(ep.id || ep.external_id || '').replace('metron_issue_', '').replace('metron_', '').replace('cv_issue_', '').replace('cv_', '');
                     const extIdKey = String(ep.external_id || ep.id).startsWith('cv_') || String(ep.external_id || ep.id).startsWith('metron_') ? String(ep.external_id || ep.id) : `metron_issue_${cleanId}`;
-                    const t = getEpTracked(ep);
-                    const cachedState = getCachedSeries(`issue_state_${extIdKey}`) || getCachedSeries(`issue_state_cv_issue_${cleanId}`) || getCachedSeries(`issue_state_metron_issue_${cleanId}`) || getCachedSeries(`issue_state_${cleanId}`) || getCachedSeries(`issue_state_cv_issue_metron_issue_${cleanId}`);
-
-                    const isRead = (t && t.is_completed) || (cachedState && cachedState.status === 'read');
-                    const isReading = (t && (t.status === 'reading' || (t.pages_read && t.pages_read > 0))) || (cachedState && (cachedState.status === 'reading' || (cachedState.pages_read && cachedState.pages_read > 0)));
-
-                    if (isRead || isReading) {
-                      isConsumedOrReading = true;
-                    }
-                  } else {
-                    const t = getEpTracked(ep);
-                    if (t && t.is_completed) {
-                      isConsumedOrReading = true;
-                    }
-                  }
-
-                  if (!isConsumedOrReading) {
-                    const issueOrEpNum = ep.issue_number ?? ep.episode_number;
-                    futureEps.push({
-                      id: isComic ? `issue-${ep.id || ep.external_id}-${issueOrEpNum}` : `ep-${ep.id || ep.external_id}-${ep.season_number}-${ep.episode_number}`,
-                      title: item.title,
-                      coverUrl: ep.still_path || ep.image_url || ep.image?.medium || ep.image?.original || item.image_url,
-                      themeColor: `var(--color-${item.item_type})`,
-                      themeTextColor: `var(--color-text-${item.item_type})`,
-                      season_number: isComic ? 1 : ep.season_number,
-                      episode_number: issueOrEpNum,
-                      airdate: ep.air_date || ep.airdate,
-                      airstamp: ep.airstamp,
-                      timestamp: epTimestamp,
-                      name: isComic ? cleanComicIssueName(ep.name || ep.title || '', issueOrEpNum) : ep.name,
-                      item_type: item.item_type,
-                      parent_series: item,
-                      rawEpisode: ep
+                    return trackedEps.find((t: any) => {
+                      const tCleanId = String(t.external_id || '').replace('metron_issue_', '').replace('metron_', '').replace('cv_issue_', '').replace('cv_', '');
+                      return t.external_id === extIdKey || tCleanId === cleanId || (ep.issue_number && t.title && (t.title.includes(`#${ep.issue_number}`) || t.episode_number == ep.issue_number));
                     });
                   }
-                }
-              });
+                  const epIdStr = String(ep.id || '');
+                  return trackedEps.find((t: any) => {
+                    if (t.external_id === `tvm-ep-${ep.id}` || t.external_id === epIdStr || t.id === ep.id) return true;
+                    const extIdClean = String(t.external_id || '').replace('tvm-ep-', '');
+                    if (extIdClean && extIdClean === epIdStr) return true;
+                    if (t.season_number != null && t.episode_number != null) {
+                      return t.season_number === ep.season_number && t.episode_number === ep.episode_number;
+                    }
+                    if (t.title && t.title.includes(`S${pad(ep.season_number)}E${pad(ep.episode_number)}`)) return true;
+                    if (t.title && t.title.includes(`E${pad(ep.episode_number)}`) && (t.section === `Season ${ep.season_number}` || t.title.includes(`S${ep.season_number}`))) return true;
+                    return false;
+                  });
+                };
+
+                // Extract future unwatched episodes / unread issues for Upcoming tab
+                allEps.forEach(ep => {
+                  let epTimestamp = 0;
+                  if (ep.airstamp) {
+                    epTimestamp = new Date(ep.airstamp).getTime();
+                  } else if (ep.airdate || ep.air_date) {
+                    const ad = ep.airdate || ep.air_date;
+                    const at = ep.airtime || '00:00';
+                    epTimestamp = new Date(`${ad}T${at}:00Z`).getTime();
+                  }
+                  const isFuture = epTimestamp > nowMs;
+                  if (isFuture) {
+                    let isConsumedOrReading = false;
+                    if (isComic) {
+                      const cleanId = String(ep.id || ep.external_id || '').replace('metron_issue_', '').replace('metron_', '').replace('cv_issue_', '').replace('cv_', '');
+                      const extIdKey = String(ep.external_id || ep.id).startsWith('cv_') || String(ep.external_id || ep.id).startsWith('metron_') ? String(ep.external_id || ep.id) : `metron_issue_${cleanId}`;
+                      const t = getEpTracked(ep);
+                      const cachedState = getCachedSeries(`issue_state_${extIdKey}`) || getCachedSeries(`issue_state_cv_issue_${cleanId}`) || getCachedSeries(`issue_state_metron_issue_${cleanId}`) || getCachedSeries(`issue_state_${cleanId}`) || getCachedSeries(`issue_state_cv_issue_metron_issue_${cleanId}`);
+
+                      const isRead = (t && t.is_completed) || (cachedState && cachedState.status === 'read');
+                      const isReading = (t && (t.status === 'reading' || (t.pages_read && t.pages_read > 0))) || (cachedState && (cachedState.status === 'reading' || (cachedState.pages_read && cachedState.pages_read > 0)));
+
+                      if (isRead || isReading) {
+                        isConsumedOrReading = true;
+                      }
+                    } else {
+                      const t = getEpTracked(ep);
+                      if (t && t.is_completed) {
+                        isConsumedOrReading = true;
+                      }
+                    }
+
+                    if (!isConsumedOrReading) {
+                      const issueOrEpNum = ep.issue_number ?? ep.episode_number;
+                      allCollectedFutureEps.push({
+                        id: isComic ? `issue-${ep.id || ep.external_id}-${issueOrEpNum}` : `ep-${ep.id || ep.external_id}-${ep.season_number}-${ep.episode_number}`,
+                        title: item.title,
+                        coverUrl: ep.still_path || ep.image_url || ep.image?.medium || ep.image?.original || item.image_url,
+                        themeColor: `var(--color-${item.item_type})`,
+                        themeTextColor: `var(--color-text-${item.item_type})`,
+                        season_number: isComic ? 1 : ep.season_number,
+                        episode_number: issueOrEpNum,
+                        airdate: ep.air_date || ep.airdate,
+                        airstamp: ep.airstamp,
+                        timestamp: epTimestamp,
+                        name: isComic ? cleanComicIssueName(ep.name || ep.title || '', issueOrEpNum) : ep.name,
+                        item_type: item.item_type,
+                        parent_series: item,
+                        rawEpisode: ep
+                      });
+                    }
+                  }
+                });
+              }
             }
-            return { id: item.id, futureEps };
-          })
-        ).then(results => {
-          let allCollectedFutureEps: any[] = [];
-          results.forEach(r => {
-            if (r.status === 'fulfilled' && r.value?.futureEps?.length > 0) {
-              allCollectedFutureEps.push(...r.value.futureEps);
-            }
-          });
-          setUpcomingEpisodes(allCollectedFutureEps);
-          try {
-            localStorage.setItem('pathd_upcoming_episodes_cache', JSON.stringify(allCollectedFutureEps));
-            sessionStorage.setItem('pathd_upcoming_episodes_cache', JSON.stringify(allCollectedFutureEps));
-          } catch (e) {}
-        }).finally(() => {
-          setIsSyncingEpisodes(false);
-        });
+
+            setUpcomingEpisodes(allCollectedFutureEps);
+            try {
+              localStorage.setItem('pathd_upcoming_episodes_cache', JSON.stringify(allCollectedFutureEps));
+              sessionStorage.setItem('pathd_upcoming_episodes_cache', JSON.stringify(allCollectedFutureEps));
+            } catch (e) {}
+          } finally {
+            setIsSyncingEpisodes(false);
+          }
+        })();
       }
 
     } catch (err) {
@@ -3729,8 +3713,12 @@ export const Home: React.FC = () => {
               if (minAired === maxAired && minAired > 0) {
                 return false;
               }
+            } else if (isItemMarkedCaughtUp(i.id)) {
+              return false;
             }
           }
+        } else if (isItemMarkedCaughtUp(i.id)) {
+          return false;
         }
       }
 
@@ -3827,28 +3815,7 @@ export const Home: React.FC = () => {
       if (!["completed", "read"].includes(i.status)) return false;
       if (i.item_type === "custom") return false;
 
-      // Ongoing series / anime / comic volumes that are not ended (isEnded is false) are "Al día", NOT completed!
-      if (i.item_type === 'series' || i.item_type === 'anime' || i.item_type === 'comic') {
-        const cleanVolId = String(i.external_id || '').replace('metron_series_', '').replace('metron_issue_', '').replace('metron_', '').replace('cv_vol_', '').replace('cv_issue_', '').replace('cv_', '');
-        const volMeta = i.item_type === 'comic' ? (getCachedSeries(`comic_vol_${i.external_id}`) || getCachedSeries(`${i.external_id}_metadata`) || getCachedSeries(`metron_series_${cleanVolId}_metadata`) || getCachedSeries(`cv_vol_${cleanVolId}_metadata`) || getCachedSeries(`series_${i.external_id}`)) : null;
-        const cached = i.item_type === 'comic' ? volMeta : (i.external_id ? getCachedSeries(`series_${i.external_id}`) : null);
-        const anyItem = i as any;
-        const sStatus = cached?.status || anyItem.series_status;
-        const currentYear = new Date().getFullYear();
-        const titleYearMatch = i.title ? String(i.title).match(/\b(19\d\d|20\d\d)\b/) : null;
-        const startYr = parseInt(i.release_date || cached?.start_year || cached?.first_air_date || (titleYearMatch ? titleYearMatch[1] : '0'));
-        const isEnded = sStatus === 'Ended' || anyItem.is_ended === true || cached?.is_ended === true || (startYr > 0 && startYr < currentYear - 1);
-        if (!isEnded) {
-          // If database had saved it as completed/read, restore to watching/reading
-          if (i.status === 'completed' || i.status === 'read') {
-            const revertStatus = i.item_type === 'comic' ? 'reading' : 'watching';
-            i.status = revertStatus;
-            apiClient.put(`/library/${i.id}`, { status: revertStatus }).catch(() => {});
-          }
-          return false;
-        }
-      }
-
+      // Trust the persisted completed/read status; never silently mutate completed -> watching during render!
       return true;
     });
   } else if (targetTab === "dropped") {
