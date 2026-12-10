@@ -1354,18 +1354,46 @@ button.glass-card:hover,
   box-sizing: border-box;
 }
 
-/* Profile Sticky Header on Desktop (Tabs + active tab filters & search together) */
+/* Profile Sticky Header on Desktop (Transparent at rest over custom wallpaper, solid/frosted only when stuck) */
 .profile-sticky-header-wrapper {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: var(--bg-primary);
+  background: transparent;
   padding: 0.5rem 0.75rem 0.75rem 0.75rem;
   margin: 0 -0.75rem 0.25rem -0.75rem;
   border-radius: 0 0 14px 14px;
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
+  isolation: isolate;
+}
+
+.profile-sticky-header-wrapper::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgba(9, 13, 22, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+  transition: opacity 0.16s ease;
+}
+
+.profile-sticky-header-wrapper.is-stuck::before {
+  opacity: 1;
+}
+
+[data-theme="light"] .profile-sticky-header-wrapper::before {
+  background: rgba(246, 247, 250, 0.94);
+  border-bottom-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.1);
 }
 
 /* Explore Sticky Header on Desktop (Search bar, loose category filters, and subtabs together) */
@@ -3270,7 +3298,7 @@ button.glass-card:hover,
     position: sticky !important;
     top: calc(56px + env(safe-area-inset-top, 0px)) !important;
     z-index: 50 !important;
-    background: var(--bg-primary) !important;
+    background: transparent !important;
     padding: 0.35rem 1rem 0.65rem 1rem !important;
     margin: 0 -1rem 0.35rem -1rem !important;
     border-radius: 0 !important;
@@ -3278,7 +3306,11 @@ button.glass-card:hover,
   }
 
   .profile-sticky-header-wrapper::before {
-    display: none !important;
+    background: rgba(9, 13, 22, 0.94) !important;
+  }
+
+  [data-theme="light"] .profile-sticky-header-wrapper::before {
+    background: rgba(246, 247, 250, 0.96) !important;
   }
 
   .explore-sticky-header-wrapper {

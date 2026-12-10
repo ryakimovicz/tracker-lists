@@ -939,20 +939,26 @@ export const Profile: React.FC = () => {
   const profileStickyHeaderRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const sentinel = profileStickySentinelRef.current;
-    const header = profileStickyHeaderRef.current;
-    if (!sentinel || !header || typeof IntersectionObserver === 'undefined') return;
-    const topOffset = window.innerWidth <= 768 ? 56 : 0;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        const stuck = !entry.isIntersecting && entry.boundingClientRect.top <= topOffset + 2;
-        header.classList.toggle('is-stuck', stuck);
-      },
-      { threshold: [0], rootMargin: `-${topOffset}px 0px 0px 0px` }
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [profile?.id]);
+    const checkStuck = () => {
+      const sentinel = profileStickySentinelRef.current;
+      const header = profileStickyHeaderRef.current;
+      if (!sentinel || !header) return;
+      const rect = sentinel.getBoundingClientRect();
+      // Ignore while hidden inside MainTabsKeeper (display: none)
+      if (rect.width === 0 && rect.height === 0) return;
+      const topOffset = window.innerWidth <= 768 ? 57 : 0;
+      const stuck = window.scrollY > 4 && rect.top <= topOffset + 2;
+      header.classList.toggle('is-stuck', stuck);
+    };
+
+    checkStuck();
+    window.addEventListener('scroll', checkStuck, { passive: true });
+    window.addEventListener('resize', checkStuck, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', checkStuck);
+      window.removeEventListener('resize', checkStuck);
+    };
+  }, [profile?.id, activeProfileTab]);
   const [isCreatedGuidesExpanded, setIsCreatedGuidesExpanded] = useState(false);
   const [isSavedGuidesExpanded, setIsSavedGuidesExpanded] = useState(false);
   const [createdGuidesPage, setCreatedGuidesPage] = useState(1);
