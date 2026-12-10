@@ -2889,9 +2889,8 @@ button.glass-card:hover,
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
-    transition: opacity 0.2s cubic-bezier(0.2, 0, 0, 1), transform 0.22s cubic-bezier(0.2, 0, 0, 1), max-height 0.22s cubic-bezier(0.2, 0, 0, 1), margin 0.22s cubic-bezier(0.2, 0, 0, 1) !important;
+    transition: opacity 0.14s ease-out, transform 0.16s ease-out, max-height 0.16s ease-out, margin 0.16s ease-out !important;
     transform: translate3d(0, 0, 0);
-    will-change: transform, opacity, max-height;
     opacity: 1;
     overflow: hidden !important;
     overflow-anchor: none !important;
@@ -3360,9 +3359,8 @@ button.glass-card:hover,
     margin-bottom: 0.25rem !important;
     padding-left: 0.5rem !important;
     padding-right: 0.5rem !important;
-    transition: opacity 0.2s cubic-bezier(0.2, 0, 0, 1), transform 0.22s cubic-bezier(0.2, 0, 0, 1), max-height 0.22s cubic-bezier(0.2, 0, 0, 1), margin 0.22s cubic-bezier(0.2, 0, 0, 1) !important;
+    transition: opacity 0.14s ease-out, transform 0.16s ease-out, max-height 0.16s ease-out, margin 0.16s ease-out !important;
     transform: translate3d(0, 0, 0);
-    will-change: transform, opacity, max-height;
     opacity: 1;
   }
 
