@@ -1034,15 +1034,59 @@ export const ExtensionEditor: React.FC = () => {
             </div>
 
             <form onSubmit={handleSearchMedia} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.85rem' }}>
-              <input
-                type="text"
-                className="input-field"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={language === 'es' ? 'Buscar título...' : 'Search title...'}
-                style={{ flex: 1 }}
-                autoFocus
-              />
+              <div style={{ flex: 1, position: 'relative' }}>
+                <input
+                  type="text"
+                  className="input-field"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={language === 'es' ? 'Buscar título...' : 'Search title...'}
+                  style={{ width: '100%', paddingRight: searchQuery ? '2.25rem' : undefined, boxSizing: 'border-box' }}
+                  autoFocus
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSearchResults([]);
+                    }}
+                    title={language === 'es' ? 'Limpiar búsqueda' : 'Clear search'}
+                    aria-label={language === 'es' ? 'Limpiar búsqueda' : 'Clear search'}
+                    style={{
+                      position: 'absolute',
+                      right: '0.4rem',
+                      top: 0,
+                      bottom: 0,
+                      margin: 'auto 0',
+                      background: 'transparent',
+                      border: 'none',
+                      width: '28px',
+                      height: '28px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      color: 'var(--text-muted)',
+                      padding: 0,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: '20px',
+                        height: '20px',
+                        borderRadius: '50%',
+                        background: 'rgba(148, 163, 184, 0.16)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <X size={13} />
+                    </span>
+                  </button>
+                )}
+              </div>
               <button type="submit" className="btn-primary" disabled={searching} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                 {searching ? <Loader2 size={15} className="spin" /> : <Search size={15} />}
                 {language === 'es' ? 'Buscar' : 'Search'}

@@ -6115,7 +6115,7 @@ export const Profile: React.FC = () => {
 
               {/* Search Input Bar & Shelf Controls Row */}
               <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
-                <div style={{ width: '100%', maxWidth: '400px' }}>
+                <div style={{ width: '100%', maxWidth: '400px', position: 'relative' }}>
                   <input
                     type="text"
                     className="input-field"
@@ -6125,8 +6125,56 @@ export const Profile: React.FC = () => {
                       setCurrentPage(1);
                     }}
                     placeholder={language === 'es' ? 'Buscar en la estantería...' : 'Search shelf...'}
-                    style={{ width: '100%', padding: '0.5rem 1rem', fontSize: '0.9rem' }}
+                    style={{
+                      width: '100%',
+                      padding: shelfSearchQuery ? '0.5rem 2.35rem 0.5rem 1rem' : '0.5rem 1rem',
+                      fontSize: '0.9rem',
+                      boxSizing: 'border-box'
+                    }}
                   />
+                  {shelfSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShelfSearchQuery('');
+                        setTranslatedShelfQuery('');
+                        setCurrentPage(1);
+                      }}
+                      title={language === 'es' ? 'Limpiar búsqueda' : 'Clear search'}
+                      aria-label={language === 'es' ? 'Limpiar búsqueda' : 'Clear search'}
+                      style={{
+                        position: 'absolute',
+                        right: '0.45rem',
+                        top: 0,
+                        bottom: 0,
+                        margin: 'auto 0',
+                        background: 'transparent',
+                        border: 'none',
+                        width: '30px',
+                        height: '30px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        color: 'var(--text-muted)',
+                        padding: 0,
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: '20px',
+                          height: '20px',
+                          borderRadius: '50%',
+                          background: 'rgba(148, 163, 184, 0.16)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <X size={13} />
+                      </span>
+                    </button>
+                  )}
                 </div>
 
                 {filteredItems.length > 0 && (

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search as SearchIcon, Plus } from 'lucide-react';
+import { Search as SearchIcon, Plus, X } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { sortFilterTabs, getCategoryIcon, getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
@@ -169,9 +169,56 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                 placeholder={language === 'es' ? 'Ej. Batman...' : 'e.g. Batman...'}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                style={{ paddingLeft: '2.25rem', width: '100%', boxSizing: 'border-box' }}
+                style={{
+                  paddingLeft: '2.25rem',
+                  paddingRight: searchQuery ? '2.25rem' : '0.85rem',
+                  width: '100%',
+                  boxSizing: 'border-box'
+                }}
               />
               <SearchIcon size={14} color="var(--text-muted)" style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)' }} />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchResults([]);
+                  }}
+                  title={language === 'es' ? 'Limpiar búsqueda' : 'Clear search'}
+                  aria-label={language === 'es' ? 'Limpiar búsqueda' : 'Clear search'}
+                  style={{
+                    position: 'absolute',
+                    right: '0.4rem',
+                    top: 0,
+                    bottom: 0,
+                    margin: 'auto 0',
+                    background: 'transparent',
+                    border: 'none',
+                    width: '28px',
+                    height: '28px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    color: 'var(--text-muted)',
+                    padding: 0,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '20px',
+                      height: '20px',
+                      borderRadius: '50%',
+                      background: 'rgba(148, 163, 184, 0.16)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <X size={13} />
+                  </span>
+                </button>
+              )}
             </div>
             <button type="submit" disabled={isSearching} className="btn-primary" style={{ padding: '0 1rem' }}>
               {isSearching ? '...' : t('searchButton')}
