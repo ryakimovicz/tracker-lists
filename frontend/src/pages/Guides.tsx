@@ -718,6 +718,22 @@ export const Guides: React.FC = () => {
     gap: '1rem',
   };
 
+  const renderGuidesSkeleton = () => (
+    <div style={gridStyle} aria-busy="true" aria-label={language === 'es' ? 'Cargando guías' : 'Loading guides'}>
+      {Array.from({ length: 6 }).map((_, i) => (
+        <div key={i} className="guide-skeleton-card">
+          <div className="pathd-skeleton" style={{ width: '100%', height: '132px', borderRadius: '10px' }} />
+          <div className="pathd-skeleton" style={{ width: '76%', height: '16px' }} />
+          <div className="pathd-skeleton" style={{ width: '52%', height: '12px' }} />
+          <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.2rem' }}>
+            <div className="pathd-skeleton" style={{ width: '58px', height: '20px', borderRadius: '999px' }} />
+            <div className="pathd-skeleton" style={{ width: '48px', height: '20px', borderRadius: '999px' }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <div className="guides-page-container" style={{ maxWidth: '1200px', margin: '0 auto', width: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', flex: '1 0 auto', paddingBottom: '5.5rem' }}>
       {/* Subtabs Bar */}
@@ -888,11 +904,7 @@ export const Guides: React.FC = () => {
       >
         {/* Slide 0: Seguidas */}
         <div className="guides-slide-inner" style={{ width: '100%', flex: 1 }}>
-          {loadingUserGuides ? (
-            <div style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '3rem' }}>
-              {language === 'es' ? 'Cargando guías...' : 'Loading guides...'}
-            </div>
-          ) : savedGuides.length === 0 ? (
+          {loadingUserGuides ? renderGuidesSkeleton() : savedGuides.length === 0 ? (
             <div
               style={{
                 textAlign: 'center',
@@ -953,11 +965,7 @@ export const Guides: React.FC = () => {
 
         {/* Slide 1: Mis guías */}
         <div className="guides-slide-inner" style={{ width: '100%', flex: 1 }}>
-          {loadingUserGuides ? (
-            <div style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '3rem' }}>
-              {language === 'es' ? 'Cargando guías...' : 'Loading guides...'}
-            </div>
-          ) : createdGuides.length === 0 ? (
+          {loadingUserGuides ? renderGuidesSkeleton() : createdGuides.length === 0 ? (
             <div
               style={{
                 textAlign: 'center',
@@ -1021,11 +1029,7 @@ export const Guides: React.FC = () => {
 
         {/* Slide 2: Populares */}
         <div className="guides-slide-inner" style={{ width: '100%', flex: 1 }}>
-          {loadingExploreGuides ? (
-            <div style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '3rem' }}>
-              {language === 'es' ? 'Cargando guías...' : 'Loading guides...'}
-            </div>
-          ) : popularGuides.length === 0 ? (
+          {loadingExploreGuides ? renderGuidesSkeleton() : popularGuides.length === 0 ? (
             <div
               style={{
                 textAlign: 'center',
@@ -1064,11 +1068,7 @@ export const Guides: React.FC = () => {
 
         {/* Slide 3: Nuevas */}
         <div className="guides-slide-inner" style={{ width: '100%', flex: 1 }}>
-          {loadingExploreGuides ? (
-            <div style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '3rem' }}>
-              {language === 'es' ? 'Cargando guías...' : 'Loading guides...'}
-            </div>
-          ) : newGuides.length === 0 ? (
+          {loadingExploreGuides ? renderGuidesSkeleton() : newGuides.length === 0 ? (
             <div
               style={{
                 textAlign: 'center',

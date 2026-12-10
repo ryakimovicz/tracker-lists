@@ -260,9 +260,37 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
 
   if (loading && !stats) {
     return (
-      <div className="glass-card" style={{ padding: '3rem 1.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
-        <RefreshCw size={24} className="spin" style={{ marginBottom: '0.75rem', opacity: 0.7 }} />
-        <div>{isEs ? 'Calculando estadísticas...' : 'Calculating statistics...'}</div>
+      <div className="profile-stats-root" aria-busy="true" aria-label={isEs ? 'Cargando estadísticas' : 'Loading statistics'}>
+        <div className="glass-card stats-card">
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="pathd-skeleton" style={{ width: `${64 + (i % 3) * 18}px`, height: '28px', borderRadius: '999px' }} />
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="pathd-skeleton" style={{ width: '82px', height: '26px' }} />
+            ))}
+          </div>
+        </div>
+        <div className="stats-kpi-grid">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="glass-card stats-kpi-card">
+              <div className="pathd-skeleton" style={{ width: '58%', height: '13px' }} />
+              <div className="pathd-skeleton" style={{ width: '42%', height: '28px', marginTop: '0.2rem' }} />
+              <div className="pathd-skeleton" style={{ width: '70%', height: '12px', marginTop: '0.15rem' }} />
+            </div>
+          ))}
+        </div>
+        <div className="glass-card stats-card">
+          <div className="pathd-skeleton" style={{ width: '180px', height: '16px' }} />
+          <div className="pathd-skeleton" style={{ width: '100%', height: '10px', borderRadius: '999px' }} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.6rem' }}>
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="pathd-skeleton" style={{ height: '54px', borderRadius: '10px' }} />
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
@@ -391,9 +419,9 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
   };
 
   return (
-    <div className="profile-stats-root" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', width: '100%' }}>
+    <div className="profile-stats-root">
       {/* Filters & Controls Panel */}
-      <div className="glass-card" style={{ padding: '1rem 1.15rem', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+      <div className="glass-card stats-card">
         {/* Row 1: Category Filter Pills (available to ALL tiers) */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', alignItems: 'center' }}>
           {['all', ...orderedCategories].map((cat) => {
@@ -477,8 +505,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
               <select
                 value={selectedYear}
                 onChange={(e) => setSelectedYear(Number(e.target.value))}
-                className="input-field"
-                style={{ width: 'auto', padding: '0.28rem 0.6rem', fontSize: '0.8rem', minHeight: 'auto' }}
+                className="input-field stats-select"
               >
                 {(stats.available_years.length > 0 ? stats.available_years : [new Date().getFullYear()]).map((y) => (
                   <option key={y} value={y}>{y}</option>
@@ -515,8 +542,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="input-field"
-                  style={{ width: 'auto', padding: '0.28rem 0.6rem', fontSize: '0.78rem', minHeight: 'auto' }}
+                  className="input-field stats-select"
                 >
                   <option value="all">{isEs ? 'Todos los estados' : 'All statuses'}</option>
                   <option value="completed">{isEs ? 'Completado' : 'Completed'}</option>
@@ -529,8 +555,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
                 <select
                   value={minRating}
                   onChange={(e) => setMinRating(e.target.value)}
-                  className="input-field"
-                  style={{ width: 'auto', padding: '0.28rem 0.6rem', fontSize: '0.78rem', minHeight: 'auto' }}
+                  className="input-field stats-select"
                 >
                   <option value="">{isEs ? 'Cualquier nota' : 'Any rating'}</option>
                   <option value="3">★ 3.0+</option>
@@ -544,8 +569,8 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
                 <select
                   value={guideId}
                   onChange={(e) => setGuideId(e.target.value)}
-                  className="input-field"
-                  style={{ width: 'auto', maxWidth: '200px', padding: '0.28rem 0.6rem', fontSize: '0.78rem', minHeight: 'auto' }}
+                  className="input-field stats-select"
+                  style={{ maxWidth: '200px' }}
                 >
                   <option value="">{isEs ? 'Todas las guías' : 'All guides'}</option>
                   {stats.available_guides.map((g) => (
@@ -596,57 +621,51 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
       </div>
 
       {/* 1. Summary KPI Row (Always visible from Free!) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))', gap: '0.85rem' }}>
-        <div className="glass-card" style={{ padding: '1.1rem', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+      <div className="stats-kpi-grid">
+        <div className="glass-card stats-kpi-card">
+          <div className="stats-kpi-label">
             <Layers size={14} style={{ color: 'var(--accent-primary)' }} />
             <span>{isEs ? 'Obras únicas' : 'Unique works'}</span>
           </div>
-          <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
-            {summary.unique_works}
-          </div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+          <div className="stats-kpi-value">{summary.unique_works}</div>
+          <div className="stats-kpi-sub">
             {summary.total_reconsumptions > 0
               ? (isEs ? `· ${summary.total_reconsumptions} re-consumos` : `· ${summary.total_reconsumptions} re-watches/reads`)
               : (isEs ? 'Sin re-consumos aún' : 'No re-consumptions yet')}
           </div>
         </div>
 
-        <div className="glass-card" style={{ padding: '1.1rem', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+        <div className="glass-card stats-kpi-card">
+          <div className="stats-kpi-label">
             <Trophy size={14} style={{ color: '#10b981' }} />
             <span>{isEs ? 'Completadas' : 'Completed'}</span>
           </div>
-          <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
-            {summary.completed_works}
-          </div>
-          <div style={{ fontSize: '0.75rem', color: '#10b981', fontWeight: 600 }}>
+          <div className="stats-kpi-value">{summary.completed_works}</div>
+          <div className="stats-kpi-sub" style={{ color: '#10b981', fontWeight: 600 }}>
             {completionPct}% {isEs ? 'de la estantería' : 'of shelf'}
           </div>
         </div>
 
-        <div className="glass-card" style={{ padding: '1.1rem', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+        <div className="glass-card stats-kpi-card">
+          <div className="stats-kpi-label">
             <Play size={14} style={{ color: '#3b82f6' }} />
             <span>{isEs ? 'En curso' : 'In progress'}</span>
           </div>
-          <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
-            {summary.in_progress_works}
-          </div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+          <div className="stats-kpi-value">{summary.in_progress_works}</div>
+          <div className="stats-kpi-sub">
             {summary.plan_works} {isEs ? 'pendientes' : 'planned'} · {summary.dropped_works} {isEs ? 'abandonadas' : 'dropped'}
           </div>
         </div>
 
-        <div className="glass-card" style={{ padding: '1.1rem', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+        <div className="glass-card stats-kpi-card">
+          <div className="stats-kpi-label">
             <BookOpen size={14} style={{ color: 'var(--color-guide, #2DD4BF)' }} />
             <span>{isEs ? 'Guías completadas' : 'Completed guides'}</span>
           </div>
-          <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--color-guide, #2DD4BF)', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
+          <div className="stats-kpi-value" style={{ color: 'var(--color-guide, #2DD4BF)' }}>
             {summary.completed_guides_count}
           </div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+          <div className="stats-kpi-sub">
             {summary.followed_guides_count && summary.followed_guides_count > 0
               ? (isEs
                   ? `de ${summary.followed_guides_count} ${summary.followed_guides_count === 1 ? 'guía seguida' : 'guías seguidas'}`
@@ -677,18 +696,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.6rem' }}>
             {orderedSummaryByCategory.map((c) => (
-              <div
-                key={c.category}
-                style={{
-                  padding: '0.65rem 0.75rem',
-                  borderRadius: '10px',
-                  background: 'rgba(255,255,255,0.025)',
-                  border: '1px solid var(--border-color)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.25rem',
-                }}
-              >
+              <div key={c.category} className="stats-category-tile">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.82rem', fontWeight: 600, color: `var(--color-${c.category})` }}>
                     {getCategoryIcon(c.category, { size: 13, color: `var(--color-${c.category})` })}
@@ -770,19 +778,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
         {orderedRatingsByCategory.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', paddingTop: '0.25rem', borderTop: '1px solid var(--border-color)' }}>
             {orderedRatingsByCategory.map((rc) => (
-              <div
-                key={rc.category}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  padding: '0.28rem 0.6rem',
-                  borderRadius: '8px',
-                  background: 'rgba(255,255,255,0.03)',
-                  border: '1px solid var(--border-color)',
-                  fontSize: '0.78rem',
-                }}
-              >
+              <div key={rc.category} className="stats-rating-pill">
                 {getCategoryIcon(rc.category, { size: 12, color: `var(--color-${rc.category})` })}
                 <span style={{ color: 'var(--text-secondary)' }}>{catLabels[rc.category] || rc.category}:</span>
                 <span style={{ fontWeight: 700, color: '#f59e0b' }}>★ {rc.average.toFixed(1)}</span>

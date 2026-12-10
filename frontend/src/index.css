@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+/* Fonts loaded via preconnect links in index.html: Plus Jakarta Sans (Display) + DM Sans (Body) */
 
 :root {
   /* Premium Dark Theme Color Tokens (Gallery Style) */
@@ -18,11 +18,11 @@
   --accent-text: #0f172a;
   --accent-text-hover: #ffffff;
   
-  --border-color: rgba(245, 158, 11, 0.18); /* Warm amber glow */
-  --border-glow: rgba(245, 158, 11, 0.35);
+  --border-color: rgba(245, 158, 11, 0.16); /* Subtle warm border */
+  --border-glow: rgba(245, 158, 11, 0.34);
   --btn-glow: var(--border-glow);
   --btn-glow-hover: rgba(245, 158, 11, 0.45);
-  --card-shadow: 0 10px 40px -10px rgba(0,0,0,0.6);
+  --card-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.48);
   --modal-backdrop-bg: rgba(0, 0, 0, 0.75);
   --modal-backdrop-blur: 6px;
 
@@ -60,19 +60,20 @@
   --scrollbar-thumb-hover: var(--accent-primary, #f59e0b);
   --scrollbar-track: rgba(0, 0, 0, 0.15);
 
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 [data-theme="light"] {
-  /* Premium Light Theme Color Tokens (Clean Modern Studio Style) */
-  --bg-primary: #f8fafc; /* Slate-50 Clean Soft Canvas */
-  --bg-secondary: rgba(255, 255, 255, 0.65); /* Translucent white card matching dark mode */
-  --bg-card-solid: #ffffff; /* Opaque white card for sticky surfaces */
-  --bg-tertiary: rgba(241, 245, 249, 0.62); /* Subtle translucent surface */
+  /* Calibrated Light Theme Tokens (Tinted soft neutrals + AA contrast) */
+  --bg-primary: #f6f7fa;
+  --bg-secondary: rgba(252, 252, 254, 0.92);
+  --bg-card-solid: #fcfcfe;
+  --bg-tertiary: rgba(238, 241, 247, 0.8);
   
-  --text-primary: #0f172a; /* Slate-900 high contrast */
-  --text-secondary: #475569; /* Slate-600 readable secondary */
-  --text-muted: #94a3b8; /* Slate-400 */
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b; /* WCAG AA compliant on light canvas */
   
   --accent-primary: #f59e0b; /* Solar Brand Amber */
   --accent-secondary: #d97706; /* Deep Amber */
@@ -312,9 +313,25 @@ body {
 
 /* Typography & Headers */
 h1, h2, h3, h4, h5, h6 {
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-weight: 700;
   letter-spacing: -0.025em;
-  line-height: 1.25;
+  line-height: 1.22;
+}
+
+h3, h4 {
+  letter-spacing: -0.015em;
+}
+
+.brand-logo-text {
+  font-family: var(--font-display);
+}
+
+/* Comfortable reading measure for long-form synopses & descriptions */
+.guide-description,
+.item-synopsis-text,
+.review-body-text {
+  max-width: 65ch;
 }
 
 .gradient-text {
@@ -335,23 +352,48 @@ h1, h2, h3, h4, h5, h6 {
 
 /* Card glassmorphism styling */
 .glass-card {
-    background: var(--bg-secondary);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--border-color);
-    border-radius: 16px;
-    padding: 1.5rem;
-    box-shadow: var(--card-shadow);
-    position: relative;
-    overflow: hidden;
-    transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.4s ease, border-color 0.4s ease;
-  }
-  
-.glass-card:hover {
-    transform: translateY(-4px) scale(1.01);
-    box-shadow: 0 20px 40px -15px rgba(0,0,0,0.4);
-    border-color: rgba(255, 255, 255, 0.1);
-  }
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 1.5rem;
+  box-shadow: var(--card-shadow);
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+/* De-clutter nested cards ("container soup"): remove double shadows and soften inner borders */
+.glass-card .glass-card {
+  box-shadow: none;
+  border-color: rgba(148, 163, 184, 0.14);
+}
+
+[data-theme="light"] .glass-card .glass-card {
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+/* Apply subtle tactile hover elevation ONLY to genuinely interactive cards */
+a.glass-card:hover,
+button.glass-card:hover,
+[role="button"].glass-card:hover,
+.glass-card.interactive:hover,
+.activity-card:hover,
+.search-item-card:hover,
+.guide-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.38);
+  border-color: var(--border-glow);
+}
+
+[data-theme="light"] a.glass-card:hover,
+[data-theme="light"] button.glass-card:hover,
+[data-theme="light"] [role="button"].glass-card:hover,
+[data-theme="light"] .glass-card.interactive:hover,
+[data-theme="light"] .activity-card:hover,
+[data-theme="light"] .search-item-card:hover,
+[data-theme="light"] .guide-card:hover {
+  box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.12);
+}
 
 .profile-stats-root .glass-card,
 .profile-stats-root .glass-card:hover {
@@ -6464,6 +6506,127 @@ html.easter-take-on-me body > div {
   filter: grayscale(1) contrast(1.06);
   transition: filter 0.3s ease;
 }
+
+/* =========================================================================
+   Reusable Shimmer Skeletons (Zero-CLS Loading States)
+   ========================================================================= */
+@keyframes pathdSkeletonShimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.pathd-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(148, 163, 184, 0.08) 25%,
+    rgba(148, 163, 184, 0.17) 50%,
+    rgba(148, 163, 184, 0.08) 75%
+  );
+  background-size: 200% 100%;
+  animation: pathdSkeletonShimmer 1.45s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+[data-theme="light"] .pathd-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(15, 23, 42, 0.05) 25%,
+    rgba(15, 23, 42, 0.11) 50%,
+    rgba(15, 23, 42, 0.05) 75%
+  );
+  background-size: 200% 100%;
+}
+
+.guide-skeleton-card {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+/* =========================================================================
+   Profile Statistics Layout Classes (Migrated from Repeated Inline Styles)
+   ========================================================================= */
+.profile-stats-root {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 100%;
+}
+
+.stats-card {
+  padding: 1.15rem;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.stats-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 0.85rem;
+}
+
+.stats-kpi-card {
+  padding: 1.1rem;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.stats-kpi-label {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.stats-kpi-value {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-kpi-sub {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.stats-select {
+  width: auto !important;
+  padding: 0.28rem 0.6rem !important;
+  font-size: 0.78rem !important;
+  min-height: auto !important;
+}
+
+.stats-category-tile {
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  background: var(--bg-tertiary);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.stats-rating-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 8px;
+  background: var(--bg-tertiary);
+  font-size: 0.78rem;
+}
+
 
 
 
