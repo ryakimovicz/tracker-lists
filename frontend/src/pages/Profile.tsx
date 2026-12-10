@@ -1358,6 +1358,42 @@ export const Profile: React.FC = () => {
   });
   const [currentPage, setCurrentPage] = useState(1);
   const [shelfSearchQuery, setShelfSearchQuery] = useState('');
+  const [translatedShelfQuery, setTranslatedShelfQuery] = useState('');
+  const shelfTranslationCacheRef = useRef<Record<string, string>>({});
+
+  useEffect(() => {
+    const trimmed = shelfSearchQuery.trim();
+    if (trimmed.length < 3) {
+      setTranslatedShelfQuery('');
+      return;
+    }
+    const key = trimmed.toLowerCase();
+    if (key in shelfTranslationCacheRef.current) {
+      setTranslatedShelfQuery(shelfTranslationCacheRef.current[key]);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiClient.get<{ translated: string | null; detected_lang: string }>('/translate/query', {
+          params: { q: trimmed },
+        });
+        const tr = res.data?.translated || '';
+        shelfTranslationCacheRef.current[key] = tr;
+        if (!cancelled) {
+          setTranslatedShelfQuery(tr);
+        }
+      } catch {
+        if (!cancelled) setTranslatedShelfQuery('');
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [shelfSearchQuery]);
 
   useEffect(() => {
     setShelfVisibleRows(4);
@@ -3764,11 +3800,22 @@ export const Profile: React.FC = () => {
         else matchesMedia = item.item_type === mediaFilter;
         
         const normalizeSearch = (str?: string | null) => {
-          return (str || '').toLowerCase().replace(/\b(y|and)\b|\s+&\s+/g, ' & ').replace(/\s+/g, ' ').trim();
+          return (str || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/\b(y|and)\b|\s+&\s+/g, ' & ')
+            .replace(/\s+/g, ' ')
+            .trim();
         };
         
         const normalizedQuery = normalizeSearch(shelfSearchQuery);
-        const matchesSearch = !normalizedQuery || normalizeSearch(item?.title).includes(normalizedQuery);
+        const normalizedTranslated = normalizeSearch(translatedShelfQuery);
+        const normalizedTitle = normalizeSearch(item?.title);
+        const matchesSearch =
+          !normalizedQuery ||
+          normalizedTitle.includes(normalizedQuery) ||
+          (Boolean(normalizedTranslated) && normalizedTitle.includes(normalizedTranslated));
         
         const isLoose = isLooseEpisodeOrSeason(item);
         const isSeriesOrRegular = item.item_type !== 'episode' && item.item_type !== 'season' && !item.external_id?.startsWith('tvm-ep-');
@@ -3788,7 +3835,7 @@ export const Profile: React.FC = () => {
         const dateB = new Date(b.completed_at || b.updated_at || 0).getTime();
         return dateB - dateA;
       });
-  }, [libraryItems, mediaFilter, shelfSearchQuery, shelfStatusFilter, getItemShelfStatus]);
+  }, [libraryItems, mediaFilter, shelfSearchQuery, translatedShelfQuery, shelfStatusFilter, getItemShelfStatus]);
 
   const categoryItemCounts = useMemo(() => {
     const counts: Record<string, number> = {

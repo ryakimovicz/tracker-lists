@@ -76,12 +76,21 @@ def check_category_rate_limit_status(category: str) -> Optional[dict]:
             }
     return None
 
-def get_query_variations(q: str) -> List[str]:
+def get_query_variations(q: str, db: Optional[Session] = None) -> List[str]:
     clean_q = q.strip()
     if not clean_q:
         return []
     
     variations = [clean_q]
+
+    # 0. Auto-detect non-English queries and append English translation so results match both
+    try:
+        from app.services.translation import translate_query_to_english_if_needed
+        translated_en, _ = translate_query_to_english_if_needed(db, clean_q)
+        if translated_en and translated_en.lower() not in [x.lower() for x in variations]:
+            variations.append(translated_en)
+    except Exception:
+        pass
     
     # 1. Grammar variations (y / and / &)
     pattern = r'\b(y|and)\b|\s+&\s+'
@@ -313,7 +322,7 @@ def search_media(
         if now_ts - cache_time < _SEARCH_CACHE_TTL:
             return cached_items
 
-    variations = [v for v in get_query_variations(q) if is_safe_text(v)]
+    variations = [v for v in get_query_variations(q, db=db) if is_safe_text(v)]
     if not variations:
         return []
     variations = variations[:3]
@@ -399,7 +408,7 @@ def search_all_media(
         cache_time, cached_items = _SEARCH_QUERY_CACHE[cache_key]
         if now_ts - cache_time < _SEARCH_CACHE_TTL:
             return cached_items
-    variations = get_query_variations(q)
+    variations = get_query_variations(q, db=db)
     combined = []
     seen = set()
 
