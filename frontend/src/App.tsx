@@ -21,6 +21,7 @@ const CreateGuide = React.lazy(() => import('./pages/CreateGuide'));
 const ViewGuide = React.lazy(() => import('./pages/ViewGuide'));
 const ExtensionEditor = React.lazy(() => import('./pages/ExtensionEditor'));
 const SettingsPage = React.lazy(() => import('./pages/Settings'));
+const ImportLibraryPage = React.lazy(() => import('./pages/ImportLibrary'));
 const CustomizePage = React.lazy(() => import('./pages/Customize'));
 const PrivacyPolicy = React.lazy(() => import('./pages/PrivacyPolicy'));
 const TermsOfService = React.lazy(() => import('./pages/TermsOfService'));
@@ -37,6 +38,7 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineDetector } from './components/OfflineDetector';
 import { CookieBanner } from './components/CookieBanner';
+import { ImportProgressToast } from './components/ImportProgressToast';
 import { RightSidebarAd } from './components/RightSidebarAd';
 
 import { PathdLoader } from './components/PathdLoader';
@@ -283,6 +285,14 @@ function AppContent() {
                 }
               />
               <Route
+                path="/import"
+                element={
+                  <RouteGuard>
+                    <ImportLibraryPage />
+                  </RouteGuard>
+                }
+              />
+              <Route
                 path="/customize"
                 element={
                   <RouteGuard>
@@ -463,6 +473,7 @@ function AppContent() {
         {!isSuspended && <PremiumRouteModal />}
         {!isSuspended && <RightSidebarAd />}
         <CookieBanner />
+        {!isSuspended && <ImportProgressToast />}
         {!isSuspended && <MobileBottomNav />}
       </div>
   );

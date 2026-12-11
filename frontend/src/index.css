@@ -6777,6 +6777,107 @@ html.easter-take-on-me body > div {
   border-color: color-mix(in srgb, var(--season-accent, var(--accent-primary)) 32%, transparent);
 }
 
+/* Floating Library Import Progress Pill */
+.import-floating-pill {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 196px;
+  max-width: 280px;
+  padding: 0.6rem 0.85rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg-secondary) 94%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 35%, var(--border-color));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.import-floating-pill:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-primary);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
+}
+
+.import-floating-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.import-floating-pill-text {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.82rem;
+}
+
+.import-floating-pill-label {
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.import-floating-pill-stats {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.import-floating-pill-close {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.import-floating-pill-close:hover {
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+
+.import-floating-pill-bar-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  overflow: hidden;
+}
+
+.import-floating-pill-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-primary);
+  transition: width 0.35s ease;
+}
+
+@media (max-width: 768px) {
+  .import-floating-pill {
+    right: 12px;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    min-width: 176px;
+    padding: 0.52rem 0.75rem;
+  }
+}
+
+
 
 
 

@@ -44,7 +44,12 @@ interface MainTabsKeeperProps {
   isVisible: boolean;
 }
 
-export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVisible }) => {
+const MemoTabSlot = React.memo(
+  ({ children }: { isActive: boolean; children: React.ReactNode }) => <>{children}</>,
+  (_prev, next) => !next.isActive
+);
+
+export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = React.memo(({ activeTab, isVisible }) => {
   // Track which tabs have been visited so we mount each tab on-demand the first time,
   // but keep it alive in the DOM afterwards for 0ms instantaneous tab switching.
   const [visitedTabs, setVisitedTabs] = useState<Record<MainTabType, boolean>>(() => ({
@@ -74,8 +79,8 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
     }
   }, [activeTab, isVisible]);
 
-  // Background warm-up: after initial paint, staggered-preload and silently pre-mount
-  // the remaining main tabs so switching between Home, Social, Guides, Explore, and Profile is 0ms instant.
+  // Background warm-up: after initial paint, preload JS chunks & API caches for remaining tabs
+  // WITHOUT mounting unvisited heavy tabs into the DOM (avoids 5x simultaneous re-renders on navigation).
   useEffect(() => {
     let cancelled = false;
     const timers: ReturnType<typeof setTimeout>[] = [];
@@ -86,13 +91,6 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
         const t = setTimeout(() => {
           if (cancelled) return;
           preloadMainTab(tab);
-          TAB_LOADERS[tab]()
-            .then(() => {
-              if (!cancelled) {
-                setVisitedTabs(prev => (prev[tab] ? prev : { ...prev, [tab]: true }));
-              }
-            })
-            .catch(() => {});
         }, idx * 320);
         timers.push(t);
       });
@@ -184,9 +182,11 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
         }}
       >
         {(visitedTabs.home || activeTab === 'home') && (
-          <Suspense fallback={activeTab === 'home' ? <PathdLoader fullScreen /> : null}>
-            <Home />
-          </Suspense>
+          <MemoTabSlot isActive={isVisible && activeTab === 'home'}>
+            <Suspense fallback={activeTab === 'home' ? <PathdLoader fullScreen /> : null}>
+              <Home />
+            </Suspense>
+          </MemoTabSlot>
         )}
       </div>
 
@@ -202,9 +202,11 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
         }}
       >
         {(visitedTabs.social || activeTab === 'social') && (
-          <Suspense fallback={activeTab === 'social' ? <PathdLoader fullScreen /> : null}>
-            <Social />
-          </Suspense>
+          <MemoTabSlot isActive={isVisible && activeTab === 'social'}>
+            <Suspense fallback={activeTab === 'social' ? <PathdLoader fullScreen /> : null}>
+              <Social />
+            </Suspense>
+          </MemoTabSlot>
         )}
       </div>
 
@@ -220,9 +222,11 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
         }}
       >
         {(visitedTabs.guides || activeTab === 'guides') && (
-          <Suspense fallback={activeTab === 'guides' ? <PathdLoader fullScreen /> : null}>
-            <Guides />
-          </Suspense>
+          <MemoTabSlot isActive={isVisible && activeTab === 'guides'}>
+            <Suspense fallback={activeTab === 'guides' ? <PathdLoader fullScreen /> : null}>
+              <Guides />
+            </Suspense>
+          </MemoTabSlot>
         )}
       </div>
 
@@ -238,9 +242,11 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
         }}
       >
         {(visitedTabs.search || activeTab === 'search') && (
-          <Suspense fallback={activeTab === 'search' ? <PathdLoader fullScreen /> : null}>
-            <Search />
-          </Suspense>
+          <MemoTabSlot isActive={isVisible && activeTab === 'search'}>
+            <Suspense fallback={activeTab === 'search' ? <PathdLoader fullScreen /> : null}>
+              <Search />
+            </Suspense>
+          </MemoTabSlot>
         )}
       </div>
 
@@ -256,11 +262,13 @@ export const MainTabsKeeper: React.FC<MainTabsKeeperProps> = ({ activeTab, isVis
         }}
       >
         {(visitedTabs.profile || activeTab === 'profile') && (
-          <Suspense fallback={activeTab === 'profile' ? <PathdLoader fullScreen /> : null}>
-            <Profile />
-          </Suspense>
+          <MemoTabSlot isActive={isVisible && activeTab === 'profile'}>
+            <Suspense fallback={activeTab === 'profile' ? <PathdLoader fullScreen /> : null}>
+              <Profile />
+            </Suspense>
+          </MemoTabSlot>
         )}
       </div>
     </div>
   );
-};
+});

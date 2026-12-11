@@ -241,6 +241,7 @@ interface ExploreSectionProps {
   onOpenItem: (item: any) => void;
   getTagClass: (type: string) => string;
   isFiltered?: boolean;
+  isMobileViewport?: boolean;
 }
 
 const ExploreSection = React.memo<ExploreSectionProps>(({
@@ -251,7 +252,8 @@ const ExploreSection = React.memo<ExploreSectionProps>(({
   currentUser,
   onOpenItem,
   getTagClass,
-  isFiltered = false
+  isFiltered = false,
+  isMobileViewport = false
 }) => {
   if (loading) {
     return <div style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: '3rem' }}>{language === 'es' ? 'Cargando...' : 'Loading...'}</div>;
@@ -487,17 +489,17 @@ const ExploreSection = React.memo<ExploreSectionProps>(({
                 </span>
               </div>
 
-              {/* Mobile vertical stack (edge to edge full width) */}
-              <div className="mobile-vertical-stack home-mobile-only">
-                {items.map((item: any, idx: number) => renderCard(item, idx))}
-              </div>
-
-              {/* Desktop multi-column grid (wrap into multiple rows without horizontal scrolling) */}
-              <div className="home-desktop-only" style={{ display: 'flex', flexDirection: 'column', width: '100%', gap: '1rem' }}>
-                <div className="desktop-category-grid">
+              {isMobileViewport ? (
+                <div className="mobile-vertical-stack home-mobile-only">
                   {items.map((item: any, idx: number) => renderCard(item, idx))}
                 </div>
-              </div>
+              ) : (
+                <div className="home-desktop-only" style={{ display: 'flex', flexDirection: 'column', width: '100%', gap: '1rem' }}>
+                  <div className="desktop-category-grid">
+                    {items.map((item: any, idx: number) => renderCard(item, idx))}
+                  </div>
+                </div>
+              )}
             </>
           ) : (
             <HorizontalScroll 
@@ -552,6 +554,18 @@ export const Search: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [isSearching, setIsSearching] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 768px)').matches : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Rate limit tracking per category from backend headers
   interface CategoryRateLimit {
@@ -1156,11 +1170,52 @@ export const Search: React.FC = () => {
     }
   };
 
+  // Sync ?q=...(&type=...) into the URL with replace:true so manual searches survive F5 / can be shared
+  // without polluting browser Back history.
+  const lastHandledUrlSearchRef = useRef<string>('');
+  const syncSearchUrlParams = (nextQ: string, nextTab: string) => {
+    const cleanQ = nextQ.trim();
+    const newParams = new URLSearchParams(effectiveSearchParams || searchParams);
+    if (cleanQ) {
+      newParams.set('q', cleanQ);
+      if (nextTab && nextTab !== 'all') {
+        newParams.set('type', nextTab);
+      } else {
+        newParams.delete('type');
+      }
+      lastHandledUrlSearchRef.current = `${cleanQ}||${nextTab || 'all'}`;
+    } else {
+      newParams.delete('q');
+      newParams.delete('type');
+      lastHandledUrlSearchRef.current = '';
+    }
+    setSearchParams(newParams, { replace: true });
+  };
+
+  // Trigger search automatically when navigated to /search?q=...(&type=...) (e.g. from Import manual review or shared link)
+  useEffect(() => {
+    const urlQ = (effectiveSearchParams?.get('q') || '').trim();
+    const urlTypeRaw = (effectiveSearchParams?.get('type') || '').trim().toLowerCase();
+    if (!urlQ) {
+      lastHandledUrlSearchRef.current = '';
+      return;
+    }
+    const validTypes = ['all', 'movie', 'series', 'anime', 'book', 'comic', 'manga', 'game', 'user', 'guide'] as const;
+    const targetTab = (validTypes.includes(urlTypeRaw as any) ? urlTypeRaw : 'all') as typeof activeTab;
+    const key = `${urlQ}||${targetTab}`;
+    if (lastHandledUrlSearchRef.current === key) return;
+    lastHandledUrlSearchRef.current = key;
+    setQuery(urlQ);
+    setActiveTab(targetTab);
+    executeSearch(urlQ, targetTab);
+  }, [effectiveSearchParams]);
+
   const handleSearch = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (searchInputRef.current) {
       searchInputRef.current.blur();
     }
+    syncSearchUrlParams(query, activeTab);
     executeSearch(query, activeTab);
   };
 
@@ -1169,6 +1224,7 @@ export const Search: React.FC = () => {
     setShowFiltersOnScroll(true);
     const cleanQuery = query.trim();
     if (cleanQuery && submittedQuery) {
+      syncSearchUrlParams(cleanQuery, tabValue);
       executeSearch(cleanQuery, tabValue);
     }
   };
@@ -1469,6 +1525,7 @@ export const Search: React.FC = () => {
     setSubmittedQuery('');
     setResults([]);
     setIsSearching(false);
+    syncSearchUrlParams('', activeTab);
     if (searchInputRef.current) {
       searchInputRef.current.value = '';
     }
@@ -1526,6 +1583,7 @@ export const Search: React.FC = () => {
                   if (val.trim() === '') {
                     setSubmittedQuery('');
                     setResults([]);
+                    syncSearchUrlParams('', activeTab);
                   }
                 }}
                 style={{ paddingLeft: '2.5rem', paddingRight: query ? '2.5rem' : '1rem' }}
@@ -1749,30 +1807,36 @@ export const Search: React.FC = () => {
         >
           {/* Slide 0: Novedades */}
           <div style={{ width: "100%", flex: 1, marginTop: '1rem' }}>
-            <ExploreSection
-              subTab="new"
-              loading={loadingExplore}
-              categories={exploreNewCategories.filter(cat => isExploreShowingAll || cat.type === activeTab)}
-              language={language}
-              currentUser={currentUser}
-              onOpenItem={handleOpenItemDetails}
-              getTagClass={getTagClass}
-              isFiltered={!isExploreShowingAll}
-            />
+            {(isMobileViewport || currentExploreStep === 0) ? (
+              <ExploreSection
+                subTab="new"
+                loading={loadingExplore}
+                categories={exploreNewCategories.filter(cat => isExploreShowingAll || cat.type === activeTab)}
+                language={language}
+                currentUser={currentUser}
+                onOpenItem={handleOpenItemDetails}
+                getTagClass={getTagClass}
+                isFiltered={!isExploreShowingAll}
+                isMobileViewport={isMobileViewport}
+              />
+            ) : null}
           </div>
 
           {/* Slide 1: Tendencias */}
           <div style={{ width: "100%", flex: 1, marginTop: '1rem' }}>
-            <ExploreSection
-              subTab="trending"
-              loading={loadingExplore}
-              categories={exploreTrendingCategories.filter(cat => isExploreShowingAll || cat.type === activeTab)}
-              language={language}
-              currentUser={currentUser}
-              onOpenItem={handleOpenItemDetails}
-              getTagClass={getTagClass}
-              isFiltered={!isExploreShowingAll}
-            />
+            {(isMobileViewport || currentExploreStep === 1) ? (
+              <ExploreSection
+                subTab="trending"
+                loading={loadingExplore}
+                categories={exploreTrendingCategories.filter(cat => isExploreShowingAll || cat.type === activeTab)}
+                language={language}
+                currentUser={currentUser}
+                onOpenItem={handleOpenItemDetails}
+                getTagClass={getTagClass}
+                isFiltered={!isExploreShowingAll}
+                isMobileViewport={isMobileViewport}
+              />
+            ) : null}
           </div>
         </SwipeViewPager>
       ) : (

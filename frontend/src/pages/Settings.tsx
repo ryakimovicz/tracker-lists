@@ -13,6 +13,7 @@ import {
   CheckCircle, 
   AlertCircle, 
   FileText, 
+  Upload,
   Shield, 
   Trash2, 
   X, 
@@ -805,6 +806,27 @@ export const SettingsPage: React.FC = () => {
               </p>
             </div>
           </div>
+        </div>
+
+        {/* Section 4.5: Import Library */}
+        <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
+          <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: 0 }}>
+            <Upload size={20} color="var(--accent-primary)" />
+            {isEs ? 'Importar biblioteca' : 'Import Library'}
+          </h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1rem' }}>
+            {isEs
+              ? 'Migra gratis tu historial desde TV Time, Trakt, Letterboxd, IMDb, MyAnimeList, AniList, Goodreads, Cómics o Juegos (CSV/JSON/XML/ZIP).'
+              : 'Import your history for free from TV Time, Trakt, Letterboxd, IMDb, MyAnimeList, AniList, Goodreads, Comics, or Games (CSV/JSON/XML/ZIP).'}
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate('/import')}
+            className="btn-primary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.85rem', padding: '0.6rem 1.1rem', cursor: 'pointer' }}
+          >
+            <Upload size={16} /> {isEs ? 'Abrir importador' : 'Open Importer'}
+          </button>
         </div>
 
         {/* Section 5: Membership & Subscription Management */}

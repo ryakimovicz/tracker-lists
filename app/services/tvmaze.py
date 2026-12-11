@@ -181,7 +181,7 @@ class TVMazeService:
         return original_name
 
     @classmethod
-    def search_shows(cls, query: str, is_anime: bool = False, lang: str = 'es', country_code: str = 'AR') -> List[SearchResultItem]:
+    def search_shows(cls, query: str, is_anime: Optional[bool] = False, lang: str = 'es', country_code: str = 'AR') -> List[SearchResultItem]:
         if not query:
             return []
         
@@ -202,16 +202,17 @@ class TVMazeService:
 
                 genres = show.get("genres", [])
                 language = show.get("language", "")
+                show_is_anime = ("Anime" in genres or language == "Japanese")
                 
-                if is_anime:
-                    if "Anime" not in genres and language != "Japanese":
+                if is_anime is True:
+                    if not show_is_anime:
                         continue
-                else:
-                    if "Anime" in genres or language == "Japanese":
+                elif is_anime is False:
+                    if show_is_anime:
                         continue
-                valid_shows.append(show)
+                valid_shows.append((show, show_is_anime))
 
-            for show in valid_shows:
+            for show, show_is_anime in valid_shows:
                 raw_show_name = show.get("name") or "Untitled Show"
                 show_summary = show.get("summary") or ""
                 image_data = show.get("image")
@@ -237,10 +238,11 @@ class TVMazeService:
                         original_title=raw_show_name if raw_show_name != localized_name else None,
                         image_url=image_url,
                         description=show_summary,
-                        item_type="anime" if is_anime else "series",
+                        item_type="anime" if show_is_anime else "series",
                         creator=net_name,
                         release_date=release_date,
                         imdb_id=imdb_id,
+                        status=show.get("status"),
                         popularity=pop_score
                     )
                 )

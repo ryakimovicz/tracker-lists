@@ -185,6 +185,18 @@ export const prefetchRoute = (route: string) => {
       }).catch(() => {});
       break;
     }
+    case '/settings': {
+      try {
+        import('../pages/Settings');
+      } catch (_) {}
+      break;
+    }
+    case '/import': {
+      try {
+        import('../pages/ImportLibrary');
+      } catch (_) {}
+      break;
+    }
     default:
       break;
   }
@@ -205,6 +217,8 @@ export const initGlobalPrefetch = () => {
       import('../pages/Search');
       import('../pages/Profile');
       import('../pages/CreateGuide');
+      import('../pages/Settings');
+      import('../pages/ImportLibrary');
     } catch (_) {}
 
     // 2. Prefetch initial data

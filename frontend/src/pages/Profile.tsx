@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { getProfileTheme } from '../utils/profileThemes';
 
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
-import { getCachedSeries, setCachedSeries, getCachedSeriesMetadata, setCachedSeriesMetadata } from '../utils/seriesCache';
+import { getCachedSeries, setCachedSeries, getCachedSeriesMetadata, setCachedSeriesMetadata, isItemMarkedCaughtUp } from '../utils/seriesCache';
 import { updateCachedShelfItem, getCachedShelfItems } from '../utils/shelfCache';
 import { ItemDetailsModal, StarRatingDisplay } from '../components/ItemDetailsModal';
 import { MediaPoster } from '../components/MediaPoster';
@@ -3636,48 +3636,19 @@ export const Profile: React.FC = () => {
       const sStatus = cached?.status || anyItem.series_status;
       const isEnded = sStatus === 'Ended' || sStatus === 'Finished' || sStatus === 'Canceled' || anyItem.is_ended === true || cached?.is_ended === true || (item.external_id ? seriesEndedMap[item.external_id] === true : false);
 
-      if ((hasEverCompleted || item.status === 'completed') && item.status !== 'watching') {
-        if (isEnded) return 'completed';
-        return 'watching'; // "Al día" counts as watching!
+      if (item.status === 'completed') {
+        return 'completed';
       }
 
       if (item.status === 'watching') {
-        if (isEnded && item.external_id) {
-          const allEps = seriesEpisodesMap[item.external_id] || getCachedSeries(`${item.external_id}_all_episodes`);
-          if (Array.isArray(allEps) && allEps.length > 0) {
-            const nowMs = Date.now();
-            const canonicalAired = allEps.filter((e: any) => {
-              const isExtra = e.is_extra || e.ep_type === 'insignificant_special' || (e.season_number === 0 && !e.is_significant_special && e.ep_type !== 'significant_special');
-              if (isExtra) return false;
-              if (e.airstamp) return new Date(e.airstamp).getTime() <= nowMs;
-              if (e.airdate || e.air_date) {
-                const ad = e.airdate || e.air_date;
-                const at = e.airtime || '00:00';
-                return new Date(`${ad}T${at}:00Z`).getTime() <= nowMs;
-              }
-              return true;
-            });
-            const completedCount = item.completed_episodes_count ?? item.pages_read ?? 0;
-            if (canonicalAired.length > 0) {
-              if (completedCount >= canonicalAired.length && completedCount > 0) {
-                return 'completed';
-              }
-              if (item.last_seen_episode) {
-                const lastAired = canonicalAired[canonicalAired.length - 1];
-                const matchLast = item.last_seen_episode.match(/S(\d+)E(\d+)/i);
-                if (lastAired && matchLast && lastAired.episode_number != null) {
-                  const seenS = parseInt(matchLast[1], 10);
-                  const seenE = parseInt(matchLast[2], 10);
-                  const lastAiredS = lastAired.season_number ?? 1;
-                  if (seenS > lastAiredS || (seenS === lastAiredS && seenE >= lastAired.episode_number)) {
-                    return 'completed';
-                  }
-                }
-              }
-            }
-          }
+        if (isItemMarkedCaughtUp(item.id)) {
+          return 'up_to_date';
         }
         return 'watching';
+      }
+
+      if (hasEverCompleted) {
+        return isEnded ? 'completed' : 'up_to_date';
       }
 
       return 'watching';
@@ -3696,10 +3667,15 @@ export const Profile: React.FC = () => {
 
         if ((hasEverCompleted || item.status === 'completed' || item.status === 'read') && item.status !== 'reading') {
           if (isEnded) return 'completed';
-          return 'watching'; // "Al día" counts as reading/watching!
+          return 'up_to_date';
         }
 
-        if (item.status === 'reading') return 'watching';
+        if (item.status === 'reading') {
+          if (isItemMarkedCaughtUp(item.id)) {
+            return isEnded ? 'completed' : 'up_to_date';
+          }
+          return 'watching';
+        }
         return 'watching';
       }
 
@@ -3712,8 +3688,14 @@ export const Profile: React.FC = () => {
   }, [seriesEndedMap, seriesEpisodesMap]);
 
   const getSubcategoriesForMedia = useCallback((mediaType: string, itemsForMedia: LibraryItem[]) => {
+    const isGuideSeparatedType = mediaType === 'series' || mediaType === 'anime' || mediaType === 'comic';
     const getCount = (statusId: string) => {
-      if (statusId === 'all') return itemsForMedia.length;
+      if (statusId === 'all') {
+        if (isGuideSeparatedType) {
+          return itemsForMedia.filter(i => getItemShelfStatus(i) !== 'from_guide').length;
+        }
+        return itemsForMedia.length;
+      }
       return itemsForMedia.filter(i => getItemShelfStatus(i) === statusId).length;
     };
 
@@ -3729,6 +3711,7 @@ export const Profile: React.FC = () => {
       return [
         { id: 'all', label: language === 'es' ? 'Todo' : 'All', count: getCount('all') },
         { id: 'watching', label: language === 'es' ? 'Viendo' : 'Watching', count: getCount('watching') },
+        { id: 'up_to_date', label: language === 'es' ? 'Al día' : 'Up to date', count: getCount('up_to_date') },
         { id: 'completed', label: language === 'es' ? 'Terminadas' : 'Completed', count: getCount('completed') },
         { id: 'plan_to', label: language === 'es' ? 'Por ver' : 'Plan to watch', count: getCount('plan_to') },
         { id: 'dropped', label: language === 'es' ? 'Abandonadas' : 'Dropped', count: getCount('dropped') },
@@ -3748,6 +3731,7 @@ export const Profile: React.FC = () => {
       const base = [
         { id: 'all', label: language === 'es' ? 'Todo' : 'All', count: getCount('all') },
         { id: 'watching', label: language === 'es' ? 'Leyendo' : 'Reading', count: getCount('watching') },
+        ...(mediaType === 'comic' ? [{ id: 'up_to_date', label: language === 'es' ? 'Al día' : 'Up to date', count: getCount('up_to_date') }] : []),
         { id: 'completed', label: language === 'es' ? 'Leídos' : 'Read', count: getCount('completed') },
         { id: 'plan_to', label: language === 'es' ? 'Por leer' : 'Plan to read', count: getCount('plan_to') },
         { id: 'dropped', label: language === 'es' ? 'Abandonados' : 'Dropped', count: getCount('dropped') },
@@ -3822,6 +3806,15 @@ export const Profile: React.FC = () => {
 
         if (!matchesMedia || !matchesSearch || (!isSeriesOrRegular && !isLoose)) return false;
 
+        // Episodes/seasons/comic volumes added only from guides ('from_guide') live exclusively
+        // under the "De guías" subcategory pill — never mixed into "Todo" or the main shelf.
+        const isGuideOnlyEpisodic =
+          item.custom_badge === 'from_guide' &&
+          (item.item_type === 'series' || item.item_type === 'anime' || item.item_type === 'episode' || item.item_type === 'season' || item.item_type === 'comic');
+        if (isGuideOnlyEpisodic && (mediaFilter === 'all' || shelfStatusFilter !== 'from_guide')) {
+          return false;
+        }
+
         // Status subcategory filter (active when a specific category is selected)
         if (mediaFilter !== 'all' && shelfStatusFilter !== 'all') {
           const itemStatus = getItemShelfStatus(item);
@@ -3839,7 +3832,7 @@ export const Profile: React.FC = () => {
 
   const categoryItemCounts = useMemo(() => {
     const counts: Record<string, number> = {
-      all: visualLibraryItems.length,
+      all: 0,
       movie: 0,
       series: 0,
       anime: 0,
@@ -3849,6 +3842,11 @@ export const Profile: React.FC = () => {
       game: 0
     };
     for (const item of visualLibraryItems) {
+      const isGuideOnlyEpisodic =
+        item.custom_badge === 'from_guide' &&
+        (item.item_type === 'series' || item.item_type === 'anime' || item.item_type === 'episode' || item.item_type === 'season' || item.item_type === 'comic');
+      if (isGuideOnlyEpisodic) continue;
+      counts.all++;
       if (item.item_type === 'series' || item.item_type === 'episode' || item.item_type === 'season') {
         counts.series = (counts.series || 0) + 1;
       } else if (counts[item.item_type] !== undefined) {

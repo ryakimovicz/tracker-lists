@@ -21,6 +21,7 @@ from app.models.translation import TranslationCache
 from app.models.explore_cache import ExploreGlobalCache
 from app.models.admin_log import AdminAuditLog, WebhookEventLog
 from app.models.media_metadata import MediaMetadataCache
+from app.models.import_job import ImportJob
 
 __all__ = [
     "Base",
@@ -59,5 +60,6 @@ __all__ = [
     "ConsumptionHistory",
     "TranslationCache",
     "ExploreGlobalCache",
-    "MediaMetadataCache"
+    "MediaMetadataCache",
+    "ImportJob"
 ]

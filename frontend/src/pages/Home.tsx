@@ -83,6 +83,19 @@ export const cleanComicIssueName = (rawName?: string, issueNum?: any, volumeTitl
 
 // Fast O(1) lookup set of completed episode/issue external_ids hydrated from ItemProgress via /lists/batch-items
 let globalCompletedExtIdSet = new Set<string>();
+// Shared in-flight promise for /lists/batch-items so mounted Home cards wait for the single
+// batched query (~50ms) instead of firing N individual GET /lists/{id} requests on mount.
+let activeHomeBatchListsPromise: Promise<void> | null = null;
+let homeBatchListsHydrated = false;
+
+// Update caught-up cache and notify Home so category badge counts stay 100% synced with visible cards
+const syncItemCaughtUpFlag = (itemId: string | number, isCaughtUp: boolean) => {
+  const prev = isItemMarkedCaughtUp(itemId);
+  setItemMarkedCaughtUp(itemId, isCaughtUp);
+  if (prev !== isCaughtUp) {
+    window.dispatchEvent(new Event('home-caught-up-changed'));
+  }
+};
 
 const isEpCompletedGlobally = (ep: any, isComic: boolean): boolean => {
   if (!ep || globalCompletedExtIdSet.size === 0) return false;
@@ -1043,7 +1056,24 @@ const getSeriesEpisodesFast = (externalId: string, isComic: boolean): Promise<an
   return promise;
 };
 
-const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, themeTextColor, actionIcon = 'check', variant = 'episode' }: { item: any, onUpdate: () => void, language: string, onOpenSeries: (item: any) => void, themeColor?: string, themeTextColor?: string, actionIcon?: 'check' | 'play', variant?: 'episode' | 'poster' }) => {
+const areHomeCardPropsEqual = (prev: any, next: any) => (
+  prev.item?.id === next.item?.id &&
+  prev.item?.status === next.item?.status &&
+  prev.item?.tracking_list_id === next.item?.tracking_list_id &&
+  prev.item?.last_seen_episode === next.item?.last_seen_episode &&
+  prev.item?.image_url === next.item?.image_url &&
+  prev.item?.title === next.item?.title &&
+  prev.item?.pages_read === next.item?.pages_read &&
+  prev.item?.total_pages === next.item?.total_pages &&
+  prev.item?.completed_at === next.item?.completed_at &&
+  prev.language === next.language &&
+  prev.actionIcon === next.actionIcon &&
+  prev.variant === next.variant &&
+  prev.themeColor === next.themeColor &&
+  prev.themeTextColor === next.themeTextColor
+);
+
+const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, themeColor, themeTextColor, actionIcon = 'check', variant = 'episode' }: { item: any, onUpdate: () => void, language: string, onOpenSeries: (item: any) => void, themeColor?: string, themeTextColor?: string, actionIcon?: 'check' | 'play', variant?: 'episode' | 'poster' }) => {
   const { user } = useAuth();
   const [isCoverRevealed, setIsCoverRevealed] = useState(false);
   const [isJustChecked, setIsJustChecked] = useState(false);
@@ -1102,27 +1132,46 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
       const validEps = !isComic ? allEps.filter((ep: any) => !isExtraEpisode(ep)) : allEps;
       const sortedValidEps = sortEpisodesChronologically(validEps);
 
-      const getTracked = (ep: any) => (trackedList || []).find((t: any) => {
+      // Build O(1) lookup maps ONCE per call instead of O(E * T) linear .find() scans
+      const byExtId = new Map<string, any>();
+      const byCleanId = new Map<string, any>();
+      const bySeKey = new Map<string, any>();
+      for (const t of (trackedList || [])) {
+        if (t.external_id) {
+          const extStr = String(t.external_id);
+          byExtId.set(extStr, t);
+          const clean = isComic
+            ? extStr.replace('cv_issue_', '').replace('metron_issue_', '').replace('metron_', '').replace('cv_', '')
+            : extStr.replace('tvm-ep-', '');
+          if (clean) byCleanId.set(clean, t);
+        }
+        if (!isComic) {
+          if (t.season_number != null && t.episode_number != null) {
+            bySeKey.set(`${t.season_number}:${t.episode_number}`, t);
+          } else if (t.title) {
+            const m = String(t.title).match(/S(\d{1,3})E(\d{1,4})/i);
+            if (m) bySeKey.set(`${parseInt(m[1], 10)}:${parseInt(m[2], 10)}`, t);
+          }
+        }
+      }
+
+      const getTracked = (ep: any) => {
         if (isComic) {
           const cleanId = String(ep.id || ep.external_id || '').replace('cv_issue_', '').replace('metron_issue_', '').replace('metron_', '').replace('cv_', '');
-          const tCleanId = String(t.external_id || '').replace('cv_issue_', '').replace('metron_issue_', '').replace('metron_', '').replace('cv_', '');
-          return (
-            t.external_id === `cv_issue_${cleanId}` ||
-            t.external_id === `metron_issue_${cleanId}` ||
-            tCleanId === cleanId ||
-            (ep.issue_number && t.title && (t.title.includes(`#${ep.issue_number}`) || t.episode_number == ep.issue_number))
-          );
+          const direct = byExtId.get(`cv_issue_${cleanId}`) || byExtId.get(`metron_issue_${cleanId}`) || byCleanId.get(cleanId);
+          if (direct) return direct;
+          if (ep.issue_number) {
+            return (trackedList || []).find((t: any) => t.title && (t.title.includes(`#${ep.issue_number}`) || t.episode_number == ep.issue_number));
+          }
+          return undefined;
         }
         const cleanTvmId = String(ep.id).replace('tvm-ep-', '');
-        const tCleanTvmId = String(t.external_id || '').replace('tvm-ep-', '');
         return (
-          t.external_id === `tvm-ep-${cleanTvmId}` ||
-          tCleanTvmId === cleanTvmId ||
-          (ep.season_number != null && ep.episode_number != null && t.season_number === ep.season_number && t.episode_number === ep.episode_number) ||
-          (ep.episode_number != null && t.title && t.title.includes(`S${pad(ep.season_number)}E${pad(ep.episode_number)}`)) ||
-          (ep.episode_number != null && t.title && t.title.includes(`E${pad(ep.episode_number)}`) && (t.section === `Season ${ep.season_number}` || t.title.includes(`S${ep.season_number}`)))
+          byExtId.get(`tvm-ep-${cleanTvmId}`) ||
+          byCleanId.get(cleanTvmId) ||
+          (ep.season_number != null && ep.episode_number != null ? bySeKey.get(`${ep.season_number}:${ep.episode_number}`) : undefined)
         );
-      });
+      };
 
       const getIssueCachedState = (ep: any) => {
         const cleanId = String(ep.id || ep.external_id || '').replace('metron_issue_', '').replace('metron_', '').replace('cv_issue_', '').replace('cv_', '');
@@ -1236,24 +1285,45 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
     return { nextEp: null, isCaughtUp: false, initialLoad: true };
   };
 
-  const rawInitialCachedList = item.tracking_list_id ? getCachedSeries(`list_${item.tracking_list_id}`) : [];
-  const hasInitialCachedList = Array.isArray(rawInitialCachedList);
-  const initialCachedList = hasInitialCachedList ? rawInitialCachedList : [];
-  const initialComputed = hasInitialCachedList
-    ? computeNextCandidate(initialCachedList)
-    : { nextEp: null, isCaughtUp: false, initialLoad: true };
-  const initialSavedNext = getCachedSeries(`next_candidate_${item.id}`);
-  const initialPersistedCaughtUp = isItemMarkedCaughtUp(item.id);
+  // Compute initial card state ONCE on mount (never on every re-render), preferring cached next_candidate for 0ms mount
+  const initStateRef = useRef<{
+    nextEp: any;
+    isCaughtUp: boolean;
+    tracked: any[];
+    isInitialLoad: boolean;
+  } | null>(null);
+  if (!initStateRef.current) {
+    const rawInitialCachedList = item.tracking_list_id ? getCachedSeries(`list_${item.tracking_list_id}`) : [];
+    const hasInitialCachedList = Array.isArray(rawInitialCachedList);
+    const initialCachedList = hasInitialCachedList ? rawInitialCachedList : [];
+    const initialSavedNext = getCachedSeries(`next_candidate_${item.id}`);
+    const initialPersistedCaughtUp = isItemMarkedCaughtUp(item.id);
 
-  const initialNextEp = initialComputed.nextEp || initialSavedNext?.nextEp || null;
-  const initialIsCaughtUp = initialComputed.nextEp ? false : (initialComputed.isCaughtUp || initialSavedNext?.isCaughtUp || initialPersistedCaughtUp || false);
-  const initialIsLoading = (initialComputed.initialLoad && !initialSavedNext && !initialPersistedCaughtUp) ? true : false;
+    if (initialSavedNext && (initialSavedNext.nextEp || initialSavedNext.isCaughtUp)) {
+      initStateRef.current = {
+        nextEp: initialSavedNext.nextEp || null,
+        isCaughtUp: Boolean(!initialSavedNext.nextEp && (initialSavedNext.isCaughtUp || initialPersistedCaughtUp)),
+        tracked: initialCachedList,
+        isInitialLoad: false,
+      };
+    } else {
+      const initialComputed = hasInitialCachedList
+        ? computeNextCandidate(initialCachedList)
+        : { nextEp: null, isCaughtUp: false, initialLoad: true };
+      initStateRef.current = {
+        nextEp: initialComputed.nextEp || null,
+        isCaughtUp: initialComputed.nextEp ? false : (initialComputed.isCaughtUp || initialPersistedCaughtUp || false),
+        tracked: initialCachedList,
+        isInitialLoad: Boolean(initialComputed.initialLoad && !initialPersistedCaughtUp),
+      };
+    }
+  }
 
-  const [nextEp, setNextEp] = useState<any>(initialNextEp);
-  const [isCaughtUp, setIsCaughtUp] = useState<boolean>(initialIsCaughtUp);
-  const [trackedEpisodes, setTrackedEpisodes] = useState<any[]>(Array.isArray(initialCachedList) ? initialCachedList : []);
+  const [nextEp, setNextEp] = useState<any>(initStateRef.current.nextEp);
+  const [isCaughtUp, setIsCaughtUp] = useState<boolean>(initStateRef.current.isCaughtUp);
+  const [trackedEpisodes, setTrackedEpisodes] = useState<any[]>(initStateRef.current.tracked);
   const [isLoading, setIsLoading] = useState(false);
-  const [isInitialLoad, setIsInitialLoad] = useState<boolean>(initialIsLoading);
+  const [isInitialLoad, setIsInitialLoad] = useState<boolean>(initStateRef.current.isInitialLoad);
 
   useEffect(() => {
     setIsCoverRevealed(false);
@@ -1276,8 +1346,20 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
 
     setIsLoading(true);
     try {
-      // Reuse batch-hydrated tracking list cache when not forcing a single-card refresh
-      const cachedListNow = item.tracking_list_id ? getCachedSeries(`list_${item.tracking_list_id}`) : null;
+      // Reuse batch-hydrated tracking list cache when not forcing a single-card refresh.
+      // If Home's single /lists/batch-items request is in flight or hasn't hydrated yet (e.g. cached library
+      // rendered at t=0ms before GET /library/ returned), NEVER fire N individual GET /lists/{id} requests;
+      // Home will dispatch 'home-batch-synced' as soon as the single batched query finishes.
+      let cachedListNow = item.tracking_list_id ? getCachedSeries(`list_${item.tracking_list_id}`) : null;
+      if (!force && item.tracking_list_id && !Array.isArray(cachedListNow)) {
+        if (activeHomeBatchListsPromise) {
+          await activeHomeBatchListsPromise;
+          cachedListNow = getCachedSeries(`list_${item.tracking_list_id}`);
+        } else if (!homeBatchListsHydrated) {
+          setIsLoading(false);
+          return;
+        }
+      }
       const listPromise = item.tracking_list_id
         ? (!force && Array.isArray(cachedListNow)
             ? Promise.resolve(cachedListNow)
@@ -1308,23 +1390,19 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
       if (recomputed.nextEp) {
         setNextEp(recomputed.nextEp);
         setIsCaughtUp(false);
-        setItemMarkedCaughtUp(item.id, false);
+        syncItemCaughtUpFlag(item.id, false);
         setCachedSeries(`next_candidate_${item.id}`, { nextEp: recomputed.nextEp, isCaughtUp: false });
       } else if (recomputed.isCaughtUp) {
         setIsCaughtUp(true);
         setNextEp(null);
-        setItemMarkedCaughtUp(item.id, true);
+        syncItemCaughtUpFlag(item.id, true);
         setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
       } else {
-        const allEpsCount = Array.isArray(allEps) ? allEps.length : 0;
-        if (allEpsCount > 0 && Array.isArray(currentTracked) && currentTracked.length > 0) {
-          setIsCaughtUp(true);
-          setItemMarkedCaughtUp(item.id, true);
-          setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
-        } else {
-          setIsCaughtUp(false);
-          setItemMarkedCaughtUp(item.id, false);
-        }
+        // No next episode found after loading -> ActiveSeriesCard will return null,
+        // so mark caught-up/hidden so Home's category badge count matches visible cards 1-to-1.
+        setIsCaughtUp(true);
+        syncItemCaughtUpFlag(item.id, true);
+        setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
         setNextEp(null);
       }
     } catch (e) {
@@ -1342,13 +1420,17 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
 
     const handleUpdate = (e: Event) => {
       const detailItem = (e as CustomEvent)?.detail?.item;
-      if (detailItem) {
-        const matchesId = detailItem.id != null && String(detailItem.id) === String(item.id);
-        const matchesExt = detailItem.external_id && item.external_id && String(detailItem.external_id) === String(item.external_id);
-        const matchesList = detailItem.tracking_list_id && item.tracking_list_id && String(detailItem.tracking_list_id) === String(item.tracking_list_id);
-        if (!matchesId && !matchesExt && !matchesList) {
-          return;
-        }
+      // Ignore global (non-targeted) library-updated / progress-updated broadcasts here:
+      // Home's top-level listener already refreshes everything via a single POST /lists/batch-items
+      // and dispatches 'home-batch-synced', preventing N*2 individual GET /lists/{id} storms.
+      if (!detailItem) {
+        return;
+      }
+      const matchesId = detailItem.id != null && String(detailItem.id) === String(item.id);
+      const matchesExt = detailItem.external_id && item.external_id && String(detailItem.external_id) === String(item.external_id);
+      const matchesList = detailItem.tracking_list_id && item.tracking_list_id && String(detailItem.tracking_list_id) === String(item.tracking_list_id);
+      if (!matchesId && !matchesExt && !matchesList) {
+        return;
       }
       if (Date.now() >= optimisticLockUntilRef.current) {
         fetchNextEpisode(true);
@@ -1367,12 +1449,12 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
         if (recomputed.nextEp) {
           setNextEp(recomputed.nextEp);
           setIsCaughtUp(false);
-          setItemMarkedCaughtUp(item.id, false);
+          syncItemCaughtUpFlag(item.id, false);
           setCachedSeries(`next_candidate_${item.id}`, { nextEp: recomputed.nextEp, isCaughtUp: false });
         } else if (recomputed.isCaughtUp) {
           setIsCaughtUp(true);
           setNextEp(null);
-          setItemMarkedCaughtUp(item.id, true);
+          syncItemCaughtUpFlag(item.id, true);
           setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
         }
         setIsInitialLoad(false);
@@ -1503,10 +1585,10 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
       setNextEp(nextCandidate);
       if (isLastEpisodeOfAll) {
         setIsCaughtUp(true);
-        setItemMarkedCaughtUp(item.id, true);
+        syncItemCaughtUpFlag(item.id, true);
         setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
       } else {
-        setItemMarkedCaughtUp(item.id, false);
+        syncItemCaughtUpFlag(item.id, false);
       }
     }, 250);
 
@@ -1958,9 +2040,9 @@ const ActiveSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, 
       </div>
     </>
   );
-};
+}, areHomeCardPropsEqual);
 
-const CompletedSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, themeTextColor }: { item: any, onUpdate: () => void, language: string, onOpenSeries: (item: any) => void, themeColor?: string, themeTextColor?: string }) => {
+const CompletedSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, themeColor, themeTextColor }: { item: any, onUpdate: () => void, language: string, onOpenSeries: (item: any) => void, themeColor?: string, themeTextColor?: string }) => {
   const [seriesTotals, setSeriesTotals] = useState<{ seasons: number; episodes: number; pages?: number } | null>(() => {
     return getCachedSeries(`totals_${item.id}`) || null;
   });
@@ -2147,9 +2229,9 @@ const CompletedSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColo
       </div>
     </div>
   );
-};
+}, areHomeCardPropsEqual);
 
-const DroppedSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor, themeTextColor }: { item: any, onUpdate: () => void, language: string, onOpenSeries: (item: any) => void, themeColor?: string, themeTextColor?: string }) => {
+const DroppedSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, themeColor, themeTextColor }: { item: any, onUpdate: () => void, language: string, onOpenSeries: (item: any) => void, themeColor?: string, themeTextColor?: string }) => {
   const isComic = item.item_type === 'comic' || String(item.external_id || '').startsWith('cv_vol_') || String(item.external_id || '').startsWith('metron_series_');
 
   const parseInitialLastSeen = () => {
@@ -2391,7 +2473,7 @@ const DroppedSeriesCard = ({ item, onUpdate, language, onOpenSeries, themeColor,
       </div>
     </div>
   );
-};
+}, areHomeCardPropsEqual);
 
 const ActiveItemCard = ({ item, onUpdate, language, onOpenItem, themeColor, themeTextColor }: { item: any, onUpdate: () => void, language: string, onOpenItem: (item: any) => void, themeColor?: string, themeTextColor?: string }) => {
   const [isLoading, setIsLoading] = useState(false);
@@ -2800,6 +2882,34 @@ export const Home: React.FC = () => {
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === 'light';
   const { user: currentUser } = useAuth();
+  const [, setCaughtUpRevision] = useState(0);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 768px)').matches : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onCaughtUpChanged = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        setCaughtUpRevision((r) => r + 1);
+      }, 60);
+    };
+    window.addEventListener('home-caught-up-changed', onCaughtUpChanged);
+    return () => {
+      window.removeEventListener('home-caught-up-changed', onCaughtUpChanged);
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
 
   const validHomeTabs = ["watching", "guides", "plan_to_watch", "completed", "dropped", "upcoming"] as const;
   type HomeTab = typeof validHomeTabs[number];
@@ -3356,25 +3466,34 @@ export const Home: React.FC = () => {
         setIsSyncingEpisodes(true);
         (async () => {
           try {
-            // Hydrate ALL active tracking lists + global ItemProgress in 1 single SQL-batched HTTP request + wait for batch episodes
-            const listIdsToFetch = Array.from(new Set(trackingSeries.map((i: any) => Number(i.tracking_list_id)).filter(Boolean)));
-            const batchListsPromise = listIdsToFetch.length > 0
+            // Hydrate ALL active tracking lists + global ItemProgress in 1 single SQL-batched HTTP request
+            // Immediately populate cache when batchListsPromise finishes (without waiting for external episodes).
+            const listIdsToFetch: number[] = Array.from(new Set(trackingSeries.map((i: any) => Number(i.tracking_list_id)).filter(Boolean)));
+            const batchListsHydratePromise = (listIdsToFetch.length > 0
               ? apiClient.post('/lists/batch-items', { list_ids: listIdsToFetch })
                   .then(res => res.data || { lists: {}, completed_external_ids: [] })
                   .catch(() => ({ lists: {}, completed_external_ids: [] }))
-              : Promise.resolve({ lists: {}, completed_external_ids: [] });
-
-            const [, batchPayload] = await Promise.all([batchEpisodesPromise, batchListsPromise]);
-            const batchListsMap = batchPayload?.lists || {};
-            if (Array.isArray(batchPayload?.completed_external_ids)) {
-              globalCompletedExtIdSet = new Set(batchPayload.completed_external_ids.map((x: any) => String(x)));
-            }
-
-            Object.entries(batchListsMap || {}).forEach(([lid, listItems]) => {
-              if (Array.isArray(listItems)) {
-                setCachedSeries(`list_${lid}`, listItems);
+              : Promise.resolve({ lists: {}, completed_external_ids: [] })
+            ).then((batchPayload) => {
+              const batchListsMap = (batchPayload?.lists || {}) as Record<string, any>;
+              if (Array.isArray(batchPayload?.completed_external_ids)) {
+                globalCompletedExtIdSet = new Set(batchPayload.completed_external_ids.map((x: any) => String(x)));
               }
+              listIdsToFetch.forEach((lid) => {
+                const listItems = batchListsMap[String(lid)];
+                setCachedSeries(`list_${lid}`, Array.isArray(listItems) ? listItems : []);
+              });
+              homeBatchListsHydrated = true;
             });
+
+            activeHomeBatchListsPromise = batchListsHydratePromise;
+            try {
+              await Promise.all([batchEpisodesPromise, batchListsHydratePromise]);
+            } finally {
+              if (activeHomeBatchListsPromise === batchListsHydratePromise) {
+                activeHomeBatchListsPromise = null;
+              }
+            }
             // Notify all mounted NextEpisodeCards to recompute immediately from the fresh server batch cache (0 extra requests)
             window.dispatchEvent(new Event('home-batch-synced'));
 
@@ -3737,7 +3856,9 @@ export const Home: React.FC = () => {
 
       // For series, anime, and tracked comics in 'watching' / 'reading', only show if there is at least one issue/episode waiting
       if (i.item_type === "series" || i.item_type === "anime" || (i.item_type === "comic" && i.tracking_list_id)) {
-
+        if (isItemMarkedCaughtUp(i.id)) {
+          return false;
+        }
         const isComic = i.item_type === "comic";
         const cacheKeyAll = `${i.external_id}_all_episodes`;
         const allEps = getCachedSeries(cacheKeyAll);
@@ -3765,29 +3886,47 @@ export const Home: React.FC = () => {
           if (airedEps.length === 0) return false;
 
           if (i.tracking_list_id) {
-            // Check if tracked list items are cached or we need to consider if all aired are watched
+            // Check if tracked list items are cached using O(1) Maps instead of O(E*T) .find()
             const pad = (n: number) => String(n).padStart(2, '0');
             const cachedList = getCachedSeries(`list_${i.tracking_list_id}`);
             if (cachedList && Array.isArray(cachedList)) {
-              const getEpTracked = (ep: any) => cachedList.find((t: any) => {
+              const byExtId = new Map<string, any>();
+              const byRawId = new Map<string, any>();
+              const bySeKey = new Map<string, any>();
+              for (const t of cachedList) {
+                if (t.external_id) {
+                  const extStr = String(t.external_id);
+                  byExtId.set(extStr, t);
+                  if (isComic) {
+                    byExtId.set(extStr.replace('cv_issue_', '').replace('metron_issue_', ''), t);
+                  }
+                }
+                if (t.id != null) byRawId.set(String(t.id), t);
+                if (!isComic && t.season_number != null && t.episode_number != null) {
+                  bySeKey.set(`${t.season_number}:${t.episode_number}`, t);
+                } else if (!isComic && t.title) {
+                  const m = String(t.title).match(/S(\d{1,3})E(\d{1,4})/i);
+                  if (m) bySeKey.set(`${parseInt(m[1], 10)}:${parseInt(m[2], 10)}`, t);
+                }
+              }
+
+              const getEpTracked = (ep: any) => {
                 if (isComic) {
                   const cleanId = String(ep.id).replace('cv_issue_', '').replace('metron_issue_', '');
-                  const tCleanId = String(t.external_id || '').replace('cv_issue_', '').replace('metron_issue_', '');
-                  return (
-                    t.external_id === `cv_issue_${cleanId}` ||
-                    t.external_id === `metron_issue_${cleanId}` ||
-                    tCleanId === cleanId ||
-                    (ep.issue_number && t.title && (t.title.includes(`#${ep.issue_number}`) || t.episode_number == ep.issue_number))
-                  );
+                  const direct = byExtId.get(`cv_issue_${cleanId}`) || byExtId.get(`metron_issue_${cleanId}`) || byExtId.get(cleanId);
+                  if (direct) return direct;
+                  if (ep.issue_number) {
+                    return cachedList.find((t: any) => t.title && (t.title.includes(`#${ep.issue_number}`) || t.episode_number == ep.issue_number));
+                  }
+                  return undefined;
                 }
                 return (
-                  t.external_id === `tvm-ep-${ep.id}` || 
-                  t.id === ep.id || 
-                  (ep.season_number != null && ep.episode_number != null && t.season_number === ep.season_number && t.episode_number === ep.episode_number) ||
-                  (ep.episode_number != null && t.title && t.title.includes(`S${pad(ep.season_number)}E${pad(ep.episode_number)}`)) ||
-                  (ep.episode_number != null && t.title && t.title.includes(`E${pad(ep.episode_number)}`) && (t.section === `Season ${ep.season_number}` || t.title.includes(`S${ep.season_number}`)))
+                  byExtId.get(`tvm-ep-${ep.id}`) ||
+                  byRawId.get(String(ep.id)) ||
+                  (ep.season_number != null && ep.episode_number != null ? bySeKey.get(`${ep.season_number}:${ep.episode_number}`) : undefined) ||
+                  (ep.episode_number != null ? bySeKey.get(`${Number(ep.season_number)}:${Number(ep.episode_number)}`) : undefined)
                 );
-              });
+              };
               const airedCounts = airedEps.map(ep => {
                 const t = getEpTracked(ep);
                 const listCount = (t?.consumption_count !== undefined) ? t.consumption_count : (t?.is_completed ? 1 : 0);
@@ -5119,15 +5258,17 @@ export const Home: React.FC = () => {
                       )}
                     </div>
 
-                    <div className="mobile-vertical-stack home-mobile-only">
-                      {specificItems.map(item => renderItemCard(item))}
-                    </div>
-
-                    <div className="home-desktop-only" style={{ display: 'flex', flexDirection: 'column', width: '100%', gap: '1rem' }}>
-                      <div className={`desktop-category-grid ${targetTab === 'watching' && (homeCategoryFilter === 'series' || homeCategoryFilter === 'anime') ? 'desktop-category-grid-landscape' : ''}`}>
+                    {isMobileViewport ? (
+                      <div className="mobile-vertical-stack home-mobile-only">
                         {specificItems.map(item => renderItemCard(item))}
                       </div>
-                    </div>
+                    ) : (
+                      <div className="home-desktop-only" style={{ display: 'flex', flexDirection: 'column', width: '100%', gap: '1rem' }}>
+                        <div className={`desktop-category-grid ${targetTab === 'watching' && (homeCategoryFilter === 'series' || homeCategoryFilter === 'anime') ? 'desktop-category-grid-landscape' : ''}`}>
+                          {specificItems.map(item => renderItemCard(item))}
+                        </div>
+                      </div>
+                    )}
                   </>
                 );
               }
@@ -5443,6 +5584,8 @@ export const Home: React.FC = () => {
       </div>
 
       {/* Media Row - Edge-to-Edge 1:1 Native Swipe ViewPager across all tabs */}
+      {/* Only mount the active slide on desktop (and active + adjacent slides on mobile for smooth swipe preview)
+          so switching category filters does NOT re-mount hundreds of off-screen cards from other tabs. */}
       <SwipeViewPager
         currentIndex={currentHomeStep}
         totalSlides={7}
@@ -5451,13 +5594,13 @@ export const Home: React.FC = () => {
         className="home-swipe-pager"
         ignoreSelector={homeCategoryFilter === 'all' ? '.home-scroll-carousel, .scroll-fade-zone, .scroll-nav-arrow' : undefined}
       >
-        <div style={{ width: "100%", flex: 1 }}>{renderMediaSection("watching")}</div>
-        <div style={{ width: "100%", flex: 1 }}>{renderGuidesSection()}</div>
-        <div style={{ width: "100%", flex: 1 }}>{renderMediaSection("plan_to_watch")}</div>
-        <div style={{ width: "100%", flex: 1 }}>{renderMediaSection("completed")}</div>
-        <div style={{ width: "100%", flex: 1 }}>{renderMediaSection("dropped")}</div>
-        <div style={{ width: "100%", flex: 1 }}>{renderUpcomingSection("calendar")}</div>
-        <div style={{ width: "100%", flex: 1 }}>{renderUpcomingSection("tba")}</div>
+        <div style={{ width: "100%", flex: 1 }}>{(isMobileViewport ? Math.abs(0 - currentHomeStep) <= 1 : currentHomeStep === 0) ? renderMediaSection("watching") : null}</div>
+        <div style={{ width: "100%", flex: 1 }}>{(isMobileViewport ? Math.abs(1 - currentHomeStep) <= 1 : currentHomeStep === 1) ? renderGuidesSection() : null}</div>
+        <div style={{ width: "100%", flex: 1 }}>{(isMobileViewport ? Math.abs(2 - currentHomeStep) <= 1 : currentHomeStep === 2) ? renderMediaSection("plan_to_watch") : null}</div>
+        <div style={{ width: "100%", flex: 1 }}>{(isMobileViewport ? Math.abs(3 - currentHomeStep) <= 1 : currentHomeStep === 3) ? renderMediaSection("completed") : null}</div>
+        <div style={{ width: "100%", flex: 1 }}>{(isMobileViewport ? Math.abs(4 - currentHomeStep) <= 1 : currentHomeStep === 4) ? renderMediaSection("dropped") : null}</div>
+        <div style={{ width: "100%", flex: 1 }}>{(isMobileViewport ? Math.abs(5 - currentHomeStep) <= 1 : currentHomeStep === 5) ? renderUpcomingSection("calendar") : null}</div>
+        <div style={{ width: "100%", flex: 1 }}>{(isMobileViewport ? Math.abs(6 - currentHomeStep) <= 1 : currentHomeStep === 6) ? renderUpcomingSection("tba") : null}</div>
       </SwipeViewPager>
 
       {/* Non-intrusive bottom sponsor / AdBanner */}
