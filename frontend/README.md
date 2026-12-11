@@ -1,38 +1,33 @@
 # Pathd - Frontend SPA 🌌
 
-Frontend oficial de **Pathd (v0.9.10)**, desarrollado como una Single Page Application (SPA) moderna, fluida y de alto rendimiento construida con **React 19, TypeScript y Vite**.
+Frontend oficial de **Pathd (v1.0.0)**, desarrollado como una Single Page Application (SPA) y PWA moderna, rápida y adaptable construida con **React 19, TypeScript y Vite**.
 
 ---
 
-## 🛠️ Stack Tecnológico
+## 🛠️ Stack Tecnológico y Arquitectura de UI
 
 - **Framework & Build**: React 19, TypeScript 5, Vite
 - **Iconografía**: [lucide-react](https://lucide.dev/)
-- **Cliente HTTP**: Axios con interceptores automáticos de autenticación JWT y bilingüismo (`Accept-Language`).
-- **Diseño & Estilos**:
-  - Vanilla CSS con sistema de diseño modular basado en variables CSS personalizadas (**Solar Amber `#f59e0b`** y **Deep Cinema Charcoal `#090d16`**).
-  - Efectos *Glassmorphism* y desenfoques por capas (`backdrop-filter`).
-  - Colores temáticos y scrollbars contextuales por categoría (*Movies, TV Shows, Anime, Books, Manga, Comics, Games, Music*).
-  - Tipografía moderna (*Inter / Outfit*).
-- **Multimedia & Comunidad**:
-  - **KLIPY API Integrada**: Selector de contenido enriquecido (**GIFs, Stickers, Memes y Clips de Audio**) en reseñas y comentarios con persistencia de favoritos (`klipyFavorites.ts`), buscador reactivo, slider de volumen y auto-silenciado en scroll o pérdida de foco.
-  - **Puntuaciones de 0.5 a 5 Estrellas**: Componente interactivo de rating con detección de medias estrellas y hover suave continuo.
-  - **Feed Social No Invasivo**: Botón flotante y centrado de actualización que aparece únicamente cuando se detecta actividad nueva al regresar a la pestaña.
-- **Rendimiento, Resiliencia & Sincronización Multidispositivo**:
-  - **Code-Splitting y Lazy Loading**: Rutas divididas dinámicamente con `React.lazy()` y `Suspense` respaldado por `PathdLoader` nativo para una carga inicial instantánea.
-  - **Error Boundaries Globales**: Aislamiento de excepciones con `ErrorBoundary.tsx` para evitar caídas totales de la aplicación y permitir recuperación con 1 clic.
-  - **Página 404 Adaptativa**: Ruta de captura global (`*`) con `NotFound.tsx` temática y enlaces rápidos de regreso.
-  - **Detección Offline en Vivo**: `OfflineDetector.tsx` y hook reactivo para alertar sobre desconexiones y auto-reconectar de forma fluida.
-  - **Deep-Linking y Modales en URL**: Navegación directa y compartible sincronizada con la barra de direcciones (`/music/album/...`, `/music/artist/...`, `?item=...`, `?discography=...`) con soporte nativo de retroceso y avance en el historial.
-  - **Auto-Sync Reactivo**: Detección de visibilidad de pestaña (`visibilitychange` / `focus`) con intervalos de resguardo (throttling de 15s a 25s) para refrescar el estante, notificaciones no leídas y listas de seguimiento sin peticiones innecesarias.
-  - **Marcado Instantáneo e Idempotente**: Botón de check de episodios en Inicio inmediatamente cliqueable apoyado en caché local, consultas paralelas (`Promise.all`) y mutación optimista en 0 ms.
-  - **Idle Warmup**: Calentamiento automático de datos en segundo plano durante períodos de inactividad de CPU.
-  - **Hover & Touch Prefetching**: Anticipación inteligente al clic en elementos del Sidebar y tarjetas de obras.
-  - **Multi-tier Cache**: Caché en memoria + `sessionStorage` para apertura de vistas y modales en 0 ms.
-  - **Instant Shelf Cache**: Persistencia local inmediata de la estantería del usuario con indexación $O(1)$ para marcar obras agregadas sin retraso en Explorar y modales.
-  - **Debounced Search**: Búsqueda reactiva optimizada con botón de borrado instantáneo y filtros de categoría permanentes.
-  - **Seguridad en Cliente & Manejo de Sesión**: Renovación transparente de tokens JWT mediante interceptores de Axios con rotación de cookies `HttpOnly`/`Secure`, tolerancia a respuestas de límite de tasa (`429 Too Many Requests`) y renderizado estrictamente sanitizado en React 19 sin scripts embebidos.
-- **Monetización**: Google AdSense con bloques responsivos integrados y soporte nativo para cuentas Premium sin anuncios.
+- **Cliente HTTP**: Axios (`src/api/client.ts`) con timeout global (`20s`), renovación transparente de JWT mediante cookies `HttpOnly` y propagación automática de idioma (`Accept-Language`).
+- **Diseño & Sistema Visual**:
+  - Vanilla CSS modular basado en variables personalizadas (**Solar Amber `#f59e0b`** y **Deep Cinema Charcoal `#090d16`**), tema oscuro y tema claro con contraste accesible WCAG AA.
+  - Tipografía **Plus Jakarta Sans** (títulos/UI) y **DM Sans** (lectura).
+  - Efectos *Glassmorphism* optimizados, skeletons animados (`skeleton`) en cargas y colores temáticos por categoría (*Movies, Series, Anime, Books, Comics, Manga, Games*).
+  - **Logo Interactivo**: `BrandLogo` y `BrandLogoEasterEggs` con detección de secuencias por ventana deslizante (escritorio y táctil) y modo boceto adaptado a tema claro y oscuro.
+- **Navegación Móvil y Rendimiento (0 ms)**:
+  - **Pestañas Principales Persistentes (`MainTabsKeeper.tsx`)**: mantiene montadas Inicio, Social, Guías, Explorar y Perfil para cambiar de sección al instante sin recargas.
+  - **Paginación Táctil Controlada (`SwipeViewPager.tsx`)**: ventana física de 3 slides que limita cada gesto a un máximo de 1 pestaña sin rebotes ni saltos.
+  - **Barras Ocultables sin Oscilación (`useHideOnScroll.ts`)**: seguimiento real de dirección táctil (`touchstart` / `touchmove`) y cooldown adaptativo para móviles de gama baja.
+  - **Code-Splitting y Resiliencia**: `React.lazy` + `Suspense` (`PathdLoader`), `ErrorBoundary` global, `OfflineDetector`, `NotFound` (404) y monitoreo en producción con Sentry.
+  - **Caché Multicapa & Batching**: `shelfCache.ts` ($O(1)$), `seriesCache.ts` (memoria + `localStorage` con poda segura), `prefetch.ts` (*Idle Warmup* + *Hover/Touch*), y sincronización en lote (`/lists/batch-items`, `/search/series/batch-episodes`) en Inicio.
+  - **Deep-Linking de Modales**: apertura directa y compartible (`/item/:type/:id`, `/post/:id`, `?modal=premium`) con hidratación instantánea desde el estado del usuario actual.
+- **Estadísticas, Búsqueda y Comunidad**:
+  - **Estadísticas de Perfil (`ProfileStatsTab.tsx`)**: bloques diferenciados por plan (Gratis, Streaming, Lectura, Premium), gráficos de estrellas, actividad mensual, top gustos, comparativa anual, filtro por guía y switch de re-consumos.
+  - **Búsqueda Multilingüe & Avisos de Límite**: soporte de traducción automática de consultas en Explorar, Guías (`SearchPanel.tsx`), Extensiones (`ExtensionEditor.tsx`) y Estantería, con botones de limpieza inmediata y avisos de espera ante límites temporales de API (`X-Category-Rate-Limited` / `429`).
+  - **KLIPY API Integrada (`KlipyPicker.tsx`)**: selector de GIFs, Stickers, Memes y Clips de Audio en comentarios y reseñas con favoritos persistentes y auto-silenciado en scroll.
+  - **SEO / GEO / AEO en Cliente**: `useDocumentMeta.ts` para títulos, descripciones, Open Graph y JSON-LD dinámico por vista, junto a `index.html`, `robots.txt`, `llms.txt` y `llms-full.txt`.
+- **PWA**:
+  - Service Worker **Network-First** (`public/sw.js`) para instalabilidad sin bloquear actualizaciones de producción.
 
 ---
 
@@ -47,6 +42,9 @@ npm install
 # Iniciar servidor de desarrollo con HMR
 npm run dev
 
+# Verificar tipos TypeScript
+npx tsc -b
+
 # Compilar bundle de producción optimizado
 npm run build
 
@@ -60,62 +58,76 @@ npm run lint
 ---
 
 ## 🗂️ Estructura del Proyecto
- 
-```
+
+```text
 frontend/src/
-├── api/          # Cliente Axios centralizado e interceptores de red (auth, refresh, language)
+├── api/          # Cliente Axios centralizado (timeout 20s, auth JWT, refresh, Accept-Language)
 ├── components/   # Componentes modulares y reutilizables:
-│   ├── ItemDetailsModal.tsx        # Modal de detalle de obra, cast, relaciones, episodios, tomos y reseñas
-│   ├── MusicDetailsModal.tsx       # Modal de detalle de álbumes, artistas y pistas (Last.fm, Deezer)
-│   ├── MusicServiceGuideModal.tsx  # Guía de conexión para Last.fm (Spotify, Apple Music, YT Music, Deezer)
-│   ├── ItemRouteModal.tsx          # Enrutador modal deep-linked para obras sincronizado con la URL
-│   ├── MusicRouteModal.tsx         # Enrutador modal deep-linked para música sincronizado con la URL
-│   ├── PostRouteModal.tsx          # Enrutador modal deep-linked para publicaciones
-│   ├── PremiumRouteModal.tsx       # Enrutador modal deep-linked para membresías
-│   ├── ProModal.tsx                # Modal de suscripción, beneficios y checkout de Pathd Premium
-│   ├── ErrorBoundary.tsx           # Error Boundary global con interfaz de recuperación y reintento
-│   ├── OfflineDetector.tsx         # Detector reactivo de conectividad de red con banner de reconexión
-│   ├── MobileBottomNav.tsx         # Barra de navegación inferior adaptativa para dispositivos móviles
-│   ├── MobileHeader.tsx            # Cabecera compacta responsive con perfil y notificaciones
-│   ├── KlipyPicker.tsx             # Selector multimedia de KLIPY (GIFs, Memes, Stickers, Clips de Audio)
-│   ├── MediaCard.tsx               # Tarjeta visual con badges de progreso, tipo y acciones rápidas
-│   ├── MediaPoster.tsx             # Portada optimizada con fallbacks inteligentes y badges temáticos
-│   ├── HorizontalScroll.tsx        # Carrusel reutilizable con gradientes y continuous scroll
-│   ├── PathdLoader.tsx             # Loader animado nativo con gradiente y transiciones fluidas
-│   ├── Sidebar.tsx                 # Navegación principal con prefetch inteligente al hover
-│   ├── ReplaceFavoriteModal.tsx    # Modal para reemplazar obras destacadas al alcanzar el límite
-│   ├── ReplaceSavedGuideModal.tsx  # Modal para reemplazar guías guardadas al alcanzar el límite
-│   ├── SearchPanel.tsx             # Panel de búsqueda rápida y navegación de resultados
-│   ├── SwipeViewPager.tsx          # Paginador táctil fluido con gestos para navegación móvil
-│   ├── AdBanner.tsx                # Bloques de publicidad responsiva con bypass para usuarios Pro
+│   ├── ItemDetailsModal.tsx         # Modal de obra: sinopsis + traducir, progreso, temporadas/episodios, números, reseñas y comentarios
+│   ├── ItemRouteModal.tsx           # Enrutador deep-linked para /item/:type/:id con apertura inmediata (0 ms)
+│   ├── PostRouteModal.tsx           # Enrutador modal deep-linked para publicaciones
+│   ├── PremiumRouteModal.tsx        # Enrutador modal deep-linked para ?modal=premium
+│   ├── ProModal.tsx                 # Selector y checkout de planes (Streaming, Lectura, Premium)
+│   ├── ProfileStatsTab.tsx          # Pestaña de estadísticas de perfil por plan y filtros de fecha/categoría/guía
+│   ├── GuideExtensionsTab.tsx       # Exploración y adopción de extensiones comunitarias en guías
+│   ├── InlineExtensionComposer.tsx  # Creación rápida de extensiones inline
+│   ├── SearchPanel.tsx              # Buscador de obras para guías con botón X y avisos de rate-limit
+│   ├── MainTabsKeeper.tsx           # Persistencia instantánea de las 5 secciones principales
+│   ├── SwipeViewPager.tsx           # Paginador táctil móvil de ventana física (3 slides)
+│   ├── BrandLogo.tsx                # Logo interactivo con ventana deslizante para easter eggs
+│   ├── BrandLogoEasterEggs.tsx      # Efectos y animaciones de los easter eggs del logo
+│   ├── KlipyPicker.tsx              # Selector multimedia KLIPY (GIFs, Memes, Stickers, Audio)
+│   ├── MediaCard.tsx                # Tarjeta visual con badges de progreso, tipo y acciones rápidas
+│   ├── MediaPoster.tsx              # Portada optimizada con fallbacks y anti-spoiler
+│   ├── HorizontalScroll.tsx         # Carrusel con máscaras de gradiente y hold-to-scroll
+│   ├── Sidebar.tsx                  # Barra lateral de escritorio con prefetch al hover
+│   ├── MobileBottomNav.tsx          # Barra de navegación inferior móvil con warmup instantáneo
+│   ├── MobileHeader.tsx             # Cabecera móvil compacta con perfil y notificaciones
+│   ├── ErrorBoundary.tsx            # Error Boundary global con recuperación
+│   ├── OfflineDetector.tsx          # Detector reactivo de pérdida y recuperación de red
+│   ├── PathdLoader.tsx              # Loader animado nativo
+│   ├── ReplaceFavoriteModal.tsx     # Reemplazo guiado al alcanzar el límite de favoritos
+│   ├── ReplaceSavedGuideModal.tsx   # Reemplazo guiado al alcanzar el límite de guías guardadas
 │   └── ...
 ├── context/      # Contextos globales de estado:
-│   ├── AuthContext.tsx             # Sesión, usuario activo, roles, VIP y token refresh
-│   ├── LanguageContext.tsx         # Internacionalización dinámica (Español / English)
-│   └── ThemeContext.tsx            # Variables visuales y personalización de interfaz
+│   ├── AuthContext.tsx              # Sesión, usuario activo, plan efectivo, roles y refresh
+│   ├── LanguageContext.tsx          # Internacionalización dinámica (ES / EN)
+│   └── ThemeContext.tsx             # Tema oscuro/claro y personalización de color
 ├── hooks/        # Custom hooks de React:
-│   ├── useContinuousScroll.ts      # Desplazamiento continuo por clic sostenido en carruseles
-│   └── useScrollLock.ts            # Bloqueo dinámico de scroll del body en modales abiertos
-├── pages/        # Vistas y pantallas de la aplicación (lazy-loaded con React.lazy):
-│   ├── Landing.tsx                 # Presentación pública de Pathd, planes, características y FAQ
-│   ├── Home.tsx                    # Dashboard (Continuar, Próximos/Calendario, Seguimiento)
-│   ├── Search.tsx                  # Búsqueda global, filtros por categoría y adición rápida
-│   ├── Social.tsx                  # Feed de actividad de seguidos y comunidad
-│   ├── CreateGuide.tsx             # Constructor interactivo de guías cronológicas (Drag & Drop)
-│   ├── ViewGuide.tsx               # Vista y progreso de guías con soporte para Mods
-│   ├── Profile.tsx                 # Perfil (Estantería con subcategorías por estado, Favoritos Drag & Drop, Guías, Last.fm)
-│   ├── Customize.tsx               # Personalización estética de la interfaz y orden de categorías
-│   ├── Settings.tsx                # Configuración de cuenta, seguridad y suscripciones
-│   ├── AdminPanel.tsx              # Panel de administración, métricas y moderación
-│   ├── TermsOfService.tsx          # Términos del servicio, atribuciones y políticas de APIs
-│   ├── PrivacyPolicy.tsx           # Política de privacidad, almacenamiento local y telemetría
-│   └── NotFound.tsx                # Página 404 global para rutas inexistentes
-├── utils/        # Utilidades y motores de caché:
-│   ├── shelfCache.ts               # Caché local y diccionario hash O(1) de obras en estantería para sincronización inmediata
-│   ├── klipyFavorites.ts           # Almacenamiento local de favoritos de KLIPY
-│   ├── prefetch.ts                 # Motor de prefetching anticipado y warmup
-│   ├── seriesCache.ts              # Caché de metadatos de episodios y volúmenes
-│   ├── profileThemes.ts            # Paletas de color temáticas y estilos dinámicos de perfil
-│   └── categoryOrder.ts            # Orden y visibilidad personalizada de categorías
+│   ├── useHideOnScroll.ts           # Ocultamiento estable de barras en scroll móvil (sin rebote)
+│   ├── useDocumentMeta.ts           # Metadatos dinámicos por ruta (SEO/OG)
+│   ├── useEffectiveSearchParams.ts  # Lectura segura de query params en pestañas persistentes
+│   ├── useContinuousScroll.ts       # Desplazamiento continuo por clic sostenido en carruseles
+│   └── useLongPress.ts              # Detección de pulsación larga táctil
+├── pages/        # Vistas de la aplicación (lazy-loaded con React.lazy):
+│   ├── Landing.tsx                  # Portada pública, funcionalidades, planes y FAQ
+│   ├── Home.tsx                     # Inicio (Continuar, Guías, No comenzado, Terminado, Abandonado, Próximos)
+│   ├── Social.tsx                   # Feed social (Siguiendo, Descubrir, Reseñas, Mi Actividad)
+│   ├── Guides.tsx                   # Explorador de guías comunitarias
+│   ├── Search.tsx                   # Explorar: búsqueda multilingüe, Novedades y Tendencias
+│   ├── Profile.tsx                  # Perfil: Estantería, Guías, Favoritos (Drag & Drop), Estadísticas y Actividad
+│   ├── CreateGuide.tsx              # Constructor interactivo de guías cronológicas (Drag & Drop)
+│   ├── ViewGuide.tsx                # Vista y seguimiento de guías + extensiones
+│   ├── ExtensionEditor.tsx          # Editor completo de extensiones comunitarias de guías
+│   ├── Customize.tsx                # Personalización de interfaz, banner, fondo y orden de categorías
+│   ├── Settings.tsx                 # Cuenta, seguridad, suscripción y versión (Pathd v1.0.0)
+│   ├── AdminPanel.tsx               # Panel administrativo, métricas y moderación
+│   ├── TermsOfService.tsx           # Términos del servicio y atribuciones
+│   ├── PrivacyPolicy.tsx            # Política de privacidad y tratamiento de datos
+│   └── NotFound.tsx                 # Página 404 global
+└── utils/        # Utilidades, permisos y caché:
+    ├── shelfCache.ts                # Caché local y diccionario hash O(1) de estantería
+    ├── seriesCache.ts               # Caché de metadatos de series, episodios y listas
+    ├── prefetch.ts                  # Motor de prefetching anticipado y warmup
+    ├── planPermissions.ts           # Reglas de permisos por plan (Free, Streaming, Lectura, Premium)
+    ├── categoryOrder.ts             # Orden de las 7 categorías, iconos y etiquetas
+    ├── comicOrder.ts                # Ordenamiento híbrido de números de cómics
+    ├── guideExtensions.ts           # Utilidades y aplicación de parches de extensiones
+    ├── guideImportance.ts           # Niveles de prioridad en guías
+    ├── guideSeriesEpisodes.ts       # Sincronización de episodios dentro de guías
+    ├── klipyFavorites.ts            # Persistencia local de favoritos de KLIPY
+    ├── languageDetect.ts            # Detección de idioma para botón de traducción
+    ├── artworkPosition.ts           # Encuadre personalizado de banners y fondos
+    ├── commentSort.ts               # Ordenamiento de comentarios y respuestas
+    └── profileThemes.ts             # Paletas temáticas y colores de perfil
 ```
-

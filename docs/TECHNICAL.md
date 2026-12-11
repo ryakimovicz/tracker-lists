@@ -1,6 +1,6 @@
 # Pathd - Especificación Técnica & Referencia de API ⚡
 
-Documento de referencia para desarrolladores, arquitectura del sistema y catálogo completo de endpoints REST de **Pathd (v0.9.10)**.
+Documento de referencia para desarrolladores, arquitectura del sistema y catálogo de endpoints REST de **Pathd (v1.0.0)**.
 
 ---
 
@@ -8,237 +8,172 @@ Documento de referencia para desarrolladores, arquitectura del sistema y catálo
 
 ### Backend
 - **Framework**: FastAPI (Python 3.11+)
-- **Base de Datos y ORM**: PostgreSQL (Neon Serverless en producción) / SQLite (desarrollo local) via SQLAlchemy
-- **Migraciones de Base de Datos**: Alembic (`alembic/` y `alembic.ini`) para versionado y despliegue formal de esquemas
-- **Autenticación & Criptografía**: OAuth2 Password Bearer con JWT, cifrado irreversible de contraseñas mediante `bcrypt` (`gensalt`), rotación de token de refresco con cookies `HttpOnly`/`Secure` (HTTPS) y bloqueo estricto de tokens de prueba en producción
-- **Monitoreo de Errores & Rendimiento**: Sentry (`sentry-sdk`) con seguimiento de excepciones y transacciones en producción
-- **Resiliencia & Circuit Breakers**: Patrón Circuit Breaker (`app/core/circuit_breaker.py`) para aislar fallos de APIs externas (Trakt, TVMaze, AniList, IGDB, Last.fm, Deezer, Open Library, Inventaire, Metron, Fanart.tv, etc.)
-- **Capa de Conocimiento Abierto & Tendencias (Fundación Wikimedia)**:
-  - **Wikimedia Pageviews REST API**: Cálculo en tiempo real de volumen de lectura y tendencias globales de series y cómics
-  - **Wikidata**: Ontología y cruce federado de libros a través de Inventaire (CC0)
-  - **Wikimedia Commons**: Portadas de libros y medios de dominio público en alta definición
-  - **Wikipedia REST API**: Biografías de artistas musicales y sinopsis enciclopédicas de respaldo
-  - **Wikipedia Wikitext**: Calendario comunitario de estrenos cinematográficos
-- **Email Transaccional**: Resend API con dominio personalizado `@pathd.net` y soporte bilingüe (ES/EN)
-- **Pagos y Suscripciones**: Dodo Payments API (Checkout Sessions, Customer Portal y Webhooks de ciclo de vida)
-- **Rate Limiting (Protección Anti-Fuerza Bruta & Anti-Spam)**: `slowapi` con límites dinámicos por IP en endpoints sensibles (búsqueda: 60/min, login: 10/min, registro: 5/min, recuperación de contraseña: 5/min, Google auth: 15/min)
-- **Caché y Rendimiento**:
-  - In-memory TTL Cache (Explorar, Tendencias y Búsqueda global/individual por tipo)
-  - Filtrado dinámico en tiempo real contra `BlockedFranchise` y `BlockedMediaItem`
-  - Persistencia de fechas de lanzamiento (`release_date`) en la tabla `user_library_items` para carga en 0 ms
-  - **Idempotencia Multidispositivo**: Endpoints de marcado de episodios (`action=complete`) y likes de actividad protegidos contra duplicación de registros de consumo (`ConsumptionHistory`) y condiciones de carrera de red
-- **Tareas en Segundo Plano**: FastAPI `BackgroundTasks` (despacho asíncrono de correos y sincronizaciones de actividad)
-- **Integración Continua (CI)**: GitHub Actions workflow con pruebas automatizadas (`pytest`) y validación estricta de migraciones Alembic
+- **Base de Datos y ORM**: PostgreSQL gestionado en **Railway** (producción) / SQLite en modo WAL (desarrollo local) vía SQLAlchemy (`pool_size=10`, `max_overflow=20`, `pool_pre_ping=True`, `pool_recycle=240`).
+- **Migraciones y Esquema**: Alembic (`alembic/` y `alembic.ini`) + registro completo de modelos (`import app.models`) y migraciones incrementales seguras en el arranque (`app/main.py`).
+- **Autenticación & Criptografía**: OAuth2 Password Bearer con JWT, hash `bcrypt` (`gensalt()`), rotación de refresh tokens en cookies `HttpOnly`/`SameSite=Lax`/`Secure` en producción y Google OAuth2.
+- **Monitoreo & Observabilidad**: Sentry (`sentry-sdk`) para excepciones y rendimiento en producción + `GET /health` monitorizado 24/7.
+- **Resiliencia & Rate Limiting**:
+  - Patrón **Circuit Breaker** (`app/core/circuit_breaker.py`) por servicio externo (Trakt, TVMaze, AniList, IGDB, Open Library, Inventaire, Metron, Fanart.tv).
+  - **Rate Limiter de TVMaze sin bloqueo de hilo** (`app/services/tvmaze.py`): cálculo de ventana deslizante (`18 req / 10s`) fuera del `Lock` con *fast-fail* para evitar convoys de hilos, uso de `?embed=seasons` en `get_series_detail` y conservación de títulos originales (manteniendo búsqueda por AKAs).
+  - **Propagación de límites al cliente**: headers `X-Category-Rate-Limited`, `X-Categories-Rate-Limited`, `X-Category-Rate-Limit-Reset` y `X-Category-Rate-Limit-Reason`.
+  - **Protección anti-abuso**: `slowapi` por IP en endpoints sensibles (búsqueda: `60/min`, login: `10/min`, registro: `5/min`, recuperación: `5/min`, Google auth: `15/min`).
+- **Estadísticas y Caché de Metadatos Compartida**:
+  - Tabla `media_metadata_cache` (`app/models/media_metadata.py`) + enriquecimiento por lotes en segundo plano (`app/services/stats_metadata.py`) para duración, episodios, páginas, géneros, estudios, autores, editoriales y plataformas.
+  - Motor de estadísticas por plan (`app/services/profile_stats.py`) con consultas SQL en lote, filtros por rango de fecha / categoría / estado / calificación mínima / guía, comparativa año contra año y toggle de re-consumos (preparado para Recap anual).
+- **Optimización de Consultas & Batching**:
+  - `GET /api/v1/library/` consolidado a consultas SQL en lote (**0 llamadas HTTP externas**), reduciendo la latencia de bibliotecas grandes (250+ obras) de decenas de segundos a ~50 ms.
+  - `POST /api/v1/lists/batch-items`: hidrata en **1 sola petición** (3 queries SQL) todas las listas de seguimiento activas + `completed_external_ids` desde `ItemProgress`.
+  - `POST /api/v1/search/series/batch-episodes`: obtiene episodios de hasta 30 series/animes activos en paralelo en una sola petición.
+- **Búsqueda Multilingüe Automática**:
+  - `app/services/translation.py` (`translate_query_to_english_if_needed`) + caché en BD para detectar automáticamente consultas fuera del inglés y combinar resultados originales y traducidos.
+  - `rank_search_results` puntúa tanto `title` como `original_title` y variaciones traducidas.
+- **Capa de Conocimiento Abierto & Tendencias**:
+  - **Wikimedia Pageviews**, **Wikidata / Inventaire (CC0)**, **Wikimedia Commons** y **Wikipedia** como fuentes complementarias de tendencias y metadatos abiertos.
+- **SEO / GEO / AEO**:
+  - `app/api/v1/seo.py` expone `GET /api/v1/sitemap.xml` dinámico con rutas estáticas, guías públicas y perfiles públicos.
+  - `robots.txt`, `llms.txt` y `llms-full.txt` en el frontend público.
+- **Email & Pagos**:
+  - **Resend API** (`noreply@pathd.net`) con plantillas bilingües (ES/EN) despachadas vía `BackgroundTasks`.
+  - **Dodo Payments** (`app/api/v1/payments.py`) para planes **Pack Streaming**, **Pack Lectura** y **Pack Premium** (Checkout, Customer Portal y Webhooks).
+- **Integración Continua (CI)**: GitHub Actions con `pytest` y validación de migraciones Alembic.
 
 ### Frontend
 - **Framework**: React 19 + TypeScript + Vite
-- **Cliente HTTP**: Axios con interceptores para renovación automática de tokens y propagación de idioma (`Accept-Language`)
-- **Estilos**: Vanilla CSS con sistema de diseño modular (**Solar Amber `#f59e0b`** y **Deep Cinema Charcoal `#090d16`**), *Glassmorphism*, colores temáticos por categoría y tipografía Inter
-- **Integraciones Multimedia**:
-  - **KLIPY API**: Selector de contenido enriquecido (**GIFs, Stickers, Memes y Clips de Audio**) para comentarios y reseñas, con persistencia local de favoritos, barra de búsqueda reactiva y auto-silenciado en scroll
-- **Optimización de Rendimiento & Resiliencia**:
-  - **Code-Splitting & Lazy Loading**: Rutas cargadas bajo demanda con `React.lazy()` y `Suspense` respaldado por `PathdLoader`
-  - **Error Boundaries Globales**: `ErrorBoundary.tsx` para aislamiento y recuperación de errores de renderizado
-  - **Detección Offline en Vivo**: `OfflineDetector.tsx` para notificación no intrusiva de pérdida de red y reconexión suave
-  - **Deep-Linking de Modales**: Sincronización de modales con parámetros de URL (`?item=...`, `?music=...`, `?discography=...`)
-  - **Idle Warmup**: Calentamiento automático de datos durante períodos de inactividad de CPU
-  - **Hover & Touch Prefetching**: Anticipación inteligente al clic en enlaces del Sidebar y tarjetas
-  - **Multi-tier Cache**: Caché en memoria + `sessionStorage` para aperturas en 0 ms
-  - **Debounced Search**: Búsqueda reactiva optimizada con limpieza en 1 clic y filtros por categoría permanentes
-  - **Instant Shelf Cache & O(1) Match**: Sincronización inmediata en Frame-0 de obras agregadas (`shelfCache.ts`) y diccionario hash $O(1)$ para pintar el botón "+" sin latencia en resultados de búsqueda y modales
+- **Cliente HTTP**: Axios (`timeout: 20000`, refresh JWT automático, `Accept-Language`).
+- **Sistema de Diseño**: Vanilla CSS modular (**Solar Amber `#f59e0b`**, **Deep Cinema Charcoal `#090d16`**, tema claro WCAG AA), tipografía **Plus Jakarta Sans** + **DM Sans**, skeletons animados y 7 colores temáticos de categoría (*movie, series, anime, book, comic, manga, game*).
+- **Navegación & Experiencia Móvil**:
+  - `MainTabsKeeper.tsx` (cambio instantáneo entre Inicio, Social, Guías, Explorar y Perfil).
+  - `SwipeViewPager.tsx` (ventana física de 3 slides, máximo 1 pestaña por gesto).
+  - `useHideOnScroll.ts` (seguimiento táctil real para evitar rebotes de barras al scrollear en móviles lentos).
+  - `ItemRouteModal.tsx` con apertura inmediata (0 ms) desde tarjetas/estantería y saneamiento automático de estado de usuario ajeno en `ItemDetailsModal.tsx`.
+  - `KlipyPicker.tsx` para GIFs, Stickers, Memes y Clips de Audio en reseñas y comentarios.
+  - `useDocumentMeta.ts` para metadatos dinámicos por página y `sw.js` (*Network-First*) para PWA.
 
 ### Infraestructura de Despliegue
-- **Frontend SPA**: [Cloudflare Pages](https://pages.cloudflare.com/) (Auto-deploy en push a `main` / `dev`)
-- **Backend API**: [Railway](https://railway.com/) (FastAPI / Uvicorn en producción 24/7 en `https://api.pathd.net`)
-- **Base de Datos**: [Neon.tech](https://neon.tech/) (PostgreSQL Serverless gestionado)
-- **DNS & SSL**: [Cloudflare](https://cloudflare.com/) (`pathd.net` y `api.pathd.net`)
-- **Correos**: [Resend](https://resend.com/) (`noreply@pathd.net`)
-- **Monitorización**: [UptimeRobot](https://uptimerobot.com/) realizando pings continuos 24/7 a `GET /health` y Sentry para rastreo de errores
+- **Frontend SPA**: [Cloudflare Pages](https://pages.cloudflare.com/) (Auto-deploy desde `main` / `dev`).
+- **Backend API**: [Railway](https://railway.com/) (FastAPI / Uvicorn en `https://api.pathd.net`).
+- **Base de Datos**: **PostgreSQL en Railway** (producción) / SQLite local (desarrollo).
+- **DNS & SSL**: [Cloudflare](https://cloudflare.com/) (`pathd.net` y `api.pathd.net`).
+- **Correos**: [Resend](https://resend.com/) (`noreply@pathd.net`).
+- **Monitorización**: [UptimeRobot](https://uptimerobot.com/) (`GET /health`) y **Sentry**.
 
 ---
 
-## ⚡ Referencia Completa de la API
+## ⚡ Referencia de la API REST
 
-### Health Check (`/health`)
+### Health Check & SEO
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET`, `HEAD`, `POST`, `OPTIONS` | `/health` | Endpoint de monitorización utilizado por UptimeRobot para verificar estado 24/7 con código `200 OK` |
-| `GET`, `HEAD`, `POST`, `OPTIONS` | `/api/v1/health` | Alias del endpoint de salud bajo el prefijo general de la API |
+| `GET`, `HEAD`, `POST`, `OPTIONS` | `/health`, `/api/v1/health` | Estado 24/7 del servicio (`200 OK`) |
+| `GET` | `/api/v1/sitemap.xml` | Sitemap XML dinámico (rutas principales, guías públicas y perfiles públicos) |
 
 ### Autenticación (`/api/v1/auth`)
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/register` | Registro de nueva cuenta y despacho de correo de verificación (Rate limit: 5/min) |
-| GET | `/verify-email?token={token}` | Confirmación de correo electrónico y auto-login con emisión de refresh token seguro |
-| POST | `/resend-verification` | Reenviar correo de confirmación de cuenta (Rate limit: 5/min) |
-| POST | `/login` | Inicio de sesión con validación de credenciales (Rate limit: 10/min, cookie refresh HttpOnly/Secure) |
-| POST | `/refresh` | Renovar token de acceso con cookie HttpOnly y rotación atómica de sesión |
-| POST | `/logout` | Cerrar sesión y revocar tokens |
-| POST | `/forgot-password` | Envía enlace de restablecimiento de contraseña con protección anti-enumeración (Rate limit: 5/min) |
-| POST | `/reset-password` | Valida token y actualiza la contraseña del usuario (Rate limit: 10/min) |
-| POST | `/google` | Autenticación y registro con Google OAuth2 verificando certificados de Google (Rate limit: 15/min) |
+| `POST` | `/register` | Registro de cuenta y correo de verificación (`5/min`) |
+| `GET` | `/verify-email?token={token}` | Confirmación de correo y auto-login con cookie segura |
+| `POST` | `/resend-verification` | Reenviar correo de confirmación (`5/min`) |
+| `POST` | `/login` | Inicio de sesión (`10/min`, refresh token `HttpOnly`/`Secure`) |
+| `POST` | `/refresh` | Renovación y rotación atómica de sesión |
+| `POST` | `/logout` | Cierre de sesión y revocación de tokens |
+| `POST` | `/forgot-password` | Envío de enlace de recuperación anti-enumeración (`5/min`) |
+| `POST` | `/reset-password` | Validación de token y cambio de contraseña (`10/min`) |
+| `POST` | `/google` | Autenticación/registro con Google OAuth2 (`15/min`) |
 
-### Usuarios (`/api/v1/users`)
+### Usuarios y Estadísticas (`/api/v1/users`)
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/me` | Perfil del usuario autenticado y auto-reparación de listas |
-| PUT | `/me/username` | Cambiar nombre de usuario |
-| PUT | `/me/password` | Cambiar contraseña |
-| PUT | `/me/avatar` | Actualizar imagen de perfil / avatar |
-| PUT | `/me/banner` | Actualizar imagen de portada / banner (Premium) |
-| PUT | `/me/background` | Actualizar fondo de pantalla de perfil (Premium) |
-| PUT | `/me/color` | Actualizar color principal de la interfaz en toda la plataforma (Premium) |
-| PUT | `/me/category-order` | Guardar orden personalizado de categorías (Premium) |
-| DELETE | `/me` | Eliminar cuenta definitivamente |
-| GET | `/me/activity` | Historial de actividad personal con batching inteligente de 24h |
-| GET | `/me/up-next` | Próximos ítems pendientes en guías seguidas y listas |
-| GET | `/me/feed/guides-updates` | Actualizaciones recientes de guías seguidas |
-| GET | `/me/feed/following-updates` | Actualizaciones recientes de usuarios seguidos |
-| POST | `/me/lastfm/connect` | Conectar cuenta de Last.fm |
-| DELETE | `/me/lastfm/disconnect` | Desconectar cuenta de Last.fm |
-| GET | `/me/music/now-playing` | Canción en reproducción en vivo del usuario autenticado |
-| GET | `/me/music/top-albums` | Álbumes más escuchados (7 días, 1 mes, histórico) |
-| GET | `/me/music/top-artists` | Artistas más escuchados (7 días, 1 mes, histórico) |
-| GET | `/me/music/top-tracks` | Canciones más escuchadas (7 días, 1 mes, histórico) |
-| GET | `/{user_id}/music/now-playing` | Canción en reproducción en vivo de un usuario público |
-| GET | `/{user_id}/music/top-albums` | Álbumes más escuchados de un usuario público |
-| GET | `/{user_id}/music/top-artists` | Artistas más escuchados de un usuario público |
-| GET | `/{user_id}/music/top-tracks` | Canciones más escuchadas de un usuario público |
-| GET | `/music/details` | Detalle enriquecido de álbum, artista o track (Last.fm, Deezer) |
-| GET | `/profile/{user_id}` | Perfil público de otro usuario |
-| GET | `/{user_id}/activity` | Historial de actividad pública de otro usuario |
-| GET | `/search?q={query}` | Buscar usuarios por nombre de usuario |
+| `GET` | `/me` | Perfil del usuario autenticado y plan efectivo |
+| `PUT` | `/me/username`, `/me/password`, `/me/avatar` | Gestión básica de perfil y seguridad |
+| `PUT` | `/me/banner`, `/me/background`, `/me/color`, `/me/category-order` | Personalización de interfaz y orden de categorías (según plan) |
+| `DELETE` | `/me` | Eliminación definitiva de la cuenta |
+| `GET` | `/me/activity` | Historial de actividad personal con agrupación de 24h |
+| `GET` | `/me/up-next` | Próximos ítems pendientes en guías seguidas |
+| `GET` | `/me/feed/guides-updates`, `/me/feed/following-updates` | Actualizaciones recientes de guías y usuarios seguidos |
+| `POST` | `/me/progress/bulk-check` | Verificación en lote de progreso (`ItemProgress`) por `external_id` |
+| `GET` | `/profile/{id_or_username}` | Perfil público de un usuario |
+| `GET` | `/{user_id}/stats` | Estadísticas de perfil según plan del dueño del perfil (`range`, `year`, `date_from`, `date_to`, `category`, `status`, `min_rating`, `guide_id`, `include_reconsumptions`) |
+| `GET` | `/{user_id}/activity` | Historial de actividad pública de un usuario |
+| `GET` | `/search?q={query}` | Búsqueda de usuarios por nombre |
 
-### Búsqueda y Exploración de Medios (`/api/v1/search`)
+### Búsqueda y Exploración (`/api/v1/search`)
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/?q={query}&type={type}` | Búsqueda por categoría multimedia específica con caché de 15 min |
-| GET | `/all?q={query}` | Búsqueda global con ranking unificado por tiers y caché en memoria |
-| GET | `/explore/tabs` | Novedades, Tendencias multimedia y Guías comunitarias destacadas |
-| GET | `/game/{game_id}/relations` | Obtener colecciones, ediciones, DLCs, expansiones y juego base (IGDB) |
-| GET | `/comic/volume/{vol_id}` | Detalle de volumen de cómic con metadata de editorial y año (Metron) |
-| GET | `/comic/volume/{vol_id}/issues` | Lista de números / grapas individuales de un volumen de cómic |
-| GET | `/comic/issue/{issue_id}` | Detalle específico de un número / grapa de cómic |
-| GET | `/manga/{manga_id}/relations` | Precuelas, secuelas y spin-offs de un manga (AniList) |
-| GET | `/series/{id}` | Detalle de serie/anime (TVMaze) con temporadas y localización dinámica |
-| GET | `/series/{id}/episodes` | Lista de episodios estructurados por temporada |
-
-### Guías Cronológicas (`/api/v1/lists`)
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/` | Listar guías propias |
-| POST | `/` | Crear nueva guía cronológica |
-| GET | `/{list_id}` | Detalle completo de guía con progreso |
-| PUT | `/{list_id}` | Editar guía |
-| DELETE | `/{list_id}` | Eliminar guía |
-| POST | `/{list_id}/save` | Guardar / seguir guía de otro usuario |
-| DELETE | `/{list_id}/save` | Dejar de seguir guía |
-| POST | `/{list_id}/items` | Añadir ítem a la guía |
-| PUT | `/{list_id}/items/{item_id}` | Editar ítem de la guía |
-| DELETE | `/{list_id}/items/{item_id}` | Eliminar ítem de la guía |
-| POST | `/{list_id}/items/tv-import` | Importar temporada completa de serie |
-| POST | `/{list_id}/items/bulk-toggle` | Marcar múltiples ítems de forma masiva |
-| POST | `/{list_id}/toggle-series-episode` | Marcar/desmarcar episodio individual con parámetro `action` (`complete` para idempotencia sin duplicados en historial / `mark_again` para rewatch con ventana de desduplicación de 30m) |
-| POST | `/{list_id}/bulk-toggle-season` | Marcar toda una temporada de una vez |
-| POST | `/{list_id}/sections/bulk-action` | Acción masiva sobre una sección |
-| POST | `/items/{item_id}/toggle` | Marcar ítem como completado/pendiente |
-| POST | `/items/{item_id}/toggle-skip` | Marcar ítem como saltado |
-| GET | `/items/lookup` | Buscar guías que contienen una obra externa |
-| GET | `/db/search` | Buscar guías en la base de datos local |
+| `GET` | `/?q={query}&type={type}` | Búsqueda por categoría con traducción automática, ranking por título/original y caché TTL (`60/min`) |
+| `GET` | `/all?q={query}` | Búsqueda global unificada en las 7 categorías, usuarios y guías |
+| `GET` | `/lookup?item_type={t}&external_id={id}` | Resolución de metadatos por ID externo (deep-linking) |
+| `GET` | `/explore/tabs` | Novedades, Tendencias multimedia y Guías destacadas |
+| `GET` | `/series/{id}` | Detalle de serie/anime (TVMaze con `?embed=seasons` o AniList) |
+| `GET` | `/series/{id}/episodes` | Episodios estructurados por temporada |
+| `POST` | `/series/batch-episodes` | Episodios de hasta 30 series/animes en paralelo en 1 petición |
+| `GET` | `/movies/{movie_id}` | Detalle de película (Trakt / Fanart) |
+| `GET` | `/game/{game_id}/relations` | Colecciones, ediciones, DLCs y expansiones (IGDB) |
+| `GET` | `/comic/volume/{vol_id}`, `/comic/volume/{vol_id}/issues`, `/comic/issue/{issue_id}` | Metadatos y números de cómics (Metron) |
+| `GET` | `/manga/{manga_id}/relations` | Precuelas, secuelas y spin-offs de manga (AniList) |
 
 ### Estantería Personal (`/api/v1/library`)
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/` | Añadir obra a la estantería personal (incluye persistencia de `release_date`) |
-| GET | `/` | Obtener estantería del usuario con desglose de progreso, horas, páginas y badges 100% |
-| GET | `/shelf` | Obtención ultrarrápida y ligera (<3ms) de obras en estantería para indexación O(1) inmediata y caché de exploración |
-| PUT | `/{library_item_id}` | Actualizar estado, tiempo, páginas leídas, fecha de estreno, destacado o badge 100% |
-| PUT | `/favorites/reorder` | Persistir orden personalizado de obras destacadas en perfil (`favorite_order`) |
-| DELETE | `/{library_item_id}` | Eliminar obra de la estantería (con opción de conservar o purgar historial) |
-| POST | `/{library_item_id}/mark-consumed` | Registrar nuevo re-consumo incrementando el contador de la obra |
-| GET | `/{library_item_id}/consumption-history` | Obtener historial cronológico completo de fechas de consumo (Premium) |
-| DELETE | `/{library_item_id}/consumption-history/latest` | Desmarcar última visualización o volver al estado anterior |
+| `POST` | `/` | Añadir obra a la estantería (con persistencia de `release_date`) |
+| `GET` | `/` | Obtener estantería completa mediante consultas SQL en lote (0 llamadas externas) |
+| `GET` | `/shelf` | Listado ligero ultrarrápido para indexación $O(1)$ en Explorar y modales |
+| `PUT` | `/{library_item_id}` | Actualizar estado, tiempo, páginas/capítulos, fecha, favorito o badge 100% |
+| `PUT` | `/favorites/reorder` | Persistir orden Drag & Drop de destacados (`favorite_order`) |
+| `DELETE` | `/{library_item_id}` | Eliminar obra de la estantería |
+| `POST` | `/{library_item_id}/mark-consumed` | Registrar nuevo re-consumo |
+| `GET` | `/{library_item_id}/consumption-history` | Historial cronológico de fechas de consumo (Packs / Premium) |
+| `DELETE` | `/{library_item_id}/consumption-history/latest` | Desmarcar último consumo |
+| `POST` | `/report-media` | Reportar una obra del catálogo |
 
-### Social (`/api/v1/social`)
+### Guías Cronológicas y Listas de Seguimiento (`/api/v1/lists`)
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/users/{user_id}/follow` | Seguir / dejar de seguir a un usuario (toggle) |
-| GET | `/users/{user_id}/followers` | Lista de seguidores de un usuario |
-| GET | `/users/{user_id}/following` | Lista de usuarios seguidos |
-| GET | `/users/feed/activity` | Feed de actividad de seguidos |
-| GET | `/lists/feed/social` | Nuevas guías públicas de la comunidad |
-| POST | `/lists/{list_id}/vote` | Votar positivamente una guía |
-| POST | `/lists/{list_id}/report` | Reportar una guía por contenido indebido |
-| GET | `/lists/{list_id}/comments` | Obtener comentarios de una guía |
-| POST | `/lists/{list_id}/comments` | Publicar comentario en una guía |
-| DELETE | `/lists/{list_id}/comments/{comment_id}` | Eliminar comentario |
-| POST | `/lists/{list_id}/comments/{comment_id}/vote` | Votar un comentario |
-| POST | `/lists/{list_id}/comments/{comment_id}/report` | Reportar un comentario |
-| POST | `/activity/{activity_id}/like` | Dar o quitar like a una publicación de actividad (idempotente con protección de concurrencia) |
-| GET | `/activity/{activity_id}/comments` | Obtener comentarios de una publicación de actividad |
-| POST | `/activity/{activity_id}/comments` | Comentar en una publicación de actividad |
-| POST | `/media/report` | Reportar una obra del catálogo por contenido indebido |
+| `GET`, `POST` | `/` | Listar y crear guías cronológicas |
+| `GET`, `PUT`, `DELETE` | `/{list_id}` | Ver detalle con progreso, editar o eliminar guía |
+| `POST` | `/batch-items` | Obtener en lote ítems + progreso de múltiples listas de seguimiento + `completed_external_ids` en 3 queries SQL |
+| `POST`, `DELETE` | `/{list_id}/save` | Seguir o dejar de seguir una guía |
+| `POST`, `PUT`, `DELETE` | `/{list_id}/items`, `/{list_id}/items/{item_id}` | Gestión de ítems de la guía |
+| `POST` | `/{list_id}/items/tv-import` | Importar temporada completa de una serie |
+| `POST` | `/{list_id}/toggle-series-episode` | Marcar/desmarcar episodio individual (idempotente con `action=complete` / `mark_again`) |
+| `POST` | `/{list_id}/bulk-toggle-season` | Marcar o desmarcar una temporada completa |
+| `POST` | `/{list_id}/bulk-toggle-all-seasons` | Marcar o desmarcar todos los episodios según alcance (`seasons_only`, `seasons_and_specials`, `extras_only`, `all`) |
+| `POST` | `/{list_id}/bulk-toggle-episodes` | Marcar un conjunto específico de episodios/números (ej. anteriores consecutivos) |
+| `POST` | `/{list_id}/items/bulk-toggle`, `/{list_id}/sections/bulk-action` | Acciones masivas en guías |
+| `POST` | `/items/{item_id}/toggle`, `/items/{item_id}/toggle-skip` | Marcar ítem de guía como completado o saltado |
+| `GET` | `/explore`, `/items/lookup`, `/db/search` | Exploración y búsqueda de guías públicas |
 
-### Reseñas y Comentarios Multimedia (`/api/v1/reviews`)
+### Extensiones de Guías (`/api/v1/additions`)
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/{item_type}/{external_id}` | Publicar o editar reseña y calificación (1 a 5 estrellas) con soporte de comentarios KLIPY |
-| GET | `/{item_type}/{external_id}` | Consultar reseñas de una obra con conteo de votos de la comunidad |
-| POST | `/{review_id}/vote` | Votar / desvotar positivamente (Upvote) una reseña |
-| POST | `/{review_id}/report` | Reportar una reseña por contenido indebido |
+| `POST` | `/lists/{list_id}/additions` | Crear extensión comunitaria sobre una guía |
+| `POST` | `/additions/{addition_id}/items` | Añadir ítems a una extensión |
+| `GET` | `/lists/{list_id}/additions/community` | Listar extensiones públicas de una guía |
+| `POST`, `DELETE` | `/additions/{addition_id}/adopt` | Adoptar o desadoptar una extensión |
+| `POST` | `/additions/{addition_id}/vote` | Votar una extensión |
+| `GET`, `POST` | `/additions/{addition_id}/comments` | Comentarios de una extensión |
+| `POST` | `/items/additions/{addition_item_id}/toggle`, `.../toggle-skip` | Seguimiento de ítems dentro de extensiones |
 
-### Modificaciones / Mods (`/api/v1/additions`)
-| Método | Ruta | Descripción |
-|---|---|---|
-| POST | `/lists/{list_id}/additions` | Crear bloque de adiciones a una guía |
-| POST | `/additions/{addition_id}/items` | Añadir ítems a un bloque de adiciones |
-| GET | `/lists/{list_id}/additions/community` | Consultar adiciones públicas de la comunidad |
-| POST | `/additions/{addition_id}/adopt` | Adoptar adiciones de otro usuario |
-| DELETE | `/additions/{addition_id}/adopt` | Desadoptar bloque de adiciones |
-| POST | `/additions/{addition_id}/vote` | Votar un bloque de adiciones |
-| POST | `/additions/{addition_id}/comments` | Comentar en un bloque de adiciones |
-| GET | `/additions/{addition_id}/comments` | Ver comentarios de un bloque de adiciones |
-| POST | `/items/additions/{addition_item_id}/toggle` | Marcar ítem de adición como completado |
-| POST | `/items/additions/{addition_item_id}/toggle-skip` | Marcar ítem de adición como saltado |
-
-### Suscripciones y Pagos (`/api/v1/stripe` / Dodo Payments)
-| Método | Ruta | Descripción |
-|---|---|---|
-| POST | `/create-checkout-session` | Iniciar checkout de pago para suscripción Premium |
-| POST | `/create-portal-session` | Abrir portal de cliente para gestión de facturación |
-| POST | `/cancel-subscription` | Cancelar renovación automática de la suscripción |
-| POST | `/webhook` | Webhook para altas, renovaciones y cancelaciones automáticas |
-
-### Administración (`/api/v1/admin`)
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/stats` | Estadísticas globales de la plataforma |
-| GET | `/users` | Buscar y listar usuarios registrados |
-| POST | `/users/{user_id}/change-id` | Reasignación atómica de ID de usuario |
-| POST | `/users/{user_id}/toggle-vip` | Otorgar o revocar Estatus VIP |
-| POST | `/users/{user_id}/grant-pro` | Regalar meses de suscripción Premium |
-| POST | `/users/{user_id}/cancel-pro` | Cancelar suscripción Premium de un usuario |
-| POST | `/users/{user_id}/suspend` | Suspender cuenta temporal o permanentemente |
-| POST | `/users/{user_id}/unsuspend` | Levantar suspensión a una cuenta |
-| POST | `/users/{user_id}/warn` | Enviar advertencia administrativa directa |
-| POST | `/users/{user_id}/clear-warning` | Limpiar advertencia administrativa |
-| DELETE | `/users/{user_id}` | Banear y eliminar cuenta de usuario |
-| GET | `/reports` | Consultar reportes activos de obras, guías, comentarios y reseñas |
-| POST | `/media/ban` | Banear y purgar una obra específica de todo el sistema |
-| DELETE | `/media/unban/{blocked_id}` | Desbloquear una obra de la blacklist |
-| GET | `/franchises/search` | Buscar sagas, revistas o editoriales externas por nombre |
-| GET | `/franchises/resolve-from-media` | Resolver saga o volumen matriz desde una obra reportada |
-| POST | `/franchises/ban` | Banear y purgar saga o editorial por ID estructural |
-| DELETE | `/franchises/unban/{blocked_id}` | Desbloquear saga o editorial de la blacklist |
-| DELETE | `/reports/media/{report_id}` | Desestimar reporte de obra |
-| DELETE | `/lists/{list_id}` | Eliminar guía por moderación |
-| DELETE | `/comments/{comment_id}` | Eliminar comentario por moderación |
-| DELETE | `/reviews/{review_id}` | Eliminar reseña por moderación |
+### Social, Reseñas y Notificaciones
+- **Social (`/api/v1/social`)**: seguimiento de usuarios (`/users/{id}/follow`, `followers`, `following`), feeds (`/users/feed/activity`, `/lists/feed/social`), votos/comentarios/reportes en guías y publicaciones de actividad (`/activity/{id}/like`, `/comments`).
+- **Reseñas (`/api/v1/reviews`)**: publicar/editar/consultar reseñas con medias estrellas y KLIPY (`/{item_type}/{external_id}`), votos (`/{review_id}/vote`) y reportes (`/{review_id}/report`).
+- **Notificaciones (`/api/v1/notifications`)**: listado de notificaciones, conteo de no leídas y marcado como leídas.
 
 ### Traducción (`/api/v1/translate`)
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/` | Traduce sinopsis al idioma local (con caché en base de datos) |
+| `POST` | `/` | Traduce sinopsis o reseñas bajo demanda al idioma local (con caché en BD) |
+| `POST` | `/query` | Detecta idioma y traduce consultas de búsqueda al inglés si corresponde (usado en estantería y buscadores) |
+
+### Suscripciones y Pagos (`/api/v1/payments`)
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/create-checkout-session` | Inicia checkout de Dodo Payments para Pack Streaming, Pack Lectura o Pack Premium |
+| `POST` | `/create-portal-session` | Abre portal de gestión de suscripción y facturación |
+| `POST` | `/cancel-subscription` | Cancela renovación automática |
+| `POST` | `/webhook` | Webhook de Dodo Payments para altas, cambios de plan, renovaciones y cancelaciones |
+
+### Administración (`/api/v1/admin`)
+Gestión de métricas globales (`/stats`), usuarios (`/users`, cambio de ID, VIP, otorgar/cancelar plan, suspensión, advertencias, baneo), moderación de reportes (`/reports`) y listas negras de obras y franquicias (`/media/ban`, `/franchises/ban`).
 
 ---
 
@@ -270,7 +205,7 @@ uvicorn app.main:app --reload
 ```bash
 cd frontend
 npm install
-npm run dev       # Servidor de desarrollo con HMR
+npm run dev       # Servidor de desarrollo con HMR (proxy /api -> localhost:8000)
+npx tsc -b        # Verificación estricta de tipos
 npm run build     # Build de producción
 ```
-
