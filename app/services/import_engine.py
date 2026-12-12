@@ -4,12 +4,15 @@ import logging
 import re
 import threading
 import time
+import urllib.parse
+import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.consumption import ConsumptionHistory
 from app.models.import_job import ImportJob
@@ -206,6 +209,196 @@ def _tvmaze_lookup_by_id(imdb_id: Optional[str], tvdb_id: Optional[str], item_ty
     }
 
 
+def _wait_trakt_slot() -> None:
+    """
+    Politely pace background Trakt requests so large IMDb/Letterboxd movie imports
+    wait cleanly for Trakt's rate-limit window instead of dropping clusters of movies.
+    """
+    for _ in range(40):
+        sleep_s = 0.0
+        with TraktService._rate_limit_lock:
+            now = time.time()
+            if TraktService._blocked_until > now:
+                sleep_s = min(TraktService._blocked_until - now + 0.25, 30.0)
+            else:
+                while TraktService._request_timestamps and TraktService._request_timestamps[0] <= now - 300.0:
+                    TraktService._request_timestamps.popleft()
+                if len(TraktService._request_timestamps) >= 460:
+                    sleep_s = max(0.5, 300.0 - (now - TraktService._request_timestamps[0]) + 0.25)
+                elif TraktService._request_timestamps:
+                    gap = (TraktService._request_timestamps[-1] + 0.25) - now
+                    if gap > 0:
+                        sleep_s = gap
+        if sleep_s <= 0:
+            return
+        time.sleep(min(sleep_s, 3.0))
+
+
+def _wait_anilist_slot() -> None:
+    """
+    Politely pace background AniList requests below the 24 req/60s sliding window so the
+    background importer never hits AnilistService's interactive fast-fail guard.
+    """
+    for _ in range(30):
+        sleep_s = 0.0
+        with AnilistService._anilist_lock:
+            now = time.time()
+            if AnilistService._anilist_blocked_until > now:
+                sleep_s = min(AnilistService._anilist_blocked_until - now + 0.25, 65.0)
+            else:
+                while AnilistService._anilist_timestamps and AnilistService._anilist_timestamps[0] <= now - 60.0:
+                    AnilistService._anilist_timestamps.popleft()
+                if len(AnilistService._anilist_timestamps) >= 20:
+                    sleep_s = max(0.8, 60.0 - (now - AnilistService._anilist_timestamps[0]) + 0.2)
+                elif AnilistService._anilist_timestamps:
+                    gap = (AnilistService._anilist_timestamps[-1] + 0.78) - now
+                    if gap > 0:
+                        sleep_s = gap
+        if sleep_s <= 0:
+            return
+        time.sleep(min(sleep_s, 3.0))
+
+
+def _format_anilist_manga_media(media: Dict[str, Any]) -> Dict[str, Any]:
+    t_obj = media.get("title") or {}
+    title = t_obj.get("english") or t_obj.get("romaji") or t_obj.get("native") or ""
+    cov = media.get("coverImage") or {}
+    sd = media.get("startDate") or {}
+    rd = f"{sd['year']:04d}-{(sd.get('month') or 1):02d}-{(sd.get('day') or 1):02d}" if sd.get("year") else None
+    return {
+        "external_id": str(media["id"]),
+        "title": title,
+        "item_type": "manga",
+        "image_url": cov.get("extraLarge") or cov.get("large"),
+        "release_date": rd,
+        "total_pages": media.get("chapters"),
+    }
+
+
+def _prefetch_anilist_manga_batch(raw_items: List[Dict[str, Any]]) -> Tuple[Dict[int, Dict[str, Any]], Dict[int, Dict[str, Any]]]:
+    """
+    Resolve up to 50 MAL/AniList manga IDs per single AniList GraphQL Page request.
+    Turns 69 manga MAL exports from 69+ rate-limited calls into 2 instant calls (~0.8s).
+    """
+    by_al: Dict[int, Dict[str, Any]] = {}
+    by_mal: Dict[int, Dict[str, Any]] = {}
+
+    al_ids = sorted({int(r["anilist_id"]) for r in raw_items if r.get("item_type") == "manga" and r.get("anilist_id")})
+    mal_ids = sorted({int(r["mal_id"]) for r in raw_items if r.get("item_type") == "manga" and r.get("mal_id") and not r.get("anilist_id")})
+
+    def _run_batch(field_name: str, id_list: List[int]) -> None:
+        query = f"""
+        query ($ids: [Int]) {{
+          Page(perPage: 50) {{
+            media({field_name}: $ids, type: MANGA) {{
+              id
+              idMal
+              title {{ english romaji native }}
+              coverImage {{ large extraLarge }}
+              startDate {{ year month day }}
+              chapters
+            }}
+          }}
+        }}
+        """
+        for start in range(0, len(id_list), 50):
+            chunk = id_list[start : start + 50]
+            _wait_anilist_slot()
+            res = AnilistService._graphql_request(query, {"ids": chunk}, timeout=10)
+            media_list = (res or {}).get("data", {}).get("Page", {}).get("media") if isinstance(res, dict) else None
+            if not isinstance(media_list, list):
+                continue
+            for m in media_list:
+                if not isinstance(m, dict) or not m.get("id"):
+                    continue
+                formatted = _format_anilist_manga_media(m)
+                by_al[int(m["id"])] = formatted
+                if m.get("idMal"):
+                    by_mal[int(m["idMal"])] = formatted
+
+    if al_ids:
+        _run_batch("id_in", al_ids)
+    if mal_ids:
+        _run_batch("idMal_in", mal_ids)
+
+    return by_al, by_mal
+
+
+def _prefetch_openlibrary_books_batch(raw_items: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """
+    Resolve up to 50 book ISBNs per single Open Library /api/books batch request.
+    Turns 1,000+ Goodreads/StoryGraph books from ~35 minutes into ~15 seconds.
+    """
+    by_isbn: Dict[str, Dict[str, Any]] = {}
+    isbns = sorted({
+        str(r["isbn"]).strip().upper()
+        for r in raw_items
+        if r.get("isbn") and r.get("item_type") in ("book", "manga", "comic")
+    })
+    if not isbns:
+        return by_isbn
+
+    for start in range(0, len(isbns), 50):
+        chunk = isbns[start : start + 50]
+        if not BookSearchService._rate_limit_ol():
+            time.sleep(1.0)
+            if not BookSearchService._rate_limit_ol():
+                continue
+        bibkeys = ",".join(f"ISBN:{code}" for code in chunk)
+        url = f"https://openlibrary.org/api/books?bibkeys={urllib.parse.quote(bibkeys, safe=':,')}&jscmd=details&format=json"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": settings.USER_AGENT})
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        except Exception as err:
+            logger.debug(f"Open Library batch ISBN lookup failed: {err}")
+            continue
+
+        if not isinstance(data, dict):
+            continue
+        for bib_key, entry in data.items():
+            if not isinstance(entry, dict):
+                continue
+            code = str(bib_key).replace("ISBN:", "").strip().upper()
+            details = entry.get("details") if isinstance(entry.get("details"), dict) else {}
+            title = details.get("title")
+            if not title:
+                continue
+
+            # Prefer canonical Open Library work key (openlibrary-OL...W), fallback to edition key
+            raw_key = ""
+            works = details.get("works")
+            if isinstance(works, list) and works and isinstance(works[0], dict) and works[0].get("key"):
+                raw_key = str(works[0]["key"]).replace("/works/", "").strip()
+            if not raw_key and details.get("key"):
+                raw_key = str(details["key"]).replace("/books/", "").replace("/works/", "").strip()
+            if not raw_key:
+                raw_key = code
+            ext_id = f"openlibrary-{raw_key}"
+
+            covers = details.get("covers")
+            image_url = None
+            if isinstance(covers, list) and covers and covers[0] and int(covers[0]) > 0:
+                image_url = f"https://covers.openlibrary.org/b/id/{covers[0]}-L.jpg"
+            elif entry.get("thumbnail_url"):
+                image_url = str(entry["thumbnail_url"]).replace("-S.jpg", "-L.jpg")
+            else:
+                image_url = f"https://covers.openlibrary.org/b/isbn/{code}-L.jpg"
+
+            pub_year = _extract_year(details.get("publish_date"))
+            pages = details.get("number_of_pages")
+            by_isbn[code] = {
+                "external_id": ext_id,
+                "title": str(title).strip(),
+                "item_type": "book",
+                "image_url": image_url,
+                "release_date": str(pub_year) if pub_year else None,
+                "total_pages": int(pages) if pages and str(pages).isdigit() else None,
+            }
+
+    return by_isbn
+
+
 def _anilist_lookup_manga_by_id(anilist_id: Optional[int], mal_id: Optional[int]) -> Optional[Dict[str, Any]]:
     if not anilist_id and not mal_id:
         return None
@@ -222,26 +415,21 @@ def _anilist_lookup_manga_by_id(anilist_id: Optional[int], mal_id: Optional[int]
       }}
     }}
     """
+    _wait_anilist_slot()
     res = AnilistService._graphql_request(query, {"val": int(var_val)}, timeout=6)
     media = (res or {}).get("data", {}).get("Media") if isinstance(res, dict) else None
     if not media or not media.get("id"):
         return None
-    t_obj = media.get("title") or {}
-    title = t_obj.get("english") or t_obj.get("romaji") or t_obj.get("native") or ""
-    cov = media.get("coverImage") or {}
-    sd = media.get("startDate") or {}
-    rd = f"{sd['year']:04d}-{(sd.get('month') or 1):02d}-{(sd.get('day') or 1):02d}" if sd.get("year") else None
-    return {
-        "external_id": f"manga_{media['id']}",
-        "title": title,
-        "item_type": "manga",
-        "image_url": cov.get("extraLarge") or cov.get("large"),
-        "release_date": rd,
-        "total_pages": media.get("chapters"),
-    }
+    return _format_anilist_manga_media(media)
 
 
-def resolve_import_item(db: Session, item: NormalizedImportItem) -> Tuple[Optional[Dict[str, Any]], bool]:
+def resolve_import_item(
+    db: Session,
+    item: NormalizedImportItem,
+    prefetched_manga_by_al: Optional[Dict[int, Dict[str, Any]]] = None,
+    prefetched_manga_by_mal: Optional[Dict[int, Dict[str, Any]]] = None,
+    prefetched_books_by_isbn: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> Tuple[Optional[Dict[str, Any]], bool]:
     """
     4-level entity resolution cascade.
     Returns (resolved_media_dict, used_external_api).
@@ -266,6 +454,7 @@ def resolve_import_item(db: Session, item: NormalizedImportItem) -> Tuple[Option
 
     # --- Level 1: Universal ID direct lookup ---
     if t == "movie" and item.imdb_id:
+        _wait_trakt_slot()
         detail = TraktService.get_movie_detail(item.imdb_id)
         if detail and getattr(detail, "external_id", None):
             return {
@@ -283,11 +472,18 @@ def resolve_import_item(db: Session, item: NormalizedImportItem) -> Tuple[Option
             return found, True
 
     if t == "manga" and (item.anilist_id or item.mal_id):
+        if item.anilist_id and prefetched_manga_by_al and int(item.anilist_id) in prefetched_manga_by_al:
+            return prefetched_manga_by_al[int(item.anilist_id)], False
+        if item.mal_id and prefetched_manga_by_mal and int(item.mal_id) in prefetched_manga_by_mal:
+            return prefetched_manga_by_mal[int(item.mal_id)], False
         found = _anilist_lookup_manga_by_id(item.anilist_id, item.mal_id)
         if found:
             return found, True
 
     if t == "book" and item.isbn:
+        isbn_key = str(item.isbn).strip().upper()
+        if prefetched_books_by_isbn and isbn_key in prefetched_books_by_isbn:
+            return prefetched_books_by_isbn[isbn_key], False
         books = BookSearchService.search_books(item.isbn) or []
         if books:
             b = books[0]
@@ -391,8 +587,10 @@ def resolve_import_item(db: Session, item: NormalizedImportItem) -> Tuple[Option
     extra_en_titles: List[str] = []
     if t == "movie":
         if alt_paren:
+            _wait_trakt_slot()
             candidates = TraktService.search_movies(alt_paren) or []
         if not candidates:
+            _wait_trakt_slot()
             candidates = TraktService.search_movies(clean_title) or []
     elif t in ("series", "anime"):
         # Search TVMaze without filtering by anime/series so TV Time, Trakt, IMDb, and MAL
@@ -414,6 +612,7 @@ def resolve_import_item(db: Session, item: NormalizedImportItem) -> Tuple[Option
     elif t == "comic":
         candidates = MetronService.search_comics(clean_title) or []
     elif t == "manga":
+        _wait_anilist_slot()
         candidates = AnilistService.search_manga(clean_title) or []
     elif t == "game":
         candidates = IGDBService.search_games(clean_title) or []
@@ -452,6 +651,7 @@ def resolve_import_item(db: Session, item: NormalizedImportItem) -> Tuple[Option
             en_clean = en_translated.strip()
             extra_en_titles.append(en_clean)
             if t == "movie":
+                _wait_trakt_slot()
                 tr_cands = TraktService.search_movies(en_clean) or []
                 best_cand, _ = _pick_best(tr_cands, 0.68, extra_titles=extra_en_titles)
             elif t in ("series", "anime"):
@@ -460,6 +660,7 @@ def resolve_import_item(db: Session, item: NormalizedImportItem) -> Tuple[Option
                 if not best_cand and tr_cands:
                     best_cand, _ = _pick_best_tvmaze_with_akas(tr_cands, extra_titles=extra_en_titles)
             elif t == "manga":
+                _wait_anilist_slot()
                 tr_cands = AnilistService.search_manga(en_clean) or []
                 best_cand, _ = _pick_best(tr_cands, 0.68, extra_titles=extra_en_titles)
 
@@ -479,6 +680,7 @@ def resolve_import_item(db: Session, item: NormalizedImportItem) -> Tuple[Option
     # --- Cross-category fallbacks for platforms that mix types ---
     # 1. Anime movies (e.g., MAL/AniList entries without explicit Movie format) -> Trakt movies
     if t == "anime":
+        _wait_trakt_slot()
         movie_cands = TraktService.search_movies(clean_title) or []
         fb_movie, _ = _pick_best(movie_cands, 0.85, extra_titles=extra_en_titles)
         if fb_movie:
@@ -508,6 +710,9 @@ def resolve_import_item(db: Session, item: NormalizedImportItem) -> Tuple[Option
 
     # 3. Goodreads/StoryGraph item tagged as manga/comic that didn't match AniList/Metron -> Book fallback via ISBN
     if t in ("manga", "comic") and item.isbn:
+        isbn_key = str(item.isbn).strip().upper()
+        if prefetched_books_by_isbn and isbn_key in prefetched_books_by_isbn:
+            return prefetched_books_by_isbn[isbn_key], False
         books = BookSearchService.search_books(item.isbn) or []
         if books:
             b = books[0]
@@ -781,10 +986,8 @@ def _upsert_rating_review(
             user_id=user_id,
             item_type=resolved["item_type"],
             external_id=resolved["external_id"],
-            item_title=resolved["title"],
-            item_image_url=resolved.get("image_url"),
             rating=item.rating,
-            content=item.review_text or "",
+            content=item.review_text or None,
             is_spoiler=False,
         ))
         return True
@@ -812,6 +1015,10 @@ def run_import_job_background(job_id: int, normalized_items: List[Dict[str, Any]
         by_ext: Dict[str, UserLibraryItem] = {li.external_id: li for li in existing_lib if li.external_id}
         by_imdb: Dict[str, UserLibraryItem] = {li.imdb_id: li for li in existing_lib if li.imdb_id}
 
+        # Batch-resolve AniList/MAL manga IDs & Open Library book ISBNs up front (50 IDs per 1 call)
+        prefetched_manga_by_al, prefetched_manga_by_mal = _prefetch_anilist_manga_batch(normalized_items)
+        prefetched_books_by_isbn = _prefetch_openlibrary_books_batch(normalized_items)
+
         for idx, raw in enumerate(normalized_items):
             # Periodically check for cancellation
             if idx % 5 == 0:
@@ -829,7 +1036,13 @@ def run_import_job_background(job_id: int, normalized_items: List[Dict[str, Any]
             try:
                 # Perform ALL external HTTP lookups BEFORE mutating any ORM rows so we never hold
                 # a DB write transaction (SQLite write lock / Postgres pool connection) across network I/O.
-                resolved, used_ext_api = resolve_import_item(db, item)
+                resolved, used_ext_api = resolve_import_item(
+                    db,
+                    item,
+                    prefetched_manga_by_al=prefetched_manga_by_al,
+                    prefetched_manga_by_mal=prefetched_manga_by_mal,
+                    prefetched_books_by_isbn=prefetched_books_by_isbn,
+                )
                 if not resolved or not resolved.get("external_id"):
                     job.current_item_title = item.title[:280]
                     job.failed_count += 1

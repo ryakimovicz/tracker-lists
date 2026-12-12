@@ -220,82 +220,116 @@ def _parse_letterboxd_files(files: Dict[str, bytes]) -> List[NormalizedImportIte
             )
         return by_key[key]
 
-    # 1. watchlist.csv
-    for fname, data in files.items():
+    # Helper to classify a Letterboxd CSV even when renamed (e.g. 'sample-letterboxd.csv')
+    def _classify_lb_file(fname: str, headers: List[str]) -> str:
         if fname.endswith("watchlist.csv"):
-            _, rows = _read_csv_rows(_decode_bytes(data))
-            for r in rows:
-                t = r.get("Name") or r.get("Title")
-                if not t:
-                    continue
-                get_or_create(t, _parse_year(r.get("Year")), "plan_to_watch")
-
-    # 2. watched.csv
-    for fname, data in files.items():
-        if fname.endswith("watched.csv"):
-            _, rows = _read_csv_rows(_decode_bytes(data))
-            for r in rows:
-                t = r.get("Name") or r.get("Title")
-                if not t:
-                    continue
-                it = get_or_create(t, _parse_year(r.get("Year")), "completed")
-                it.status = "completed"
-                dt = _normalize_date(r.get("Date"))
-                if dt and not it.completed_at:
-                    it.completed_at = dt
-
-    # 3. diary.csv (contains exact watch dates & rewatches!)
-    for fname, data in files.items():
+            return "watchlist"
         if fname.endswith("diary.csv"):
-            _, rows = _read_csv_rows(_decode_bytes(data))
-            for r in rows:
-                t = r.get("Name") or r.get("Title")
-                if not t:
-                    continue
-                it = get_or_create(t, _parse_year(r.get("Year")), "completed")
-                it.status = "completed"
-                dt = _normalize_date(r.get("Watched Date") or r.get("Date"))
-                if dt:
-                    it.consumption_dates.append(dt)
-                    if not it.completed_at or dt > it.completed_at:
-                        it.completed_at = dt
-                rat = _normalize_rating(r.get("Rating"), 5.0)
-                if rat:
-                    it.rating = rat
-
-    # 4. ratings.csv
-    for fname, data in files.items():
-        if fname.endswith("ratings.csv"):
-            _, rows = _read_csv_rows(_decode_bytes(data))
-            for r in rows:
-                t = r.get("Name") or r.get("Title")
-                if not t:
-                    continue
-                it = get_or_create(t, _parse_year(r.get("Year")), "completed")
-                it.status = "completed"
-                rat = _normalize_rating(r.get("Rating"), 5.0)
-                if rat:
-                    it.rating = rat
-                dt = _normalize_date(r.get("Date"))
-                if dt and not it.completed_at:
-                    it.completed_at = dt
-
-    # 5. reviews.csv
-    for fname, data in files.items():
+            return "diary"
         if fname.endswith("reviews.csv"):
-            _, rows = _read_csv_rows(_decode_bytes(data))
-            for r in rows:
-                t = r.get("Name") or r.get("Title")
-                if not t:
-                    continue
-                it = get_or_create(t, _parse_year(r.get("Year")), "completed")
-                it.status = "completed"
-                rev = _clean_str(r.get("Review"))
-                if rev:
-                    it.review_text = rev[:4000]
-                rat = _normalize_rating(r.get("Rating"), 5.0)
-                if rat:
-                    it.rating = rat
+            return "reviews"
+        if fname.endswith("ratings.csv"):
+            return "ratings"
+        if fname.endswith("watched.csv"):
+            return "watched"
+        hl = {h.lower() for h in headers}
+        if "watched date" in hl:
+            return "diary"
+        if "review" in hl:
+            return "reviews"
+        if "rating" in hl:
+            return "ratings"
+        if "watchlist" in fname:
+            return "watchlist"
+        return "watched"
+
+    parsed_files: List[Tuple[str, List[Dict[str, str]]]] = []
+    for fname, data in files.items():
+        if not fname.endswith(".csv"):
+            continue
+        headers, rows = _read_csv_rows(_decode_bytes(data))
+        if not rows:
+            continue
+        parsed_files.append((_classify_lb_file(fname, headers), rows))
+
+    # 1. watchlist
+    for role, rows in parsed_files:
+        if role != "watchlist":
+            continue
+        for r in rows:
+            t = r.get("Name") or r.get("Title")
+            if not t:
+                continue
+            get_or_create(t, _parse_year(r.get("Year")), "plan_to_watch")
+
+    # 2. watched
+    for role, rows in parsed_files:
+        if role != "watched":
+            continue
+        for r in rows:
+            t = r.get("Name") or r.get("Title")
+            if not t:
+                continue
+            it = get_or_create(t, _parse_year(r.get("Year")), "completed")
+            it.status = "completed"
+            dt = _normalize_date(r.get("Date"))
+            if dt and not it.completed_at:
+                it.completed_at = dt
+
+    # 3. diary (contains exact watch dates & rewatches!)
+    for role, rows in parsed_files:
+        if role != "diary":
+            continue
+        for r in rows:
+            t = r.get("Name") or r.get("Title")
+            if not t:
+                continue
+            it = get_or_create(t, _parse_year(r.get("Year")), "completed")
+            it.status = "completed"
+            dt = _normalize_date(r.get("Watched Date") or r.get("Date"))
+            if dt:
+                it.consumption_dates.append(dt)
+                if not it.completed_at or dt > it.completed_at:
+                    it.completed_at = dt
+            if (r.get("Rewatch") or "").strip().lower() in ("yes", "true", "1"):
+                it.rewatch_count = max(it.rewatch_count, 1)
+            rat = _normalize_rating(r.get("Rating"), 5.0)
+            if rat:
+                it.rating = rat
+
+    # 4. ratings
+    for role, rows in parsed_files:
+        if role != "ratings":
+            continue
+        for r in rows:
+            t = r.get("Name") or r.get("Title")
+            if not t:
+                continue
+            it = get_or_create(t, _parse_year(r.get("Year")), "completed")
+            it.status = "completed"
+            rat = _normalize_rating(r.get("Rating"), 5.0)
+            if rat:
+                it.rating = rat
+            dt = _normalize_date(r.get("Date"))
+            if dt and not it.completed_at:
+                it.completed_at = dt
+
+    # 5. reviews
+    for role, rows in parsed_files:
+        if role != "reviews":
+            continue
+        for r in rows:
+            t = r.get("Name") or r.get("Title")
+            if not t:
+                continue
+            it = get_or_create(t, _parse_year(r.get("Year")), "completed")
+            it.status = "completed"
+            rev = _clean_str(r.get("Review"))
+            if rev:
+                it.review_text = rev[:4000]
+            rat = _normalize_rating(r.get("Rating"), 5.0)
+            if rat:
+                it.rating = rat
 
     return list(by_key.values())
 
@@ -312,7 +346,9 @@ def _parse_imdb_csv(text: str) -> List[NormalizedImportItem]:
             continue
         if "video game" in tt_type or "videogame" in tt_type:
             item_type = "game"
-        elif any(k in tt_type for k in ("series", "mini", "tv")):
+        elif any(k in tt_type for k in ("tvmovie", "tv movie", "tvspecial", "tv special", "short")):
+            item_type = "movie"
+        elif any(k in tt_type for k in ("series", "mini")):
             item_type = "series"
         else:
             item_type = "movie"
@@ -665,22 +701,35 @@ def _parse_anilist_json(text: str) -> List[NormalizedImportItem]:
 def _parse_goodreads_or_storygraph_csv(text: str) -> List[NormalizedImportItem]:
     _, rows = _read_csv_rows(text)
     items: List[NormalizedImportItem] = []
+
+    def _clean_valid_isbn(raw_val: str) -> Optional[str]:
+        cleaned = re.sub(r"[^0-9Xx]", "", raw_val or "").upper()
+        # Reject Amazon ASINs (e.g. B08FHBV4ZX -> 084X) and malformed strings
+        if len(cleaned) == 13 and cleaned.isdigit():
+            return cleaned
+        if len(cleaned) == 10 and cleaned[:9].isdigit() and (cleaned[9].isdigit() or cleaned[9] == "X"):
+            return cleaned
+        return None
+
     for r in rows:
-        title = r.get("Title")
+        # Normalize both Title Case ('Exclusive Shelf') and snake_case ('exclusive_shelf') headers
+        rn = {k.lower().replace("_", " ").strip(): v for k, v in r.items()}
+        title = rn.get("title")
         if not title:
             continue
-        author = r.get("Author") or r.get("Authors") or None
-        raw_isbn = r.get("ISBN13") or r.get("ISBN") or r.get("ISBN/UID") or ""
-        isbn = re.sub(r"[^0-9Xx]", "", raw_isbn) or None
-        raw_status = r.get("Exclusive Shelf") or r.get("Read Status") or "read"
+        author = rn.get("author") or rn.get("authors") or None
+        isbn = _clean_valid_isbn(rn.get("isbn13") or "") or _clean_valid_isbn(rn.get("isbn") or "") or _clean_valid_isbn(rn.get("isbn/uid") or "")
+        raw_status = rn.get("exclusive shelf") or rn.get("read status") or "read"
 
         # Detect manga or comics shelved inside Goodreads / StoryGraph exports
         shelves_hint = " ".join([
-            r.get("Bookshelves") or "",
-            r.get("Bookshelves with positions") or "",
-            r.get("Tags") or "",
-            r.get("Genres") or "",
-            r.get("Format") or "",
+            rn.get("bookshelves") or "",
+            rn.get("bookshelves with positions") or "",
+            rn.get("tags") or "",
+            rn.get("genres") or "",
+            rn.get("category") or "",
+            rn.get("categories") or "",
+            rn.get("format") or "",
             raw_status,
         ]).lower()
         if re.search(r"\b(manga|manhwa|manhua)\b", shelves_hint):
@@ -691,12 +740,30 @@ def _parse_goodreads_or_storygraph_csv(text: str) -> List[NormalizedImportItem]:
             item_type = "book"
 
         status = normalize_status_for_type(raw_status, item_type)
-        rating = _normalize_rating(r.get("My Rating") or r.get("Star Rating"), 5.0)
-        date_read = _normalize_date(r.get("Date Read") or r.get("Last Date Read"))
-        read_count = _parse_int(r.get("Read Count")) or 0
-        pages = _parse_int(r.get("Number of Pages"))
-        review = _clean_str(r.get("My Review") or r.get("Review")) or None
-        year = _parse_year(r.get("Original Publication Year") or r.get("Year Published"))
+        rating = _normalize_rating(rn.get("my rating") or rn.get("star rating"), 5.0)
+        date_read = _normalize_date(rn.get("date read") or rn.get("last date read"))
+        read_count = _parse_int(rn.get("read count")) or 0
+        pages = _parse_int(rn.get("number of pages"))
+        review = _clean_str(rn.get("my review") or rn.get("review")) or None
+        year = _parse_year(rn.get("original publication year") or rn.get("year published"))
+
+        # StoryGraph 'Dates Read' can list multiple ranges: "2021/05/01-2021/05/09, 2023/02/01-2023/02/10"
+        consumption_dates: List[str] = []
+        raw_dates_read = rn.get("dates read") or ""
+        if raw_dates_read and status == "read":
+            for chunk in raw_dates_read.split(","):
+                part = chunk.strip()
+                if not part:
+                    continue
+                # If a range "start-end", take the finish date (end)
+                end_part = part.split("-")[-1].strip() if "-" in part and len(part.split("-")) >= 2 and "/" in part else part
+                dt = _normalize_date(end_part)
+                if dt:
+                    consumption_dates.append(dt)
+        if not consumption_dates and date_read and status == "read":
+            consumption_dates = [date_read]
+        if consumption_dates and not date_read:
+            date_read = max(consumption_dates)
 
         items.append(NormalizedImportItem(
             title=title,
@@ -708,8 +775,8 @@ def _parse_goodreads_or_storygraph_csv(text: str) -> List[NormalizedImportItem]:
             rating=rating,
             review_text=review[:4000] if review else None,
             completed_at=date_read if status == "read" else None,
-            consumption_dates=[date_read] if (date_read and status == "read") else [],
-            rewatch_count=max(0, read_count - 1) if read_count > 1 else 0,
+            consumption_dates=consumption_dates,
+            rewatch_count=max(0, read_count - 1) if (read_count > 1 and len(consumption_dates) <= 1) else 0,
             pages_read=pages if status == "read" else None,
             total_pages=pages,
         ))
@@ -951,7 +1018,7 @@ def detect_and_parse_import(
         return {"detected_source": "letterboxd", "items": _parse_letterboxd_files({fname_lower or "diary.csv": raw_bytes}), "csv_headers": csv_headers}
     if hint == "tvtime" or "series_name" in h_lower or "episode_season_number" in h_lower or "show_name" in h_lower:
         return {"detected_source": "tvtime", "items": _parse_tvtime_files({fname_lower or "tracking.csv": raw_bytes}), "csv_headers": csv_headers}
-    if hint == "goodreads" or "exclusive shelf" in h_lower or ("book id" in h_lower and "author" in h_lower):
+    if hint == "goodreads" or "exclusive shelf" in h_lower or "exclusive_shelf" in h_lower or "goodreads_book_id" in h_lower or ("book id" in h_lower and "author" in h_lower):
         return {"detected_source": "goodreads", "items": _parse_goodreads_or_storygraph_csv(text), "csv_headers": csv_headers}
     if hint == "storygraph" or ("read status" in h_lower and "star rating" in h_lower):
         return {"detected_source": "storygraph", "items": _parse_goodreads_or_storygraph_csv(text), "csv_headers": csv_headers}

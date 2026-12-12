@@ -3844,26 +3844,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
           });
         }
 
-        if (user && incomingItem.external_id) {
-          apiClient.get('/library/').then(myLibRes => {
-            const myLib = myLibRes.data || [];
-            
-            // Clean up any rogue standalone comic issue rows from database in background
-            const rogueIssues = myLib.filter((li: any) => String(li.external_id || '').startsWith('cv_issue_'));
-            rogueIssues.forEach((li: any) => {
-              apiClient.delete(`/library/${li.id}`).catch(() => {});
-            });
-
-            if (isComicIssueInit || isActualEpisode) {
-              return; // Comic issues and episodes are tracked in parent lists, not standalone library items
-            }
-
-            const cleanIncomingId = String(incomingItem.external_id || '').replace('cv_issue_', '').replace('cv_', '');
-            const myMatch = myLib.find((li: any) => {
-              const cleanLiId = String(li.external_id || '').replace('cv_issue_', '').replace('cv_', '');
-              return (li.external_id === incomingItem.external_id || cleanLiId === cleanIncomingId) &&
-                     (li.item_type === incomingItem.item_type || (['series', 'anime'].includes(li.item_type) && ['series', 'anime'].includes(incomingItem.item_type)));
-            });
+        if (user && incomingItem.external_id && !isComicIssueInit && !isActualEpisode) {
+          apiClient.get('/library/lookup', {
+            params: {
+              external_id: incomingItem.external_id,
+              item_type: incomingItem.item_type || undefined,
+            },
+          }).then(lookupRes => {
+            const myMatch = lookupRes.data?.item || null;
             if (myMatch) {
               setSelectedItem((prev: any) => prev ? {
                 ...prev,

@@ -736,6 +736,57 @@ def add_to_library(
 
     return new_lib_item
 
+@router.get("/lookup")
+def lookup_library_item(
+    external_id: str,
+    item_type: Optional[str] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """O(1) single-item lookup for ItemDetailsModal so opening a modal never downloads the full library."""
+    raw_ext = (external_id or "").strip()
+    if not raw_ext:
+        return {"item": None}
+
+    clean_ext = raw_ext.replace("cv_issue_", "").replace("cv_", "")
+    ext_candidates = list({raw_ext, clean_ext, f"cv_{clean_ext}"})
+
+    q = db.query(UserLibraryItem).filter(
+        UserLibraryItem.user_id == current_user.id,
+        UserLibraryItem.external_id.in_(ext_candidates),
+    )
+    if item_type:
+        norm_type = item_type.strip().lower()
+        if norm_type in ("series", "anime"):
+            q = q.filter(UserLibraryItem.item_type.in_(["series", "anime"]))
+        else:
+            q = q.filter(UserLibraryItem.item_type == norm_type)
+
+    match = q.first()
+    if not match:
+        return {"item": None}
+
+    return {
+        "item": {
+            "id": match.id,
+            "external_id": match.external_id,
+            "item_type": match.item_type,
+            "status": match.status.value if hasattr(match.status, "value") else str(match.status),
+            "custom_badge": match.custom_badge,
+            "completed_at": match.completed_at.isoformat() if match.completed_at else None,
+            "pages_read": match.pages_read,
+            "total_pages": match.total_pages,
+            "tracking_list_id": match.tracking_list_id,
+            "is_favorite": match.is_favorite,
+            "is_hundred_percent": match.is_hundred_percent,
+            "last_seen_episode": match.last_seen_episode,
+            "title": match.title,
+            "image_url": match.image_url,
+            "release_date": match.release_date,
+        }
+    }
+
+
 @router.get("/shelf")
 def get_user_shelf(
     current_user: User = Depends(get_current_user),
@@ -770,7 +821,6 @@ def get_user_shelf(
             MediaReview.rating
         ).filter(
             MediaReview.user_id == current_user.id,
-            MediaReview.external_id.in_(ext_ids),
             MediaReview.parent_id.is_(None),
             MediaReview.rating.isnot(None)
         ).all()
@@ -847,31 +897,34 @@ def get_library(
             func.max(ConsumptionHistory.consumed_at)
         ).filter(
             ConsumptionHistory.user_id == target_user_id,
-            ConsumptionHistory.external_id.in_(ext_ids)
         ).group_by(ConsumptionHistory.external_id).all()
         for ext_id, c, h_c, max_c in counts:
             counts_map[ext_id] = c
             hundred_counts_map[ext_id] = int(h_c or 0)
             max_consumed_map[ext_id] = max_c
 
-        # Batch query user ratings for these items from MediaReview across all known aliases
+        # Batch query user ratings for these items from MediaReview across all known aliases in O(N + R)
+        from collections import defaultdict
         from app.models.review import MediaReview
-        candidate_eids = set(ext_ids)
+        alias_to_items = defaultdict(list)
         for it in items:
+            if it.external_id:
+                ext_s = str(it.external_id)
+                alias_to_items[ext_s].append(it)
+                if ext_s.startswith("omdb_"):
+                    alias_to_items[ext_s.replace("omdb_", "").strip()].append(it)
+                elif ext_s.startswith("tt"):
+                    alias_to_items[f"omdb_{ext_s}"].append(it)
+                elif ext_s.startswith("cv_vol_") or ext_s.startswith("metron_series_"):
+                    c_num = ext_s.replace("cv_vol_", "").replace("metron_series_", "")
+                    alias_to_items[f"cv_vol_{c_num}"].append(it)
+                    alias_to_items[f"metron_series_{c_num}"].append(it)
             if it.imdb_id:
                 clean_im = str(it.imdb_id).replace("omdb_", "").strip()
-                candidate_eids.add(clean_im)
-                candidate_eids.add(f"omdb_{clean_im}")
-            if it.external_id:
-                if str(it.external_id).startswith("omdb_"):
-                    candidate_eids.add(str(it.external_id).replace("omdb_", "").strip())
-                elif str(it.external_id).startswith("tt"):
-                    candidate_eids.add(f"omdb_{it.external_id}")
-                elif str(it.external_id).startswith("cv_vol_") or str(it.external_id).startswith("metron_series_"):
-                    c_num = str(it.external_id).replace("cv_vol_", "").replace("metron_series_", "")
-                    candidate_eids.add(f"cv_vol_{c_num}")
-                    candidate_eids.add(f"metron_series_{c_num}")
+                alias_to_items[clean_im].append(it)
+                alias_to_items[f"omdb_{clean_im}"].append(it)
 
+        # Query all top-level rated reviews for this user (avoids huge SQLite IN (...) bind lists & O(N*R) loops)
         user_reviews = db.query(
             MediaReview.id,
             MediaReview.external_id,
@@ -879,7 +932,6 @@ def get_library(
             MediaReview.rating
         ).filter(
             MediaReview.user_id == target_user_id,
-            MediaReview.external_id.in_(list(candidate_eids)),
             MediaReview.parent_id.is_(None),
             MediaReview.rating.isnot(None)
         ).all()
@@ -887,34 +939,20 @@ def get_library(
         needs_commit = False
         for r_id, r_eid, r_type, r_val in user_reviews:
             if r_val is not None and r_val > 0:
-                ratings_map[(str(r_type).lower(), str(r_eid))] = float(r_val)
-                ratings_map[str(r_eid)] = float(r_val)
+                r_eid_s = str(r_eid)
+                r_val_f = float(r_val)
+                ratings_map[(str(r_type).lower(), r_eid_s)] = r_val_f
+                ratings_map[r_eid_s] = r_val_f
 
-                # Also map to all library items whose aliases match this review
-                for it in items:
-                    it_aliases = {it.external_id}
-                    if it.imdb_id:
-                        clean_im = str(it.imdb_id).replace("omdb_", "").strip()
-                        it_aliases.add(clean_im)
-                        it_aliases.add(f"omdb_{clean_im}")
-                    if it.external_id and str(it.external_id).startswith("omdb_"):
-                        it_aliases.add(str(it.external_id).replace("omdb_", "").strip())
-                    elif it.external_id and str(it.external_id).startswith("tt"):
-                        it_aliases.add(f"omdb_{it.external_id}")
-                    if it.external_id and (str(it.external_id).startswith("cv_vol_") or str(it.external_id).startswith("metron_series_")):
-                        c_num = str(it.external_id).replace("cv_vol_", "").replace("metron_series_", "")
-                        it_aliases.add(f"cv_vol_{c_num}")
-                        it_aliases.add(f"metron_series_{c_num}")
-
-                    if r_eid in it_aliases:
-                        ratings_map[(str(it.item_type).lower(), str(it.external_id))] = float(r_val)
-                        ratings_map[str(it.external_id)] = float(r_val)
-                        # Auto-heal: If review is under an old alias and item has canonical trakt_ ID, migrate review
-                        if it.external_id and str(it.external_id).startswith("trakt_") and r_eid != it.external_id:
-                            rev_row = db.query(MediaReview).filter(MediaReview.id == r_id).first()
-                            if rev_row:
-                                rev_row.external_id = it.external_id
-                                needs_commit = True
+                for it in alias_to_items.get(r_eid_s, ()):
+                    ratings_map[(str(it.item_type).lower(), str(it.external_id))] = r_val_f
+                    ratings_map[str(it.external_id)] = r_val_f
+                    # Auto-heal: If review is under an old alias and item has canonical trakt_ ID, migrate review
+                    if it.external_id and str(it.external_id).startswith("trakt_") and r_eid_s != it.external_id:
+                        rev_row = db.query(MediaReview).filter(MediaReview.id == r_id).first()
+                        if rev_row:
+                            rev_row.external_id = it.external_id
+                            needs_commit = True
         if needs_commit:
             try:
                 db.commit()

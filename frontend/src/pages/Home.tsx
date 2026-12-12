@@ -1398,11 +1398,18 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
         syncItemCaughtUpFlag(item.id, true);
         setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
       } else {
-        // No next episode found after loading -> ActiveSeriesCard will return null,
-        // so mark caught-up/hidden so Home's category badge count matches visible cards 1-to-1.
-        setIsCaughtUp(true);
-        syncItemCaughtUpFlag(item.id, true);
-        setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
+        // Only persist caught-up when we actually fetched episodes AND have tracked episodes.
+        // Never persist caught-up when allEps is empty (e.g. TVMaze rate-limit or transient network failure),
+        // otherwise active shows get permanently hidden in localStorage across Home and Profile.
+        const allEpsCount = Array.isArray(allEps) ? allEps.length : 0;
+        if (allEpsCount > 0 && Array.isArray(currentTracked) && currentTracked.length > 0) {
+          setIsCaughtUp(true);
+          syncItemCaughtUpFlag(item.id, true);
+          setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
+        } else {
+          setIsCaughtUp(false);
+          syncItemCaughtUpFlag(item.id, false);
+        }
         setNextEp(null);
       }
     } catch (e) {
@@ -3856,9 +3863,6 @@ export const Home: React.FC = () => {
 
       // For series, anime, and tracked comics in 'watching' / 'reading', only show if there is at least one issue/episode waiting
       if (i.item_type === "series" || i.item_type === "anime" || (i.item_type === "comic" && i.tracking_list_id)) {
-        if (isItemMarkedCaughtUp(i.id)) {
-          return false;
-        }
         const isComic = i.item_type === "comic";
         const cacheKeyAll = `${i.external_id}_all_episodes`;
         const allEps = getCachedSeries(cacheKeyAll);

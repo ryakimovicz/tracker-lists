@@ -131,7 +131,12 @@ export const setCachedSeries = (key: string, data: any) => {
   }
 };
 
-const CAUGHT_UP_STORAGE_KEY = 'pathd_caught_up_items_v1';
+const CAUGHT_UP_STORAGE_KEY = 'pathd_caught_up_items_v2';
+try {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem('pathd_caught_up_items_v1');
+  }
+} catch {}
 
 const readCaughtUpMap = (): Record<string, number> => {
   try {

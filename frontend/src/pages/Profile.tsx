@@ -633,6 +633,9 @@ const ShelfListItemRow = React.memo<ShelfListItemRowProps>(({
   );
 });
 
+// In-memory cache for own library (avoids sessionStorage 5MB QuotaExceededError on large 2,000+ libraries)
+let inMemoryOwnLibraryCache: LibraryItem[] | null = null;
+
 export const Profile: React.FC = () => {
   const { t, language } = useTranslation();
   const { resolvedTheme } = useTheme();
@@ -702,10 +705,17 @@ export const Profile: React.FC = () => {
 
   const [libraryItems, setLibraryItems] = useState<LibraryItem[]>(() => {
     if (!targetUserIdentifier) {
+      if (inMemoryOwnLibraryCache && inMemoryOwnLibraryCache.length > 0) {
+        return inMemoryOwnLibraryCache;
+      }
       try {
         const cached = sessionStorage.getItem('pathd_lib_cache');
-        return cached ? JSON.parse(cached) : [];
-      } catch { return []; }
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+      return [];
     } else {
       try {
         const cached = sessionStorage.getItem(`pathd_user_lib_${targetUserIdentifier.toLowerCase()}`);
@@ -713,6 +723,7 @@ export const Profile: React.FC = () => {
       } catch { return []; }
     }
   });
+  const [isLibraryLoading, setIsLibraryLoading] = useState<boolean>(() => libraryItems.length === 0);
   const libraryItemsRef = useRef<LibraryItem[]>(libraryItems);
   useEffect(() => {
     libraryItemsRef.current = libraryItems;
@@ -2789,6 +2800,9 @@ export const Profile: React.FC = () => {
     if (!profile && libraryItems.length === 0) {
       setLoading(true);
     }
+    if (libraryItemsRef.current.length === 0) {
+      setIsLibraryLoading(true);
+    }
     setErrorMsg('');
     try {
       // 1. Parallelize current user and target profile requests
@@ -2825,6 +2839,10 @@ export const Profile: React.FC = () => {
 
       const rawLibItems: LibraryItem[] = (libraryRes.data || []).filter((item: LibraryItem) => !item.external_id?.startsWith('cv_issue_'));
       setLibraryItems(rawLibItems);
+      setIsLibraryLoading(false);
+      if (!targetUserIdentifier) {
+        inMemoryOwnLibraryCache = rawLibItems;
+      }
       setActivities(activityRes.data || []);
       if (!targetUserIdentifier) {
         try {
@@ -3011,6 +3029,7 @@ export const Profile: React.FC = () => {
       console.warn('Could not refresh profile data in background:', err?.message || err);
     } finally {
       setLoading(false);
+      setIsLibraryLoading(false);
     }
   };
 
@@ -3616,16 +3635,16 @@ export const Profile: React.FC = () => {
     const hasEverCompleted = (item.times_completed && item.times_completed > 0) || !!item.completed_at;
 
     if (item.item_type === 'game') {
+      if (item.status === 'playing') return 'watching';
       const isHundred = item.is_hundred_percent || (item.times_completed_hundred && item.times_completed_hundred > 0);
       if (isHundred) return 'hundred_percent';
       if (hasEverCompleted || item.status === 'completed') return 'completed';
-      if (item.status === 'playing') return 'watching';
       return 'watching';
     }
 
     if (item.item_type === 'movie') {
-      if (hasEverCompleted || item.status === 'completed') return 'completed';
       if (item.status === 'watching') return 'watching';
+      if (hasEverCompleted || item.status === 'completed') return 'completed';
       return 'completed';
     }
 
@@ -3679,8 +3698,8 @@ export const Profile: React.FC = () => {
         return 'watching';
       }
 
-      if (hasEverCompleted || item.status === 'completed' || item.status === 'read') return 'completed';
       if (item.status === 'reading') return 'watching';
+      if (hasEverCompleted || item.status === 'completed' || item.status === 'read') return 'completed';
       return 'completed';
     }
 
@@ -6300,9 +6319,15 @@ export const Profile: React.FC = () => {
           <div className="profile-shelf-slide" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
 
           {filteredItems.length === 0 ? (
-            <div className="glass-card" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
-              {language === 'es' ? 'No hay elementos en esta categoría.' : 'No items found in this category.'}
-            </div>
+            isLibraryLoading ? (
+              <div className="glass-card" style={{ padding: '3rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <PathdLoader message={language === 'es' ? 'Cargando estantería...' : 'Loading shelf...'} />
+              </div>
+            ) : (
+              <div className="glass-card" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                {language === 'es' ? 'No hay elementos en esta categoría.' : 'No items found in this category.'}
+              </div>
+            )
           ) : (
             <div ref={shelfContainerRef} className="profile-shelf-items-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               {/* Shelf Items */}
