@@ -98,6 +98,8 @@ def bulk_complete_series_episodes(db: Session, user_id: int, tracking_list_id: i
                     ListItem.external_id == ext_id
                 ).first()
                 
+                ep_rt = ep.get("runtime")
+                ep_rt_int = int(ep_rt) if isinstance(ep_rt, (int, float)) and ep_rt > 0 else None
                 if not li:
                     item_count = db.query(ListItem).filter(ListItem.list_id == tracking_list_id).count()
                     li = ListItem(
@@ -108,11 +110,15 @@ def bulk_complete_series_episodes(db: Session, user_id: int, tracking_list_id: i
                         title=f"{title} - S{s_num:02d}E{ep.get('episode_number', 1):02d} - {ep.get('name', 'Untitled')}",
                         image_url=ep.get('still_path'),
                         custom_notes=ep.get('overview'),
-                        section=f"Season {s_num}"
+                        section=f"Season {s_num}",
+                        runtime_minutes=ep_rt_int,
                     )
                     db.add(li)
                     db.commit()
                     db.refresh(li)
+                elif li.runtime_minutes is None and ep_rt_int is not None:
+                    li.runtime_minutes = ep_rt_int
+                    db.commit()
                     
                 progress = db.query(ItemProgress).filter(
                     ItemProgress.user_id == user_id,
@@ -554,6 +560,8 @@ def add_to_library(
                     ep_name = ep.get("name") or "Untitled Episode"
                     title = f"{item_in.title} - S01E{ep_num:02d} - {ep_name}"
                     image_url = ep.get('image')
+                    ep_rt = ep.get("runtime")
+                    ep_rt_int = int(ep_rt) if isinstance(ep_rt, (int, float)) and ep_rt > 0 else None
                     db_item = ListItem(
                         list_id=private_list.id,
                         order_index=idx,
@@ -562,7 +570,8 @@ def add_to_library(
                         title=title,
                         image_url=image_url,
                         custom_notes=ep.get("summary"),
-                        section="Season 1"
+                        section="Season 1",
+                        runtime_minutes=ep_rt_int,
                     )
                     db.add(db_item)
                 db.commit()

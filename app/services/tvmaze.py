@@ -286,6 +286,7 @@ class TVMazeService:
                     "air_date": ep.get("airdate"),
                     "airtime": ep.get("airtime"),
                     "airstamp": ep.get("airstamp"),
+                    "runtime": ep.get("runtime"),
                     "ep_type": ep_type,
                     "is_significant_special": is_significant,
                     "is_extra": is_extra
@@ -391,7 +392,8 @@ class TVMazeService:
                 "season_number": data.get("season"),
                 "still_path": img.get("original") if isinstance(img, dict) else None,
                 "overview": data.get("summary", ""),
-                "air_date": data.get("airdate")
+                "air_date": data.get("airdate"),
+                "runtime": data.get("runtime"),
             }
         return None
 

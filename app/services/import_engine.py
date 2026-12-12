@@ -833,6 +833,8 @@ def _sync_imported_series_episodes(
         e_num = int(ep.get("episode_number") or 1)
         ep_title = f"{lib_item.title} - S{s_num:02d}E{e_num:02d} - {ep.get('name') or 'Untitled'}"
 
+        ep_rt = ep.get("runtime")
+        ep_rt_int = int(ep_rt) if isinstance(ep_rt, (int, float)) and ep_rt > 0 else None
         li = existing_list_items.get(ext_id)
         if not li:
             order_idx += 1
@@ -844,11 +846,14 @@ def _sync_imported_series_episodes(
                 title=ep_title,
                 image_url=ep.get("still_path"),
                 section=f"Season {s_num}",
+                runtime_minutes=ep_rt_int,
             )
             db.add(li)
             db.flush()
             existing_list_items[ext_id] = li
             changed = True
+        elif li.runtime_minutes is None and ep_rt_int is not None:
+            li.runtime_minutes = ep_rt_int
 
         prog = existing_progress.get(ext_id)
         dt_val = watched_dt or now_dt

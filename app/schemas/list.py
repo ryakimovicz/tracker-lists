@@ -142,6 +142,7 @@ class ToggleSeriesEpisodeRequest(BaseModel):
     overview: Optional[str] = None
     season_number: int
     episode_number: Optional[Union[int, str]] = None
+    runtime_minutes: Optional[int] = None
 
 class BulkToggleSeasonRequest(BaseModel):
     season_number: int

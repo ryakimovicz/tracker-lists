@@ -15,7 +15,11 @@ from app.models.media_metadata import MediaMetadataCache
 from app.models.review import MediaReview
 from app.models.saved_list import SavedList
 from app.models.user import User
-from app.services.stats_metadata import parse_metadata_row, schedule_background_enrichment
+from app.services.stats_metadata import (
+    parse_metadata_row,
+    schedule_background_enrichment,
+    schedule_episode_runtime_backfill,
+)
 
 STREAMING_CATEGORIES = {"movie", "series", "anime"}
 READING_CATEGORIES = {"book", "comic", "manga"}
@@ -306,15 +310,22 @@ def compute_user_profile_stats(
     except Exception:
         db.rollback()
 
-    # Episode / Comic issue progress rows
+    # Episode / Comic issue progress rows (outerjoin ListItem to map tracking_list_id -> anime vs series accurately;
+    # avoid filtering by non-enum strings on ItemProgress.item_type so PostgreSQL enum columns never raise 500)
     unit_progress_rows = []
     try:
         unit_progress_rows = (
-            db.query(ItemProgress.item_type, ItemProgress.external_id, ItemProgress.completed_at)
+            db.query(
+                ItemProgress.item_type,
+                ItemProgress.external_id,
+                ItemProgress.completed_at,
+                ListItem.list_id,
+                ListItem.runtime_minutes,
+            )
+            .outerjoin(ListItem, ItemProgress.list_item_id == ListItem.id)
             .filter(
                 ItemProgress.user_id == target_user.id,
                 ItemProgress.is_completed.is_(True),
-                ItemProgress.item_type.in_(["episode", "anime_episode", "comic_issue", "comic"]),
                 ItemProgress.external_id.isnot(None),
             )
             .all()
@@ -516,25 +527,70 @@ def compute_user_profile_stats(
     ]
 
     # 7. Volume / Real Time (gated by advanced_categories)
-    # Count completed episodes & comic issues in date range
+    # Map tracking_list_id -> (item_type, external_id) so tvm-ep-* episodes are classified accurately
+    # and can use exact per-episode runtime_minutes or fall back to their parent show's runtime
+    tracking_list_info_map: Dict[int, Tuple[str, str]] = {}
+    for li in library_items:
+        if li.tracking_list_id and li.item_type:
+            tracking_list_info_map[int(li.tracking_list_id)] = (
+                str(li.item_type).lower(),
+                str(li.external_id or ""),
+            )
+
+    # Collect completed episodes & comic issues in date range (deduplicated by external_id)
     series_episodes_count = 0
     anime_episodes_count = 0
     comic_issues_count = 0
-    for u_type, u_ext, u_dt in unit_progress_rows:
+    watched_episodes_meta: List[Tuple[bool, Optional[int], Optional[Tuple[str, str]]]] = []
+    ep_backfill_targets: List[Tuple[int, str]] = []
+    seen_backfill_lists: Set[int] = set()
+    seen_unit_ext_ids: Set[str] = set()
+    for u_type, u_ext, u_dt, u_list_id, u_runtime in unit_progress_rows:
         dt = _as_utc(u_dt)
         if (start_dt is not None or end_dt is not None) and not _in_date_bounds(dt):
             continue
-        ut = (u_type or "").lower()
-        uext = str(u_ext or "")
-        if ut == "anime_episode" or uext.startswith("anime_") or uext.startswith("al-ep-"):
-            if effective_category in ("all", "anime"):
-                anime_episodes_count += 1
-        elif ut == "episode" or uext.startswith("tvm-ep-"):
-            if effective_category in ("all", "series"):
-                series_episodes_count += 1
-        elif ut == "comic_issue" or uext.startswith("metron_issue_") or uext.startswith("cv_issue_"):
+        uext = str(u_ext or "").strip()
+        if not uext or uext in seen_unit_ext_ids:
+            continue
+        ut = (u_type.value if hasattr(u_type, "value") else str(u_type or "")).lower()
+        is_ep = uext.startswith("tvm-ep-") or uext.startswith("al-ep-") or ut in ("episode", "anime_episode")
+        is_issue = uext.startswith("metron_issue_") or uext.startswith("cv_issue_") or ut == "comic_issue"
+        if not is_ep and not is_issue:
+            continue
+        seen_unit_ext_ids.add(uext)
+
+        if is_ep:
+            parent_info = tracking_list_info_map.get(int(u_list_id)) if u_list_id else None
+            parent_type = parent_info[0] if parent_info else None
+            is_anime_ep = (
+                parent_type == "anime"
+                or ut in ("anime", "anime_episode")
+                or uext.startswith("anime_")
+                or uext.startswith("al-ep-")
+            )
+            rt_val = int(u_runtime) if isinstance(u_runtime, (int, float)) and u_runtime > 0 else None
+            if rt_val is None and uext.startswith("tvm-ep-") and u_list_id and parent_info and parent_info[1]:
+                p_type, p_ext = parent_info
+                if p_ext.startswith(("tvm_", "tvm-")) or (p_type == "series" and p_ext.isdigit()):
+                    lid = int(u_list_id)
+                    if lid not in seen_backfill_lists:
+                        seen_backfill_lists.add(lid)
+                        ep_backfill_targets.append((lid, p_ext))
+
+            if is_anime_ep:
+                if effective_category in ("all", "anime"):
+                    anime_episodes_count += 1
+                    watched_episodes_meta.append((True, rt_val, parent_info))
+            else:
+                if effective_category in ("all", "series"):
+                    series_episodes_count += 1
+                    watched_episodes_meta.append((False, rt_val, parent_info))
+        elif is_issue:
             if effective_category in ("all", "comic"):
                 comic_issues_count += 1
+
+    if owner_tier != "free" and ep_backfill_targets:
+        enrichment_pending += schedule_episode_runtime_backfill(ep_backfill_targets)
 
     volume_block: Dict[str, Any] = {
         "streaming": None,
@@ -577,12 +633,24 @@ def compute_user_profile_stats(
 
         avg_series_rt = int(round(sum(series_runtimes) / len(series_runtimes))) if series_runtimes else 42
         avg_anime_rt = int(round(sum(anime_runtimes) / len(anime_runtimes))) if anime_runtimes else 24
-        if not series_runtimes and series_episodes_count > 0:
-            is_estimated = True
-        if not anime_runtimes and anime_episodes_count > 0:
-            is_estimated = True
 
-        total_minutes += series_episodes_count * avg_series_rt + anime_episodes_count * avg_anime_rt
+        for is_anime_ep, ep_rt, parent_info in watched_episodes_meta:
+            if ep_rt is not None:
+                total_minutes += ep_rt
+                continue
+            show_rt = None
+            if parent_info and parent_info[1]:
+                show_meta = meta_map.get(parent_info) or {}
+                srt = show_meta.get("runtime_minutes")
+                if isinstance(srt, (int, float)) and srt > 0:
+                    show_rt = int(srt)
+            if show_rt is not None:
+                total_minutes += show_rt
+                is_estimated = True
+            else:
+                total_minutes += avg_anime_rt if is_anime_ep else avg_series_rt
+                is_estimated = True
+
         days = total_minutes // 1440
         rem = total_minutes % 1440
         hours = rem // 60
@@ -651,6 +719,7 @@ def compute_user_profile_stats(
         games_hundred = 0
         games_playing = 0
         games_endless = 0
+        total_playtime_minutes = 0
         game_platforms_set: Set[str] = set()
 
         for li in filtered_items:
@@ -665,6 +734,8 @@ def compute_user_profile_stats(
                 games_endless += 1
             elif st == "playing":
                 games_playing += 1
+            if li.pages_read and li.pages_read > 0:
+                total_playtime_minutes += int(li.pages_read)
             meta = meta_map.get(("game", str(li.external_id))) or {}
             for p in meta.get("platforms") or []:
                 game_platforms_set.add(p)
@@ -675,6 +746,9 @@ def compute_user_profile_stats(
             "playing": games_playing,
             "endless": games_endless,
             "platforms_count": len(game_platforms_set),
+            "total_playtime_minutes": total_playtime_minutes,
+            "playtime_hours": total_playtime_minutes // 60,
+            "playtime_minutes": total_playtime_minutes % 60,
         }
 
     # 8. Monthly Activity, Pace/Streaks, DNA & YoY (for paid tiers only)

@@ -6965,7 +6965,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         image_url: ep.image_url || ep.image?.original || ep.image?.medium || ep.still_path || selectedItem.image_url,
         overview: ep.custom_notes || ep.overview,
         season_number: ep.season_number || 1,
-        episode_number: ep.episode_number ?? ep.issue_number
+        episode_number: ep.episode_number ?? ep.issue_number,
+        runtime_minutes: typeof ep.runtime === 'number' && ep.runtime > 0 ? Math.round(ep.runtime) : (typeof ep.runtime_minutes === 'number' && ep.runtime_minutes > 0 ? Math.round(ep.runtime_minutes) : undefined)
       });
       
       const listRes = await apiClient.get(`/lists/${effectiveListId}`);

@@ -2583,6 +2583,8 @@ def import_tv_items(
             still = ep.get("still_path")
             image_url = still if still else None
             
+            ep_rt = ep.get("runtime")
+            ep_rt_int = int(ep_rt) if isinstance(ep_rt, (int, float)) and ep_rt > 0 else None
             item = ListItem(
                 list_id=list_id,
                 order_index=order_idx,
@@ -2591,7 +2593,8 @@ def import_tv_items(
                 title=title,
                 image_url=image_url,
                 custom_notes=ep.get("overview"),
-                section=f"Season {import_req.season_number}"
+                section=f"Season {import_req.season_number}",
+                runtime_minutes=ep_rt_int,
             )
             db.add(item)
             created_items.append(item)
@@ -2625,6 +2628,8 @@ def import_tv_items(
         still = ep.get("still_path")
         image_url = still if still else None
         
+        ep_rt = ep.get("runtime")
+        ep_rt_int = int(ep_rt) if isinstance(ep_rt, (int, float)) and ep_rt > 0 else None
         item = ListItem(
             list_id=list_id,
             order_index=order_idx,
@@ -2633,7 +2638,8 @@ def import_tv_items(
             title=title,
             image_url=image_url,
             custom_notes=ep.get("overview"),
-            section=f"Season {import_req.season_number}"
+            section=f"Season {import_req.season_number}",
+            runtime_minutes=ep_rt_int,
         )
         db.add(item)
         created_items.append(item)
@@ -3087,6 +3093,7 @@ def toggle_series_episode(
         ListItem.external_id == ext_id
     ).first()
     
+    ep_rt_int = int(ep_req.runtime_minutes) if isinstance(ep_req.runtime_minutes, (int, float)) and ep_req.runtime_minutes > 0 else None
     if not item:
         # Create dynamically
         # Let's count current items to calculate order_index
@@ -3099,11 +3106,15 @@ def toggle_series_episode(
             title=ep_req.title,
             image_url=ep_req.image_url,
             custom_notes=json.dumps({"description": ep_req.overview or "", "release_date": None}),
-            section=sec_name
+            section=sec_name,
+            runtime_minutes=ep_rt_int,
         )
         db.add(item)
         db.commit()
         db.refresh(item)
+    elif item.runtime_minutes is None and ep_rt_int is not None:
+        item.runtime_minutes = ep_rt_int
+        db.commit()
         
     # Toggle progress
     progress = db.query(ItemProgress).filter(
@@ -3577,6 +3588,8 @@ def bulk_toggle_season(
                 ep_title = f"{series_title} - S{req.season_number:02d}E{ep_num:02d} - {ep_name}"
                 section_name = f"Season {req.season_number}"
 
+            ep_rt = ep.get("runtime")
+            ep_rt_int = int(ep_rt) if isinstance(ep_rt, (int, float)) and ep_rt > 0 else None
             item = list_items_by_ext.get(ext_id)
             if not item:
                 item_count += 1
@@ -3589,11 +3602,14 @@ def bulk_toggle_season(
                     title=ep_title[:245],
                     image_url=img_url_val[:495] if img_url_val else None,
                     custom_notes=json.dumps({"description": ep.get('overview') or "", "release_date": ep.get('air_date') or None}),
-                    section=section_name[:95] if section_name else None
+                    section=section_name[:95] if section_name else None,
+                    runtime_minutes=ep_rt_int,
                 )
                 db.add(item)
                 db.flush()
                 list_items_by_ext[ext_id] = item
+            elif item.runtime_minutes is None and ep_rt_int is not None:
+                item.runtime_minutes = ep_rt_int
 
             processed_eps.append((ext_id, item, media_item_type))
 

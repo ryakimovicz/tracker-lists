@@ -16,6 +16,7 @@ import {
   Film,
   Tv,
   Crown,
+  Clock,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { getCategoryIcon, getOrderedCategories } from '../utils/categoryOrder';
@@ -107,6 +108,9 @@ interface StatsResponse {
       playing: number;
       endless: number;
       platforms_count: number;
+      total_playtime_minutes?: number;
+      playtime_hours?: number;
+      playtime_minutes?: number;
     } | null;
   };
   monthly_activity: {
@@ -796,13 +800,8 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, fontSize: '0.95rem', color: 'var(--color-series, #f59e0b)' }}>
                 <Film size={16} />
-                <span>{isEs ? 'Tiempo visto (Streaming)' : 'Watch time (Streaming)'}</span>
+                <span>{isEs ? 'Tiempo visto' : 'Watch time'}</span>
               </div>
-              {volume.streaming.is_estimated && (
-                <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                  {isEs ? '~estimado' : '~est.'}
-                </span>
-              )}
             </div>
             <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
               {volume.streaming.days > 0 ? `${volume.streaming.days}d ` : ''}
@@ -830,7 +829,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
               <span>{isEs ? 'Volumen de lectura' : 'Reading volume'}</span>
             </div>
             <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-              {volume.reading.pages_read.toLocaleString()} <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-secondary)' }}>{isEs ? 'páginas' : 'pages'}</span>
+              {volume.reading.pages_read.toLocaleString()} <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-secondary)' }}>{isEs ? 'páginas de libros' : 'book pages'}</span>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
               <span>{volume.reading.comic_issues_read} {isEs ? 'números de cómic' : 'comic issues'}</span>
@@ -852,9 +851,16 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
             <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
               {volume.games.completed} <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-secondary)' }}>{isEs ? 'completados' : 'completed'}</span>
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-              <span style={{ color: '#f59e0b', fontWeight: 600 }}>★ {volume.games.hundred_percent} al 100%</span>
-              <span>· {volume.games.platforms_count} {isEs ? 'plataformas' : 'platforms'}</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: '#f59e0b', fontWeight: 600 }}>
+                <Trophy size={13} /> {volume.games.hundred_percent} {isEs ? 'al 100%' : 'at 100%'}
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                · <Clock size={13} />{' '}
+                {(volume.games.playtime_hours ?? 0) > 0
+                  ? `${(volume.games.playtime_hours ?? 0).toLocaleString()}h${(volume.games.playtime_minutes ?? 0) > 0 ? ` ${volume.games.playtime_minutes}m` : ''}`
+                  : `${volume.games.playtime_minutes ?? 0}m`}
+              </span>
               {volume.games.endless > 0 && <span>· {volume.games.endless} {isEs ? 'infinitos' : 'endless'}</span>}
             </div>
           </div>

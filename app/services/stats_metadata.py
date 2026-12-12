@@ -611,3 +611,95 @@ def ensure_metadata_cached_async(db: Session, item_type: Optional[str], external
     except Exception:
         pass
 
+
+_ep_rt_lock = threading.Lock()
+_ep_rt_in_flight: Set[int] = set()
+_ep_rt_checked_at: Dict[int, float] = {}
+_EP_RT_COOLDOWN_SEC = 3600.0
+_MAX_EP_RT_LISTS_PER_TRIGGER = 25
+
+
+def _run_episode_runtime_backfill_worker(targets: List[Tuple[int, str]]) -> None:
+    from app.models.list_item import ListItem
+    from app.services.tvmaze import TVMazeService
+
+    db = SessionLocal()
+    try:
+        for list_id, show_ext_id in targets:
+            try:
+                all_eps = TVMazeService.get_all_episodes(show_ext_id)
+                if not all_eps:
+                    continue
+                rt_by_ext: Dict[str, int] = {}
+                for ep in all_eps:
+                    ep_id = ep.get("id")
+                    rt = ep.get("runtime")
+                    if ep_id and isinstance(rt, (int, float)) and rt > 0:
+                        rt_by_ext[f"tvm-ep-{ep_id}"] = int(rt)
+                if not rt_by_ext:
+                    continue
+                rows = (
+                    db.query(ListItem)
+                    .filter(
+                        ListItem.list_id == list_id,
+                        ListItem.runtime_minutes.is_(None),
+                        ListItem.external_id.isnot(None),
+                    )
+                    .all()
+                )
+                updated = False
+                for li in rows:
+                    rt_val = rt_by_ext.get(str(li.external_id))
+                    if rt_val:
+                        li.runtime_minutes = rt_val
+                        updated = True
+                if updated:
+                    db.commit()
+            except Exception as exc:
+                logger.debug(f"Episode runtime backfill error (list={list_id}, show={show_ext_id}): {exc}")
+                db.rollback()
+            finally:
+                with _ep_rt_lock:
+                    _ep_rt_checked_at[list_id] = time.time()
+    finally:
+        db.close()
+        with _ep_rt_lock:
+            for list_id, _ in targets:
+                _ep_rt_in_flight.discard(list_id)
+
+
+def schedule_episode_runtime_backfill(targets: List[Tuple[int, str]]) -> int:
+    """
+    Queues (tracking_list_id, show_external_id) pairs whose watched episodes lack
+    exact ListItem.runtime_minutes for non-blocking background backfill from TVMaze.
+    """
+    now = time.time()
+    to_run: List[Tuple[int, str]] = []
+    seen_ids: Set[int] = set()
+    with _ep_rt_lock:
+        for list_id, show_ext_id in targets:
+            if len(to_run) >= _MAX_EP_RT_LISTS_PER_TRIGGER:
+                break
+            if not list_id or not show_ext_id or list_id in seen_ids:
+                continue
+            if list_id in _ep_rt_in_flight:
+                continue
+            last_chk = _ep_rt_checked_at.get(list_id, 0.0)
+            if now - last_chk < _EP_RT_COOLDOWN_SEC:
+                continue
+            seen_ids.add(list_id)
+            _ep_rt_in_flight.add(list_id)
+            to_run.append((list_id, str(show_ext_id)))
+
+    if not to_run:
+        return 0
+
+    thread = threading.Thread(
+        target=_run_episode_runtime_backfill_worker,
+        args=(to_run,),
+        name="episode-runtime-backfiller",
+        daemon=True,
+    )
+    thread.start()
+    return len(to_run)
+

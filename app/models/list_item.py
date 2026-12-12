@@ -27,6 +27,7 @@ class ListItem(Base):
     section = Column(String(100), nullable=True)      # Nullable section/part name (e.g., 'Parte 1: El Origen')
     importance_rank = Column(Integer, nullable=True)  # Priority level override (1 to 5)
     metadata_label = Column(String(250), nullable=True)  # Cached display metadata (e.g., 'DC Comics · 2016', author, year)
+    runtime_minutes = Column(Integer, nullable=True)  # Exact episode runtime in minutes (e.g., from TVMaze)
 
     # Relationships
     reading_list = relationship("ReadingList", back_populates="items")

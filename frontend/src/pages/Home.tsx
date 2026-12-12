@@ -1652,6 +1652,7 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
       overview: currentEpToMark.overview,
       season_number: currentEpToMark.season_number ?? 1,
       episode_number: currentEpToMark.episode_number ?? currentEpToMark.issue_number ?? null,
+      runtime_minutes: typeof currentEpToMark.runtime === 'number' && currentEpToMark.runtime > 0 ? Math.round(currentEpToMark.runtime) : undefined,
       is_significant_special: isCurrentSpecial
     }).then(async () => {
       // If the series / comic was in plan_to_watch / plan_to_read, move it to in-progress
