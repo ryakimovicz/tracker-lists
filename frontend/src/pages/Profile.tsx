@@ -3807,18 +3807,40 @@ export const Profile: React.FC = () => {
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
             .toLowerCase()
+            // Remove apostrophes so "JoJo's" / "Don't" match "jojos" / "dont"
+            .replace(/['’`´]/g, '')
+            // Normalize "&" / "y" / "and"
             .replace(/\b(y|and)\b|\s+&\s+/g, ' & ')
+            // Replace hyphens, colons, punctuation with spaces so "Spider-Man" / "Re:Zero" match "spider man" / "re zero"
+            .replace(/[^a-z0-9&\s]/g, ' ')
             .replace(/\s+/g, ' ')
             .trim();
         };
-        
-        const normalizedQuery = normalizeSearch(shelfSearchQuery);
-        const normalizedTranslated = normalizeSearch(translatedShelfQuery);
-        const normalizedTitle = normalizeSearch(item?.title);
+
+        const matchesQueryText = (rawTargetTitle: string, rawQuery: string): boolean => {
+          const nq = normalizeSearch(rawQuery);
+          if (!nq) return true;
+          const nt = normalizeSearch(rawTargetTitle);
+          if (!nt) return false;
+          // 1. Direct normalized substring match
+          if (nt.includes(nq)) return true;
+          // 2. Space-collapsed match (e.g. "spiderman" matches "Spider-Man", "rezero" matches "Re:Zero")
+          const compactT = nt.replace(/\s+/g, '');
+          const compactQ = nq.replace(/\s+/g, '');
+          if (compactQ.length >= 2 && compactT.includes(compactQ)) return true;
+          // 3. Multi-word prefix match (e.g. "break ba" matches "Breaking Bad", "jojo biz" matches "JoJo's Bizarre Adventure")
+          const qTokens = nq.split(' ').filter(Boolean);
+          const tTokens = nt.split(' ').filter(Boolean);
+          if (qTokens.length > 0 && tTokens.length > 0) {
+            return qTokens.every((qt) => tTokens.some((tt) => tt.startsWith(qt)));
+          }
+          return false;
+        };
+
         const matchesSearch =
-          !normalizedQuery ||
-          normalizedTitle.includes(normalizedQuery) ||
-          (Boolean(normalizedTranslated) && normalizedTitle.includes(normalizedTranslated));
+          !shelfSearchQuery.trim() ||
+          matchesQueryText(item?.title || '', shelfSearchQuery) ||
+          (Boolean(translatedShelfQuery) && matchesQueryText(item?.title || '', translatedShelfQuery));
         
         const isLoose = isLooseEpisodeOrSeason(item);
         const isSeriesOrRegular = item.item_type !== 'episode' && item.item_type !== 'season' && !item.external_id?.startsWith('tvm-ep-');

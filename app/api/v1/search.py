@@ -169,21 +169,35 @@ def rank_search_results(
             return int(title_match.group(1))
         return 0
 
+    import unicodedata
+
+    def _norm_search_text(s: str) -> str:
+        s = unicodedata.normalize("NFD", (s or "").lower().strip())
+        s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+        s = re.sub(r"\s*\(\d{4}\)", "", s)
+        # Strip apostrophes ("jojo's" -> "jojos", "don't" -> "dont")
+        s = re.sub(r"['’`´]", "", s)
+        # Turn hyphens, colons, punctuation into spaces ("spider-man" -> "spider man", "re:zero" -> "re zero")
+        s = re.sub(r"[^\w\s]", " ", s, flags=re.UNICODE)
+        return " ".join(s.split())
+
+    norm_query = _norm_search_text(query_clean)
+    compact_query = norm_query.replace(" ", "")
+    norm_query_words = [w for w in norm_query.split() if w]
+
     def score_title_text(raw_title: str) -> float:
         title_clean = raw_title.lower().strip()
         title_base = re.sub(r'\s*\(\d{4}\)$', '', title_clean).strip()
-        norm_title = re.sub(r'\s*\(\d{4}\)', '', title_clean).replace('#', ' ')
-        norm_title = " ".join(norm_title.split())
-        norm_query = re.sub(r'\s*\(\d{4}\)', '', query_clean).replace('#', ' ')
-        norm_query = " ".join(norm_query.split())
+        norm_title = _norm_search_text(title_clean)
+        compact_title = norm_title.replace(" ", "")
         t_score = 0.0
 
-        # Exact match with user's original query
-        if title_clean == query_clean or title_base == query_clean or norm_title == norm_query:
+        # Exact match with user's original query (including apostrophe/hyphen-insensitive & collapsed forms)
+        if title_clean == query_clean or title_base == query_clean or (norm_query and norm_title == norm_query) or (compact_query and compact_title == compact_query):
             t_score += 1500.0
-        elif title_clean.startswith(query_clean) or title_base.startswith(query_clean) or norm_title.startswith(norm_query):
+        elif title_clean.startswith(query_clean) or title_base.startswith(query_clean) or (norm_query and norm_title.startswith(norm_query)) or (len(compact_query) >= 3 and compact_title.startswith(compact_query)):
             t_score += 800.0
-        elif query_clean in title_clean or norm_query in norm_title:
+        elif query_clean in title_clean or (norm_query and norm_query in norm_title) or (len(compact_query) >= 3 and compact_query in compact_title):
             t_score += 400.0
 
         # Query number specificity boost & penalty
@@ -197,29 +211,40 @@ def rank_search_results(
         # Exact or prefix match with expanded variations (e.g. "batman" for query "batm")
         for idx, var in enumerate(var_terms):
             var_weight = max(1.0, 4.0 - idx)
-            if title_clean == var or title_base == var:
+            norm_var = _norm_search_text(var)
+            if title_clean == var or title_base == var or (norm_var and norm_title == norm_var):
                 t_score += 1200.0 * var_weight / 4.0
-            elif title_clean.startswith(var) or title_base.startswith(var):
+            elif title_clean.startswith(var) or title_base.startswith(var) or (norm_var and norm_title.startswith(norm_var)):
                 t_score += 700.0 * var_weight / 4.0
-            elif var in title_clean:
+            elif var in title_clean or (norm_var and norm_var in norm_title):
                 t_score += 350.0 * var_weight / 4.0
 
-        # Word boundary and prefix matches
-        title_words = title_clean.split()
+        # Word boundary and prefix matches (punctuation/apostrophe/hyphen-insensitive)
+        title_words = norm_title.split()
         for tw in title_words:
-            if tw == query_clean:
+            if norm_query and tw == norm_query:
                 t_score += 300.0
-            elif tw.startswith(query_clean):
+            elif norm_query and tw.startswith(norm_query):
                 t_score += 180.0
             for var in var_terms:
-                if tw == var:
+                nv = _norm_search_text(var)
+                if nv and tw == nv:
                     t_score += 200.0
-                elif tw.startswith(var):
+                elif nv and tw.startswith(nv):
                     t_score += 120.0
 
-        # Overlapping words
-        common_words = set(query_words).intersection(set(title_words))
-        t_score += len(common_words) * 100.0
+        # Multi-word prefix & overlapping word matching ("break ba" -> "Breaking Bad", "jojo biz" -> "JoJo's Bizarre")
+        if norm_query_words and title_words:
+            exact_hits = 0
+            prefix_hits = 0
+            for qw in norm_query_words:
+                if qw in title_words:
+                    exact_hits += 1
+                elif any(tw.startswith(qw) for tw in title_words):
+                    prefix_hits += 1
+            t_score += exact_hits * 110.0 + prefix_hits * 75.0
+            if (exact_hits + prefix_hits) == len(norm_query_words) and len(norm_query_words) >= 2:
+                t_score += 320.0
 
         # Prefer concise/shorter titles on equivalent matches
         if len(raw_title) > 0:
