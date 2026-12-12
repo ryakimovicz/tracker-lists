@@ -1,5 +1,6 @@
 import React from 'react';
-import { Film, Tv, Sparkles, BookOpen, Gamepad2, Book, MessageSquare, MessageCircle, Users, Layers, Music } from 'lucide-react';
+import { Film, Tv, BookOpen, Gamepad2, Book, MessageSquare, MessageCircle, Users, Layers, Music } from 'lucide-react';
+import { AnimeVeinIcon } from '../components/AnimeVeinIcon';
 
 export const DEFAULT_CATEGORY_ORDER = [
   'movie',
@@ -200,7 +201,7 @@ export function getCategoryIcon(
     case 'series':
       return React.createElement(Tv, props);
     case 'anime':
-      return React.createElement(Sparkles, props);
+      return React.createElement(AnimeVeinIcon, props);
     case 'book':
       return React.createElement(Book, props);
     case 'comic':

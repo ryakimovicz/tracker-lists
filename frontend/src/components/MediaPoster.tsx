@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Film, Tv, Book, BookOpen, Gamepad2, Disc, Sparkles, MessageSquare, MessageCircle } from 'lucide-react';
+import { Film, Tv, Book, BookOpen, Gamepad2, Disc, MessageSquare, MessageCircle } from 'lucide-react';
+import { AnimeVeinIcon } from './AnimeVeinIcon';
 
 interface MediaPosterProps {
   src?: string | null;
@@ -71,7 +72,7 @@ export const MediaPoster: React.FC<MediaPosterProps> = ({
         };
       case 'anime':
         return {
-          icon: <Sparkles size={36} color="var(--color-anime)" />,
+          icon: <AnimeVeinIcon size={36} color="var(--color-anime)" />,
           color: 'var(--color-anime)',
           bg: isLight
             ? 'linear-gradient(145deg, rgba(234, 88, 12, 0.20) 0%, rgba(255, 247, 237, 0.95) 100%)'

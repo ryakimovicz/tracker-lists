@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ThumbsUp, MessageSquare, MoreVertical, Trash2, Star, Film, Tv, Sparkles, Book, Gamepad2, Compass, User, Eye, EyeOff, Mic, Headphones, Music } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { AnimeVeinIcon } from './AnimeVeinIcon';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
@@ -467,7 +468,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
       case 'anime':
         return {
           label: isEs ? 'Anime' : 'Anime',
-          icon: <Sparkles size={13} />,
+          icon: <AnimeVeinIcon size={13} />,
           className: 'tag-badge tag-anime',
           themeColor: 'var(--color-anime)'
         };

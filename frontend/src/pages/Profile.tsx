@@ -26,6 +26,7 @@ import { resolveResponsivePosition } from '../utils/artworkPosition';
 import { useContinuousScroll } from '../hooks/useContinuousScroll';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { SwipeViewPager } from '../components/SwipeViewPager';
+import { AnimeVeinIcon } from '../components/AnimeVeinIcon';
 import { ProfileStatsTab } from '../components/ProfileStatsTab';
 
 
@@ -3939,7 +3940,7 @@ export const Profile: React.FC = () => {
       case 'series':
         return <span key={mt} style={{ display: 'inline-flex', alignItems: 'center' }} title={language === 'es' ? 'Series' : 'TV Shows'}><Tv size={13} color="var(--color-series)" /></span>;
       case 'anime':
-        return <span key={mt} style={{ display: 'inline-flex', alignItems: 'center' }} title="Anime"><Sparkles size={13} color="var(--color-anime)" /></span>;
+        return <span key={mt} style={{ display: 'inline-flex', alignItems: 'center' }} title="Anime"><AnimeVeinIcon size={13} color="var(--color-anime)" /></span>;
       case 'manga':
         return <span key={mt} style={{ display: 'inline-flex', alignItems: 'center' }} title="Manga"><MessageCircle size={13} color="var(--color-manga)" /></span>;
       case 'game':
@@ -8269,7 +8270,7 @@ const ProfileActivityCardItem: React.FC<ProfileActivityCardItemProps> = ({
       case 'anime':
         return {
           label: isEs ? 'Anime' : 'Anime',
-          icon: <Sparkles size={13} />,
+          icon: <AnimeVeinIcon size={13} />,
           themeColor: 'var(--color-anime)'
         };
       case 'book':
