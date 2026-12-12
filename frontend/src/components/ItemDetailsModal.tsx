@@ -7305,7 +7305,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     <button
                       type="button"
                       onClick={() => openSubModal('report')}
-                      className="btn-circle-action"
+                      className="btn-circle-action item-details-report-btn"
                       title={language === 'es' ? 'Reportar obra' : 'Report media'}
                       style={{
                         width: '34px',
