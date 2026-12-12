@@ -750,36 +750,9 @@ const ImportLibrary: React.FC = () => {
         </div>
       ) : (
         <>
-          {/* Step 1: Upload & Source Selection */}
+          {/* Step 1: Upload & Mode Selection */}
           <div className="glass-card" style={{ padding: '1.5rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.85rem' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                  {isEs ? 'Plataforma de origen' : 'Source platform'}
-                </label>
-                <button
-                  type="button"
-                  className="input-field"
-                  onClick={() => setOpenSheet('source')}
-                  style={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '0.5rem',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                  }}
-                >
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {(() => {
-                      const found = SOURCE_OPTIONS.find((o) => o.id === sourceHint);
-                      return found ? (isEs ? found.labelEs : found.labelEn) : sourceHint;
-                    })()}
-                  </span>
-                  <ChevronDown size={16} color="var(--text-muted)" style={{ flexShrink: 0 }} />
-                </button>
-              </div>
 
               {(sourceHint === 'generic_csv' || preview?.detected_source === 'generic_csv') && (
                 <div>

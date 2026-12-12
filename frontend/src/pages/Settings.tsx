@@ -825,7 +825,7 @@ export const SettingsPage: React.FC = () => {
             className="btn-primary"
             style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.85rem', padding: '0.6rem 1.1rem', cursor: 'pointer' }}
           >
-            <Upload size={16} /> {isEs ? 'Abrir importador' : 'Open Importer'}
+            <Upload size={16} /> {isEs ? 'Importar datos' : 'Import data'}
           </button>
         </div>
 
