@@ -1198,7 +1198,24 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
         return { nextEp: inProgressCandidate, isCaughtUp: false, initialLoad: false };
       }
 
-      const aired = sortedValidEps.filter((ep: any) => {
+      // Find the latest index with a confirmed past airdate so dateless TBA episodes
+      // at the end of a series/season are treated as UNAIRED (never shown in "Continuar"),
+      // while older shows with a single missing date before already-aired episodes still work.
+      let lastConfirmedAiredIdx = -1;
+      if (!isComic) {
+        for (let idx = 0; idx < sortedValidEps.length; idx++) {
+          const ep = sortedValidEps[idx];
+          if (ep.airstamp) {
+            if (new Date(ep.airstamp).getTime() <= now) lastConfirmedAiredIdx = idx;
+          } else if (ep.airdate || ep.air_date) {
+            const ad = ep.airdate || ep.air_date;
+            const at = ep.airtime || '00:00';
+            if (new Date(`${ad}T${at}:00Z`).getTime() <= now) lastConfirmedAiredIdx = idx;
+          }
+        }
+      }
+
+      const aired = sortedValidEps.filter((ep: any, idx: number) => {
         const t = getTracked(ep);
         if ((t && (t.is_completed || t.status === 'reading' || (t.pages_read && t.pages_read > 0))) || isEpCompletedGlobally(ep, isComic)) {
           return true;
@@ -1221,7 +1238,7 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
           const at = ep.airtime || '00:00';
           return new Date(`${ad}T${at}:00Z`).getTime() <= now;
         }
-        return true;
+        return idx < lastConfirmedAiredIdx;
       });
       if (aired.length > 0) {
         const airedCounts = aired.map((ep: any) => {
@@ -3867,6 +3884,35 @@ export const Home: React.FC = () => {
         const cacheKeyAll = `${i.external_id}_all_episodes`;
         const allEps = getCachedSeries(cacheKeyAll);
         if (allEps && Array.isArray(allEps) && allEps.length > 0) {
+          // Track latest confirmed aired episode position so dateless TBA episodes are excluded
+          let lastConfirmedAiredKey: [number, number] | null = null;
+          if (!isComic) {
+            for (const ep of allEps) {
+              const isExtraOrSpecial =
+                ep.is_extra ||
+                ep.ep_type === 'insignificant_special' ||
+                ep.is_significant_special ||
+                ep.ep_type === 'significant_special' ||
+                ep.season_number === 0 ||
+                ep.episode_number == null;
+              if (isExtraOrSpecial) continue;
+              let epAired = false;
+              if (ep.airstamp) epAired = new Date(ep.airstamp).getTime() <= nowMs;
+              else if (ep.airdate || ep.air_date) {
+                const ad = ep.airdate || ep.air_date;
+                const at = ep.airtime || '00:00';
+                epAired = new Date(`${ad}T${at}:00Z`).getTime() <= nowMs;
+              }
+              if (epAired) {
+                const sNum = Number(ep.season_number || 0);
+                const eNum = Number(ep.episode_number || 0);
+                if (!lastConfirmedAiredKey || sNum > lastConfirmedAiredKey[0] || (sNum === lastConfirmedAiredKey[0] && eNum > lastConfirmedAiredKey[1])) {
+                  lastConfirmedAiredKey = [sNum, eNum];
+                }
+              }
+            }
+          }
+
           const isAiredCheck = (ep: any) => {
             if (isComic) return true;
             const isExtraOrSpecial =
@@ -3883,7 +3929,10 @@ export const Home: React.FC = () => {
               const at = ep.airtime || '00:00';
               return new Date(`${ad}T${at}:00Z`).getTime() <= nowMs;
             }
-            return true;
+            if (!lastConfirmedAiredKey) return false;
+            const sNum = Number(ep.season_number || 0);
+            const eNum = Number(ep.episode_number || 0);
+            return sNum < lastConfirmedAiredKey[0] || (sNum === lastConfirmedAiredKey[0] && eNum < lastConfirmedAiredKey[1]);
           };
 
           const airedEps = allEps.filter(isAiredCheck);

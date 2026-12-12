@@ -777,7 +777,7 @@ def _sync_imported_series_episodes(
             except Exception:
                 pass
         ad = ep.get("air_date") or ep.get("airdate")
-        return not ad or str(ad) <= now_date
+        return bool(ad) and str(ad) <= now_date
 
     regular_aired = sorted(
         [e for e in all_eps if is_regular_aired(e)],
