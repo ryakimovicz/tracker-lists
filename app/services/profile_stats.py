@@ -862,12 +862,13 @@ def compute_user_profile_stats(
                 dec = f"{(yr // 10) * 10}s"
                 decade_counter[dec] += 1
 
+        top_decade_items = sorted(
+            [{"decade": k, "count": v} for k, v in decade_counter.most_common(8)],
+            key=lambda x: x["decade"],
+        )
         dna_block = {
             "top_genres": [{"name": k, "count": v} for k, v in genre_counter.most_common(8)],
-            "top_decades": sorted(
-                [{"decade": k, "count": v} for k, v in decade_counter.items()],
-                key=lambda x: x["decade"],
-            ),
+            "top_decades": top_decade_items,
             "top_studios": [{"name": k, "count": v} for k, v in studio_counter.most_common(6)],
             "top_creators": [{"name": k, "count": v} for k, v in creator_counter.most_common(6)],
             "top_platforms": [{"name": k, "count": v} for k, v in platform_counter.most_common(6)] if "game" in advanced_categories else [],

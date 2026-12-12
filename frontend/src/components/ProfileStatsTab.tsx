@@ -389,7 +389,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
 
   const renderRankedList = (title: string, items: { name: string; count: number }[], accentColor: string) => {
     if (!items || items.length === 0) return null;
-    const maxVal = Math.max(1, items[0]?.count || 1);
+    const maxVal = Math.max(1, ...items.map((i) => i.count || 0));
     return (
       <div className="glass-card" style={{ padding: '1.15rem', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
         <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text-primary)' }}>{title}</div>
@@ -971,13 +971,16 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
                 {isEs ? 'Ritmo promedio' : 'Weekly pace'}
               </span>
               <span style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-                {pace.avg_per_week} <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>/{isEs ? 'sem' : 'wk'}</span>
+                {pace.avg_per_week}{' '}
+                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                  {isEs ? 'obras/sem' : 'works/wk'}
+                </span>
               </span>
               <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
-                {pace.streaming_per_week !== null
-                  ? `${pace.streaming_per_week} ${isEs ? 'pelis/eps' : 'movies/eps'}/${isEs ? 'sem' : 'wk'}`
-                  : pace.reading_pages_per_week !== null
-                  ? `${pace.reading_pages_per_week} ${isEs ? 'págs' : 'pages'}/${isEs ? 'sem' : 'wk'}`
+                {(category === 'series' || category === 'anime') && pace.streaming_per_week !== null
+                  ? `${pace.streaming_per_week} ${isEs ? 'eps/sem' : 'eps/wk'}`
+                  : category === 'book' && pace.reading_pages_per_week !== null
+                  ? `${pace.reading_pages_per_week} ${isEs ? 'págs/sem' : 'pages/wk'}`
                   : (isEs ? 'en semanas activas' : 'per active week')}
               </span>
             </div>
@@ -1014,7 +1017,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
                   {pace.yoy.delta_pct > 0 ? `+${pace.yoy.delta_pct}%` : `${pace.yoy.delta_pct}%`}
                 </span>
                 <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
-                  {`${pace.yoy.current_total} vs ${pace.yoy.previous_total}`}
+                  {`${pace.yoy.current_total} vs ${pace.yoy.previous_total} ${isEs ? 'obras' : 'works'}`}
                 </span>
               </div>
             )}
@@ -1023,35 +1026,38 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
       )}
 
       {/* 6. Top Tastes (DNA) */}
-      {dna && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '0.9rem' }}>
-          {renderRankedList(isEs ? 'Top géneros' : 'Top genres', dna.top_genres, 'var(--accent-primary)')}
-          {dna.top_decades.length > 0 && renderRankedList(
-            isEs ? 'Décadas' : 'Decades',
-            dna.top_decades.map(d => ({ name: d.decade, count: d.count })),
-            '#38bdf8'
-          )}
-          {renderRankedList(
-            owner_tier === 'reading'
-              ? (isEs ? 'Top editoriales' : 'Top publishers')
-              : (isEs ? 'Top estudios / redes / editoriales' : 'Top studios / networks / publishers'),
-            dna.top_studios,
-            '#10b981'
-          )}
-          {renderRankedList(
-            owner_tier === 'reading'
-              ? (isEs ? 'Top autores' : 'Top authors')
-              : (isEs ? 'Top directores y autores' : 'Top directors & authors'),
-            dna.top_creators,
-            '#f472b6'
-          )}
-          {dna.top_platforms.length > 0 && renderRankedList(
-            isEs ? 'Top plataformas (Juegos)' : 'Top platforms (Games)',
-            dna.top_platforms,
-            '#8b5cf6'
-          )}
-        </div>
-      )}
+      {dna && (() => {
+        const studiosTitle =
+          category === 'series' || category === 'anime'
+            ? (isEs ? 'Top cadenas' : 'Top networks')
+            : category === 'game' || category === 'movie'
+            ? (isEs ? 'Top estudios' : 'Top studios')
+            : category === 'book' || category === 'comic' || category === 'manga'
+            ? (isEs ? 'Top editoriales' : 'Top publishers')
+            : (isEs ? 'Top estudios, cadenas y editoriales' : 'Top studios, networks & publishers');
+
+        const creatorsTitle =
+          category === 'movie'
+            ? (isEs ? 'Top directores' : 'Top directors')
+            : category === 'book' || category === 'comic' || category === 'manga'
+            ? (isEs ? 'Top autores' : 'Top authors')
+            : category === 'series' || category === 'anime' || category === 'game'
+            ? (isEs ? 'Top creadores' : 'Top creators')
+            : (isEs ? 'Top directores y autores' : 'Top directors & authors');
+
+        return (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '0.9rem' }}>
+            {renderRankedList(isEs ? 'Top géneros' : 'Top genres', dna.top_genres, 'var(--accent-primary)')}
+            {dna.top_decades.length > 0 && renderRankedList(
+              isEs ? 'Décadas' : 'Decades',
+              dna.top_decades.map(d => ({ name: d.decade, count: d.count })),
+              '#38bdf8'
+            )}
+            {renderRankedList(studiosTitle, dna.top_studios, '#10b981')}
+            {renderRankedList(creatorsTitle, dna.top_creators, '#f472b6')}
+          </div>
+        );
+      })()}
     </div>
   );
 };

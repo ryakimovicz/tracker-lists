@@ -608,6 +608,7 @@ class MetronService:
             "volume_name": vol_name,
             "start_year": start_yr,
             "publisher": publisher_name,
+            "genres": [g.get("name") for g in (s.get("genres") or []) if isinstance(g, dict) and g.get("name")],
             "number_of_seasons": 1,
             "seasons": seasons,
             "overview": desc,

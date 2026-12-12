@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 _in_flight_lock = threading.Lock()
 _in_flight: Set[Tuple[str, str]] = set()
-_MAX_ENRICH_PER_TRIGGER = 40
+_MAX_ENRICH_PER_TRIGGER = 100
 
 
 def _clean_str_list(values: Optional[List[Any]], limit: int = 8) -> List[str]:
@@ -151,12 +151,19 @@ def _enrich_anilist_batch(db: Session, item_type: str, ext_ids: List[str]) -> No
     from app.services.anilist import AnilistService
 
     id_map: Dict[int, str] = {}
+    tvm_anime_ids: List[str] = []
     for ext in ext_ids[:25]:
+        if item_type == "anime" and (ext.startswith("tvm_") or ext.startswith("tvm-") or ext.startswith("tvmaze_")):
+            tvm_anime_ids.append(ext)
+            continue
         raw = ext.replace("anime_", "").replace("manga_", "").replace("anilist_", "").strip()
         if raw.isdigit():
             id_map[int(raw)] = ext
         else:
             upsert_media_metadata(db, item_type, ext, failed=True)
+
+    if tvm_anime_ids:
+        _enrich_series(db, tvm_anime_ids, item_type="anime")
 
     if not id_map:
         return
@@ -338,7 +345,7 @@ def _enrich_movies(db: Session, ext_ids: List[str]) -> None:
         "User-Agent": settings.USER_AGENT,
     }
 
-    for ext in ext_ids[:8]:
+    for ext in ext_ids[:20]:
         slug = ext.replace("trakt_", "").replace("omdb_", "").strip()
         if not slug:
             upsert_media_metadata(db, "movie", ext, failed=True)
@@ -388,22 +395,23 @@ def _enrich_movies(db: Session, ext_ids: List[str]) -> None:
             upsert_media_metadata(db, "movie", ext, failed=True)
 
 
-def _enrich_series(db: Session, ext_ids: List[str]) -> None:
-    for ext in ext_ids[:8]:
-        raw = ext.replace("tvm_", "").replace("tvmaze_", "").strip()
+def _enrich_series(db: Session, ext_ids: List[str], item_type: str = "series") -> None:
+    default_rt = 24 if item_type == "anime" else 42
+    for ext in ext_ids[:15]:
+        raw = ext.replace("tvm_", "").replace("tvm-", "").replace("tvmaze_", "").strip()
         if not raw.isdigit():
-            upsert_media_metadata(db, "series", ext, failed=True)
+            upsert_media_metadata(db, item_type, ext, failed=True)
             continue
         try:
             url = f"https://api.tvmaze.com/shows/{raw}"
             req = urllib.request.Request(url, headers={"User-Agent": settings.USER_AGENT})
             with urllib.request.urlopen(req, timeout=6) as resp:
                 if resp.status != 200:
-                    upsert_media_metadata(db, "series", ext, failed=True)
+                    upsert_media_metadata(db, item_type, ext, failed=True)
                     continue
                 data = json.loads(resp.read().decode("utf-8"))
 
-            runtime = data.get("averageRuntime") or data.get("runtime") or 42
+            runtime = data.get("averageRuntime") or data.get("runtime") or default_rt
             genres = data.get("genres") or []
             studios = []
             net = data.get("network") or data.get("webChannel")
@@ -413,21 +421,161 @@ def _enrich_series(db: Session, ext_ids: List[str]) -> None:
 
             upsert_media_metadata(
                 db,
-                "series",
+                item_type,
                 ext,
                 runtime_minutes=runtime,
                 genres=genres,
                 studios=studios,
                 release_year=year,
             )
-            time.sleep(0.15)
+            time.sleep(0.12)
         except Exception as exc:
-            logger.debug(f"TVMaze series metadata enrich error ({ext}): {exc}")
-            upsert_media_metadata(db, "series", ext, failed=True)
+            logger.debug(f"TVMaze {item_type} metadata enrich error ({ext}): {exc}")
+            upsert_media_metadata(db, item_type, ext, failed=True)
+
+
+def _inventaire_ext_to_uri(ext: str) -> Optional[str]:
+    if not ext.startswith("inventaire-"):
+        return None
+    rest = ext[len("inventaire-"):]
+    if "_" in rest:
+        prefix, val = rest.split("_", 1)
+        if prefix and val:
+            return f"{prefix}:{val}"
+    if ":" in rest:
+        return rest
+    return None
+
+
+def _enrich_inventaire_books(db: Session, ext_ids: List[str]) -> None:
+    from app.services.books import BookSearchService
+
+    uri_to_ext: Dict[str, str] = {}
+    for ext in ext_ids[:20]:
+        uri = _inventaire_ext_to_uri(ext)
+        if uri:
+            uri_to_ext[uri] = ext
+        else:
+            upsert_media_metadata(db, "book", ext, failed=True)
+
+    if not uri_to_ext:
+        return
+
+    try:
+        uris_param = urllib.parse.quote("|".join(uri_to_ext.keys()), safe=":|")
+        res = BookSearchService._inv_request(
+            f"https://inventaire.io/api/entities/by-uris?uris={uris_param}", timeout=8
+        )
+        entities = (res or {}).get("entities") or {}
+        if not entities:
+            return
+
+        # Collect work URIs referenced by edition entities (wdt:P629)
+        work_uris: Set[str] = set()
+        for uri in uri_to_ext:
+            ent = entities.get(uri) or {}
+            claims = ent.get("claims") or {}
+            for w_uri in claims.get("wdt:P629") or []:
+                if isinstance(w_uri, str) and w_uri not in entities:
+                    work_uris.add(w_uri)
+
+        if work_uris:
+            w_list = list(work_uris)[:25]
+            w_param = urllib.parse.quote("|".join(w_list), safe=":|")
+            w_res = BookSearchService._inv_request(
+                f"https://inventaire.io/api/entities/by-uris?uris={w_param}", timeout=8
+            )
+            entities.update((w_res or {}).get("entities") or {})
+
+        # Collect author (P50), publisher (P123), genre (P136) URIs to resolve their labels in 1 batch
+        rel_uris: Set[str] = set()
+        for uri in uri_to_ext:
+            ent = entities.get(uri) or {}
+            claims = ent.get("claims") or {}
+            work_ents = [entities.get(w) or {} for w in (claims.get("wdt:P629") or []) if isinstance(w, str)]
+            for src in [ent, *work_ents]:
+                sc = src.get("claims") or {}
+                for prop in ("wdt:P50", "wdt:P123", "wdt:P136"):
+                    for target_uri in sc.get(prop) or []:
+                        if isinstance(target_uri, str) and target_uri not in entities:
+                            rel_uris.add(target_uri)
+
+        if rel_uris:
+            r_list = list(rel_uris)
+            for idx in range(0, len(r_list), 25):
+                chunk = r_list[idx:idx + 25]
+                r_param = urllib.parse.quote("|".join(chunk), safe=":|")
+                r_res = BookSearchService._inv_request(
+                    f"https://inventaire.io/api/entities/by-uris?uris={r_param}", timeout=8
+                )
+                entities.update((r_res or {}).get("entities") or {})
+
+        def _label_for(target_uri: str) -> Optional[str]:
+            e = entities.get(target_uri)
+            if not isinstance(e, dict):
+                return None
+            lbl = BookSearchService._extract_inventaire_label(e)
+            return lbl if lbl else None
+
+        for uri, ext in uri_to_ext.items():
+            ent = entities.get(uri)
+            if not isinstance(ent, dict):
+                upsert_media_metadata(db, "book", ext, failed=True)
+                continue
+            claims = ent.get("claims") or {}
+            work_ents = [entities.get(w) or {} for w in (claims.get("wdt:P629") or []) if isinstance(w, str)]
+
+            creators: List[str] = []
+            studios: List[str] = []
+            genres: List[str] = []
+            page_count: Optional[int] = None
+            year: Optional[int] = None
+
+            for src in [ent, *work_ents]:
+                sc = src.get("claims") or {}
+                for a_uri in sc.get("wdt:P50") or []:
+                    lbl = _label_for(a_uri) if isinstance(a_uri, str) else None
+                    if lbl:
+                        creators.append(lbl)
+                for p_uri in sc.get("wdt:P123") or []:
+                    lbl = _label_for(p_uri) if isinstance(p_uri, str) else None
+                    if lbl:
+                        studios.append(lbl)
+                for g_uri in sc.get("wdt:P136") or []:
+                    lbl = _label_for(g_uri) if isinstance(g_uri, str) else None
+                    if lbl:
+                        genres.append(lbl)
+                if page_count is None:
+                    p_vals = sc.get("wdt:P1104") or []
+                    if p_vals and isinstance(p_vals[0], (int, float)) and p_vals[0] > 0:
+                        page_count = int(p_vals[0])
+                if year is None:
+                    d_vals = sc.get("wdt:P577") or []
+                    if d_vals:
+                        year = _extract_year(d_vals[0])
+
+            upsert_media_metadata(
+                db,
+                "book",
+                ext,
+                genres=genres,
+                creators=creators,
+                studios=studios,
+                page_count=page_count,
+                release_year=year,
+            )
+    except Exception as exc:
+        logger.debug(f"Inventaire batch book metadata enrich error: {exc}")
 
 
 def _enrich_books(db: Session, ext_ids: List[str]) -> None:
-    for ext in ext_ids[:6]:
+    inv_ids = [e for e in ext_ids if e.startswith("inventaire-")]
+    other_ids = [e for e in ext_ids if not e.startswith("inventaire-")]
+
+    if inv_ids:
+        _enrich_inventaire_books(db, inv_ids)
+
+    for ext in other_ids[:10]:
         try:
             if ext.startswith("gb_") or (not ext.startswith("ol_") and not ext.startswith("/")):
                 vol_id = ext.replace("gb_", "").strip()
@@ -555,19 +703,37 @@ def _run_enrichment_worker(items: List[Tuple[str, str]]) -> None:
 
 def schedule_background_enrichment(missing_items: List[Tuple[str, str]]) -> int:
     """
-    Queues uncached (item_type, external_id) pairs for non-blocking background enrichment.
+    Queues uncached (item_type, external_id) pairs for non-blocking background enrichment,
+    balanced round-robin across categories so no single category starves the others.
     Returns the number of items newly scheduled.
     """
+    buckets: Dict[str, List[Tuple[str, str]]] = {}
+    for item_type, ext_id in missing_items:
+        t = item_type.lower().strip()
+        ext = str(ext_id).strip()
+        if not t or not ext or t in ("custom", "episode", "music"):
+            continue
+        buckets.setdefault(t, []).append((t, ext))
+
+    interleaved: List[Tuple[str, str]] = []
+    if buckets:
+        keys = list(buckets.keys())
+        idx = 0
+        while len(interleaved) < _MAX_ENRICH_PER_TRIGGER * 2:
+            added_any = False
+            for k in keys:
+                if idx < len(buckets[k]):
+                    interleaved.append(buckets[k][idx])
+                    added_any = True
+            if not added_any:
+                break
+            idx += 1
+
     to_run: List[Tuple[str, str]] = []
     with _in_flight_lock:
-        for item_type, ext_id in missing_items:
+        for pair in interleaved:
             if len(to_run) >= _MAX_ENRICH_PER_TRIGGER:
                 break
-            t = item_type.lower().strip()
-            ext = str(ext_id).strip()
-            if not t or not ext or t in ("custom", "episode", "music"):
-                continue
-            pair = (t, ext)
             if pair not in _in_flight:
                 _in_flight.add(pair)
                 to_run.append(pair)
