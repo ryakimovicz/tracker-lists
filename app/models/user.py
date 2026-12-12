@@ -61,7 +61,7 @@ class User(Base):
             return self.custom_photo_url
         import hashlib
         email_hash = hashlib.md5(self.email.strip().lower().encode("utf-8")).hexdigest()
-        return f"https://www.gravatar.com/avatar/{email_hash}?d=identicon"
+        return f"https://www.gravatar.com/avatar/{email_hash}?d=identicon&f=y"
 
     @photo_url.setter
     def photo_url(self, value: str | None):
