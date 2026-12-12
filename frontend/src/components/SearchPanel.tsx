@@ -42,6 +42,11 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   const [manualType, setManualType] = useState<'movie' | 'series' | 'anime' | 'book' | 'comic' | 'manga' | 'game' | 'custom'>('custom');
   const [rateLimitNotice, setRateLimitNotice] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
+  const cachedAllResultsRef = React.useRef<{ query: string; items: any[]; hasAll: boolean }>({
+    query: '',
+    items: [],
+    hasAll: false,
+  });
 
   const formatWaitLabel = (resetUnixSec: number) => {
     const diffSec = Math.max(1, Math.ceil((resetUnixSec * 1000 - Date.now()) / 1000));
@@ -53,16 +58,23 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   };
 
   const runSearch = async (tabValue: string) => {
-    if (!searchQuery.trim()) return;
+    const cleanQ = searchQuery.trim();
+    if (!cleanQ) return;
 
     setIsSearching(true);
     setRateLimitNotice(null);
     setHasSearched(true);
     try {
       const response = tabValue === 'all'
-        ? await apiClient.get('/search/all', { params: { q: searchQuery } })
-        : await apiClient.get('/search/', { params: { q: searchQuery, type: tabValue } });
-      setSearchResults(response.data || []);
+        ? await apiClient.get('/search/all', { params: { q: cleanQ } })
+        : await apiClient.get('/search/', { params: { q: cleanQ, type: tabValue } });
+      const data = Array.isArray(response.data) ? response.data : [];
+      setSearchResults(data);
+      if (tabValue === 'all') {
+        cachedAllResultsRef.current = { query: cleanQ, items: data, hasAll: true };
+      } else if (cachedAllResultsRef.current.query !== cleanQ) {
+        cachedAllResultsRef.current = { query: cleanQ, items: [], hasAll: false };
+      }
 
       const headers = response.headers || {};
       const limCat = headers['x-category-rate-limited'];
@@ -305,8 +317,22 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                     type="button"
                     onClick={() => {
                       setActiveSearchTab(tab.value as any);
-                      if (searchQuery.trim() && tab.value !== activeSearchTab) {
-                        runSearch(tab.value);
+                      const cleanQ = searchQuery.trim();
+                      if (cleanQ && tab.value !== activeSearchTab) {
+                        if (
+                          cachedAllResultsRef.current.hasAll &&
+                          cachedAllResultsRef.current.query === cleanQ &&
+                          !rateLimitNotice
+                        ) {
+                          const allItems = cachedAllResultsRef.current.items;
+                          setSearchResults(
+                            tab.value === 'all'
+                              ? allItems
+                              : allItems.filter((it: any) => it.item_type === tab.value)
+                          );
+                        } else {
+                          runSearch(tab.value);
+                        }
                       }
                     }}
                     style={{

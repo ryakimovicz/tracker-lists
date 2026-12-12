@@ -1033,6 +1033,11 @@ export const Search: React.FC = () => {
   }, [submittedQuery]);
 
   const searchRequestIdRef = React.useRef<number>(0);
+  const fetchedScopeRef = React.useRef<{ query: string; hasAll: boolean; categories: Set<string> }>({
+    query: '',
+    hasAll: false,
+    categories: new Set(),
+  });
 
   const executeSearch = async (targetQuery: string, currentTab: string) => {
     const cleanQuery = targetQuery.trim();
@@ -1088,6 +1093,11 @@ export const Search: React.FC = () => {
           return initialData;
         });
         setIsSearching(false);
+        if (fetchedScopeRef.current.query !== cleanQuery) {
+          fetchedScopeRef.current = { query: cleanQuery, hasAll: false, categories: new Set([currentTab]) };
+        } else {
+          fetchedScopeRef.current.categories.add(currentTab);
+        }
         if (initialData.length > 0) {
           initialData.slice(0, 8).forEach((r: any) => prefetchMediaDetails(r));
         }
@@ -1129,6 +1139,9 @@ export const Search: React.FC = () => {
             });
             return [...prev, ...newItems];
           });
+          if (fetchedScopeRef.current.query === cleanQuery) {
+            otherTypes.forEach((ot) => fetchedScopeRef.current.categories.add(ot));
+          }
         }).catch(() => {});
 
       } else {
@@ -1155,6 +1168,11 @@ export const Search: React.FC = () => {
         const filteredAll = Array.isArray(response.data) ? response.data : [];
         setResults(filteredAll);
         setIsSearching(false);
+        fetchedScopeRef.current = {
+          query: cleanQuery,
+          hasAll: true,
+          categories: new Set(['all', 'movie', 'series', 'anime', 'book', 'comic', 'manga', 'game', 'user', 'guide']),
+        };
         if (filteredAll.length > 0) {
           filteredAll.slice(0, 8).forEach((r: any) => prefetchMediaDetails(r));
         }
@@ -1225,7 +1243,14 @@ export const Search: React.FC = () => {
     const cleanQuery = query.trim();
     if (cleanQuery && submittedQuery) {
       syncSearchUrlParams(cleanQuery, tabValue);
-      executeSearch(cleanQuery, tabValue);
+      const alreadyLoaded =
+        cleanQuery === submittedQuery &&
+        fetchedScopeRef.current.query === cleanQuery &&
+        (fetchedScopeRef.current.hasAll || fetchedScopeRef.current.categories.has(tabValue)) &&
+        !categoryRateLimits[tabValue];
+      if (!alreadyLoaded) {
+        executeSearch(cleanQuery, tabValue);
+      }
     }
   };
 
