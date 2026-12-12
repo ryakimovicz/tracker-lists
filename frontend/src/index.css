@@ -2096,6 +2096,11 @@ button.glass-card:hover,
     display: none !important;
   }
 
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+
   body {
     min-height: 100dvh;
   }
@@ -2131,12 +2136,14 @@ button.glass-card:hover,
     left: 0;
     right: 0;
     height: 56px;
+    flex-shrink: 0;
     padding: 0 1rem;
     padding-top: env(safe-area-inset-top, 0px);
     background: var(--bg-primary);
     border-bottom: 1px solid var(--border-color);
     z-index: 1000;
     box-sizing: content-box;
+    transform: translateZ(0);
   }
 
   [data-theme="light"] .mobile-header {
@@ -2268,12 +2275,14 @@ button.glass-card:hover,
     left: 0;
     right: 0;
     height: 60px;
+    flex-shrink: 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
     background: var(--bg-primary);
     border-top: 1px solid var(--border-color);
     z-index: 1000;
     box-sizing: content-box;
     touch-action: manipulation;
+    transform: translateZ(0);
   }
 
   .guides-create-fab {
