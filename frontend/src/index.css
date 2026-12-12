@@ -5729,7 +5729,7 @@ button.glass-card:hover,
   }
 }
 
-.btn-primary.home-empty-explore-btn {
+.home-empty-explore-btn {
   margin-top: 0.85rem;
   padding: 0.9rem 2.6rem !important;
   min-width: 210px;

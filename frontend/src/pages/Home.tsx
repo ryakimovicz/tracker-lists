@@ -21,7 +21,7 @@ import { AdBanner } from '../components/AdBanner';
 import { ReplaceFavoriteModal } from '../components/ReplaceFavoriteModal';
 import { ProModal } from '../components/ProModal';
 import { PathdLoader } from '../components/PathdLoader';
-import { ChevronLeft, ChevronRight, ChevronDown, ChevronsDown, Check, Play, BookOpen, Bookmark, CheckCircle, XCircle, Calendar, Sparkles, Eye, SkipForward, Compass } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, ChevronsDown, Check, Play, BookOpen, Bookmark, CheckCircle, XCircle, Calendar, Sparkles, Eye, SkipForward, Compass, Upload } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getOrderedCategories, getCategoryLabel, getCategoryIcon, sortFilterTabs } from '../utils/categoryOrder';
 import { getMaxFavoritesForCategory, canUseAntiSpoiler } from '../utils/planPermissions';
@@ -5087,14 +5087,24 @@ export const Home: React.FC = () => {
                   </span>
                 ))}
               </div>
-              <button
-                type="button"
-                className="btn-primary home-empty-explore-btn"
-                onClick={() => navigate("/search")}
-              >
-                <Compass size={20} />
-                <span>{language === "es" ? "Explorar" : "Explore"}</span>
-              </button>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: "0.75rem" }}>
+                <button
+                  type="button"
+                  className="btn-primary home-empty-explore-btn"
+                  onClick={() => navigate("/search")}
+                >
+                  <Compass size={20} />
+                  <span>{language === "es" ? "Explorar" : "Explore"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary home-empty-explore-btn"
+                  onClick={() => navigate("/import")}
+                >
+                  <Upload size={20} />
+                  <span>{language === "es" ? "Importar datos" : "Import data"}</span>
+                </button>
+              </div>
             </div>
           ) : targetTab === "plan_to_watch" ? (
             renderEmptyStateCard(
