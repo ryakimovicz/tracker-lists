@@ -1341,6 +1341,16 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
   const [trackedEpisodes, setTrackedEpisodes] = useState<any[]>(initStateRef.current.tracked);
   const [isLoading, setIsLoading] = useState(false);
   const [isInitialLoad, setIsInitialLoad] = useState<boolean>(initStateRef.current.isInitialLoad);
+  // True when episodes/issues could not be loaded (timeout, rate-limit): keep the card visible instead of hiding it
+  const [loadFailed, setLoadFailed] = useState<boolean>(false);
+  const retryAttemptRef = useRef<number>(0);
+  const retryTimerRef = useRef<any>(null);
+
+  useEffect(() => {
+    return () => {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     setIsCoverRevealed(false);
@@ -1362,6 +1372,7 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
     }
 
     setIsLoading(true);
+    let resolved = true;
     try {
       // Reuse batch-hydrated tracking list cache when not forcing a single-card refresh.
       // If Home's single /lists/batch-items request is in flight or hasn't hydrated yet (e.g. cached library
@@ -1373,6 +1384,9 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
           await activeHomeBatchListsPromise;
           cachedListNow = getCachedSeries(`list_${item.tracking_list_id}`);
         } else if (!homeBatchListsHydrated) {
+          // Batch lists not ready yet: keep the card in its loading state (do NOT hide it).
+          // Home dispatches 'home-batch-synced' once hydrated.
+          resolved = false;
           setIsLoading(false);
           return;
         }
@@ -1405,11 +1419,15 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
 
       const recomputed = computeNextCandidate(currentTracked, allEps);
       if (recomputed.nextEp) {
+        retryAttemptRef.current = 0;
+        setLoadFailed(false);
         setNextEp(recomputed.nextEp);
         setIsCaughtUp(false);
         syncItemCaughtUpFlag(item.id, false);
         setCachedSeries(`next_candidate_${item.id}`, { nextEp: recomputed.nextEp, isCaughtUp: false });
       } else if (recomputed.isCaughtUp) {
+        retryAttemptRef.current = 0;
+        setLoadFailed(false);
         setIsCaughtUp(true);
         setNextEp(null);
         syncItemCaughtUpFlag(item.id, true);
@@ -1426,14 +1444,30 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
         } else {
           setIsCaughtUp(false);
           syncItemCaughtUpFlag(item.id, false);
+          if (allEpsCount === 0) {
+            // Episodes/issues failed to load (timeout / rate-limit): keep the card visible and retry with backoff
+            resolved = false;
+            setLoadFailed(true);
+            const delays = [3000, 8000, 15000];
+            const attempt = retryAttemptRef.current;
+            if (attempt < delays.length) {
+              retryAttemptRef.current = attempt + 1;
+              if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+              retryTimerRef.current = setTimeout(() => {
+                fetchNextEpisode(false);
+              }, delays[attempt]);
+            }
+          }
         }
         setNextEp(null);
       }
     } catch (e) {
       console.error("Failed to load next episode/issue for card", e);
+      resolved = false;
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
-      setIsInitialLoad(false);
+      if (resolved) setIsInitialLoad(false);
     }
   };
 
@@ -1482,6 +1516,9 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
           setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
         }
         setIsInitialLoad(false);
+      } else if (!Array.isArray(freshEps) || freshEps.length === 0) {
+        // Episodes not cached yet (card was waiting for the batch lists): load them now
+        fetchNextEpisode(false);
       }
     };
 
@@ -1869,7 +1906,7 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
   }
 
   // If nextEp hasn't been found yet and initialLoad is done (truly caught up or nothing left)
-  if (!isInitialLoad && !nextEp && !isJustChecked) {
+  if (!isInitialLoad && !nextEp && !isJustChecked && !loadFailed) {
     return null;
   }
 
