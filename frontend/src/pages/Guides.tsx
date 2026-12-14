@@ -71,6 +71,7 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
     : {
         '--guide-accent': 'var(--color-guide, #2DD4BF)',
         '--title-hover-color': 'var(--color-guide, #2DD4BF)',
+        '--accent-primary': 'var(--color-guide, #2DD4BF)',
       }) as unknown as React.CSSProperties;
 
   const vis = String(guide.visibility || 'public').toLowerCase();
