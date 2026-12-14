@@ -7413,7 +7413,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           transition: 'all 0.2s ease'
                         }}
                       >
-                        <Plus size={18} />
+                        {isExplicitlyAdded ? <Check size={18} strokeWidth={3} /> : <Plus size={18} />}
                       </button>
                     </div>
                     );

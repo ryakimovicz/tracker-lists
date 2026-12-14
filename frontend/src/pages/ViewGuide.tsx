@@ -2151,7 +2151,7 @@ export const ViewGuide: React.FC = () => {
                 }
               }}
             >
-              <Plus size={22} strokeWidth={2.5} />
+              {isSaved ? <Check size={22} strokeWidth={3} /> : <Plus size={22} strokeWidth={2.5} />}
             </button>
             <button
               type="button"

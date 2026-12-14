@@ -1,4 +1,5 @@
 import { apiClient } from '../api/client';
+import { setCachedShelfItems } from './shelfCache';
 import { getCachedSeries, setCachedSeries, getCachedSeriesMetadata, setCachedSeriesMetadata } from './seriesCache';
 
 const CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes fresh cache
@@ -109,11 +110,7 @@ export const prefetchRoute = (route: string) => {
           sessionStorage.setItem('pathd_explore_cache', JSON.stringify(expRes.value.data));
         }
         if (shelfRes.status === 'fulfilled' && Array.isArray(shelfRes.value.data)) {
-          const serialized = JSON.stringify(shelfRes.value.data);
-          try {
-            localStorage.setItem('pathd_shelf_cache', serialized);
-            sessionStorage.setItem('pathd_shelf_cache', serialized);
-          } catch (_) {}
+          setCachedShelfItems(shelfRes.value.data);
         }
       }).catch(() => {});
       break;

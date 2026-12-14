@@ -85,15 +85,54 @@ export const getCachedShelfItems = (): ShelfItemStub[] => {
 };
 
 /**
- * Stores shelf items into both localStorage and sessionStorage.
+ * Drops empty values (null/undefined/'') to keep the serialized cache small with thousands of items.
+ */
+const slimItems = (items: ShelfItemStub[]): ShelfItemStub[] =>
+  items.map((it) => {
+    const out: Record<string, any> = {};
+    for (const k of Object.keys(it)) {
+      const v = (it as any)[k];
+      if (v === null || v === undefined || v === '') continue;
+      out[k] = v;
+    }
+    return out as ShelfItemStub;
+  });
+
+const safeSet = (storage: Storage, key: string, value: string): boolean => {
+  try {
+    storage.setItem(key, value);
+    return true;
+  } catch (_) {
+    return false;
+  }
+};
+
+const safeRemove = (storage: Storage, key: string): void => {
+  try {
+    storage.removeItem(key);
+  } catch (_) {}
+};
+
+/**
+ * Stores shelf items in localStorage (single copy). Falls back to sessionStorage only if localStorage is full,
+ * and frees the duplicated legacy lib cache first when the quota is exceeded.
  */
 export const setCachedShelfItems = (items: ShelfItemStub[]): void => {
   try {
-    const serialized = JSON.stringify(items);
-    localStorage.setItem(SHELF_CACHE_KEY, serialized);
-    sessionStorage.setItem(SHELF_CACHE_KEY, serialized);
+    const serialized = JSON.stringify(slimItems(items));
+    if (safeSet(localStorage, SHELF_CACHE_KEY, serialized)) {
+      safeRemove(sessionStorage, SHELF_CACHE_KEY);
+      return;
+    }
+    // Quota exceeded: drop the legacy duplicate and retry
+    safeRemove(localStorage, LIB_CACHE_KEY);
+    safeRemove(sessionStorage, LIB_CACHE_KEY);
+    if (safeSet(localStorage, SHELF_CACHE_KEY, serialized)) return;
+    if (safeSet(sessionStorage, SHELF_CACHE_KEY, serialized)) return;
+    safeRemove(localStorage, SHELF_CACHE_KEY);
+    console.debug('Shelf cache skipped: storage quota exceeded');
   } catch (e) {
-    console.warn('Failed to save shelf items to cache', e);
+    console.debug('Failed to save shelf items to cache', e);
   }
 };
 
@@ -161,13 +200,6 @@ export const updateCachedShelfItem = (item: ShelfItemStub): void => {
     }
 
     setCachedShelfItems(updated);
-
-    // Also sync pathd_lib_cache for legacy components
-    const serialized = JSON.stringify(updated);
-    try {
-      localStorage.setItem(LIB_CACHE_KEY, serialized);
-      sessionStorage.setItem(LIB_CACHE_KEY, serialized);
-    } catch (_) {}
   } catch (e) {
     console.warn('Failed to update cached shelf item', e);
   }
@@ -186,13 +218,6 @@ export const removeCachedShelfItem = (id?: number | string, externalId?: string 
     });
 
     setCachedShelfItems(filtered);
-
-    // Also sync pathd_lib_cache
-    const serialized = JSON.stringify(filtered);
-    try {
-      localStorage.setItem(LIB_CACHE_KEY, serialized);
-      sessionStorage.setItem(LIB_CACHE_KEY, serialized);
-    } catch (_) {}
   } catch (e) {
     console.warn('Failed to remove cached shelf item', e);
   }
