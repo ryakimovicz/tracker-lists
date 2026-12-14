@@ -22,7 +22,7 @@ import { getCachedShelfItems, setCachedShelfItems, updateCachedShelfItem, create
 import { SwipeViewPager } from '../components/SwipeViewPager';
 import { GuideMediaTypeBar } from '../components/GuideMediaTypeBar';
 
-import { Search as SearchIcon, AlertCircle, CheckCircle, Check, Plus, X, Heart, Star, Users, BookOpen, Package, Puzzle, Sparkles, Gamepad2, Trash2, Flame, TrendingUp, Trophy, Bookmark, Film, Tv, Book, MessageSquare, MessageCircle, Rocket, Clock, Tag, RefreshCw, Zap } from 'lucide-react';
+import { Search as SearchIcon, AlertCircle, CheckCircle, Plus, X, Heart, Star, Users, BookOpen, Package, Puzzle, Sparkles, Gamepad2, Trash2, Flame, TrendingUp, Trophy, Bookmark, BookmarkPlus, Film, Tv, Book, MessageSquare, MessageCircle, Rocket, Clock, Tag, RefreshCw, Zap } from 'lucide-react';
 
 interface SearchResultItem {
   external_id: string;
@@ -2237,7 +2237,7 @@ export const Search: React.FC = () => {
                             ...({ '--category-color': guideAccent, '--category-text-color': guideAccentText } as unknown as React.CSSProperties)
                           }}
                         >
-                          {isSaved ? <Check size={16} strokeWidth={3} /> : <Plus size={16} />}
+                          {isSaved ? <Bookmark size={16} fill="currentColor" /> : <BookmarkPlus size={16} />}
                         </button>
                       )}
                     </div>
@@ -2390,7 +2390,7 @@ export const Search: React.FC = () => {
                               '--category-text-color': itemTypeTextColor,
                             } as React.CSSProperties}
                           >
-                            {onShelf ? <Check size={18} strokeWidth={3} /> : <Plus size={18} />}
+                            {onShelf ? <Bookmark size={18} fill="currentColor" /> : <BookmarkPlus size={18} />}
                           </button>
                         )}
                       </>

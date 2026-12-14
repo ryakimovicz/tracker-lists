@@ -5,7 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
-import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, Languages, Loader2 } from 'lucide-react';
+import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, Languages, Loader2 } from 'lucide-react';
 
 
 
@@ -7413,7 +7413,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           transition: 'all 0.2s ease'
                         }}
                       >
-                        {isExplicitlyAdded ? <Check size={18} strokeWidth={3} /> : <Plus size={18} />}
+                        {isExplicitlyAdded ? <Bookmark size={18} fill="currentColor" /> : <BookmarkPlus size={18} />}
                       </button>
                     </div>
                     );

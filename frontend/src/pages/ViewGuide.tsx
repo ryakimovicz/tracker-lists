@@ -31,6 +31,8 @@ import {
   Puzzle,
   Languages,
   Plus,
+  Bookmark,
+  BookmarkPlus,
   Star,
   MessageSquare,
   Send,
@@ -2151,7 +2153,7 @@ export const ViewGuide: React.FC = () => {
                 }
               }}
             >
-              {isSaved ? <Check size={22} strokeWidth={3} /> : <Plus size={22} strokeWidth={2.5} />}
+              {isSaved ? <Bookmark size={22} fill="currentColor" /> : <BookmarkPlus size={22} />}
             </button>
             <button
               type="button"
