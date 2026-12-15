@@ -27,6 +27,8 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const isProgrammaticScrollRef = useRef(false);
+  const programmaticScrollTimerRef = useRef<any>(null);
+  const hasSettledGestureRef = useRef(false);
   const scrollTimeoutRef = useRef<any>(null);
   const touchStartXRef = useRef<number>(0);
   const touchStartYRef = useRef<number>(0);
@@ -105,23 +107,38 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
   const localCurrentIndex = currentIndex - windowStart;
 
   const settleSlideChange = useCallback((newIndex: number) => {
-    if (newIndex === currentIndexRef.current) return;
-    if (lastSwipedIndexRef.current === newIndex) return;
-    lastSwipedIndexRef.current = newIndex;
-    activeSlideIndexRef.current = newIndex;
+    const cur = currentIndexRef.current;
+    // Never jump more than 1 slide per touch gesture
+    const clampedIndex = Math.max(0, Math.min(totalSlides - 1, Math.max(cur - 1, Math.min(cur + 1, newIndex))));
+    if (clampedIndex === cur) return;
+    if (lastSwipedIndexRef.current === clampedIndex) return;
+
+    if (scrollTimeoutRef.current) {
+      clearTimeout(scrollTimeoutRef.current);
+      scrollTimeoutRef.current = null;
+    }
+
+    hasSettledGestureRef.current = true;
+    lastSwipedIndexRef.current = clampedIndex;
+    activeSlideIndexRef.current = clampedIndex;
 
     const hadScroll = swipeScrollYRef.current > 0;
     swipeScrollYRef.current = 0;
     setSwipeScrollY(0);
     isHorizontalSwipeRef.current = false;
     setIsHorizontalSwiping(false);
+    setIsScrolling(false);
 
-    onSlideChange(newIndex);
+    if (onScrollProgress) {
+      onScrollProgress(clampedIndex);
+    }
+
+    onSlideChange(clampedIndex);
 
     if (hadScroll && typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
-  }, [onSlideChange]);
+  }, [onSlideChange, onScrollProgress, totalSlides]);
 
   const cancelSwipeScroll = useCallback(() => {
     if (swipeScrollYRef.current > 0 || isHorizontalSwipeRef.current) {
@@ -143,12 +160,37 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
 
     const targetLeft = localCurrentIndex * width;
     if (Math.abs(el.scrollLeft - targetLeft) > 1) {
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
+        scrollTimeoutRef.current = null;
+      }
+      if (programmaticScrollTimerRef.current) {
+        clearTimeout(programmaticScrollTimerRef.current);
+      }
+
       isProgrammaticScrollRef.current = true;
+      // Temporarily disable scroll-snap while shifting the 3-slide window so the
+      // browser cancels any residual snap target from the previous window.
+      el.style.scrollSnapType = 'none';
       el.scrollLeft = targetLeft;
       el.scrollTo({ left: targetLeft, behavior: 'instant' as any });
-      requestAnimationFrame(() => {
+      // Force layout flush so scrollLeft sticks before re-enabling snap
+      void el.offsetWidth;
+      el.style.scrollSnapType = '';
+
+      programmaticScrollTimerRef.current = setTimeout(() => {
         isProgrammaticScrollRef.current = false;
-      });
+        hasSettledGestureRef.current = false;
+        programmaticScrollTimerRef.current = null;
+      }, 120);
+    } else if (hasSettledGestureRef.current) {
+      if (programmaticScrollTimerRef.current) {
+        clearTimeout(programmaticScrollTimerRef.current);
+      }
+      programmaticScrollTimerRef.current = setTimeout(() => {
+        hasSettledGestureRef.current = false;
+        programmaticScrollTimerRef.current = null;
+      }, 120);
     }
   }, [isMobile, currentIndex, localCurrentIndex, directTransition]);
 
@@ -214,6 +256,49 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
     return () => cancelAnimationFrame(raf);
   }, [isMobile, onScrollProgress]);
 
+  const finalizeScrollSettle = useCallback(() => {
+    setIsScrolling(false);
+    const el = containerRef.current;
+    if (!el) return;
+    if (isProgrammaticScrollRef.current || directTransitionRef.current) return;
+    if (isDraggingRef.current || hasSettledGestureRef.current) return;
+
+    const finalWidth = el.clientWidth;
+    if (finalWidth <= 0) return;
+
+    const finalGlobal = windowStartRef.current + el.scrollLeft / finalWidth;
+    const finalNearest = Math.max(0, Math.min(totalSlides - 1, Math.round(finalGlobal)));
+    setTargetIndex(finalNearest);
+    if (finalNearest !== currentIndexRef.current) {
+      settleSlideChange(finalNearest);
+    } else {
+      cancelSwipeScroll();
+    }
+  }, [totalSlides, settleSlideChange, cancelSwipeScroll]);
+
+  // Listen to native `scrollend` so we settle at the exact frame native momentum/snap
+  // finishes (never mid-flight before the compositor stops).
+  useEffect(() => {
+    if (!isMobile) return;
+    const el = containerRef.current;
+    if (!el) return;
+
+    const handleScrollEnd = () => {
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
+        scrollTimeoutRef.current = null;
+      }
+      finalizeScrollSettle();
+    };
+
+    el.addEventListener('scrollend', handleScrollEnd, { passive: true });
+    return () => {
+      el.removeEventListener('scrollend', handleScrollEnd);
+      if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
+      if (programmaticScrollTimerRef.current) clearTimeout(programmaticScrollTimerRef.current);
+    };
+  }, [isMobile, finalizeScrollSettle]);
+
   const handleScroll = useCallback(() => {
     if (!isMobile) return;
     const el = containerRef.current;
@@ -222,7 +307,7 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
     const width = el.clientWidth;
     if (width <= 0) return;
 
-    if (isProgrammaticScrollRef.current || directTransitionRef.current) return;
+    if (isProgrammaticScrollRef.current || directTransitionRef.current || hasSettledGestureRef.current) return;
 
     const wStart = windowStartRef.current;
     const localCur = currentIndexRef.current - wStart;
@@ -247,35 +332,14 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
 
     const nearest = Math.max(0, Math.min(totalSlides - 1, Math.round(globalProgress)));
     setTargetIndex(nearest);
-    const nearestLocalLeft = (nearest - wStart) * width;
-    if (!isDraggingRef.current && Math.abs(el.scrollLeft - nearestLocalLeft) <= 5) {
-      if (nearest !== currentIndexRef.current) {
-        settleSlideChange(nearest);
-      } else {
-        cancelSwipeScroll();
-      }
-    }
 
+    // Debounce fallback for browsers without native `scrollend`
     if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
     scrollTimeoutRef.current = setTimeout(() => {
-      setIsScrolling(false);
-      if (!containerRef.current) return;
-      if (isProgrammaticScrollRef.current || directTransitionRef.current) return;
-      if (isDraggingRef.current) return;
-
-      const finalWidth = containerRef.current.clientWidth;
-      if (finalWidth <= 0) return;
-
-      const finalGlobal = windowStartRef.current + containerRef.current.scrollLeft / finalWidth;
-      const finalNearest = Math.max(0, Math.min(totalSlides - 1, Math.round(finalGlobal)));
-      setTargetIndex(finalNearest);
-      if (finalNearest !== currentIndexRef.current) {
-        settleSlideChange(finalNearest);
-      } else {
-        cancelSwipeScroll();
-      }
-    }, 120);
-  }, [isMobile, totalSlides, onScrollProgress, settleSlideChange, cancelSwipeScroll]);
+      scrollTimeoutRef.current = null;
+      finalizeScrollSettle();
+    }, 110);
+  }, [isMobile, totalSlides, onScrollProgress, finalizeScrollSettle]);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (directTransitionRef.current) {
@@ -284,7 +348,17 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
       setIsAnimating(false);
       isProgrammaticScrollRef.current = false;
     }
+    if (programmaticScrollTimerRef.current) {
+      clearTimeout(programmaticScrollTimerRef.current);
+      programmaticScrollTimerRef.current = null;
+    }
+    if (scrollTimeoutRef.current) {
+      clearTimeout(scrollTimeoutRef.current);
+      scrollTimeoutRef.current = null;
+    }
 
+    isProgrammaticScrollRef.current = false;
+    hasSettledGestureRef.current = false;
     isDraggingRef.current = true;
     isHorizontalSwipeRef.current = false;
     setIsHorizontalSwiping(false);
@@ -326,19 +400,18 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
     if (containerRef.current) {
       containerRef.current.style.overflowX = 'auto';
       const width = containerRef.current.clientWidth;
-      if (width > 0) {
+      if (width > 0 && !hasSettledGestureRef.current) {
         const wStart = windowStartRef.current;
         const globalProgress = wStart + containerRef.current.scrollLeft / width;
         const nearest = Math.max(0, Math.min(totalSlides - 1, Math.round(globalProgress)));
         setTargetIndex(nearest);
-        const nearestLocalLeft = (nearest - wStart) * width;
-        if (Math.abs(containerRef.current.scrollLeft - nearestLocalLeft) <= 5) {
-          if (nearest !== currentIndexRef.current) {
-            settleSlideChange(nearest);
-          } else {
-            cancelSwipeScroll();
-          }
-        }
+        // If the user released with 0 momentum right on a snap point, `scrollend` may not fire;
+        // schedule a short fallback check (reset if momentum scroll events keep arriving).
+        if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
+        scrollTimeoutRef.current = setTimeout(() => {
+          scrollTimeoutRef.current = null;
+          finalizeScrollSettle();
+        }, 90);
       }
     }
   };
