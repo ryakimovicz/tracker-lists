@@ -81,7 +81,7 @@ const SOURCE_OPTIONS = [
   { id: 'storygraph', labelEs: 'The StoryGraph (CSV)', labelEn: 'The StoryGraph (CSV)' },
   { id: 'locg', labelEs: 'League of Comic Geeks (CSV)', labelEn: 'League of Comic Geeks (CSV)' },
   { id: 'clz', labelEs: 'CLZ Comics (CSV)', labelEn: 'CLZ Comics (CSV)' },
-  { id: 'backloggd', labelEs: 'Backloggd / Steam / Playnite / HLTB (CSV)', labelEn: 'Backloggd / Steam / Playnite / HLTB (CSV)' },
+  { id: 'backloggd', labelEs: 'Juegos: Playnite / HLTB / Steam (CSV)', labelEn: 'Games: Playnite / HLTB / Steam (CSV)' },
   { id: 'generic_csv', labelEs: 'CSV genérico (cualquier app)', labelEn: 'Generic CSV (any app)' },
 ];
 
@@ -96,7 +96,7 @@ const SOURCE_DISPLAY: Record<string, string> = {
   storygraph: 'The StoryGraph',
   locg: 'League of Comic Geeks',
   clz: 'CLZ Comics',
-  backloggd: 'Backloggd / Games CSV',
+  backloggd: 'Playnite / HLTB / Games CSV',
   generic_csv: 'CSV Genérico',
 };
 
@@ -837,19 +837,23 @@ const ImportLibrary: React.FC = () => {
               </div>
             </div>
 
-            {/* Supported platforms summary chips */}
+            {/* Supported platforms summary chips (deduplicated, with category icons) */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
               {[
-                { cat: 'series', apps: 'TV Time · Trakt · IMDb' },
-                { cat: 'movie', apps: 'Letterboxd · IMDb · Trakt' },
-                { cat: 'anime', apps: 'MyAnimeList · AniList · TV Time' },
-                { cat: 'book', apps: 'Goodreads · The StoryGraph' },
-                { cat: 'comic', apps: 'League of Comic Geeks · CLZ' },
-                { cat: 'manga', apps: 'MyAnimeList · AniList' },
-                { cat: 'game', apps: 'Backloggd · Steam/Playnite CSV' },
-              ].map((row) => (
+                { name: 'Letterboxd', cats: ['movie'] },
+                { name: 'Trakt', cats: ['movie', 'series'] },
+                { name: 'IMDb', cats: ['movie', 'series'] },
+                { name: 'TV Time', cats: ['series', 'anime'] },
+                { name: 'MyAnimeList', cats: ['anime', 'manga'] },
+                { name: 'AniList', cats: ['anime', 'manga'] },
+                { name: 'Goodreads', cats: ['book'] },
+                { name: 'The StoryGraph', cats: ['book'] },
+                { name: 'League of Comic Geeks', cats: ['comic'] },
+                { name: 'CLZ Comics', cats: ['comic'] },
+                { name: 'Playnite · HLTB · CSV', cats: ['game'] },
+              ].map((platform) => (
                 <span
-                  key={row.cat}
+                  key={platform.name}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -860,8 +864,14 @@ const ImportLibrary: React.FC = () => {
                     border: '1px solid var(--border-color)',
                   }}
                 >
-                  {getCategoryIcon(row.cat, { size: 13, color: getCategoryColor(row.cat) })}
-                  <span>{row.apps}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                    {platform.cats.map((cat) => (
+                      <React.Fragment key={cat}>
+                        {getCategoryIcon(cat, { size: 13, color: getCategoryColor(cat) })}
+                      </React.Fragment>
+                    ))}
+                  </span>
+                  <span>{platform.name}</span>
                 </span>
               ))}
             </div>
