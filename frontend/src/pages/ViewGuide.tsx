@@ -1628,6 +1628,7 @@ export const ViewGuide: React.FC = () => {
   }
 
   const startCreateExtension = () => {
+    if (!isSaved) return;
     setPreviewExtension(null);
     setExtComposer({ mode: 'create' });
     setExtDraftTitle('');
@@ -5031,8 +5032,8 @@ export const ViewGuide: React.FC = () => {
             : null
         }
       />
-      {/* Floating Create Extension FAB on Guide view (icon-only with + badge) */}
-      {communityTab === 'guide' && !extComposer && !previewExtension && isAuthenticated && guide &&
+      {/* Floating Create Extension FAB on Guide view (icon-only with + badge, only while following guide) */}
+      {communityTab === 'guide' && !extComposer && !previewExtension && isAuthenticated && guide && isSaved &&
         createPortal(
           <button
             type="button"

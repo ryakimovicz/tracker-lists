@@ -75,9 +75,10 @@ def _get_user_active_and_paused_additions(
         .all()
     )
 
-    all_adopted_ids = {r[0] for r in rows}
     if not is_following:
-        return False, all_adopted_ids, set(), set()
+        return False, set(), set(), set()
+
+    all_adopted_ids = {r[0] for r in rows}
 
     eligible_ids = [
         r[0] for r in rows
@@ -317,6 +318,16 @@ def create_list_addition(
             detail="Cannot create extensions for a private guide you do not own",
         )
 
+    is_following_guide = db.query(SavedList.id).filter(
+        SavedList.user_id == current_user.id,
+        SavedList.list_id == list_id,
+    ).first() is not None
+    if not is_following_guide:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You must follow this guide before creating an extension.",
+        )
+
     vis = addition_in.visibility
     if addition_in.is_shared is not None and addition_in.visibility == "public" and not addition_in.is_shared:
         vis = "private"
@@ -358,7 +369,7 @@ def create_list_addition(
 
     addition.flow_patches = _remap_patch_item_ids(addition_in.flow_patches, client_to_db)
 
-    # Auto-adopt for the creator so it's immediately active if/when they follow the guide
+    # Auto-adopt for the creator (already verified to be following the guide)
     db.add(UserAdoptedAddition(user_id=current_user.id, addition_id=addition.id))
     db.commit()
     db.refresh(addition)

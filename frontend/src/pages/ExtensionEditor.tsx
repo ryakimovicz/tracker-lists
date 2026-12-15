@@ -450,6 +450,27 @@ export const ExtensionEditor: React.FC = () => {
     );
   }
 
+  if (!isEditMode && guide && !guide.is_saved_by_me) {
+    return (
+      <div style={{ maxWidth: 640, margin: '3rem auto', padding: '2rem', background: 'var(--bg-secondary)', borderRadius: 16, border: '1px solid var(--border-color)', textAlign: 'center' }}>
+        <Puzzle size={36} style={{ color: 'var(--accent-primary)', marginBottom: '0.75rem' }} />
+        <h2 style={{ marginBottom: '0.5rem' }}>
+          {language === 'es' ? 'Seguí esta guía para crear una extensión' : 'Follow this guide to create an extension'}
+        </h2>
+        <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>
+          {language === 'es'
+            ? 'Necesitás seguir la guía antes de poder crear una extensión para ella.'
+            : 'You need to follow this guide before creating an extension for it.'}
+        </p>
+        <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <button className="btn-primary" onClick={() => navigate(`/guide/${guideIdParam}`)}>
+            {language === 'es' ? 'Volver a la guía' : 'Back to guide'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const renderPatchCard = (patch: ExtensionFlowPatch) => {
     const el = patch.element;
     const isSection = el.type === 'section';
