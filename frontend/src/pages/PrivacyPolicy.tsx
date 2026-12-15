@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useTranslation } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { Shield, Lock, Eye, Database, Mail, X, Ban } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { CopyEmailButton } from '../components/CopyEmailButton';
 
 interface PrivacyPolicyProps {
@@ -13,8 +13,21 @@ interface PrivacyPolicyProps {
 export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onClose, isModal }) => {
   const { language } = useTranslation();
   const { user } = useAuth();
+  const location = useLocation();
   const isSuspended = Boolean(user?.is_suspended);
   const isEs = language === 'es';
+
+  useEffect(() => {
+    if (isModal || !location.hash) return;
+    const targetId = location.hash.slice(1);
+    const frameId = requestAnimationFrame(() => {
+      const target = document.getElementById(targetId);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [location.hash, location.key, isModal]);
 
   return (
     <div style={{ maxWidth: '800px', margin: isModal ? '0 auto' : '2rem auto', padding: isModal ? '0.5rem' : '1rem 1.5rem', lineHeight: 1.7 }}>
@@ -131,7 +144,7 @@ export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onClose, isModal }
           </p>
         </section>
 
-        <section id="cookies" style={{ marginBottom: '2rem' }}>
+        <section id="cookies" style={{ marginBottom: '2rem', scrollMarginTop: '5.5rem' }}>
           <h2 style={{ fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-primary)' }}>
             <Database size={20} /> {isEs ? '4. Cookies y Almacenamiento Local' : '4. Cookies & Local Storage'}
           </h2>

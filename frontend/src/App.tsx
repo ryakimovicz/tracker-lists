@@ -107,11 +107,11 @@ function AppContent() {
   }, [isAuthenticated, isSuspended]);
 
   useEffect(() => {
-    // Whenever navigating to a non-tab page (unless opening a modal over backgroundLocation), scroll to top
-    if (!state?.backgroundLocation && !isMainTabActive) {
+    // Whenever navigating to a non-tab page (unless opening a modal over backgroundLocation or targeting a hash anchor), scroll to top
+    if (!state?.backgroundLocation && !isMainTabActive && !location.hash) {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     }
-  }, [location.pathname, isMainTabActive]);
+  }, [location.pathname, location.hash, isMainTabActive]);
 
   useEffect(() => {
     const updateCentering = () => {
