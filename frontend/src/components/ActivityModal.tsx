@@ -119,7 +119,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
         inset: 0,
         backgroundColor: 'rgba(0, 0, 0, 0.75)',
         backdropFilter: 'blur(8px)',
-        zIndex: 10000,
+        zIndex: 950,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

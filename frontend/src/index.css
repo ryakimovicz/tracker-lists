@@ -275,12 +275,22 @@ body {
 
 @media (min-width: 769px) {
   body:has(.sidebar) .item-details-modal-overlay,
-  body:has(.sidebar) .music-details-modal-overlay {
+  body:has(.sidebar) .music-details-modal-overlay,
+  body:has(.sidebar) .activity-modal-overlay,
+  body:has(.sidebar) .klipy-modal-overlay {
     left: 250px !important;
     right: 0 !important;
     width: auto !important;
     padding-right: var(--main-content-margin-right, 0px) !important;
     box-sizing: border-box !important;
+  }
+
+  body:has(.sidebar) .activity-modal-overlay {
+    padding-right: calc(1.25rem + var(--main-content-margin-right, 0px)) !important;
+  }
+
+  body:has(.sidebar) .klipy-modal-overlay {
+    padding-right: calc(1rem + var(--main-content-margin-right, 0px)) !important;
   }
 }
 
@@ -4731,10 +4741,17 @@ button.glass-card:hover,
   }
 
   .item-details-modal-overlay,
-  .music-details-modal-overlay {
+  .music-details-modal-overlay,
+  .activity-modal-overlay {
     height: auto !important;
     max-height: none !important;
     z-index: 950 !important;
+  }
+
+  .klipy-modal-overlay {
+    height: auto !important;
+    max-height: none !important;
+    z-index: 970 !important;
   }
 
   .item-details-modal-card,
