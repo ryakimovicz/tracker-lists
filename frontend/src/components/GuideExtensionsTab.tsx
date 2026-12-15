@@ -7,7 +7,6 @@ import {
   Star,
   Users,
   Eye,
-  Check,
   X,
   MessageSquare,
   Flag,
@@ -1387,7 +1386,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                       onClick={() => handleAdopt(ext)}
                       style={{ fontSize: '0.82rem', padding: '0.48rem 0.9rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.38rem' }}
                     >
-                      {busyId === ext.id ? <Loader2 size={14} className="spin" /> : <Check size={14} />}
+                      {busyId === ext.id ? <Loader2 size={14} className="spin" /> : <Plus size={14} />}
                       {language === 'es' ? 'Agregar a mi guía' : 'Add to guide'}
                     </button>
                   )}
