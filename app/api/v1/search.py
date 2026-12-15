@@ -588,11 +588,18 @@ def get_batch_series_episodes(req: BatchSeriesEpisodesRequest):
         if sid and sid not in seen:
             seen.add(sid)
             unique_ids.append(sid)
-        if len(unique_ids) >= 30:
+        if len(unique_ids) >= 100:
             break
 
     if not unique_ids:
         return {}
+
+    tvm_ids = [
+        sid for sid in unique_ids
+        if not sid.startswith(("anime_", "metron_series_", "cv_vol_", "metron_"))
+    ]
+    if tvm_ids:
+        TVMazeService.preload_episodes_cache(tvm_ids)
 
     def _fetch_one(sid: str) -> Tuple[str, List[dict]]:
         try:

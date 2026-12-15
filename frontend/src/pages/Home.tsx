@@ -1438,6 +1438,8 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
         // otherwise active shows get permanently hidden in localStorage across Home and Profile.
         const allEpsCount = Array.isArray(allEps) ? allEps.length : 0;
         if (allEpsCount > 0 && Array.isArray(currentTracked) && currentTracked.length > 0) {
+          retryAttemptRef.current = 0;
+          setLoadFailed(false);
           setIsCaughtUp(true);
           syncItemCaughtUpFlag(item.id, true);
           setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
@@ -1505,17 +1507,22 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
       if (Array.isArray(freshEps) && freshEps.length > 0 && Array.isArray(freshList)) {
         const recomputed = computeNextCandidate(freshList, freshEps);
         if (recomputed.nextEp) {
+          retryAttemptRef.current = 0;
+          setLoadFailed(false);
           setNextEp(recomputed.nextEp);
           setIsCaughtUp(false);
           syncItemCaughtUpFlag(item.id, false);
           setCachedSeries(`next_candidate_${item.id}`, { nextEp: recomputed.nextEp, isCaughtUp: false });
+          setIsInitialLoad(false);
         } else if (recomputed.isCaughtUp) {
+          retryAttemptRef.current = 0;
+          setLoadFailed(false);
           setIsCaughtUp(true);
           setNextEp(null);
           syncItemCaughtUpFlag(item.id, true);
           setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
+          setIsInitialLoad(false);
         }
-        setIsInitialLoad(false);
       } else if (!Array.isArray(freshEps) || freshEps.length === 0) {
         // Episodes not cached yet (card was waiting for the batch lists): load them now
         fetchNextEpisode(false);
@@ -2012,12 +2019,7 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
         </div>
         
         <div className="card-body-content" style={{ padding: "0.75rem", display: "flex", flexDirection: "column", gap: "0.25rem", flex: 1, minHeight: isPoster ? "2.5rem" : undefined, paddingRight: isPoster ? "75px" : undefined }}>
-          {isInitialLoad ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", marginTop: "auto", marginBottom: "auto" }}>
-              <div style={{ width: "65px", height: "14px", borderRadius: "4px", background: "var(--bg-tertiary)", animation: "pulse 1.5s infinite" }} />
-              <div style={{ width: "110px", height: "11px", borderRadius: "4px", background: "var(--bg-tertiary)", opacity: 0.6, animation: "pulse 1.5s infinite" }} />
-            </div>
-          ) : seasonText ? (
+          {seasonText ? (
             <>
               <div style={{ fontSize: "0.88rem", color: "var(--text-primary)", fontWeight: 700 }}>{seasonText}</div>
               {isComic ? (
@@ -2030,14 +2032,19 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
                 <div style={{ fontSize: isPoster ? "0.78rem" : "0.8rem", color: "var(--text-secondary)", fontWeight: 500, lineHeight: 1.2, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", paddingRight: isPoster ? undefined : "36px" }}>{epName}</div>
               ) : null}
             </>
-          ) : (
+          ) : isCaughtUp && isJustChecked ? (
             <div style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-secondary)", marginTop: "auto", marginBottom: "auto" }}>
               {language === 'es' ? 'Al día' : 'Up to date'}
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", marginTop: "auto", marginBottom: "auto" }}>
+              <div style={{ width: "65px", height: "14px", borderRadius: "4px", background: "var(--bg-tertiary)", animation: "pulse 1.5s infinite" }} />
+              <div style={{ width: "110px", height: "11px", borderRadius: "4px", background: "var(--bg-tertiary)", opacity: 0.6, animation: "pulse 1.5s infinite" }} />
             </div>
           )}
         </div>
         
-        {nextEp && !isInitialLoad && (
+        {nextEp && (
           isPoster ? (
             <div className="card-actions-wrap" style={{ position: "absolute", bottom: "0.5rem", right: "0.5rem", display: "flex", gap: "0.35rem", zIndex: 2 }}>
               <button 

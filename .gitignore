@@ -161,5 +161,6 @@ Thumbs.db
 
 # Scratch and test files
 scratch/
+Imports/
 implementation_plan.md
 walkthrough.md

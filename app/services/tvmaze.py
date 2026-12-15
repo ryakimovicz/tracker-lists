@@ -7,9 +7,11 @@ import logging
 import threading
 from collections import deque
 from typing import List, Dict, Optional, Any, Tuple
+from sqlalchemy import text
 from app.services.base import SearchResultItem
 from app.core.sfw_filter import is_safe_media_item
 from app.core.config import settings
+from app.core.database import engine
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +29,101 @@ LATAM_COUNTRY_CODES = {
 _TVMAZE_SERIES_CACHE: Dict[str, tuple[float, dict]] = {}
 _TVMAZE_EPISODES_CACHE: Dict[str, tuple[float, List[dict]]] = {}
 _TVMAZE_CACHE_TTL = 3600 * 12  # 12 hours
+
+# Persistent DB cache (Postgres in prod, SQLite locally) shared across deploys & workers
+_DB_CACHE_INITIALIZED = False
+_db_cache_init_lock = threading.Lock()
+
+
+def _ensure_db_cache() -> bool:
+    global _DB_CACHE_INITIALIZED
+    if _DB_CACHE_INITIALIZED:
+        return True
+    with _db_cache_init_lock:
+        if _DB_CACHE_INITIALIZED:
+            return True
+        try:
+            with engine.begin() as conn:
+                conn.execute(text("""
+                    CREATE TABLE IF NOT EXISTS tvmaze_cache (
+                        key TEXT PRIMARY KEY,
+                        data TEXT NOT NULL,
+                        updated_at DOUBLE PRECISION NOT NULL
+                    )
+                """))
+                conn.execute(text("CREATE INDEX IF NOT EXISTS idx_tvmaze_cache_updated ON tvmaze_cache(updated_at)"))
+            _DB_CACHE_INITIALIZED = True
+            return True
+        except Exception as e:
+            logger.warning(f"Could not initialize tvmaze_cache table: {e}")
+            return False
+
+
+_ensure_db_cache()
+
+
+def _get_persistent_cache(key: str, ttl: float, allow_stale: bool = False) -> Optional[Any]:
+    if not _ensure_db_cache():
+        return None
+    now = time.time()
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT data, updated_at FROM tvmaze_cache WHERE key = :key"),
+                {"key": key}
+            ).fetchone()
+            if row:
+                data_json, updated_at = row[0], float(row[1])
+                if allow_stale or (now - updated_at < ttl):
+                    return json.loads(data_json)
+    except Exception as e:
+        logger.debug(f"TVMaze cache get error for key '{key}': {e}")
+    return None
+
+
+def _get_persistent_cache_many(keys: List[str], ttl: float) -> Dict[str, Any]:
+    """Batch-load multiple fresh tvmaze_cache keys in one SQL query."""
+    if not keys or not _ensure_db_cache():
+        return {}
+    now = time.time()
+    out: Dict[str, Any] = {}
+    try:
+        placeholders = ", ".join(f":k{i}" for i in range(len(keys)))
+        params = {f"k{i}": k for i, k in enumerate(keys)}
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text(f"SELECT key, data, updated_at FROM tvmaze_cache WHERE key IN ({placeholders})"),
+                params,
+            ).fetchall()
+            for k, data_json, updated_at in rows:
+                if now - float(updated_at) < ttl:
+                    try:
+                        out[str(k)] = json.loads(data_json)
+                    except Exception:
+                        pass
+    except Exception as e:
+        logger.debug(f"TVMaze batch cache get error: {e}")
+    return out
+
+
+def _set_persistent_cache(key: str, data: Any) -> None:
+    if not _ensure_db_cache():
+        return
+    now = time.time()
+    try:
+        data_json = json.dumps(data)
+        with engine.begin() as conn:
+            conn.execute(
+                text("""
+                    INSERT INTO tvmaze_cache (key, data, updated_at)
+                    VALUES (:key, :data, :updated_at)
+                    ON CONFLICT (key) DO UPDATE
+                    SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at
+                """),
+                {"key": key, "data": data_json, "updated_at": now}
+            )
+    except Exception as e:
+        logger.debug(f"TVMaze cache set error for key '{key}': {e}")
 
 def extract_network_or_platform(show_obj: Dict[str, Any]) -> Optional[str]:
     """
@@ -250,13 +347,40 @@ class TVMazeService:
         return results
 
     @classmethod
+    def preload_episodes_cache(cls, series_ids: List[str]) -> None:
+        """Warm _TVMAZE_EPISODES_CACHE in 1 SQL query for all requested TVMaze IDs."""
+        now = time.time()
+        missing_real_ids: List[str] = []
+        for sid in series_ids:
+            real_id = str(sid).replace('tvm_', '').replace('tvm-', '').strip()
+            if not real_id:
+                continue
+            cached = _TVMAZE_EPISODES_CACHE.get(real_id)
+            if cached and (now - cached[0] < _TVMAZE_CACHE_TTL):
+                continue
+            missing_real_ids.append(real_id)
+        if not missing_real_ids:
+            return
+        keys = [f"episodes_{rid}" for rid in missing_real_ids]
+        found = _get_persistent_cache_many(keys, _TVMAZE_CACHE_TTL)
+        for rid in missing_real_ids:
+            eps = found.get(f"episodes_{rid}")
+            if isinstance(eps, list) and len(eps) > 0:
+                _TVMAZE_EPISODES_CACHE[rid] = (now, eps)
+
+    @classmethod
     def get_all_episodes(cls, series_id: str) -> List[dict]:
-        real_id = str(series_id).replace('tvm_', '').replace('tvm-', '')
+        real_id = str(series_id).replace('tvm_', '').replace('tvm-', '').strip()
         now = time.time()
         if real_id in _TVMAZE_EPISODES_CACHE:
             ts, cached_eps = _TVMAZE_EPISODES_CACHE[real_id]
             if now - ts < _TVMAZE_CACHE_TTL:
                 return cached_eps
+
+        db_cached = _get_persistent_cache(f"episodes_{real_id}", _TVMAZE_CACHE_TTL)
+        if isinstance(db_cached, list) and len(db_cached) > 0:
+            _TVMAZE_EPISODES_CACHE[real_id] = (now, db_cached)
+            return db_cached
 
         url = f"https://api.tvmaze.com/shows/{real_id}/episodes?specials=1"
         data = cls._tvmaze_request(url, timeout=6)
@@ -292,6 +416,15 @@ class TVMazeService:
                     "is_extra": is_extra
                 })
             _TVMAZE_EPISODES_CACHE[real_id] = (now, episodes)
+            if episodes:
+                _set_persistent_cache(f"episodes_{real_id}", episodes)
+            return episodes
+
+        # Fallback to stale DB cache if TVMaze failed/rate-limited
+        stale = _get_persistent_cache(f"episodes_{real_id}", _TVMAZE_CACHE_TTL, allow_stale=True)
+        if isinstance(stale, list) and len(stale) > 0:
+            _TVMAZE_EPISODES_CACHE[real_id] = (now - _TVMAZE_CACHE_TTL + 120, stale)
+            return stale
         return episodes
 
     @classmethod
