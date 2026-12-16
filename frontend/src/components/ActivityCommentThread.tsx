@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Send, Reply, Trash2, ThumbsUp, Image as ImageIcon, Flag, ChevronDown, ChevronRight, Languages } from 'lucide-react';
+import { Send, Reply, Trash2, ThumbsUp, Image as ImageIcon, Flag, ChevronDown, ChevronRight, Languages, EyeOff } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
@@ -25,6 +25,7 @@ export interface ActivityCommentItem {
   media_url?: string | null;
   media_type?: string | null;
   audio_url?: string | null;
+  is_spoiler?: boolean;
   is_deleted?: boolean;
   votes_count: number;
   is_voted_by_me: boolean;
@@ -58,13 +59,16 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState<SelectedKlipyMedia | null>(null);
+  const [isSpoiler, setIsSpoiler] = useState(false);
   const [showKlipy, setShowKlipy] = useState(false);
 
   // Replying
   const [replyTarget, setReplyTarget] = useState<{ id: number; username: string } | null>(null);
   const [replyText, setReplyText] = useState('');
   const [replyMedia, setReplyMedia] = useState<SelectedKlipyMedia | null>(null);
+  const [replyIsSpoiler, setReplyIsSpoiler] = useState(false);
   const [showReplyKlipy, setShowReplyKlipy] = useState(false);
+  const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({});
 
   const toggleCollapseReplies = (commentId: number) => {
     setCollapsedReplies(prev => {
@@ -122,10 +126,12 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
         parent_id: null,
         media_url: selectedMedia?.url || null,
         media_type: selectedMedia?.type || null,
-        audio_url: (selectedMedia?.type === 'clip' ? selectedMedia.url : null)
+        audio_url: (selectedMedia?.type === 'clip' ? selectedMedia.url : null),
+        is_spoiler: isSpoiler
       });
       setText('');
       setSelectedMedia(null);
+      setIsSpoiler(false);
       await fetchComments();
     } catch (err) {
       console.error('Error posting comment:', err);
@@ -145,10 +151,12 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
         parent_id: parentId,
         media_url: replyMedia?.url || null,
         media_type: replyMedia?.type || null,
-        audio_url: (replyMedia?.type === 'clip' ? replyMedia.url : null)
+        audio_url: (replyMedia?.type === 'clip' ? replyMedia.url : null),
+        is_spoiler: replyIsSpoiler
       });
       setReplyText('');
       setReplyMedia(null);
+      setReplyIsSpoiler(false);
       setReplyTarget(null);
       // Auto-expand replies on the parent comment so the user immediately sees their new reply
       const findRootCommentId = (items: ActivityCommentItem[], targetId: number): number | null => {
@@ -415,30 +423,78 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
             <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.86rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
               {isEs ? 'Comentario eliminado.' : 'Comment deleted.'}
             </p>
-          ) : (
-            <>
-              {item.content && (
-                <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.88rem', lineHeight: 1.4, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
-                  {renderFormattedContentWithMentions(
-                    translatedComments[item.id]?.show ? translatedComments[item.id].text : item.content
-                  )}
-                </p>
-              )}
+          ) : (() => {
+            const isSpoilerHidden = Boolean(item.is_spoiler && user?.id !== item.user_id && !revealedSpoilers[item.id]);
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', marginBottom: '0.3rem' }}>
+                {item.is_spoiler && (
+                  <span style={{
+                    alignSelf: 'flex-start',
+                    fontSize: '0.68rem',
+                    padding: '1px 5px',
+                    borderRadius: '4px',
+                    background: 'rgba(239, 68, 68, 0.15)',
+                    color: '#ef4444',
+                    border: '1px solid rgba(239, 68, 68, 0.3)',
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '3px'
+                  }}>
+                    <EyeOff size={10} />
+                    Spoiler
+                  </span>
+                )}
+                <div style={{ position: 'relative' }}>
+                  <div style={{
+                    filter: isSpoilerHidden ? 'blur(7px)' : 'none',
+                    userSelect: isSpoilerHidden ? 'none' : 'auto',
+                    pointerEvents: isSpoilerHidden ? 'none' : 'auto',
+                    transition: 'filter 0.2s ease'
+                  }}>
+                    {item.content && (
+                      <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.88rem', lineHeight: 1.4, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                        {renderFormattedContentWithMentions(
+                          translatedComments[item.id]?.show ? translatedComments[item.id].text : item.content
+                        )}
+                      </p>
+                    )}
 
-              {/* Media / GIF / Clip */}
-              {item.media_url && (
-                <div style={{ margin: '0.45rem 0' }}>
-                  <MediaAttachmentView
-                    mediaUrl={item.media_url}
-                    mediaType={item.media_type}
-                    maxWidth="320px"
-                    maxHeight="220px"
-                    allowPausePlay={true}
-                  />
+                    {/* Media / GIF / Clip */}
+                    {item.media_url && (
+                      <div style={{ margin: '0.45rem 0' }}>
+                        <MediaAttachmentView
+                          mediaUrl={item.media_url}
+                          mediaType={item.media_type}
+                          maxWidth="320px"
+                          maxHeight="220px"
+                          allowPausePlay={true}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  {isSpoilerHidden && (
+                    <button
+                      type="button"
+                      onClick={() => setRevealedSpoilers(prev => ({ ...prev, [item.id]: true }))}
+                      className="btn-secondary"
+                      style={{
+                        position: 'absolute',
+                        top: '50%',
+                        left: '50%',
+                        transform: 'translate(-50%, -50%)',
+                        fontSize: '0.75rem',
+                        padding: '0.25rem 0.7rem',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      {isEs ? 'Mostrar comentario' : 'Show comment'}
+                    </button>
+                  )}
                 </div>
-              )}
-            </>
-          )}
+              </div>
+            );
+          })()}
 
           {/* Actions */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem' }}>
@@ -594,6 +650,27 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
                 />
                 <button
                   type="button"
+                  onClick={() => setReplyIsSpoiler(prev => !prev)}
+                  title={isEs ? (replyIsSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (replyIsSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
+                  aria-pressed={replyIsSpoiler}
+                  style={{
+                    background: replyIsSpoiler ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
+                    border: replyIsSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
+                    color: replyIsSpoiler ? '#ef4444' : 'var(--text-muted)',
+                    borderRadius: '999px',
+                    cursor: 'pointer',
+                    padding: '0.3rem 0.42rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <EyeOff size={15} />
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowReplyKlipy(true)}
                   title="KLIPY (GIFs / Memes / Audio)"
                   style={{
@@ -683,6 +760,27 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
                 fontSize: '0.88rem'
               }}
             />
+            <button
+              type="button"
+              onClick={() => setIsSpoiler(prev => !prev)}
+              title={isEs ? (isSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (isSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
+              aria-pressed={isSpoiler}
+              style={{
+                background: isSpoiler ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
+                border: isSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
+                color: isSpoiler ? '#ef4444' : 'var(--text-muted)',
+                borderRadius: '999px',
+                cursor: 'pointer',
+                padding: '0.38rem 0.5rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <EyeOff size={18} />
+            </button>
             <button
               type="button"
               onClick={() => setShowKlipy(true)}

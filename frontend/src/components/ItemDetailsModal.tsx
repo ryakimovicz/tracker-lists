@@ -1087,6 +1087,8 @@ const RootCommentEditor: React.FC<{
   commentText: string;
   onChangeText: (text: string) => void;
   commentMedia: SelectedKlipyMedia | null;
+  isSpoiler: boolean;
+  onToggleSpoiler: () => void;
   onOpenKlipy: () => void;
   onRemoveMedia: () => void;
   onSubmit: () => void;
@@ -1097,6 +1099,8 @@ const RootCommentEditor: React.FC<{
   commentText,
   onChangeText,
   commentMedia,
+  isSpoiler,
+  onToggleSpoiler,
   onOpenKlipy,
   onRemoveMedia,
   onSubmit,
@@ -1129,7 +1133,32 @@ const RootCommentEditor: React.FC<{
         />
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.5rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          onClick={onToggleSpoiler}
+          aria-pressed={isSpoiler}
+          title={language === 'es' ? (isSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (isSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
+          style={{
+            background: isSpoiler ? 'rgba(239, 68, 68, 0.14)' : 'transparent',
+            border: isSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid var(--border-color)',
+            color: isSpoiler ? '#ef4444' : 'var(--text-secondary)',
+            borderRadius: '6px',
+            padding: '0.35rem 0.6rem',
+            fontSize: '0.8rem',
+            fontWeight: isSpoiler ? 600 : 400,
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.35rem',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          <EyeOff size={14} />
+          <span>Spoiler</span>
+        </button>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
         {/* Attach GIF / Media Button */}
         <button
           type="button"
@@ -1172,6 +1201,7 @@ const RootCommentEditor: React.FC<{
             : (language === 'es' ? 'Comentar' : 'Comment')
           }
         </button>
+        </div>
       </div>
     </div>
   );
@@ -1183,7 +1213,7 @@ const ReviewReplyForm: React.FC<{
   onCancel: () => void;
   onOpenKlipy: () => void;
   onRemoveMedia: () => void;
-  onSubmit: (text: string) => void;
+  onSubmit: (text: string, isSpoiler: boolean) => void;
   isSubmitting: boolean;
   language: string;
 }> = React.memo(({
@@ -1197,6 +1227,7 @@ const ReviewReplyForm: React.FC<{
   language
 }) => {
   const [text, setText] = useState(`@${replyToUser} `);
+  const [isSpoiler, setIsSpoiler] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -1210,7 +1241,7 @@ const ReviewReplyForm: React.FC<{
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim() && !replyMedia) return;
-    onSubmit(text);
+    onSubmit(text, isSpoiler);
   };
 
   return (
@@ -1262,7 +1293,32 @@ const ReviewReplyForm: React.FC<{
         />
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.4rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          onClick={() => setIsSpoiler(prev => !prev)}
+          aria-pressed={isSpoiler}
+          title={language === 'es' ? (isSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (isSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
+          style={{
+            background: isSpoiler ? 'rgba(239, 68, 68, 0.14)' : 'transparent',
+            border: isSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid var(--border-color)',
+            color: isSpoiler ? '#ef4444' : 'var(--text-secondary)',
+            borderRadius: '6px',
+            padding: '0.28rem 0.5rem',
+            fontSize: '0.76rem',
+            fontWeight: isSpoiler ? 600 : 400,
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.3rem',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          <EyeOff size={13} />
+          <span>Spoiler</span>
+        </button>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
         <button
           type="button"
           onClick={onOpenKlipy}
@@ -1303,6 +1359,7 @@ const ReviewReplyForm: React.FC<{
             : (language === 'es' ? 'Responder' : 'Reply')
           }
         </button>
+        </div>
       </div>
     </form>
   );
@@ -1563,6 +1620,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const [editingReplyText, setEditingReplyText] = useState<string>('');
   const [editingReplyMedia, setEditingReplyMedia] = useState<SelectedKlipyMedia | null>(null);
   const [activeBottomTab, setActiveBottomTab] = useState<'reviews' | 'comments'>('reviews');
+  const [newCommentIsSpoiler, setNewCommentIsSpoiler] = useState<boolean>(false);
   const [showCommentsSpoilerModal, setShowCommentsSpoilerModal] = useState<boolean>(false);
   const [deleteCommentId, setDeleteCommentId] = useState<number | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -4818,27 +4876,10 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     const tabParam = params.get('tab');
     const warningParam = params.get('warning');
 
-    if (warningParam === 'spoilers') {
-      if (isItemConsumed) {
-        // If already consumed, bypass warning and show comments directly
-        setShowCommentsSpoilerModal(false);
-        setActiveBottomTab('comments');
-        updateModalUrlParams('comments', false);
-      } else {
-        setShowCommentsSpoilerModal(true);
-      }
-      initialUrlCheckDone.current = true;
-      return;
-    }
-
-    if (tabParam === 'comments') {
-      if (!isItemConsumed) {
-        // Not consumed: show spoiler warning and push state
-        setShowCommentsSpoilerModal(true);
-        updateModalUrlParams('reviews', true, true);
-      } else {
-        setActiveBottomTab('comments');
-      }
+    if (warningParam === 'spoilers' || tabParam === 'comments') {
+      setShowCommentsSpoilerModal(false);
+      setActiveBottomTab('comments');
+      updateModalUrlParams('comments', false);
       initialUrlCheckDone.current = true;
       return;
     }
@@ -5018,16 +5059,10 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       return;
     }
     if (tab === 'comments') {
-      if (activeBottomTab === 'comments' && !showCommentsSpoilerModal) return;
-      if (!isItemConsumed) {
-        setShowCommentsSpoilerModal(true);
-        // Push state so pressing Back returns to the item details modal without closing it
-        updateModalUrlParams('reviews', true, true);
-      } else {
-        setActiveBottomTab('comments');
-        setShowCommentsSpoilerModal(false);
-        updateModalUrlParams('comments', false);
-      }
+      if (activeBottomTab === 'comments') return;
+      setActiveBottomTab('comments');
+      setShowCommentsSpoilerModal(false);
+      updateModalUrlParams('comments', false);
     }
   };
 
@@ -5198,6 +5233,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         media_url: newCommentMedia?.url || null,
         media_type: newCommentMedia?.type || null,
         is_comment: true,
+        is_spoiler: newCommentIsSpoiler,
         item_title: resolvedItemTitle,
         image_url: resolvedImageUrl,
         metadata_json: reviewMeta ? JSON.stringify(reviewMeta) : null
@@ -5209,6 +5245,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       });
       setNewCommentText('');
       setNewCommentMedia(null);
+      setNewCommentIsSpoiler(false);
     } catch (err) {
       console.error("Failed to post comment", err);
     } finally {
@@ -5327,7 +5364,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
   };
 
-  const handlePostReply = async (customText: string, rootParentId: number) => {
+  const handlePostReply = async (customText: string, rootParentId: number, isSpoilerReply: boolean = false) => {
     const hasText = Boolean(customText.trim());
     const hasMedia = Boolean(replyMedia?.url);
     if (!selectedItem || (!hasText && !hasMedia) || isSubmittingReply) return;
@@ -5341,6 +5378,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         media_url: replyMedia?.url || null,
         media_type: replyMedia?.type || null,
         parent_id: rootParentId,
+        is_spoiler: isSpoilerReply,
         item_title: resolvedTitle,
         image_url: resolvedImage
       });
@@ -10734,6 +10772,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     commentText={newCommentText}
                     onChangeText={setNewCommentText}
                     commentMedia={newCommentMedia}
+                    isSpoiler={newCommentIsSpoiler}
+                    onToggleSpoiler={() => setNewCommentIsSpoiler(prev => !prev)}
                     onOpenKlipy={() => setKlipyPickerTarget('comment')}
                     onRemoveMedia={() => setNewCommentMedia(null)}
                     onSubmit={handlePostCommunityComment}
@@ -11032,54 +11072,58 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                 isSubmitting={isPostingComment}
                                 language={language}
                               />
-                              ) : (
-                                <>
-                                  {rootNode.content && (() => {
-                                    const isAuthor = user?.id === rootNode.user_id;
-                                    const isSpoilerHidden = rootNode.is_spoiler && !isAuthor && !isItemConsumed && !revealedReviewSpoilers[rootNode.id];
+                              ) : (() => {
+                                const isAuthor = user?.id === rootNode.user_id;
+                                const isSpoilerHidden = Boolean(rootNode.is_spoiler && !isAuthor && !isItemConsumed && !revealedReviewSpoilers[rootNode.id]);
+                                const isCommunityComment = rootNode.rating === null || rootNode.rating === undefined;
 
-                                    if (isSpoilerHidden) {
-                                      return (
-                                        <div
-                                          onClick={() => setRevealedReviewSpoilers(prev => ({ ...prev, [rootNode.id]: true }))}
-                                          style={{
-                                            padding: '0.65rem 0.85rem',
-                                            borderRadius: '6px',
-                                            background: 'rgba(239, 68, 68, 0.08)',
-                                            border: '1px dashed rgba(239, 68, 68, 0.35)',
-                                            cursor: 'pointer',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'space-between',
-                                            gap: '0.5rem',
-                                            transition: 'background 0.2s ease'
-                                          }}
-                                          onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(239, 68, 68, 0.14)')}
-                                          onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(239, 68, 68, 0.08)')}
-                                          title={language === 'es' ? 'Haz clic para revelar el spoiler' : 'Click to reveal spoiler'}
-                                        >
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#ef4444', fontSize: '0.85rem', fontWeight: 600 }}>
-                                            <EyeOff size={15} />
-                                            <span>
-                                              {language === 'es' ? 'Esta reseña contiene spoilers.' : 'This review contains spoilers.'}
-                                            </span>
-                                          </div>
-                                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textDecoration: 'underline' }}>
-                                            {language === 'es' ? 'Clic para ver' : 'Click to view'}
-                                          </span>
-                                        </div>
-                                      );
-                                    }
+                                if (isSpoilerHidden) {
+                                  return (
+                                    <div
+                                      onClick={() => setRevealedReviewSpoilers(prev => ({ ...prev, [rootNode.id]: true }))}
+                                      style={{
+                                        padding: '0.65rem 0.85rem',
+                                        borderRadius: '6px',
+                                        background: 'rgba(239, 68, 68, 0.08)',
+                                        border: '1px dashed rgba(239, 68, 68, 0.35)',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: '0.5rem',
+                                        transition: 'background 0.2s ease'
+                                      }}
+                                      onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(239, 68, 68, 0.14)')}
+                                      onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(239, 68, 68, 0.08)')}
+                                      title={language === 'es' ? 'Haz clic para revelar el spoiler' : 'Click to reveal spoiler'}
+                                    >
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#ef4444', fontSize: '0.85rem', fontWeight: 600 }}>
+                                        <EyeOff size={15} />
+                                        <span>
+                                          {isCommunityComment
+                                            ? (language === 'es' ? 'Este comentario contiene spoilers.' : 'This comment contains spoilers.')
+                                            : (language === 'es' ? 'Esta reseña contiene spoilers.' : 'This review contains spoilers.')
+                                          }
+                                        </span>
+                                      </div>
+                                      <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textDecoration: 'underline' }}>
+                                        {language === 'es' ? 'Clic para ver' : 'Click to view'}
+                                      </span>
+                                    </div>
+                                  );
+                                }
 
-                                    return (
+                                return (
+                                  <>
+                                    {rootNode.content && (
                                       <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.45' }}>
                                         {renderReviewContent(translatedItemReviews[rootNode.id]?.show ? translatedItemReviews[rootNode.id].text : rootNode.content)}
                                       </p>
-                                    );
-                                  })()}
-                                  {renderMediaAttachment(rootNode.media_url, rootNode.media_type)}
-                                </>
-                              )}
+                                    )}
+                                    {renderMediaAttachment(rootNode.media_url, rootNode.media_type)}
+                                  </>
+                                );
+                              })()}
 
                             {/* Actions */}
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
@@ -11223,7 +11267,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                 }}
                                 onOpenKlipy={() => setKlipyPickerTarget('reply')}
                                 onRemoveMedia={() => setReplyMedia(null)}
-                                onSubmit={(text) => handlePostReply(text, rootNode.id)}
+                                onSubmit={(text, isSpoilerReply) => handlePostReply(text, rootNode.id, isSpoilerReply)}
                                 isSubmitting={isSubmittingReply}
                                 language={language}
                               />
@@ -11427,16 +11471,67 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                           isSubmitting={isSubmittingReply}
                                           language={language}
                                         />
-                                      ) : (
-                                        <>
-                                          {reply.content && (
-                                            <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.4' }}>
-                                              {renderReviewContent(translatedItemReviews[reply.id]?.show ? translatedItemReviews[reply.id].text : reply.content)}
-                                            </p>
-                                          )}
-                                          {renderMediaAttachment(reply.media_url, reply.media_type)}
-                                        </>
-                                      )}
+                                      ) : (() => {
+                                        const isReplyAuthor = user?.id === reply.user_id;
+                                        const isReplySpoilerHidden = Boolean(reply.is_spoiler && !isReplyAuthor && !isItemConsumed && !revealedReviewSpoilers[reply.id]);
+
+                                        if (isReplySpoilerHidden) {
+                                          return (
+                                            <div
+                                              onClick={() => setRevealedReviewSpoilers(prev => ({ ...prev, [reply.id]: true }))}
+                                              style={{
+                                                padding: '0.5rem 0.75rem',
+                                                borderRadius: '6px',
+                                                background: 'rgba(239, 68, 68, 0.08)',
+                                                border: '1px dashed rgba(239, 68, 68, 0.35)',
+                                                cursor: 'pointer',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                gap: '0.5rem'
+                                              }}
+                                            >
+                                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#ef4444', fontSize: '0.8rem', fontWeight: 600 }}>
+                                                <EyeOff size={13} />
+                                                <span>{language === 'es' ? 'Esta respuesta contiene spoilers.' : 'This reply contains spoilers.'}</span>
+                                              </div>
+                                              <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textDecoration: 'underline' }}>
+                                                {language === 'es' ? 'Clic para ver' : 'Click to view'}
+                                              </span>
+                                            </div>
+                                          );
+                                        }
+
+                                        return (
+                                          <>
+                                            {reply.is_spoiler && (
+                                              <span style={{
+                                                alignSelf: 'flex-start',
+                                                fontSize: '0.68rem',
+                                                padding: '1px 5px',
+                                                borderRadius: '4px',
+                                                background: 'rgba(239, 68, 68, 0.15)',
+                                                color: '#ef4444',
+                                                border: '1px solid rgba(239, 68, 68, 0.3)',
+                                                fontWeight: 600,
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '3px',
+                                                marginBottom: '0.2rem'
+                                              }}>
+                                                <EyeOff size={10} />
+                                                Spoiler
+                                              </span>
+                                            )}
+                                            {reply.content && (
+                                              <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.4' }}>
+                                                {renderReviewContent(translatedItemReviews[reply.id]?.show ? translatedItemReviews[reply.id].text : reply.content)}
+                                              </p>
+                                            )}
+                                            {renderMediaAttachment(reply.media_url, reply.media_type)}
+                                          </>
+                                        );
+                                      })()}
 
                                       {!reply.is_deleted && !isEditingThisReply && (
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.15rem' }}>
@@ -11530,7 +11625,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                             }}
                                             onOpenKlipy={() => setKlipyPickerTarget('reply')}
                                             onRemoveMedia={() => setReplyMedia(null)}
-                                            onSubmit={(text) => handlePostReply(text, rootNode.id)}
+                                            onSubmit={(text, isSpoilerReply) => handlePostReply(text, rootNode.id, isSpoilerReply)}
                                             isSubmitting={isSubmittingReply}
                                             language={language}
                                           />

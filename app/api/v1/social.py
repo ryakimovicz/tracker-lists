@@ -219,7 +219,8 @@ def add_comment(
         content=clean_content,
         media_url=comment_in.media_url,
         media_type=comment_in.media_type,
-        audio_url=comment_in.audio_url
+        audio_url=comment_in.audio_url,
+        is_spoiler=bool(comment_in.is_spoiler)
     )
     db.add(new_comment)
     db.commit()
@@ -236,6 +237,7 @@ def add_comment(
         media_url=new_comment.media_url,
         media_type=new_comment.media_type,
         audio_url=new_comment.audio_url,
+        is_spoiler=bool(new_comment.is_spoiler),
         created_at=new_comment.created_at,
         creator_username=current_user.username,
         photo_url=current_user.photo_url,
@@ -274,6 +276,7 @@ def get_list_comments(
                 media_url=None if is_del else getattr(c, 'media_url', None),
                 media_type=None if is_del else getattr(c, 'media_type', None),
                 audio_url=None if is_del else getattr(c, 'audio_url', None),
+                is_spoiler=False if is_del else bool(getattr(c, 'is_spoiler', False)),
                 is_deleted=is_del,
                 created_at=c.created_at,
                 creator_username="Usuario" if is_del else (c.user.username if c.user else "Unknown"),
@@ -310,6 +313,7 @@ def delete_comment(
         comment.media_url = None
         comment.media_type = None
         comment.audio_url = None
+        comment.is_spoiler = False
         db.commit()
     else:
         parent_id_val = comment.parent_id
@@ -1322,6 +1326,7 @@ def get_activity_comments(
             media_url=None if is_del else c.media_url,
             media_type=None if is_del else c.media_type,
             audio_url=None if is_del else c.audio_url,
+            is_spoiler=False if is_del else bool(getattr(c, 'is_spoiler', False)),
             is_deleted=is_del,
             votes_count=0 if is_del else votes_count,
             is_voted_by_me=False if is_del else is_voted,
@@ -1369,7 +1374,8 @@ def post_activity_comment(
         content=comment_in.content,
         media_url=comment_in.media_url,
         media_type=comment_in.media_type,
-        audio_url=comment_in.audio_url
+        audio_url=comment_in.audio_url,
+        is_spoiler=bool(comment_in.is_spoiler)
     )
     db.add(new_comment)
     db.flush()
@@ -1429,6 +1435,7 @@ def post_activity_comment(
         media_url=new_comment.media_url,
         media_type=new_comment.media_type,
         audio_url=new_comment.audio_url,
+        is_spoiler=bool(new_comment.is_spoiler),
         votes_count=0,
         is_voted_by_me=False,
         created_at=new_comment.created_at,
@@ -1486,6 +1493,7 @@ def delete_activity_comment(
         comment.media_url = None
         comment.media_type = None
         comment.audio_url = None
+        comment.is_spoiler = False
         db.commit()
     else:
         parent_id_val = comment.parent_id

@@ -16,6 +16,7 @@ class CommentCreate(BaseModel):
     media_url: Optional[str] = None
     media_type: Optional[str] = None
     audio_url: Optional[str] = None
+    is_spoiler: bool = False
 
 class CommentResponse(BaseModel):
     id: int
@@ -26,6 +27,7 @@ class CommentResponse(BaseModel):
     media_url: Optional[str] = None
     media_type: Optional[str] = None
     audio_url: Optional[str] = None
+    is_spoiler: bool = False
     is_deleted: bool = False
     created_at: datetime
     creator_username: str
@@ -72,6 +74,7 @@ class ActivityCommentCreate(BaseModel):
     media_url: Optional[str] = None
     media_type: Optional[str] = None  # 'gif', 'meme', 'sticker', 'clip', 'emoji'
     audio_url: Optional[str] = None
+    is_spoiler: bool = False
 
 class ActivityCommentResponse(BaseModel):
     id: int
@@ -84,6 +87,7 @@ class ActivityCommentResponse(BaseModel):
     media_url: Optional[str] = None
     media_type: Optional[str] = None
     audio_url: Optional[str] = None
+    is_spoiler: bool = False
     is_deleted: bool = False
     votes_count: int = 0
     is_voted_by_me: bool = False

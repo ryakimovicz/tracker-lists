@@ -266,6 +266,7 @@ def auto_migrate_schema():
             existing_comm_cols = {col["name"] for col in inspector.get_columns("comments")}
             comm_cols_to_add = [
                 ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+                ("is_spoiler", "BOOLEAN DEFAULT FALSE"),
                 ("media_url", "VARCHAR(500)"),
                 ("media_type", "VARCHAR(50)"),
                 ("audio_url", "VARCHAR(500)"),
@@ -281,13 +282,18 @@ def auto_migrate_schema():
 
         if "activity_comments" in inspector.get_table_names():
             existing_act_comm_cols = {col["name"] for col in inspector.get_columns("activity_comments")}
-            if "is_deleted" not in existing_act_comm_cols:
-                try:
-                    with engine.begin() as conn:
-                        conn.execute(text("ALTER TABLE activity_comments ADD COLUMN is_deleted BOOLEAN DEFAULT FALSE;"))
-                    logger.info("Auto-migration: Added column 'is_deleted' to activity_comments table.")
-                except Exception as e:
-                    logger.warning(f"Auto-migration: Failed to add column 'is_deleted' to activity_comments: {e}")
+            act_comm_cols_to_add = [
+                ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+                ("is_spoiler", "BOOLEAN DEFAULT FALSE"),
+            ]
+            for col_name, col_type in act_comm_cols_to_add:
+                if col_name not in existing_act_comm_cols:
+                    try:
+                        with engine.begin() as conn:
+                            conn.execute(text(f"ALTER TABLE activity_comments ADD COLUMN {col_name} {col_type};"))
+                        logger.info(f"Auto-migration: Added column '{col_name}' to activity_comments table.")
+                    except Exception as e:
+                        logger.warning(f"Auto-migration: Failed to add column '{col_name}' to activity_comments: {e}")
 
         if "list_additions" in inspector.get_table_names():
             existing_add_cols = {col["name"] for col in inspector.get_columns("list_additions")}

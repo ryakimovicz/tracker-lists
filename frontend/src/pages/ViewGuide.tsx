@@ -84,6 +84,7 @@ interface CommentItem {
   media_url?: string | null;
   media_type?: string | null;
   audio_url?: string | null;
+  is_spoiler?: boolean;
   is_deleted?: boolean;
   created_at: string;
   creator_username: string;
@@ -283,7 +284,7 @@ export const ViewGuide: React.FC = () => {
       ind.style.transition = 'transform 0.16s cubic-bezier(0.2, 0, 0, 1), width 0.16s cubic-bezier(0.2, 0, 0, 1), opacity 0.12s ease';
     }
   }, []);
-  const [hasAcceptedCommentsSpoiler, setHasAcceptedCommentsSpoiler] = useState(false);
+  const [revealedCommentSpoilers, setRevealedCommentSpoilers] = useState<Record<number, boolean>>({});
   const [revealedReviewSpoilers, setRevealedReviewSpoilers] = useState<Record<number, boolean>>({});
   const [translatedGuideMap, setTranslatedGuideMap] = useState<Record<string, string>>({});
   const [translatedExtensions, setTranslatedExtensions] = useState<
@@ -343,6 +344,7 @@ export const ViewGuide: React.FC = () => {
   }, [communityTab, loading, guide, language, extensions.length, guideReviews.length, comments.length, moveCommunityTabIndicator]);
   const [newCommentText, setNewCommentText] = useState('');
   const [commentMedia, setCommentMedia] = useState<SelectedKlipyMedia | null>(null);
+  const [commentIsSpoiler, setCommentIsSpoiler] = useState(false);
   const [showCommentKlipy, setShowCommentKlipy] = useState(false);
   const [replyTarget, setReplyTarget] = useState<{
     rootCommentId: number;
@@ -351,6 +353,7 @@ export const ViewGuide: React.FC = () => {
   } | null>(null);
   const [replyText, setReplyText] = useState('');
   const [replyMedia, setReplyMedia] = useState<SelectedKlipyMedia | null>(null);
+  const [replyIsSpoiler, setReplyIsSpoiler] = useState(false);
   const [showReplyKlipy, setShowReplyKlipy] = useState(false);
   const replyTextareaRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
@@ -837,11 +840,13 @@ export const ViewGuide: React.FC = () => {
         content: newCommentText.trim() || null,
         media_url: commentMedia?.url || null,
         media_type: commentMedia?.type || null,
-        audio_url: commentMedia?.type === 'clip' ? commentMedia.url : null
+        audio_url: commentMedia?.type === 'clip' ? commentMedia.url : null,
+        is_spoiler: commentIsSpoiler
       });
       setComments(prev => [res.data, ...prev]);
       setNewCommentText('');
       setCommentMedia(null);
+      setCommentIsSpoiler(false);
     } catch (err) {
       console.error("Failed to post comment", err);
     } finally {
@@ -893,6 +898,7 @@ export const ViewGuide: React.FC = () => {
       setReplyTarget(null);
       setReplyText('');
       setReplyMedia(null);
+      setReplyIsSpoiler(false);
     } else {
       setReplyTarget({
         rootCommentId,
@@ -901,6 +907,7 @@ export const ViewGuide: React.FC = () => {
       });
       setReplyText(`@${targetUsername} `);
       setReplyMedia(null);
+      setReplyIsSpoiler(false);
       // Auto un-collapse so thread is visible
       setCollapsedReplies(prev => ({ ...prev, [rootCommentId]: false }));
     }
@@ -916,11 +923,13 @@ export const ViewGuide: React.FC = () => {
         parent_id: rootParentId,
         media_url: replyMedia?.url || null,
         media_type: replyMedia?.type || null,
-        audio_url: replyMedia?.type === 'clip' ? replyMedia.url : null
+        audio_url: replyMedia?.type === 'clip' ? replyMedia.url : null,
+        is_spoiler: replyIsSpoiler
       });
       setComments(prev => [...prev, res.data]);
       setReplyText('');
       setReplyMedia(null);
+      setReplyIsSpoiler(false);
       setReplyTarget(null);
       // Auto un-collapse parent so the new reply is visible immediately
       setCollapsedReplies(prev => ({ ...prev, [rootParentId]: false }));
@@ -4349,25 +4358,6 @@ export const ViewGuide: React.FC = () => {
               })}
             </div>
           )
-        ) : !hasAcceptedCommentsSpoiler && (guide?.progress_percentage ?? 0) < 100 ? (
-          <div style={{ padding: '2rem 1.25rem', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.85rem', background: 'rgba(239, 68, 68, 0.06)', border: '1px solid rgba(239, 68, 68, 0.25)', borderRadius: '10px' }}>
-            <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '0.2rem 0.6rem', borderRadius: '999px', background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444' }}>
-              {language === 'es' ? 'AVISO DE SPOILERS' : 'SPOILER WARNING'}
-            </span>
-            <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-secondary)', maxWidth: '460px', lineHeight: 1.5 }}>
-              {language === 'es'
-                ? 'Esta sección puede contener spoilers sobre las obras incluidas en esta guía. ¿Estás seguro de que quieres ver los comentarios?'
-                : 'This section may contain spoilers about the works included in this guide. Are you sure you want to view the comments?'}
-            </p>
-            <button
-              type="button"
-              onClick={() => setHasAcceptedCommentsSpoiler(true)}
-              className="btn-secondary"
-              style={{ fontSize: '0.85rem', padding: '0.45rem 1rem', borderColor: 'rgba(239, 68, 68, 0.45)', color: 'var(--text-primary)' }}
-            >
-              {language === 'es' ? 'Ver comentarios de todas formas' : 'Show comments anyway'}
-            </button>
-          </div>
         ) : (
         <>
         {/* Comments List */}
@@ -4436,6 +4426,27 @@ export const ViewGuide: React.FC = () => {
                           outline: 'none'
                         }}
                       />
+                      <button
+                        type="button"
+                        onClick={() => setReplyIsSpoiler(prev => !prev)}
+                        title={language === 'es' ? (replyIsSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (replyIsSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
+                        aria-pressed={replyIsSpoiler}
+                        style={{
+                          background: replyIsSpoiler ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
+                          border: replyIsSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
+                          color: replyIsSpoiler ? '#ef4444' : 'var(--text-muted)',
+                          borderRadius: '999px',
+                          cursor: 'pointer',
+                          padding: '0.32rem 0.45rem',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        <EyeOff size={16} />
+                      </button>
                       <button
                         type="button"
                         onClick={() => setShowReplyKlipy(true)}
@@ -4637,26 +4648,74 @@ export const ViewGuide: React.FC = () => {
                         <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
                           {language === 'es' ? 'Comentario eliminado.' : 'Comment deleted.'}
                         </p>
-                      ) : (
-                        <>
-                          {node.content && node.content.trim().length > 0 && (
-                            <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.45' }}>
-                              {renderCommentContent(translatedComments[node.id]?.show ? translatedComments[node.id].text : node.content)}
-                            </p>
-                          )}
-                          {node.media_url && (
-                            <div style={{ marginTop: '0.35rem' }}>
-                              <MediaAttachmentView
-                                mediaUrl={node.media_url}
-                                mediaType={node.media_type}
-                                maxWidth="320px"
-                                maxHeight="220px"
-                                allowPausePlay={true}
-                              />
+                      ) : (() => {
+                        const isSpoilerHidden = Boolean(node.is_spoiler && currentUser?.id !== node.user_id && !revealedCommentSpoilers[node.id]);
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                            {node.is_spoiler && (
+                              <span style={{
+                                alignSelf: 'flex-start',
+                                fontSize: '0.7rem',
+                                padding: '2px 6px',
+                                borderRadius: '4px',
+                                background: 'rgba(239, 68, 68, 0.15)',
+                                color: '#ef4444',
+                                border: '1px solid rgba(239, 68, 68, 0.3)',
+                                fontWeight: 600,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '3px'
+                              }}>
+                                <EyeOff size={11} />
+                                Spoiler
+                              </span>
+                            )}
+                            <div style={{ position: 'relative' }}>
+                              <div style={{
+                                filter: isSpoilerHidden ? 'blur(7px)' : 'none',
+                                userSelect: isSpoilerHidden ? 'none' : 'auto',
+                                pointerEvents: isSpoilerHidden ? 'none' : 'auto',
+                                transition: 'filter 0.2s ease'
+                              }}>
+                                {node.content && node.content.trim().length > 0 && (
+                                  <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.45' }}>
+                                    {renderCommentContent(translatedComments[node.id]?.show ? translatedComments[node.id].text : node.content)}
+                                  </p>
+                                )}
+                                {node.media_url && (
+                                  <div style={{ marginTop: '0.35rem' }}>
+                                    <MediaAttachmentView
+                                      mediaUrl={node.media_url}
+                                      mediaType={node.media_type}
+                                      maxWidth="320px"
+                                      maxHeight="220px"
+                                      allowPausePlay={true}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                              {isSpoilerHidden && (
+                                <button
+                                  type="button"
+                                  onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [node.id]: true }))}
+                                  className="btn-secondary"
+                                  style={{
+                                    position: 'absolute',
+                                    top: '50%',
+                                    left: '50%',
+                                    transform: 'translate(-50%, -50%)',
+                                    fontSize: '0.78rem',
+                                    padding: '0.3rem 0.8rem',
+                                    whiteSpace: 'nowrap'
+                                  }}
+                                >
+                                  {language === 'es' ? 'Mostrar comentario' : 'Show comment'}
+                                </button>
+                              )}
                             </div>
-                          )}
-                        </>
-                      )}
+                          </div>
+                        );
+                      })()}
 
                       {/* Actions */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
@@ -4902,26 +4961,74 @@ export const ViewGuide: React.FC = () => {
                                   <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
                                     {language === 'es' ? 'Comentario eliminado.' : 'Comment deleted.'}
                                   </p>
-                                ) : (
-                                  <>
-                                    {reply.content && reply.content.trim().length > 0 && (
-                                      <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.4' }}>
-                                        {renderCommentContent(translatedComments[reply.id]?.show ? translatedComments[reply.id].text : reply.content)}
-                                      </p>
-                                    )}
-                                    {reply.media_url && (
-                                      <div style={{ marginTop: '0.35rem' }}>
-                                        <MediaAttachmentView
-                                          mediaUrl={reply.media_url}
-                                          mediaType={reply.media_type}
-                                          maxWidth="280px"
-                                          maxHeight="200px"
-                                          allowPausePlay={true}
-                                        />
+                                ) : (() => {
+                                  const isReplySpoilerHidden = Boolean(reply.is_spoiler && currentUser?.id !== reply.user_id && !revealedCommentSpoilers[reply.id]);
+                                  return (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                                      {reply.is_spoiler && (
+                                        <span style={{
+                                          alignSelf: 'flex-start',
+                                          fontSize: '0.68rem',
+                                          padding: '1px 5px',
+                                          borderRadius: '4px',
+                                          background: 'rgba(239, 68, 68, 0.15)',
+                                          color: '#ef4444',
+                                          border: '1px solid rgba(239, 68, 68, 0.3)',
+                                          fontWeight: 600,
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '3px'
+                                        }}>
+                                          <EyeOff size={10} />
+                                          Spoiler
+                                        </span>
+                                      )}
+                                      <div style={{ position: 'relative' }}>
+                                        <div style={{
+                                          filter: isReplySpoilerHidden ? 'blur(7px)' : 'none',
+                                          userSelect: isReplySpoilerHidden ? 'none' : 'auto',
+                                          pointerEvents: isReplySpoilerHidden ? 'none' : 'auto',
+                                          transition: 'filter 0.2s ease'
+                                        }}>
+                                          {reply.content && reply.content.trim().length > 0 && (
+                                            <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.4' }}>
+                                              {renderCommentContent(translatedComments[reply.id]?.show ? translatedComments[reply.id].text : reply.content)}
+                                            </p>
+                                          )}
+                                          {reply.media_url && (
+                                            <div style={{ marginTop: '0.35rem' }}>
+                                              <MediaAttachmentView
+                                                mediaUrl={reply.media_url}
+                                                mediaType={reply.media_type}
+                                                maxWidth="280px"
+                                                maxHeight="200px"
+                                                allowPausePlay={true}
+                                              />
+                                            </div>
+                                          )}
+                                        </div>
+                                        {isReplySpoilerHidden && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [reply.id]: true }))}
+                                            className="btn-secondary"
+                                            style={{
+                                              position: 'absolute',
+                                              top: '50%',
+                                              left: '50%',
+                                              transform: 'translate(-50%, -50%)',
+                                              fontSize: '0.74rem',
+                                              padding: '0.25rem 0.7rem',
+                                              whiteSpace: 'nowrap'
+                                            }}
+                                          >
+                                            {language === 'es' ? 'Mostrar comentario' : 'Show comment'}
+                                          </button>
+                                        )}
                                       </div>
-                                    )}
-                                  </>
-                                )}
+                                    </div>
+                                  );
+                                })()}
 
                                 {/* Reply Actions */}
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.2rem', flexWrap: 'wrap' }}>
@@ -5248,7 +5355,6 @@ export const ViewGuide: React.FC = () => {
 
       {/* Fixed Bottom Comment Composer Bar for Guide Comments Tab */}
       {communityTab === 'comments' &&
-        (hasAcceptedCommentsSpoiler || (guide?.progress_percentage ?? 0) >= 100) &&
         typeof document !== 'undefined' &&
         createPortal(
           <div className="guide-comments-composer-bar" style={guideAccentCssVars}>
@@ -5289,6 +5395,27 @@ export const ViewGuide: React.FC = () => {
                         outline: 'none'
                       }}
                     />
+                    <button
+                      type="button"
+                      onClick={() => setCommentIsSpoiler(prev => !prev)}
+                      title={language === 'es' ? (commentIsSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (commentIsSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
+                      aria-pressed={commentIsSpoiler}
+                      style={{
+                        background: commentIsSpoiler ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
+                        border: commentIsSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
+                        color: commentIsSpoiler ? '#ef4444' : 'var(--text-muted)',
+                        borderRadius: '999px',
+                        cursor: 'pointer',
+                        padding: '0.38rem 0.5rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      <EyeOff size={18} />
+                    </button>
                     <button
                       type="button"
                       onClick={() => setShowCommentKlipy(true)}

@@ -39,6 +39,7 @@ class Comment(Base):
     media_url = Column(String(500), nullable=True)
     media_type = Column(String(50), nullable=True)
     audio_url = Column(String(500), nullable=True)
+    is_spoiler = Column(Boolean, default=False, nullable=False)
     is_deleted = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
@@ -169,6 +170,7 @@ class ActivityComment(Base):
     media_url = Column(String(500), nullable=True)
     media_type = Column(String(50), nullable=True)  # 'gif', 'meme', 'sticker', 'clip', 'emoji'
     audio_url = Column(String(500), nullable=True)
+    is_spoiler = Column(Boolean, default=False, nullable=False)
     is_deleted = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
