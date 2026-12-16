@@ -639,7 +639,7 @@ export const BackgroundSelectorModal: React.FC<BackgroundSelectorModalProps> = (
                   key={`${b.title}-${idx}`}
                   onClick={() => {
                     if (!isAllowed) {
-                      window.location.search = '?modal=premium';
+                      window.dispatchEvent(new CustomEvent('open-pro-modal'));
                       return;
                     }
                     setSelectedUrl(b.image_url);

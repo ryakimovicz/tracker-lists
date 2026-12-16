@@ -2427,15 +2427,18 @@ export const Profile: React.FC = () => {
   const [followersList, setFollowersList] = useState<UserProfile[]>([]);
   const [followingList, setFollowingList] = useState<UserProfile[]>([]);
   const [followListLoading, setFollowListLoading] = useState(false);
+  const followModalPushedHistoryRef = useRef(false);
 
-  const handleOpenFollowModal = async (initialTab: 'followers' | 'following', updateUrl: boolean = true) => {
+  const handleOpenFollowModal = async (initialTab: 'followers' | 'following', pushHistory: boolean = true) => {
     setFollowModalTab(initialTab);
     setShowFollowModal(true);
-    if (updateUrl && typeof window !== 'undefined') {
-      const currentUrl = new URL(window.location.href);
-      currentUrl.searchParams.set('modal', initialTab);
-      const newRelative = currentUrl.pathname + (currentUrl.search || '') + (currentUrl.hash || '');
-      window.history.pushState(window.history.state, '', newRelative);
+    if (pushHistory && typeof window !== 'undefined' && !followModalPushedHistoryRef.current) {
+      window.history.pushState(
+        { ...(window.history.state || {}), followListModal: initialTab },
+        '',
+        window.location.href
+      );
+      followModalPushedHistoryRef.current = true;
     }
     setFollowListLoading(true);
     try {
@@ -2456,16 +2459,14 @@ export const Profile: React.FC = () => {
   const closeFollowModal = (useBack: boolean = true) => {
     setShowFollowModal(false);
     if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const m = params.get('modal');
-      if (m === 'followers' || m === 'following') {
+      if (followModalPushedHistoryRef.current && window.history.state?.followListModal) {
+        followModalPushedHistoryRef.current = false;
         if (useBack) {
           window.history.back();
         } else {
-          const currentUrl = new URL(window.location.href);
-          currentUrl.searchParams.delete('modal');
-          const newRelative = currentUrl.pathname + (currentUrl.search || '') + (currentUrl.hash || '');
-          window.history.replaceState(window.history.state, '', newRelative);
+          const nextState = { ...(window.history.state || {}) };
+          delete nextState.followListModal;
+          window.history.replaceState(nextState, '', window.location.href);
         }
       }
     }
@@ -2473,39 +2474,31 @@ export const Profile: React.FC = () => {
 
   const handleChangeFollowModalTab = (newTab: 'followers' | 'following') => {
     setFollowModalTab(newTab);
-    if (typeof window !== 'undefined') {
-      const currentUrl = new URL(window.location.href);
-      currentUrl.searchParams.set('modal', newTab);
-      const newRelative = currentUrl.pathname + (currentUrl.search || '') + (currentUrl.hash || '');
-      window.history.replaceState(window.history.state, '', newRelative);
+    if (typeof window !== 'undefined' && window.history.state?.followListModal) {
+      window.history.replaceState(
+        { ...(window.history.state || {}), followListModal: newTab },
+        '',
+        window.location.href
+      );
     }
   };
 
-  // Sync follow modal with URL on popstate
+  // Sync follow modal with browser Back button without polluting URL
   useEffect(() => {
     const handlePopState = () => {
-      const p = new URLSearchParams(window.location.search);
-      const m = p.get('modal');
-      if (m === 'followers' || m === 'following') {
-        setFollowModalTab(m);
+      const stateTab = window.history.state?.followListModal;
+      if (stateTab === 'followers' || stateTab === 'following') {
+        followModalPushedHistoryRef.current = true;
+        setFollowModalTab(stateTab);
         setShowFollowModal(true);
       } else {
+        followModalPushedHistoryRef.current = false;
         setShowFollowModal(false);
       }
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
-
-  // Check URL on mount or profile change for modal=followers / modal=following
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const p = new URLSearchParams(window.location.search);
-    const m = p.get('modal');
-    if (m === 'followers' || m === 'following') {
-      handleOpenFollowModal(m, false);
-    }
-  }, [profile?.id]);
 
   const handleToggleFollowUserInModal = async (targetUser: UserProfile) => {
     try {

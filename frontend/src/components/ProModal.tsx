@@ -113,42 +113,46 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
     };
   }, [showColorPicker]);
 
-  // Synchronize URL query parameter with modal visibility: ?modal=premium or ?premium=true
+  // Handle browser Back button cleanly via history state without polluting the URL with ?modal=premium
+  const pushedProHistoryRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const currentUrl = new URL(window.location.href);
-    const hasQuery = currentUrl.searchParams.get('modal') === 'premium' ||
-                     currentUrl.searchParams.get('modal') === 'pro' ||
-                     currentUrl.searchParams.get('premium') === 'true' ||
-                     currentUrl.searchParams.get('pro') === 'true' ||
-                     currentUrl.pathname === '/premium' ||
-                     currentUrl.pathname === '/pro';
+    const isDirectRoute = window.location.pathname === '/premium' || window.location.pathname === '/pro';
 
-    if (!hasQuery) {
-      // Append ?modal=premium to the URL via history.pushState so browser back closes the modal
-      currentUrl.searchParams.set('modal', 'premium');
-      const newRelative = currentUrl.pathname + (currentUrl.search || '') + (currentUrl.hash || '');
-      window.history.pushState(window.history.state, '', newRelative);
+    if (!isDirectRoute && !pushedProHistoryRef.current) {
+      window.history.pushState(
+        { ...(window.history.state || {}), proModal: true },
+        '',
+        window.location.href
+      );
+      pushedProHistoryRef.current = true;
     }
 
     const handlePopState = () => {
-      const p = new URLSearchParams(window.location.search);
-      const isStillOpen = p.get('modal') === 'premium' ||
-                          p.get('modal') === 'pro' ||
-                          p.get('premium') === 'true' ||
-                          p.get('pro') === 'true' ||
-                          window.location.pathname === '/premium' ||
-                          window.location.pathname === '/pro';
-      if (!isStillOpen) {
-        onClose();
+      const stillDirect = window.location.pathname === '/premium' || window.location.pathname === '/pro';
+      if (!stillDirect && !window.history.state?.proModal) {
+        pushedProHistoryRef.current = false;
+        onCloseRef.current();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        handleModalClose();
       }
     };
 
     window.addEventListener('popstate', handlePopState);
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onClose]);
+  }, []);
 
   useEffect(() => {
     const originalStyle = window.getComputedStyle(document.body).overflow;
@@ -159,22 +163,11 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
   }, []);
 
   const handleModalClose = () => {
-    if (typeof window !== 'undefined') {
-      const currentUrl = new URL(window.location.href);
-      const isParamModal = currentUrl.searchParams.get('modal') === 'premium' ||
-                           currentUrl.searchParams.get('modal') === 'pro' ||
-                           currentUrl.searchParams.get('premium') === 'true' ||
-                           currentUrl.searchParams.get('pro') === 'true';
-
-      if (isParamModal && (window.location.pathname !== '/premium' && window.location.pathname !== '/pro')) {
-        currentUrl.searchParams.delete('modal');
-        currentUrl.searchParams.delete('premium');
-        currentUrl.searchParams.delete('pro');
-        const newRelative = currentUrl.pathname + (currentUrl.search || '') + (currentUrl.hash || '');
-        window.history.replaceState(window.history.state, '', newRelative);
-      }
+    if (typeof window !== 'undefined' && pushedProHistoryRef.current && window.history.state?.proModal) {
+      pushedProHistoryRef.current = false;
+      window.history.back();
     }
-    onClose();
+    onCloseRef.current();
   };
 
 

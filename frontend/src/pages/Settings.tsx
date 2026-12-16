@@ -44,20 +44,56 @@ export const SettingsPage: React.FC = () => {
   const isEs = language === 'es';
   const isBackdropMouseDownRef = useRef(false);
 
-  // Modal parameter handling: 'delete' | 'cancel_subscription' | 'logout'
-  const modalParam = searchParams.get('modal');
+  // Modal state handled via history.state (keeps URL clean without ?modal=...)
+  type SettingsModalName = 'delete' | 'cancel_subscription' | 'logout';
+  const [activeModal, setActiveModal] = useState<SettingsModalName | null>(() => {
+    const legacy = searchParams.get('modal');
+    if (legacy === 'delete' || legacy === 'cancel_subscription' || legacy === 'logout') return legacy;
+    return null;
+  });
+  const modalPushedHistoryRef = useRef(false);
 
-  const openModal = (modalName: 'delete' | 'cancel_subscription' | 'logout') => {
-    const newParams = new URLSearchParams(searchParams);
-    newParams.set('modal', modalName);
-    setSearchParams(newParams);
+  const openModal = (modalName: SettingsModalName) => {
+    setActiveModal(modalName);
+    if (typeof window !== 'undefined' && !modalPushedHistoryRef.current) {
+      window.history.pushState(
+        { ...(window.history.state || {}), settingsModal: modalName },
+        '',
+        window.location.href
+      );
+      modalPushedHistoryRef.current = true;
+    }
   };
 
   const closeModal = () => {
-    const newParams = new URLSearchParams(searchParams);
-    newParams.delete('modal');
-    setSearchParams(newParams);
+    setActiveModal(null);
+    if (typeof window !== 'undefined' && modalPushedHistoryRef.current && window.history.state?.settingsModal) {
+      modalPushedHistoryRef.current = false;
+      window.history.back();
+    }
+    if (searchParams.has('modal')) {
+      const newParams = new URLSearchParams(searchParams);
+      newParams.delete('modal');
+      setSearchParams(newParams, { replace: true });
+    }
   };
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const stateModal = window.history.state?.settingsModal as SettingsModalName | undefined;
+      if (stateModal) {
+        modalPushedHistoryRef.current = true;
+        setActiveModal(stateModal);
+      } else {
+        modalPushedHistoryRef.current = false;
+        setActiveModal(null);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const modalParam = activeModal;
 
   // Modal states
   const showDeleteModal = modalParam === 'delete';

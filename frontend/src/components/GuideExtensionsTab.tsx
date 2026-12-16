@@ -1576,9 +1576,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
           if (onOpenProModal) {
             onOpenProModal();
           } else {
-            const nextParams = new URLSearchParams(window.location.search);
-            nextParams.set('modal', 'premium');
-            navigate(`${window.location.pathname}?${nextParams.toString()}`);
+            window.dispatchEvent(new CustomEvent('open-pro-modal'));
           }
         }}
       />

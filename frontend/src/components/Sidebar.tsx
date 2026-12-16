@@ -236,13 +236,7 @@ export const Sidebar: React.FC = () => {
               return (
               <button
                 onClick={() => {
-                  const currentParams = new URLSearchParams(location.search);
-                  currentParams.set('modal', 'premium');
-                  const targetSearch = currentParams.toString();
-                  navigate({
-                    pathname: location.pathname,
-                    search: targetSearch ? `?${targetSearch}` : ''
-                  });
+                  window.dispatchEvent(new CustomEvent('open-pro-modal'));
                 }}
                 className="btn-primary"
                 style={{

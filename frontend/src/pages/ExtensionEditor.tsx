@@ -849,9 +849,7 @@ export const ExtensionEditor: React.FC = () => {
                     disabled={opt.disabled}
                     onClick={() => {
                       if (opt.premiumLocked) {
-                        const nextParams = new URLSearchParams(window.location.search);
-                        nextParams.set('modal', 'premium');
-                        navigate(`${window.location.pathname}?${nextParams.toString()}`);
+                        window.dispatchEvent(new CustomEvent('open-pro-modal'));
                         return;
                       }
                       setVisibility(opt.val);

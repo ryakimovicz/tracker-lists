@@ -142,13 +142,7 @@ export const MobileHeader: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                const currentParams = new URLSearchParams(location.search);
-                currentParams.set('modal', 'premium');
-                const targetSearch = currentParams.toString();
-                navigate({
-                  pathname: location.pathname,
-                  search: targetSearch ? `?${targetSearch}` : ''
-                });
+                window.dispatchEvent(new CustomEvent('open-pro-modal'));
               }}
               className="mobile-header-icon-btn"
               title={upgradeLabel}

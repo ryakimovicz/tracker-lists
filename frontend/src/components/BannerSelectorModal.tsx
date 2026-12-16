@@ -628,10 +628,7 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
                   key={`${b.title}-${idx}`}
                   onClick={() => {
                     if (!isAllowed) {
-                      const url = new URL(window.location.href);
-                      url.searchParams.set('modal', 'premium');
-                      window.history.pushState(window.history.state, '', url.pathname + url.search + url.hash);
-                      window.dispatchEvent(new PopStateEvent('popstate'));
+                      window.dispatchEvent(new CustomEvent('open-pro-modal'));
                       return;
                     }
                     setSelectedUrl(b.image_url);

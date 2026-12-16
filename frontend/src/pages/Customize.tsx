@@ -65,28 +65,76 @@ export const CustomizePage: React.FC = () => {
   const isEs = language === 'es';
   const isLight = resolvedTheme === 'light';
 
-  // Modal parameter handling: 'avatar' | 'banner' | 'background' | 'background-position' | 'music-guide' | 'disconnect-lastfm'
-  const modalParam = searchParams.get('modal');
+  // Modal state handled via history.state (keeps URL clean without ?modal=...)
+  type CustomizeModalName = 'avatar' | 'banner' | 'background' | 'background-position' | 'music-guide' | 'disconnect-lastfm';
+  const [activeModal, setActiveModal] = useState<CustomizeModalName | null>(() => {
+    const legacy = searchParams.get('modal');
+    if (legacy === 'music_guide') return 'music-guide';
+    if (legacy === 'disconnect_lastfm') return 'disconnect-lastfm';
+    if (legacy === 'avatar' || legacy === 'banner' || legacy === 'background' || legacy === 'background-position' || legacy === 'music-guide' || legacy === 'disconnect-lastfm') {
+      return legacy;
+    }
+    return null;
+  });
+  const modalPushedHistoryRef = useRef(false);
 
-  const openModal = (modalName: 'avatar' | 'banner' | 'background' | 'background-position' | 'music-guide' | 'disconnect-lastfm') => {
-    const newParams = new URLSearchParams(searchParams);
-    newParams.set('modal', modalName);
-    setSearchParams(newParams);
+  const openModal = (modalName: CustomizeModalName) => {
+    setActiveModal(modalName);
+    if (typeof window !== 'undefined') {
+      if (!modalPushedHistoryRef.current) {
+        window.history.pushState(
+          { ...(window.history.state || {}), customizeModal: modalName },
+          '',
+          window.location.href
+        );
+        modalPushedHistoryRef.current = true;
+      } else {
+        window.history.replaceState(
+          { ...(window.history.state || {}), customizeModal: modalName },
+          '',
+          window.location.href
+        );
+      }
+    }
   };
 
   const closeModal = () => {
-    const newParams = new URLSearchParams(searchParams);
-    newParams.delete('modal');
-    newParams.delete('tab');
-    setSearchParams(newParams);
+    setActiveModal(null);
+    if (typeof window !== 'undefined' && modalPushedHistoryRef.current && window.history.state?.customizeModal) {
+      modalPushedHistoryRef.current = false;
+      window.history.back();
+    }
+    if (searchParams.has('modal') || searchParams.has('tab')) {
+      const newParams = new URLSearchParams(searchParams);
+      newParams.delete('modal');
+      newParams.delete('tab');
+      setSearchParams(newParams, { replace: true });
+    }
   };
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const stateModal = window.history.state?.customizeModal as CustomizeModalName | undefined;
+      if (stateModal) {
+        modalPushedHistoryRef.current = true;
+        setActiveModal(stateModal);
+      } else {
+        modalPushedHistoryRef.current = false;
+        setActiveModal(null);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const modalParam = activeModal;
 
   // Modal states
   const showAvatarModal = modalParam === 'avatar';
   const showBannerModal = modalParam === 'banner';
   const showBackgroundModal = modalParam === 'background';
-  const showMusicGuideModal = modalParam === 'music-guide' || modalParam === 'music_guide';
-  const showDisconnectLastFmModal = modalParam === 'disconnect-lastfm' || modalParam === 'disconnect_lastfm';
+  const showMusicGuideModal = modalParam === 'music-guide';
+  const showDisconnectLastFmModal = modalParam === 'disconnect-lastfm';
   const [showProModal, setShowProModal] = useState(false);
   const [musicDetailsModal, setMusicDetailsModal] = useState<{
     isOpen: boolean;
@@ -136,9 +184,7 @@ export const CustomizePage: React.FC = () => {
         setIsRepositioningBackground(false);
       } else {
         // User pressed browser Back with unsaved changes: keep view open and ask to save
-        const restoreParams = new URLSearchParams(searchParams);
-        restoreParams.set('modal', 'background-position');
-        setSearchParams(restoreParams);
+        openModal('background-position');
         setShowBgUnsavedPrompt(true);
       }
     }
