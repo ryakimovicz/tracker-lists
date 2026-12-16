@@ -36,12 +36,14 @@ interface ActivityCommentThreadProps {
   activityId: number;
   onCommentsCountChange?: (count: number) => void;
   composerContainer?: HTMLElement | null;
+  headerLeft?: React.ReactNode;
 }
 
 export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
   activityId,
   onCommentsCountChange,
-  composerContainer
+  composerContainer,
+  headerLeft
 }) => {
   const { user } = useAuth();
   const { language } = useTranslation();
@@ -726,7 +728,31 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
   );
 
   return (
-    <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.85rem' }}>
+    <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.8rem' }}>
+      {(headerLeft || (!loading && comments.length > 1)) && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.6rem',
+            marginBottom: '0.65rem'
+          }}
+        >
+          {headerLeft ? <div>{headerLeft}</div> : <div />}
+          {!loading && comments.length > 1 && (
+            <CommentSortBar
+              sortMode={commentSortMode}
+              onChange={setCommentSortMode}
+              language={language}
+              compact
+              inline
+            />
+          )}
+        </div>
+      )}
+
       {/* List */}
       {loading ? (
         <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
@@ -738,14 +764,6 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          {comments.length > 1 && (
-            <CommentSortBar
-              sortMode={commentSortMode}
-              onChange={setCommentSortMode}
-              language={language}
-              compact
-            />
-          )}
           {sortRootComments(comments, commentSortMode, (c) => getAllDescendantReplies(c).length).map(rootComment => {
             const descendantReplies = sortRepliesOldestFirst(getAllDescendantReplies(rootComment));
             const hasReplies = descendantReplies.length > 0;

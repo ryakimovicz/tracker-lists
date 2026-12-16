@@ -7,13 +7,15 @@ interface CommentSortBarProps {
   onChange: (mode: CommentSortMode) => void;
   language: string;
   compact?: boolean;
+  inline?: boolean;
 }
 
 export const CommentSortBar: React.FC<CommentSortBarProps> = ({
   sortMode,
   onChange,
   language,
-  compact = false
+  compact = false,
+  inline = false
 }) => {
   const isEs = language === 'es';
   const options: { id: CommentSortMode; label: string }[] = [
@@ -28,7 +30,7 @@ export const CommentSortBar: React.FC<CommentSortBarProps> = ({
         alignItems: 'center',
         justifyContent: 'flex-end',
         gap: '0.4rem',
-        marginBottom: compact ? '0.35rem' : '0.6rem'
+        marginBottom: inline ? 0 : (compact ? '0.35rem' : '0.6rem')
       }}
     >
       <span

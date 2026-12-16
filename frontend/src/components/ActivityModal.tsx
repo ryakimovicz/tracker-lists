@@ -158,80 +158,68 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
             padding: '1.25rem',
             display: 'flex',
             flexDirection: 'column',
-            gap: '1.25rem'
+            gap: '1rem'
           }}
         >
-          {/* Activity Event Card Preview */}
+          {/* Activity Event Content */}
           <div
             style={{
-              background: 'var(--bg-secondary, rgba(255, 255, 255, 0.03))',
-              border: '1px solid var(--border-color, rgba(255, 255, 255, 0.08))',
-              borderRadius: '12px',
-              padding: '1rem',
               display: 'flex',
               flexDirection: 'column',
               gap: '0.85rem'
             }}
           >
             {renderCardBody(closeButton)}
-
-            {/* Like & Comments Stats in preview */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '1rem',
-                paddingTop: '0.5rem',
-                borderTop: '1px solid rgba(255, 255, 255, 0.05)'
-              }}
-            >
-              <button
-                onClick={canLike ? onToggleLike : undefined}
-                disabled={!canLike}
-                title={isOwnPost ? (isEs ? 'No puedes dar like a tu propia publicación' : 'You cannot like your own post') : undefined}
-                style={{
-                  background: isLiked ? 'color-mix(in srgb, var(--accent-primary) 15%, transparent)' : 'transparent',
-                  border: isLiked ? '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)' : '1px solid transparent',
-                  color: isLiked ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                  borderRadius: '20px',
-                  padding: '0.3rem 0.7rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                  cursor: canLike ? 'pointer' : 'default',
-                  fontSize: '0.85rem',
-                  fontWeight: 600,
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <ThumbsUp size={16} fill={isLiked ? 'var(--accent-primary)' : 'none'} color={isLiked ? 'var(--accent-primary)' : 'currentColor'} />
-                <span>{likesCount}</span>
-              </button>
-
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                  color: 'var(--accent-primary)',
-                  fontSize: '0.85rem',
-                  fontWeight: 600
-                }}
-              >
-                <MessageSquare size={16} />
-                <span>
-                  {commentsCount} {isEs ? (commentsCount === 1 ? 'comentario' : 'comentarios') : (commentsCount === 1 ? 'comment' : 'comments')}
-                </span>
-              </div>
-            </div>
           </div>
 
-          {/* Comment Thread */}
+          {/* Comment Thread (with Like & Comments stats aligned with Sort bar below the divider) */}
           <div>
             <ActivityCommentThread
               activityId={activity.id}
               onCommentsCountChange={onCommentsCountChange}
               composerContainer={composerContainer}
+              headerLeft={
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
+                  <button
+                    onClick={canLike ? onToggleLike : undefined}
+                    disabled={!canLike}
+                    title={isOwnPost ? (isEs ? 'No puedes dar like a tu propia publicación' : 'You cannot like your own post') : undefined}
+                    style={{
+                      background: isLiked ? 'color-mix(in srgb, var(--accent-primary) 15%, transparent)' : 'transparent',
+                      border: isLiked ? '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)' : '1px solid transparent',
+                      color: isLiked ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                      borderRadius: '20px',
+                      padding: '0.25rem 0.6rem',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      cursor: canLike ? 'pointer' : 'default',
+                      fontSize: '0.84rem',
+                      fontWeight: 600,
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <ThumbsUp size={15} fill={isLiked ? 'var(--accent-primary)' : 'none'} color={isLiked ? 'var(--accent-primary)' : 'currentColor'} />
+                    <span>{likesCount}</span>
+                  </button>
+
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      color: 'var(--accent-primary)',
+                      fontSize: '0.84rem',
+                      fontWeight: 600
+                    }}
+                  >
+                    <MessageSquare size={15} />
+                    <span>
+                      {commentsCount} {isEs ? (commentsCount === 1 ? 'comentario' : 'comentarios') : (commentsCount === 1 ? 'comment' : 'comments')}
+                    </span>
+                  </div>
+                </div>
+              }
             />
           </div>
         </div>
