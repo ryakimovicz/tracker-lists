@@ -6,7 +6,7 @@ from typing import List, Dict, Any, Optional
 logger = logging.getLogger(__name__)
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request, BackgroundTasks
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -804,7 +804,7 @@ def get_list_details(
 
         # Query consumption history counts for this user and items in this list
         from app.models.consumption import ConsumptionHistory
-        from sqlalchemy import func
+        from sqlalchemy import func, or_
         all_ext_ids = [it.external_id for it in items if it.external_id]
         if all_ext_ids:
             c_counts = db.query(
@@ -3492,6 +3492,64 @@ def toggle_series_episode(
 
 from fastapi import BackgroundTasks
 
+
+def _get_progress_ext_variations(ext_id: str, media_type_str: str) -> List[str]:
+    """Return external_id aliases strictly scoped to the given media type.
+    Never mixes comic issue IDs (metron_issue_/cv_issue_) with TV episode IDs (tvm-ep-).
+    """
+    mtype = (media_type_str or "").lower()
+    if mtype == "comic":
+        if ext_id.startswith("metron_issue_"):
+            clean = ext_id[len("metron_issue_"):]
+            return [ext_id, f"metron_{clean}", clean]
+        if ext_id.startswith("metron_"):
+            clean = ext_id[len("metron_"):]
+            return [ext_id, f"metron_issue_{clean}", clean]
+        clean = ext_id.replace("cv_issue_", "").replace("cv_", "").replace("cv-", "")
+        return [ext_id, f"cv_issue_{clean}", f"cv_{clean}", f"cv-{clean}", clean]
+    clean = ext_id.replace("tvm-ep-", "")
+    return [ext_id, f"tvm-ep-{clean}", clean]
+
+
+def _normalize_progress_media_type(media_type_str: str) -> str:
+    mtype = (media_type_str or "").lower()
+    return "comic" if mtype == "comic" else "series"
+
+
+def _index_user_progs(user_progs: List[ItemProgress]):
+    """Build (media_type, external_id) and list_item_id lookup maps without
+    allowing cross-media collisions or aliases overwriting exact matches.
+    """
+    progs_by_ext: Dict[tuple, ItemProgress] = {}
+    progs_by_item_id: Dict[int, ItemProgress] = {}
+    # First pass: exact external_id matches and list_item_id
+    for p in user_progs:
+        p_type = _normalize_progress_media_type(p.item_type)
+        if p.external_id:
+            progs_by_ext[(p_type, p.external_id)] = p
+        if p.list_item_id:
+            progs_by_item_id[p.list_item_id] = p
+    # Second pass: same-media-type fallback aliases (never overwrite exact matches)
+    for p in user_progs:
+        if p.external_id:
+            p_type = _normalize_progress_media_type(p.item_type)
+            for alias in _get_progress_ext_variations(p.external_id, p_type):
+                progs_by_ext.setdefault((p_type, alias), p)
+    return progs_by_ext, progs_by_item_id
+
+
+def _safe_int(val: Any, default: Optional[int] = None) -> Optional[int]:
+    if val is None or val == "":
+        return default
+    try:
+        return int(val)
+    except (ValueError, TypeError):
+        try:
+            return int(float(val))
+        except (ValueError, TypeError):
+            return default
+
+
 @router.post("/{list_id}/bulk-toggle-season", status_code=status.HTTP_200_OK)
 def bulk_toggle_season(
     list_id: int,
@@ -3559,8 +3617,13 @@ def bulk_toggle_season(
 
         for ep in episodes_list:
             raw_id = str(ep.get('id'))
-            if raw_id.startswith('cv_') or raw_id.startswith('cv-') or is_comic:
-                ext_id = raw_id if raw_id.startswith("cv_issue_") else f"cv_issue_{raw_id.replace('cv_vol_', '').replace('cv_', '')}"
+            if raw_id.startswith('metron_') or raw_id.startswith('cv_') or raw_id.startswith('cv-') or is_comic:
+                if raw_id.startswith("metron_issue_") or raw_id.startswith("cv_issue_"):
+                    ext_id = raw_id
+                elif raw_id.startswith("metron_"):
+                    ext_id = f"metron_issue_{raw_id.replace('metron_', '')}"
+                else:
+                    ext_id = f"cv_issue_{raw_id.replace('cv_vol_', '').replace('cv_', '')}"
                 media_item_type = ItemTypeEnum.COMIC
             else:
                 ext_id = f"tvm-ep-{raw_id}"
@@ -3613,49 +3676,56 @@ def bulk_toggle_season(
 
             processed_eps.append((ext_id, item, media_item_type))
 
-        # Query all existing ItemProgress for the user across all relevant identifiers
-        all_ext_variations = set(seen_ext_ids)
-        for eid in seen_ext_ids:
-            clean = eid.replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
-            all_ext_variations.add(clean)
-            all_ext_variations.add(f"cv_issue_{clean}")
-            all_ext_variations.add(f"cv_{clean}")
-            all_ext_variations.add(f"tvm-ep-{clean}")
-        
+        # Query all existing ItemProgress for the user scoped by media type
+        all_ext_variations = set()
+        target_media_types = set()
+        for ext_id, _it, media_item_type in processed_eps:
+            mtype = (media_item_type.value if hasattr(media_item_type, 'value') else str(media_item_type)).lower()
+            target_media_types.add(mtype)
+            if mtype == "series":
+                target_media_types.add("anime")
+            all_ext_variations.update(_get_progress_ext_variations(ext_id, mtype))
+
         target_ext_ids = list(all_ext_variations)
         target_item_ids = [it.id for it in list_items_by_ext.values() if it.id]
-        
+
+        prog_filters = []
+        if target_item_ids:
+            prog_filters.append(ItemProgress.list_item_id.in_(target_item_ids))
+        if target_ext_ids and target_media_types:
+            prog_filters.append(
+                ItemProgress.item_type.in_(list(target_media_types)) & ItemProgress.external_id.in_(target_ext_ids)
+            )
+
         user_progs = db.query(ItemProgress).filter(
             ItemProgress.user_id == current_user.id,
-            (ItemProgress.external_id.in_(target_ext_ids) | ItemProgress.list_item_id.in_(target_item_ids))
-        ).all() if (target_ext_ids or target_item_ids) else []
+            or_(*prog_filters)
+        ).all() if prog_filters else []
 
-        progs_by_ext = {}
-        progs_by_item_id = {}
-        for p in user_progs:
-            if p.external_id:
-                progs_by_ext[p.external_id] = p
-                clean_p_ext = p.external_id.replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
-                progs_by_ext[clean_p_ext] = p
-                progs_by_ext[f"cv_issue_{clean_p_ext}"] = p
-                progs_by_ext[f"cv_{clean_p_ext}"] = p
-                progs_by_ext[f"tvm-ep-{clean_p_ext}"] = p
-            if p.list_item_id:
-                progs_by_item_id[p.list_item_id] = p
+        progs_by_ext, progs_by_item_id = _index_user_progs(user_progs)
 
         now_dt = datetime.now(timezone.utc)
 
         for ext_id, item, media_item_type in processed_eps:
-            clean_ext = ext_id.replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
-            progress = progs_by_ext.get(ext_id) or progs_by_ext.get(clean_ext) or progs_by_item_id.get(item.id)
             media_type_str = (media_item_type.value if hasattr(media_item_type, 'value') else str(media_item_type)).lower()
+            norm_type = _normalize_progress_media_type(media_type_str)
+            ext_vars = _get_progress_ext_variations(ext_id, media_type_str)
+            progress = progs_by_ext.get((norm_type, ext_id))
+            if not progress:
+                for alias in ext_vars:
+                    progress = progs_by_ext.get((norm_type, alias))
+                    if progress:
+                        break
+            if not progress:
+                progress = progs_by_item_id.get(item.id)
 
             if not progress:
+                allowed_types = ["comic"] if norm_type == "comic" else ["series", "anime"]
                 progress = db.query(ItemProgress).filter(
                     ItemProgress.user_id == current_user.id,
                     (
                         (ItemProgress.list_item_id == item.id) |
-                        (ItemProgress.external_id.in_([ext_id, clean_ext, f"cv_issue_{clean_ext}", f"cv_{clean_ext}", f"tvm-ep-{clean_ext}"]))
+                        (ItemProgress.item_type.in_(allowed_types) & ItemProgress.external_id.in_(ext_vars))
                     )
                 ).first()
 
@@ -3683,11 +3753,12 @@ def bulk_toggle_season(
                             db.add(progress)
                             db.flush()
                     except Exception:
+                        allowed_types = ["comic"] if norm_type == "comic" else ["series", "anime"]
                         progress = db.query(ItemProgress).filter(
                             ItemProgress.user_id == current_user.id,
                             (
                                 (ItemProgress.list_item_id == item.id) |
-                                (ItemProgress.external_id.in_([ext_id, clean_ext, f"metron_issue_{clean_ext}", f"cv_issue_{clean_ext}", f"cv_{clean_ext}", f"tvm-ep-{clean_ext}"]))
+                                (ItemProgress.item_type.in_(allowed_types) & ItemProgress.external_id.in_(ext_vars))
                             )
                         ).first()
                         if progress:
@@ -3698,8 +3769,7 @@ def bulk_toggle_season(
                             progress.completed_at = now_dt
                 
                 if progress:
-                    progs_by_ext[ext_id] = progress
-                    progs_by_ext[clean_ext] = progress
+                    progs_by_ext[(norm_type, ext_id)] = progress
                     progs_by_item_id[item.id] = progress
                 
                 # Record ConsumptionHistory only if not previously completed or if explicitly doing mark_again
@@ -4015,35 +4085,33 @@ def bulk_toggle_all_seasons(
         # Single flush to generate IDs for all newly created ListItems at once
         db.flush()
 
-        # Query all existing ItemProgress for the user across all relevant identifiers in ONE single query
-        all_ext_variations = set(seen_ext_ids)
-        for eid in seen_ext_ids:
-            clean = eid.replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
-            all_ext_variations.add(clean)
-            all_ext_variations.add(f"cv_issue_{clean}")
-            all_ext_variations.add(f"cv_{clean}")
-            all_ext_variations.add(f"tvm-ep-{clean}")
+        # Query all existing ItemProgress for the user scoped by media type in ONE single query
+        all_ext_variations = set()
+        target_media_types = set()
+        for ext_id, _it, media_item_type in processed_eps:
+            mtype = (media_item_type.value if hasattr(media_item_type, 'value') else str(media_item_type)).lower()
+            target_media_types.add(mtype)
+            if mtype == "series":
+                target_media_types.add("anime")
+            all_ext_variations.update(_get_progress_ext_variations(ext_id, mtype))
 
         target_ext_ids = list(all_ext_variations)
         target_item_ids = [it.id for it in list_items_by_ext.values() if it.id]
-        
+
+        prog_filters = []
+        if target_item_ids:
+            prog_filters.append(ItemProgress.list_item_id.in_(target_item_ids))
+        if target_ext_ids and target_media_types:
+            prog_filters.append(
+                ItemProgress.item_type.in_(list(target_media_types)) & ItemProgress.external_id.in_(target_ext_ids)
+            )
+
         user_progs = db.query(ItemProgress).filter(
             ItemProgress.user_id == current_user.id,
-            (ItemProgress.external_id.in_(target_ext_ids) | ItemProgress.list_item_id.in_(target_item_ids))
-        ).all() if (target_ext_ids or target_item_ids) else []
+            or_(*prog_filters)
+        ).all() if prog_filters else []
 
-        progs_by_ext = {}
-        progs_by_item_id = {}
-        for p in user_progs:
-            if p.external_id:
-                progs_by_ext[p.external_id] = p
-                clean_p_ext = p.external_id.replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
-                progs_by_ext[clean_p_ext] = p
-                progs_by_ext[f"cv_issue_{clean_p_ext}"] = p
-                progs_by_ext[f"cv_{clean_p_ext}"] = p
-                progs_by_ext[f"tvm-ep-{clean_p_ext}"] = p
-            if p.list_item_id:
-                progs_by_item_id[p.list_item_id] = p
+        progs_by_ext, progs_by_item_id = _index_user_progs(user_progs)
 
         now_dt = datetime.now(timezone.utc)
         new_progress_items = []
@@ -4051,9 +4119,17 @@ def bulk_toggle_all_seasons(
 
         if req.completed:
             for ext_id, item, media_item_type in processed_eps:
-                clean_ext = ext_id.replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
-                progress = progs_by_ext.get(ext_id) or progs_by_ext.get(clean_ext) or (progs_by_item_id.get(item.id) if item.id else None)
                 media_type_str = (media_item_type.value if hasattr(media_item_type, 'value') else str(media_item_type)).lower()
+                norm_type = _normalize_progress_media_type(media_type_str)
+                ext_vars = _get_progress_ext_variations(ext_id, media_type_str)
+                progress = progs_by_ext.get((norm_type, ext_id))
+                if not progress:
+                    for alias in ext_vars:
+                        progress = progs_by_ext.get((norm_type, alias))
+                        if progress:
+                            break
+                if not progress and item.id:
+                    progress = progs_by_item_id.get(item.id)
 
                 was_already_completed = progress.is_completed if progress else False
                 if progress:
@@ -4076,8 +4152,7 @@ def bulk_toggle_all_seasons(
                     )
                     new_progress_items.append(progress)
                     # Register into in-memory maps to avoid duplicates within this batch
-                    progs_by_ext[ext_id] = progress
-                    progs_by_ext[clean_ext] = progress
+                    progs_by_ext[(norm_type, ext_id)] = progress
                     if item.id:
                         progs_by_item_id[item.id] = progress
 
@@ -4336,10 +4411,8 @@ def bulk_toggle_episodes(
                 continue
             seen_ext_ids.add(ext_id)
 
-            raw_season_num = ep.get('season_number')
-            season_num = int(raw_season_num) if raw_season_num is not None else 1
-            raw_ep_num = ep.get('episode_number')
-            ep_num = int(raw_ep_num) if raw_ep_num is not None else None
+            season_num = _safe_int(ep.get('season_number'), 1)
+            ep_num = _safe_int(ep.get('episode_number'), None)
             if media_item_type != ItemTypeEnum.COMIC:
                 sec_name = f"Season {season_num}" if season_num > 0 else "Specials"
 
@@ -4371,49 +4444,54 @@ def bulk_toggle_episodes(
 
             processed_eps.append((ext_id, item, media_item_type))
 
-        all_ext_variations = set(seen_ext_ids)
-        for eid in seen_ext_ids:
-            clean = eid.replace("metron_issue_", "").replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
-            all_ext_variations.add(clean)
-            all_ext_variations.add(f"metron_issue_{clean}")
-            all_ext_variations.add(f"cv_issue_{clean}")
-            all_ext_variations.add(f"cv_{clean}")
-            all_ext_variations.add(f"tvm-ep-{clean}")
+        all_ext_variations = set()
+        target_media_types = set()
+        for ext_id, _it, media_item_type in processed_eps:
+            mtype = (media_item_type.value if hasattr(media_item_type, 'value') else str(media_item_type)).lower()
+            target_media_types.add(mtype)
+            if mtype == "series":
+                target_media_types.add("anime")
+            all_ext_variations.update(_get_progress_ext_variations(ext_id, mtype))
 
         target_ext_ids = list(all_ext_variations)
         target_item_ids = [it.id for it in list_items_by_ext.values() if it.id]
-        
+
+        prog_filters = []
+        if target_item_ids:
+            prog_filters.append(ItemProgress.list_item_id.in_(target_item_ids))
+        if target_ext_ids and target_media_types:
+            prog_filters.append(
+                ItemProgress.item_type.in_(list(target_media_types)) & ItemProgress.external_id.in_(target_ext_ids)
+            )
+
         user_progs = db.query(ItemProgress).filter(
             ItemProgress.user_id == current_user.id,
-            (ItemProgress.external_id.in_(target_ext_ids) | ItemProgress.list_item_id.in_(target_item_ids))
-        ).all() if (target_ext_ids or target_item_ids) else []
+            or_(*prog_filters)
+        ).all() if prog_filters else []
 
-        progs_by_ext = {}
-        progs_by_item_id = {}
-        for p in user_progs:
-            if p.external_id:
-                progs_by_ext[p.external_id] = p
-                clean_p_ext = p.external_id.replace("metron_issue_", "").replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
-                progs_by_ext[clean_p_ext] = p
-                progs_by_ext[f"metron_issue_{clean_p_ext}"] = p
-                progs_by_ext[f"cv_issue_{clean_p_ext}"] = p
-                progs_by_ext[f"cv_{clean_p_ext}"] = p
-                progs_by_ext[f"tvm-ep-{clean_p_ext}"] = p
-            if p.list_item_id:
-                progs_by_item_id[p.list_item_id] = p
+        progs_by_ext, progs_by_item_id = _index_user_progs(user_progs)
 
         newly_completed_units = []
         for ext_id, item, media_item_type in processed_eps:
-            clean_ext = ext_id.replace("metron_issue_", "").replace("cv_issue_", "").replace("tvm-ep-", "").replace("cv_", "").replace("cv-", "")
-            progress = progs_by_ext.get(ext_id) or progs_by_ext.get(clean_ext) or progs_by_item_id.get(item.id)
             media_type_str = (media_item_type.value if hasattr(media_item_type, 'value') else str(media_item_type)).lower()
-            
+            norm_type = _normalize_progress_media_type(media_type_str)
+            ext_vars = _get_progress_ext_variations(ext_id, media_type_str)
+            progress = progs_by_ext.get((norm_type, ext_id))
             if not progress:
+                for alias in ext_vars:
+                    progress = progs_by_ext.get((norm_type, alias))
+                    if progress:
+                        break
+            if not progress:
+                progress = progs_by_item_id.get(item.id)
+
+            if not progress:
+                allowed_types = ["comic"] if norm_type == "comic" else ["series", "anime"]
                 progress = db.query(ItemProgress).filter(
                     ItemProgress.user_id == current_user.id,
                     (
                         (ItemProgress.list_item_id == item.id) |
-                        (ItemProgress.external_id.in_([ext_id, clean_ext, f"metron_issue_{clean_ext}", f"cv_issue_{clean_ext}", f"cv_{clean_ext}", f"tvm-ep-{clean_ext}"]))
+                        (ItemProgress.item_type.in_(allowed_types) & ItemProgress.external_id.in_(ext_vars))
                     )
                 ).first()
 
@@ -4440,11 +4518,12 @@ def bulk_toggle_episodes(
                             db.add(progress)
                             db.flush()
                     except Exception:
+                        allowed_types = ["comic"] if norm_type == "comic" else ["series", "anime"]
                         progress = db.query(ItemProgress).filter(
                             ItemProgress.user_id == current_user.id,
                             (
                                 (ItemProgress.list_item_id == item.id) |
-                                (ItemProgress.external_id.in_([ext_id, clean_ext, f"metron_issue_{clean_ext}", f"cv_issue_{clean_ext}", f"cv_{clean_ext}", f"tvm-ep-{clean_ext}"]))
+                                (ItemProgress.item_type.in_(allowed_types) & ItemProgress.external_id.in_(ext_vars))
                             )
                         ).first()
                         if progress:
@@ -4455,8 +4534,7 @@ def bulk_toggle_episodes(
                             progress.completed_at = now_dt
                 
                 if progress:
-                    progs_by_ext[ext_id] = progress
-                    progs_by_ext[clean_ext] = progress
+                    progs_by_ext[(norm_type, ext_id)] = progress
                     progs_by_item_id[item.id] = progress
 
                 if not was_already_completed:
@@ -4506,7 +4584,13 @@ def bulk_toggle_episodes(
 
                     if total_vol_issues > 0 and completed_count >= total_vol_issues:
                         lib_item.status = UserLibraryStatusEnum.READ
-                        max_prog = max([p.completed_at for p in completed_progs if p.completed_at], default=None)
+                        max_prog = max(
+                            [
+                                (p.completed_at.replace(tzinfo=timezone.utc) if p.completed_at.tzinfo is None else p.completed_at)
+                                for p in completed_progs if p.completed_at
+                            ],
+                            default=None
+                        )
                         lib_item.completed_at = max_prog or lib_item.completed_at or now_dt
                         if lib_item.total_pages:
                             lib_item.pages_read = lib_item.total_pages
