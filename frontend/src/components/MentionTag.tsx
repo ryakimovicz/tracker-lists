@@ -83,9 +83,11 @@ export function useMentionColor(username: string) {
   }, [clean]);
 
   if (!colorInfo || !colorInfo.is_pro || !colorInfo.profile_color) {
+    const defaultTheme = findProfileThemeColor('amber');
+    const defaultMode = defaultTheme ? (isLight ? defaultTheme.light : defaultTheme.dark) : null;
     return {
-      textColor: 'var(--accent-primary)',
-      background: 'rgba(99, 102, 241, 0.12)'
+      textColor: defaultMode?.accent ?? (isLight ? '#d97706' : '#f59e0b'),
+      background: defaultMode?.border ?? (isLight ? 'rgba(217, 119, 6, 0.25)' : 'rgba(245, 158, 11, 0.28)')
     };
   }
 
