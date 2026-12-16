@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ThumbsUp, MessageSquare, MoreVertical, Trash2, Star, Film, Tv, Sparkles, Book, Gamepad2, Compass, User, Eye, EyeOff, Mic, Headphones, Music, Share2 } from 'lucide-react';
+import { ThumbsUp, MessageSquare, MoreVertical, Trash2, Star, Film, Tv, Sparkles, Book, Gamepad2, Compass, User, Eye, EyeOff, Mic, Headphones, Music } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AnimeVeinIcon } from './AnimeVeinIcon';
 import { apiClient } from '../api/client';
@@ -9,8 +9,6 @@ import { StarRatingDisplay } from './ItemDetailsModal';
 import { renderFormattedContentWithMentions, AuthorUsername } from './MentionTag';
 import { ActivityModal } from './ActivityModal';
 import { ConfirmModal } from './ConfirmModal';
-import { ShareReviewModal } from './ShareReviewModal';
-import { getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 import { getProfileTheme } from '../utils/profileThemes';
 
 export interface ActivityCardData {
@@ -685,7 +683,6 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
   const isReviewSpoiler = Boolean(meta?.is_spoiler);
   const [isSpoilerRevealed, setIsSpoilerRevealed] = useState(false);
   const [isCoverRevealed, setIsCoverRevealed] = useState(false);
-  const [showShareReviewModal, setShowShareReviewModal] = useState(false);
 
   // Anti-spoiler cover blur for series / anime episodes (NEVER for comics or manga)
   const isComicOrManga = Boolean(
@@ -1633,66 +1630,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
             <span>{commentsCount} {isEs ? (commentsCount === 1 ? 'comentario' : 'comentarios') : (commentsCount === 1 ? 'comment' : 'comments')}</span>
           </div>
         )}
-
-        {/* Share Review Card Button */}
-        {isReviewActivity && activity.item_title && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowShareReviewModal(true);
-            }}
-            title={isEs ? 'Compartir tarjeta de reseña' : 'Share review card'}
-            aria-label={isEs ? 'Compartir tarjeta de reseña' : 'Share review card'}
-            style={{
-              background: 'transparent',
-              border: '1px solid transparent',
-              color: 'var(--text-secondary)',
-              borderRadius: '20px',
-              padding: '0.35rem 0.75rem',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              cursor: 'pointer',
-              fontSize: '0.85rem',
-              fontWeight: 600,
-              marginLeft: 'auto',
-              transition: 'all 0.15s ease'
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.color = 'var(--accent-primary)';
-              e.currentTarget.style.background = 'color-mix(in srgb, var(--accent-primary) 12%, transparent)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.color = 'var(--text-secondary)';
-              e.currentTarget.style.background = 'transparent';
-            }}
-          >
-            <Share2 size={16} />
-            <span>{isEs ? 'Compartir' : 'Share'}</span>
-          </button>
-        )}
       </div>
-
-      {/* Shareable Review PNG Card Modal */}
-      {isReviewActivity && activity.item_title && (
-        <ShareReviewModal
-          isOpen={showShareReviewModal}
-          onClose={() => setShowShareReviewModal(false)}
-          review={{
-            itemTitle: activity.item_title,
-            itemType: activity.item_type || 'movie',
-            categoryLabel: getCategorySingularLabel(activity.item_type || 'movie', language),
-            categoryColor: getCategoryColor(activity.item_type || 'movie'),
-            posterUrl: activity.image_url,
-            rating: numericRating,
-            reviewText: isReviewComment ? activity.details : null,
-            username: activity.username,
-            userPhotoUrl: activity.user_photo_url,
-            shareUrl: `${window.location.origin}/post/${activity.id}`,
-          }}
-        />
-      )}
 
       {/* Modal for Details & Comments */}
       {canHaveComments && (
