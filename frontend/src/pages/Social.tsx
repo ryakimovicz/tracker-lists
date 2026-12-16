@@ -122,6 +122,69 @@ export const Social: React.FC = () => {
     reviews: false,
     me: false,
   });
+
+  // Keep feed lists and session cache in sync when likes or comments change from cards or PostRouteModal
+  useEffect(() => {
+    const handleActivityUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{
+        activityId: number;
+        likes_count?: number;
+        is_liked_by_me?: boolean;
+        comments_count?: number;
+      }>).detail;
+      if (!detail || typeof detail.activityId !== 'number') return;
+
+      const patchList = (list: ActivityCardData[]): { changed: boolean; next: ActivityCardData[] } => {
+        let changed = false;
+        const next = list.map((item) => {
+          if (item.id !== detail.activityId) return item;
+          changed = true;
+          return {
+            ...item,
+            ...(typeof detail.likes_count === 'number' ? { likes_count: detail.likes_count } : {}),
+            ...(typeof detail.is_liked_by_me === 'boolean' ? { is_liked_by_me: detail.is_liked_by_me } : {}),
+            ...(typeof detail.comments_count === 'number' ? { comments_count: detail.comments_count } : {}),
+          };
+        });
+        return { changed, next };
+      };
+
+      const tabs: SocialTab[] = ['following', 'discover', 'reviews', 'me'];
+      tabs.forEach((tab) => {
+        const raw = tabRawItemsRef.current[tab];
+        if (raw && raw.length > 0) {
+          const res = patchList(raw);
+          if (res.changed) tabRawItemsRef.current[tab] = res.next;
+        }
+        const cached = feedCacheRef.current[tab];
+        if (cached && cached.length > 0) {
+          const res = patchList(cached);
+          if (res.changed) {
+            feedCacheRef.current[tab] = res.next;
+            try {
+              sessionStorage.setItem(`pathd_social_feed_${tab}`, JSON.stringify(res.next.slice(0, 40)));
+            } catch (_) {}
+          }
+        }
+      });
+
+      setTabFeeds((prev) => {
+        let anyChanged = false;
+        const nextState = { ...prev };
+        tabs.forEach((tab) => {
+          const res = patchList(prev[tab]);
+          if (res.changed) {
+            anyChanged = true;
+            nextState[tab] = res.next;
+          }
+        });
+        return anyChanged ? nextState : prev;
+      });
+    };
+
+    window.addEventListener('social-activity-updated', handleActivityUpdated);
+    return () => window.removeEventListener('social-activity-updated', handleActivityUpdated);
+  }, []);
   const tabHasMoreRef = useRef<Record<SocialTab, boolean>>({
     following: true,
     discover: true,

@@ -4227,27 +4227,34 @@ export const ViewGuide: React.FC = () => {
                       </div>
                     )}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.2rem' }}>
-                      <button
-                        type="button"
-                        disabled={!currentUser}
-                        onClick={() => handleVoteGuideReview(rev.id)}
-                        style={{
-                          background: rev.user_has_voted ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                          border: rev.user_has_voted ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
-                          color: rev.user_has_voted ? '#3b82f6' : 'var(--text-secondary)',
-                          borderRadius: '4px',
-                          padding: '0.2rem 0.5rem',
-                          fontSize: '0.78rem',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.35rem',
-                          cursor: currentUser ? 'pointer' : 'default',
-                          transition: 'all 0.2s ease'
-                        }}
-                      >
-                        <ThumbsUp size={12} fill={rev.user_has_voted ? '#3b82f6' : 'none'} />
-                        <span>{rev.votes_count || 0}</span>
-                      </button>
+                      {(() => {
+                        const isOwnRev = Boolean(currentUser?.id != null && rev.user_id === currentUser.id);
+                        const canVoteRev = Boolean(currentUser && !isOwnRev);
+                        return (
+                          <button
+                            type="button"
+                            disabled={!canVoteRev}
+                            onClick={canVoteRev ? () => handleVoteGuideReview(rev.id) : undefined}
+                            title={isOwnRev ? (language === 'es' ? 'No puedes dar like a tu propia reseña' : 'You cannot like your own review') : undefined}
+                            style={{
+                              background: rev.user_has_voted ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
+                              border: rev.user_has_voted ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
+                              color: rev.user_has_voted ? '#3b82f6' : 'var(--text-secondary)',
+                              borderRadius: '4px',
+                              padding: '0.2rem 0.5rem',
+                              fontSize: '0.78rem',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              cursor: canVoteRev ? 'pointer' : 'default',
+                              transition: 'all 0.2s ease'
+                            }}
+                          >
+                            <ThumbsUp size={12} fill={rev.user_has_voted ? '#3b82f6' : 'none'} />
+                            <span>{rev.votes_count || 0}</span>
+                          </button>
+                        );
+                      })()}
                       {currentUser && rev.content && !isSpoilerHidden && (translatedReviews[rev.id]?.show || shouldShowTranslateButton(rev.content, language)) && (
                         <button
                           type="button"
@@ -4640,27 +4647,34 @@ export const ViewGuide: React.FC = () => {
 
                       {/* Actions */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
-                        {!node.is_deleted && (
-                          <button
-                            onClick={() => handleVoteComment(node.id)}
-                            style={{
-                              background: node.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                              border: node.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
-                              color: node.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
-                              borderRadius: '4px',
-                              padding: '0.2rem 0.5rem',
-                              fontSize: '0.78rem',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.35rem',
-                              cursor: 'pointer',
-                              transition: 'all 0.2s ease'
-                            }}
-                          >
-                            <ThumbsUp size={12} fill={node.is_voted_by_me ? '#3b82f6' : 'none'} />
-                            <span>{node.vote_count}</span>
-                          </button>
-                        )}
+                        {!node.is_deleted && (() => {
+                          const isOwnNode = Boolean(currentUser?.id != null && node.user_id === currentUser.id);
+                          const canVoteNode = Boolean(currentUser && !isOwnNode);
+                          return (
+                            <button
+                              type="button"
+                              disabled={!canVoteNode}
+                              onClick={canVoteNode ? () => handleVoteComment(node.id) : undefined}
+                              title={isOwnNode ? (language === 'es' ? 'No puedes dar like a tu propio comentario' : 'You cannot like your own comment') : undefined}
+                              style={{
+                                background: node.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
+                                border: node.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
+                                color: node.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
+                                borderRadius: '4px',
+                                padding: '0.2rem 0.5rem',
+                                fontSize: '0.78rem',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.35rem',
+                                cursor: canVoteNode ? 'pointer' : 'default',
+                                transition: 'all 0.2s ease'
+                              }}
+                            >
+                              <ThumbsUp size={12} fill={node.is_voted_by_me ? '#3b82f6' : 'none'} />
+                              <span>{node.vote_count}</span>
+                            </button>
+                          );
+                        })()}
                         {currentUser && !node.is_deleted && node.content && (translatedComments[node.id]?.show || shouldShowTranslateButton(node.content, language)) && (
                           <button
                             type="button"
@@ -4883,27 +4897,34 @@ export const ViewGuide: React.FC = () => {
 
                                 {/* Reply Actions */}
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.2rem', flexWrap: 'wrap' }}>
-                                  {!reply.is_deleted && (
-                                    <button
-                                      onClick={() => handleVoteComment(reply.id)}
-                                      style={{
-                                        background: reply.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                                        border: reply.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
-                                        color: reply.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
-                                        borderRadius: '4px',
-                                        padding: '0.15rem 0.45rem',
-                                        fontSize: '0.75rem',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '0.3rem',
-                                        cursor: 'pointer',
-                                        transition: 'all 0.2s ease'
-                                      }}
-                                    >
-                                      <ThumbsUp size={11} fill={reply.is_voted_by_me ? '#3b82f6' : 'none'} />
-                                      <span>{reply.vote_count}</span>
-                                    </button>
-                                  )}
+                                  {!reply.is_deleted && (() => {
+                                    const isOwnReply = Boolean(currentUser?.id != null && reply.user_id === currentUser.id);
+                                    const canVoteReply = Boolean(currentUser && !isOwnReply);
+                                    return (
+                                      <button
+                                        type="button"
+                                        disabled={!canVoteReply}
+                                        onClick={canVoteReply ? () => handleVoteComment(reply.id) : undefined}
+                                        title={isOwnReply ? (language === 'es' ? 'No puedes dar like a tu propia respuesta' : 'You cannot like your own reply') : undefined}
+                                        style={{
+                                          background: reply.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
+                                          border: reply.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
+                                          color: reply.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
+                                          borderRadius: '4px',
+                                          padding: '0.15rem 0.45rem',
+                                          fontSize: '0.75rem',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '0.3rem',
+                                          cursor: canVoteReply ? 'pointer' : 'default',
+                                          transition: 'all 0.2s ease'
+                                        }}
+                                      >
+                                        <ThumbsUp size={11} fill={reply.is_voted_by_me ? '#3b82f6' : 'none'} />
+                                        <span>{reply.vote_count}</span>
+                                      </button>
+                                    );
+                                  })()}
                                   {currentUser && !reply.is_deleted && reply.content && (translatedComments[reply.id]?.show || shouldShowTranslateButton(reply.content, language)) && (
                                     <button
                                       type="button"

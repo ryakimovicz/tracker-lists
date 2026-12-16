@@ -440,26 +440,33 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
 
           {/* Actions */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem' }}>
-            {!item.is_deleted && (
-              <button
-                onClick={() => handleVoteComment(item.id)}
-                style={{
-                  background: item.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                  border: item.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid transparent',
-                  color: item.is_voted_by_me ? '#3b82f6' : 'var(--text-muted)',
-                  borderRadius: '4px',
-                  padding: '0.15rem 0.4rem',
-                  fontSize: '0.76rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.25rem',
-                  cursor: 'pointer'
-                }}
-              >
-                <ThumbsUp size={12} fill={item.is_voted_by_me ? '#3b82f6' : 'none'} />
-                <span>{item.votes_count}</span>
-              </button>
-            )}
+            {!item.is_deleted && (() => {
+              const isOwnItem = Boolean(user?.id != null && item.user_id === user.id);
+              const canVote = Boolean(user && !isOwnItem);
+              return (
+                <button
+                  type="button"
+                  disabled={!canVote}
+                  onClick={canVote ? () => handleVoteComment(item.id) : undefined}
+                  title={isOwnItem ? (isEs ? 'No puedes dar like a tu propio comentario' : 'You cannot like your own comment') : undefined}
+                  style={{
+                    background: item.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
+                    border: item.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid transparent',
+                    color: item.is_voted_by_me ? '#3b82f6' : 'var(--text-muted)',
+                    borderRadius: '4px',
+                    padding: '0.15rem 0.4rem',
+                    fontSize: '0.76rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.25rem',
+                    cursor: canVote ? 'pointer' : 'default'
+                  }}
+                >
+                  <ThumbsUp size={12} fill={item.is_voted_by_me ? '#3b82f6' : 'none'} />
+                  <span>{item.votes_count}</span>
+                </button>
+              );
+            })()}
 
             {user && (
               <button

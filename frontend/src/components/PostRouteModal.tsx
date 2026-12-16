@@ -65,6 +65,24 @@ export const PostRouteModal: React.FC = () => {
     };
   }, [id, stateActivity, isEs]);
 
+  useEffect(() => {
+    if (!activity) return;
+    const handleActivityUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{
+        activityId: number;
+        likes_count?: number;
+        is_liked_by_me?: boolean;
+        comments_count?: number;
+      }>).detail;
+      if (!detail || detail.activityId !== activity.id) return;
+      if (typeof detail.likes_count === 'number') setLikesCount(detail.likes_count);
+      if (typeof detail.is_liked_by_me === 'boolean') setIsLiked(detail.is_liked_by_me);
+      if (typeof detail.comments_count === 'number') setCommentsCount(detail.comments_count);
+    };
+    window.addEventListener('social-activity-updated', handleActivityUpdated);
+    return () => window.removeEventListener('social-activity-updated', handleActivityUpdated);
+  }, [activity?.id]);
+
   const handleClose = () => {
     const bg = (location.state as any)?.backgroundLocation;
     if (bg) {
@@ -85,17 +103,28 @@ export const PostRouteModal: React.FC = () => {
 
     const prevLiked = isLiked;
     const prevCount = likesCount;
+    const nextLiked = !prevLiked;
+    const nextCount = prevLiked ? Math.max(0, prevCount - 1) : prevCount + 1;
 
-    setIsLiked(!prevLiked);
-    setLikesCount(prevLiked ? Math.max(0, prevCount - 1) : prevCount + 1);
+    setIsLiked(nextLiked);
+    setLikesCount(nextCount);
+    window.dispatchEvent(new CustomEvent('social-activity-updated', {
+      detail: { activityId: activity.id, is_liked_by_me: nextLiked, likes_count: nextCount }
+    }));
 
     try {
       const res = await apiClient.post(`/social/activity/${activity.id}/like`);
       setIsLiked(res.data.liked);
       setLikesCount(res.data.likes_count);
+      window.dispatchEvent(new CustomEvent('social-activity-updated', {
+        detail: { activityId: activity.id, is_liked_by_me: res.data.liked, likes_count: res.data.likes_count }
+      }));
     } catch {
       setIsLiked(prevLiked);
       setLikesCount(prevCount);
+      window.dispatchEvent(new CustomEvent('social-activity-updated', {
+        detail: { activityId: activity.id, is_liked_by_me: prevLiked, likes_count: prevCount }
+      }));
     }
   };
 
@@ -169,7 +198,12 @@ export const PostRouteModal: React.FC = () => {
       isLiked={isLiked}
       onToggleLike={handleToggleLike}
       commentsCount={commentsCount}
-      onCommentsCountChange={(cnt) => setCommentsCount(cnt)}
+      onCommentsCountChange={(cnt) => {
+        setCommentsCount(cnt);
+        window.dispatchEvent(new CustomEvent('social-activity-updated', {
+          detail: { activityId: activity.id, comments_count: cnt }
+        }));
+      }}
       renderCardBody={(closeBtn) => (
         <SocialActivityCard
           activity={activity}

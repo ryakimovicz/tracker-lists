@@ -73,6 +73,29 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
   const singleTapTimeoutRef = useRef<any>(null);
 
   useEffect(() => {
+    setLikesCount(activity.likes_count || 0);
+    setIsLiked(activity.is_liked_by_me || false);
+    setCommentsCount(activity.comments_count || 0);
+  }, [activity.id, activity.likes_count, activity.is_liked_by_me, activity.comments_count]);
+
+  useEffect(() => {
+    const handleActivityUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{
+        activityId: number;
+        likes_count?: number;
+        is_liked_by_me?: boolean;
+        comments_count?: number;
+      }>).detail;
+      if (!detail || detail.activityId !== activity.id) return;
+      if (typeof detail.likes_count === 'number') setLikesCount(detail.likes_count);
+      if (typeof detail.is_liked_by_me === 'boolean') setIsLiked(detail.is_liked_by_me);
+      if (typeof detail.comments_count === 'number') setCommentsCount(detail.comments_count);
+    };
+    window.addEventListener('social-activity-updated', handleActivityUpdated);
+    return () => window.removeEventListener('social-activity-updated', handleActivityUpdated);
+  }, [activity.id]);
+
+  useEffect(() => {
     const handlePopState = () => {
       const p = new URLSearchParams(window.location.search);
       setShowDeleteConfirm(p.get('delete_post') === String(activity.id));
@@ -120,18 +143,30 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
     const prevLiked = isLiked;
     const prevCount = likesCount;
 
+    const nextLiked = !prevLiked;
+    const nextCount = prevLiked ? Math.max(0, prevCount - 1) : prevCount + 1;
+
     // Optimistic toggle
-    setIsLiked(!prevLiked);
-    setLikesCount(prevLiked ? Math.max(0, prevCount - 1) : prevCount + 1);
+    setIsLiked(nextLiked);
+    setLikesCount(nextCount);
+    window.dispatchEvent(new CustomEvent('social-activity-updated', {
+      detail: { activityId: activity.id, is_liked_by_me: nextLiked, likes_count: nextCount }
+    }));
 
     try {
       const res = await apiClient.post(`/social/activity/${activity.id}/like`);
       setIsLiked(res.data.liked);
       setLikesCount(res.data.likes_count);
+      window.dispatchEvent(new CustomEvent('social-activity-updated', {
+        detail: { activityId: activity.id, is_liked_by_me: res.data.liked, likes_count: res.data.likes_count }
+      }));
     } catch (err) {
       // Revert on error
       setIsLiked(prevLiked);
       setLikesCount(prevCount);
+      window.dispatchEvent(new CustomEvent('social-activity-updated', {
+        detail: { activityId: activity.id, is_liked_by_me: prevLiked, likes_count: prevCount }
+      }));
     }
   };
 
@@ -1495,7 +1530,15 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
       if (!canHaveComments) return;
       executeDelayedCardAction(() => {
         navigate(`/post/${activity.id}`, {
-          state: { backgroundLocation: location, activity }
+          state: {
+            backgroundLocation: location,
+            activity: {
+              ...activity,
+              likes_count: likesCount,
+              is_liked_by_me: isLiked,
+              comments_count: commentsCount
+            }
+          }
         });
       });
     };

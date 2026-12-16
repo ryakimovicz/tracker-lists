@@ -327,6 +327,9 @@ def toggle_comment_vote(
     comment = db.query(Comment).filter(Comment.id == comment_id, Comment.list_id == list_id).first()
     if not comment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found")
+
+    if comment.user_id == current_user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot like your own comment")
         
     vote = db.query(CommentVote).filter(
         CommentVote.user_id == current_user.id,
@@ -1425,6 +1428,9 @@ def toggle_activity_comment_vote(
     comment = db.query(ActivityComment).filter(ActivityComment.id == comment_id).first()
     if not comment:
         raise HTTPException(status_code=404, detail="Comment not found")
+
+    if comment.user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="You cannot like your own comment")
 
     vote = db.query(ActivityCommentVote).filter(
         ActivityCommentVote.comment_id == comment_id,

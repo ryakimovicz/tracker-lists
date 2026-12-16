@@ -11073,25 +11073,34 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
                             {/* Actions */}
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
-                              <button
-                                onClick={() => handleVoteReview(rootNode.id)}
-                                style={{
-                                  background: rootNode.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                                  border: rootNode.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
-                                  color: rootNode.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
-                                  borderRadius: '4px',
-                                  padding: '0.2rem 0.5rem',
-                                  fontSize: '0.78rem',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '0.35rem',
-                                  cursor: 'pointer',
-                                  transition: 'all 0.2s ease'
-                                }}
-                              >
-                                <ThumbsUp size={12} fill={rootNode.is_voted_by_me ? '#3b82f6' : 'none'} />
-                                <span>{rootNode.vote_count || 0}</span>
-                              </button>
+                              {(() => {
+                                const isOwnRoot = Boolean(user?.id != null && rootNode.user_id === user.id);
+                                const canVoteRoot = Boolean(user && !isOwnRoot);
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={!canVoteRoot}
+                                    onClick={canVoteRoot ? () => handleVoteReview(rootNode.id) : undefined}
+                                    title={isOwnRoot ? (language === 'es' ? 'No puedes dar like a tu propia publicación' : 'You cannot like your own post') : undefined}
+                                    style={{
+                                      background: rootNode.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
+                                      border: rootNode.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
+                                      color: rootNode.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
+                                      borderRadius: '4px',
+                                      padding: '0.2rem 0.5rem',
+                                      fontSize: '0.78rem',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '0.35rem',
+                                      cursor: canVoteRoot ? 'pointer' : 'default',
+                                      transition: 'all 0.2s ease'
+                                    }}
+                                  >
+                                    <ThumbsUp size={12} fill={rootNode.is_voted_by_me ? '#3b82f6' : 'none'} />
+                                    <span>{rootNode.vote_count || 0}</span>
+                                  </button>
+                                );
+                              })()}
 
                               {!rootNode.is_deleted && ((rootNode.rating != null && rootNode.rating > 0) || Boolean(rootNode.content && rootNode.content.trim())) && (
                                 <button
@@ -11421,24 +11430,33 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
                                       {!reply.is_deleted && !isEditingThisReply && (
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.15rem' }}>
-                                          <button
-                                            onClick={() => handleVoteReview(reply.id)}
-                                            style={{
-                                              background: reply.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                                              border: reply.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
-                                              color: reply.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
-                                              borderRadius: '4px',
-                                              padding: '0.15rem 0.45rem',
-                                              fontSize: '0.74rem',
-                                              display: 'inline-flex',
-                                              alignItems: 'center',
-                                              gap: '0.3rem',
-                                              cursor: 'pointer'
-                                            }}
-                                          >
-                                            <ThumbsUp size={11} fill={reply.is_voted_by_me ? '#3b82f6' : 'none'} />
-                                            <span>{reply.vote_count || 0}</span>
-                                          </button>
+                                          {(() => {
+                                            const isOwnReply = Boolean(user?.id != null && reply.user_id === user.id);
+                                            const canVoteReply = Boolean(user && !isOwnReply);
+                                            return (
+                                              <button
+                                                type="button"
+                                                disabled={!canVoteReply}
+                                                onClick={canVoteReply ? () => handleVoteReview(reply.id) : undefined}
+                                                title={isOwnReply ? (language === 'es' ? 'No puedes dar like a tu propia respuesta' : 'You cannot like your own reply') : undefined}
+                                                style={{
+                                                  background: reply.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
+                                                  border: reply.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
+                                                  color: reply.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
+                                                  borderRadius: '4px',
+                                                  padding: '0.15rem 0.45rem',
+                                                  fontSize: '0.74rem',
+                                                  display: 'inline-flex',
+                                                  alignItems: 'center',
+                                                  gap: '0.3rem',
+                                                  cursor: canVoteReply ? 'pointer' : 'default'
+                                                }}
+                                              >
+                                                <ThumbsUp size={11} fill={reply.is_voted_by_me ? '#3b82f6' : 'none'} />
+                                                <span>{reply.vote_count || 0}</span>
+                                              </button>
+                                            );
+                                          })()}
 
                                           {user && !reply.is_deleted && reply.content && (translatedItemReviews[reply.id]?.show || shouldShowTranslateButton(reply.content, language)) && (
                                             <button

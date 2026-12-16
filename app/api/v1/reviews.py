@@ -27,6 +27,9 @@ def toggle_review_vote(
     if not review:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
 
+    if review.user_id == current_user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot like your own review or comment")
+
     vote = db.query(MediaReviewVote).filter(
         MediaReviewVote.user_id == current_user.id,
         MediaReviewVote.review_id == review_id
