@@ -302,11 +302,7 @@ def create_list_addition(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if not _is_premium_user(current_user):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Creating guide extensions is a Pathd Premium feature.",
-        )
+    is_premium = _is_premium_user(current_user)
 
     reading_list = db.query(ReadingList).filter(ReadingList.id == list_id).first()
     if not reading_list:
@@ -331,6 +327,9 @@ def create_list_addition(
     vis = addition_in.visibility
     if addition_in.is_shared is not None and addition_in.visibility == "public" and not addition_in.is_shared:
         vis = "private"
+    if not is_premium:
+        # Only Premium users can create private or unlisted extensions; public extensions are free for all users
+        vis = "public"
 
     now_dt = datetime.now(timezone.utc)
     addition = ListAddition(
@@ -369,8 +368,22 @@ def create_list_addition(
 
     addition.flow_patches = _remap_patch_item_ids(addition_in.flow_patches, client_to_db)
 
-    # Auto-adopt for the creator (already verified to be following the guide)
-    db.add(UserAdoptedAddition(user_id=current_user.id, addition_id=addition.id))
+    # Auto-adopt for the creator if Premium, or if Free/Pack user has no active extension on this guide yet
+    should_auto_adopt = is_premium
+    if not should_auto_adopt:
+        has_active_ext = (
+            db.query(UserAdoptedAddition.id)
+            .join(ListAddition, ListAddition.id == UserAdoptedAddition.addition_id)
+            .filter(
+                UserAdoptedAddition.user_id == current_user.id,
+                ListAddition.list_id == list_id,
+            )
+            .first()
+            is not None
+        )
+        should_auto_adopt = not has_active_ext
+    if should_auto_adopt:
+        db.add(UserAdoptedAddition(user_id=current_user.id, addition_id=addition.id))
     db.commit()
     db.refresh(addition)
 
@@ -395,14 +408,14 @@ def update_list_addition(
     if addition.user_id != current_user.id and not getattr(current_user, "is_admin", False):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to edit this extension")
 
-    if addition.user_id == current_user.id and not _is_premium_user(current_user) and not getattr(current_user, "is_admin", False):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Editing guide extensions requires an active Pathd Premium subscription.",
-        )
-
+    is_premium = _is_premium_user(current_user) or bool(getattr(current_user, "is_admin", False))
     old_vis = addition.visibility or ("public" if addition.is_shared else "private")
     if addition_in.visibility is not None:
+        if not is_premium and addition_in.visibility in ("private", "unlisted") and addition_in.visibility != old_vis:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Private and unlisted extensions require Pathd Premium.",
+            )
         if old_vis in ("public", "unlisted") and addition_in.visibility == "private":
             ext_adopters = _count_active_adopters(
                 db, addition.id, addition.list_id, exclude_user_id=addition.user_id
@@ -670,29 +683,13 @@ def adopt_addition(
 
     is_premium = _is_premium_user(current_user)
 
-    # Ensure user follows the base guide (respecting Free/Pack 3-guide limit)
+    # Ensure user follows the base guide (unlimited followed guides for all plans)
     existing_save = db.query(SavedList).filter(
         SavedList.user_id == current_user.id,
         SavedList.list_id == addition.list_id,
     ).first()
     auto_followed_guide = False
     if not existing_save:
-        if not is_premium:
-            saved_count = (
-                db.query(func.count(SavedList.id))
-                .join(ReadingList, SavedList.list_id == ReadingList.id)
-                .filter(
-                    SavedList.user_id == current_user.id,
-                    ~ReadingList.title.like("Tracker: %"),
-                )
-                .scalar()
-                or 0
-            )
-            if saved_count >= 3:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="GUIDE_LIMIT_REACHED: Your current plan allows following up to 3 guides. Upgrade to Pathd Premium for unlimited guides.",
-                )
         db.add(SavedList(user_id=current_user.id, list_id=addition.list_id))
         db.flush()
         auto_followed_guide = True

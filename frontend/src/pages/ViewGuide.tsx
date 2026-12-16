@@ -5,7 +5,7 @@ import { useTranslation } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiClient } from '../api/client';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
-import { getUserPlanTier, canCustomizeColor } from '../utils/planPermissions';
+import { getUserPlanTier, canCustomizeColor, canCreatePrivateGuides } from '../utils/planPermissions';
 import { getProfileTheme } from '../utils/profileThemes';
 import { getGuideImportanceStyle } from '../utils/guideImportance';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
@@ -2457,6 +2457,8 @@ export const ViewGuide: React.FC = () => {
             setDescription={setExtDraftDesc}
             visibility={extDraftVis}
             setVisibility={setExtDraftVis}
+            canUsePrivateVisibility={canCreatePrivateGuides(currentUser) || Boolean(currentUser?.is_admin)}
+            onRequestPremium={() => setShowProModal(true)}
             isPrivateLocked={Boolean(
               extComposer.mode === 'edit' &&
               (extComposer.ext.visibility === 'public' || extComposer.ext.visibility === 'unlisted') &&
@@ -5114,10 +5116,6 @@ export const ViewGuide: React.FC = () => {
             type="button"
             className="btn-primary ext-fab-btn"
             onClick={() => {
-              if (getUserPlanTier(currentUser) !== 'premium' && !currentUser?.is_admin) {
-                setShowProModal(true);
-                return;
-              }
               startCreateExtension();
             }}
             title={language === 'es' ? 'Crear extensión' : 'Create extension'}

@@ -1006,8 +1006,8 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
           </p>
           <p style={{ margin: '0.35rem 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
             {language === 'es'
-              ? 'Los usuarios Premium pueden crear la primera extensión con secciones, bloques o subbloques adicionales.'
-              : 'Premium users can create the first extension with extra sections, blocks, or subblocks.'}
+              ? 'Seguí la guía para crear la primera extensión pública con secciones, bloques o subbloques adicionales.'
+              : 'Follow the guide to create the first public extension with extra sections, blocks, or subblocks.'}
           </p>
         </div>
       ) : (

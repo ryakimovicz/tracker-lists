@@ -513,7 +513,7 @@ export const Landing: React.FC = () => {
                 ? [
                     { icon: Layers, text: 'Seguimiento ilimitado en las 7 categorías' },
                     { icon: Heart, text: '1 obra favorita destacada por categoría en tu perfil' },
-                    { icon: Compass, text: 'Hasta 3 guías de la comunidad seguidas a la vez' },
+                    { icon: Compass, text: 'Guías y extensiones públicas ilimitadas (creá y seguí sin tope)' },
                     { icon: Users, text: 'Reseñas, puntuaciones, comentarios y feed social' },
                     { icon: BarChart3, text: 'Estadísticas básicas de perfil (totales, notas y guías completadas)' },
                     { icon: Shield, text: 'Perfil público o privado cuando quieras' }
@@ -521,7 +521,7 @@ export const Landing: React.FC = () => {
                 : [
                     { icon: Layers, text: 'Unlimited tracking across all 7 categories' },
                     { icon: Heart, text: '1 featured favorite work per category on your profile' },
-                    { icon: Compass, text: 'Up to 3 simultaneously followed community guides' },
+                    { icon: Compass, text: 'Unlimited public guides & extensions (create and follow freely)' },
                     { icon: Users, text: 'Reviews, ratings, comments, and social feed' },
                     { icon: BarChart3, text: 'Basic profile statistics (totals, ratings & completed guides)' },
                     { icon: Shield, text: 'Public or private profile anytime' }
@@ -599,8 +599,8 @@ export const Landing: React.FC = () => {
               benefits: isEs
                 ? [
                     { icon: Sparkles, text: 'Todas las mejoras en las 7 categorías (incluye Juegos, 10 favoritos y orden libre)' },
-                    { icon: InfinityIcon, text: 'Guías seguidas ilimitadas (sin el límite de 3)' },
-                    { icon: Lock, text: 'Guías privadas y no listadas para organizar a tu ritmo' },
+                    { icon: InfinityIcon, text: 'Múltiples extensiones activas a la vez en una misma guía' },
+                    { icon: Lock, text: 'Guías y extensiones privadas o no listadas, más banner y color en tus guías' },
                     { icon: Palette, text: 'Personaliza el color de acento en toda la interfaz' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con cualquier obra del catálogo' },
                     { icon: EyeOff, text: 'Desenfoque anti-spoilers e historial completo de re-consumo' },
@@ -609,8 +609,8 @@ export const Landing: React.FC = () => {
                   ]
                 : [
                     { icon: Sparkles, text: 'All upgrades across all 7 categories (includes Games, 10 favorites & custom order)' },
-                    { icon: InfinityIcon, text: 'Unlimited followed guides (no 3-guide cap)' },
-                    { icon: Lock, text: 'Private & unlisted guides to organize at your own pace' },
+                    { icon: InfinityIcon, text: 'Multiple active extensions per guide simultaneously' },
+                    { icon: Lock, text: 'Private & unlisted guides and extensions, plus custom guide banners & colors' },
                     { icon: Palette, text: 'Custom accent theme color across the entire app' },
                     { icon: ImageIcon, text: 'Profile banners & backgrounds from any title in the catalog' },
                     { icon: EyeOff, text: 'Anti-spoiler episode blur & full re-consumption history' },

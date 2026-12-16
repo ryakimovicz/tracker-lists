@@ -156,6 +156,8 @@ interface TopBarProps {
   setDescription: (v: string) => void;
   visibility: 'public' | 'unlisted' | 'private';
   setVisibility: (v: 'public' | 'unlisted' | 'private') => void;
+  canUsePrivateVisibility?: boolean;
+  onRequestPremium?: () => void;
   isPrivateLocked: boolean;
   externalAdoptersCount: number;
   patch: ExtensionFlowPatch | null;
@@ -175,6 +177,8 @@ export const InlineExtensionTopBar: React.FC<TopBarProps> = ({
   setDescription,
   visibility,
   setVisibility,
+  canUsePrivateVisibility = true,
+  onRequestPremium,
   isPrivateLocked,
   externalAdoptersCount,
   patch,
@@ -322,8 +326,14 @@ export const InlineExtensionTopBar: React.FC<TopBarProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
             <div style={{ display: 'inline-flex', gap: '0.35rem', flexWrap: 'wrap' }}>
               {[
-                { val: 'public' as const, icon: <Globe size={13} />, label: isEs ? 'Pública' : 'Public', disabled: false },
-                { val: 'unlisted' as const, icon: <Link2 size={13} />, label: isEs ? 'No listada' : 'Unlisted', disabled: false },
+                { val: 'public' as const, icon: <Globe size={13} />, label: isEs ? 'Pública' : 'Public', disabled: false, premiumLocked: false },
+                {
+                  val: 'unlisted' as const,
+                  icon: <Link2 size={13} />,
+                  label: isEs ? 'No listada' : 'Unlisted',
+                  disabled: false,
+                  premiumLocked: !canUsePrivateVisibility && visibility !== 'unlisted',
+                },
                 {
                   val: 'private' as const,
                   icon: <Lock size={13} />,
@@ -331,6 +341,7 @@ export const InlineExtensionTopBar: React.FC<TopBarProps> = ({
                     ? isEs ? `Privada (${externalAdoptersCount} activos)` : `Private (${externalAdoptersCount} active)`
                     : isEs ? 'Privada' : 'Private',
                   disabled: isPrivateLocked,
+                  premiumLocked: !canUsePrivateVisibility && visibility !== 'private',
                 },
               ].map((opt) => {
                 const active = visibility === opt.val;
@@ -339,7 +350,14 @@ export const InlineExtensionTopBar: React.FC<TopBarProps> = ({
                     key={opt.val}
                     type="button"
                     disabled={opt.disabled}
-                    onClick={() => setVisibility(opt.val)}
+                    onClick={() => {
+                      if (opt.premiumLocked) {
+                        onRequestPremium?.();
+                        return;
+                      }
+                      setVisibility(opt.val);
+                    }}
+                    title={opt.premiumLocked ? (isEs ? 'Disponible con Pathd Premium' : 'Available with Pathd Premium') : undefined}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -351,12 +369,13 @@ export const InlineExtensionTopBar: React.FC<TopBarProps> = ({
                       border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
                       background: active ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-primary)',
                       color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                      opacity: opt.disabled ? 0.5 : 1,
+                      opacity: opt.disabled || opt.premiumLocked ? 0.55 : 1,
                       cursor: opt.disabled ? 'not-allowed' : 'pointer',
                     }}
                   >
                     {opt.icon}
                     {opt.label}
+                    {opt.premiumLocked && <Lock size={11} style={{ color: '#f59e0b' }} />}
                   </button>
                 );
               })}

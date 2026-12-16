@@ -436,8 +436,8 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
               benefits: isEs
                 ? [
                     { icon: Sparkles, text: 'Todas las mejoras en las 7 categorías (incluye Juegos, 10 favoritos y orden libre)' },
-                    { icon: InfinityIcon, text: 'Guías seguidas ilimitadas (sin el límite de 3)' },
-                    { icon: Lock, text: 'Guías privadas y no listadas para organizar a tu ritmo' },
+                    { icon: InfinityIcon, text: 'Múltiples extensiones activas a la vez en una misma guía' },
+                    { icon: Lock, text: 'Guías y extensiones privadas o no listadas, más banner y color en tus guías' },
                     { icon: Palette, text: 'Personaliza el color de acento en toda la interfaz' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con cualquier obra del catálogo' },
                     { icon: EyeOff, text: 'Desenfoque anti-spoilers e historial completo de re-consumo' },
@@ -446,8 +446,8 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                   ]
                 : [
                     { icon: Sparkles, text: 'All upgrades across all 7 categories (includes Games, 10 favorites & custom order)' },
-                    { icon: InfinityIcon, text: 'Unlimited followed guides (no 3-guide cap)' },
-                    { icon: Lock, text: 'Private & unlisted guides to organize at your own pace' },
+                    { icon: InfinityIcon, text: 'Multiple active extensions per guide simultaneously' },
+                    { icon: Lock, text: 'Private & unlisted guides and extensions, plus custom guide banners & colors' },
                     { icon: Palette, text: 'Custom accent theme color across the entire app' },
                     { icon: ImageIcon, text: 'Profile banners & backgrounds from any title in the catalog' },
                     { icon: EyeOff, text: 'Anti-spoiler episode blur & full re-consumption history' },
@@ -686,8 +686,8 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                     lineHeight: 1.4
                   }}>
                     {isEs
-                      ? 'Incluye todo tu plan actual y suma Juegos, guías ilimitadas, color de interfaz e insignia Premium.'
-                      : 'Includes everything in your current pack plus Games, unlimited guides, custom UI color, and the Premium badge.'}
+                      ? 'Incluye todo tu plan actual y suma Juegos, guías y extensiones privadas, color de interfaz e insignia Premium.'
+                      : 'Includes everything in your current pack plus Games, private guides & extensions, custom UI color, and the Premium badge.'}
                   </div>
                 )}
 

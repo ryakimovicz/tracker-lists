@@ -426,30 +426,6 @@ export const ExtensionEditor: React.FC = () => {
     );
   }
 
-  if (!isPremium && !currentUser?.is_admin) {
-    return (
-      <div style={{ maxWidth: 640, margin: '3rem auto', padding: '2rem', background: 'var(--bg-secondary)', borderRadius: 16, border: '1px solid var(--border-color)', textAlign: 'center' }}>
-        <Sparkles size={36} style={{ color: '#f59e0b', marginBottom: '0.75rem' }} />
-        <h2 style={{ marginBottom: '0.5rem' }}>
-          {language === 'es' ? 'Crear extensiones es una función Premium' : 'Creating extensions is a Premium feature'}
-        </h2>
-        <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>
-          {language === 'es'
-            ? 'Cualquier usuario puede agregar extensiones públicas a su seguimiento, pero crear o editar extensiones requiere Pathd Premium.'
-            : 'Anyone can adopt public extensions, but creating or editing extensions requires Pathd Premium.'}
-        </p>
-        <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-          <button className="btn-secondary" onClick={() => navigate(`/guide/${guideIdParam}`)}>
-            {language === 'es' ? 'Volver a la guía' : 'Back to guide'}
-          </button>
-          <button className="btn-primary" onClick={() => navigate('/pricing')}>
-            {language === 'es' ? 'Ver Pathd Premium' : 'View Pathd Premium'}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   if (!isEditMode && guide && !guide.is_saved_by_me) {
     return (
       <div style={{ maxWidth: 640, margin: '3rem auto', padding: '2rem', background: 'var(--bg-secondary)', borderRadius: 16, border: '1px solid var(--border-color)', textAlign: 'center' }}>
@@ -836,13 +812,17 @@ export const ExtensionEditor: React.FC = () => {
                   label: language === 'es' ? 'Pública' : 'Public',
                   sub: language === 'es' ? 'Visible en la pestaña Extensiones' : 'Listed in Extensions tab',
                   disabled: false,
+                  premiumLocked: false,
                 },
                 {
                   val: 'unlisted' as const,
                   icon: <Link2 size={14} />,
                   label: language === 'es' ? 'No listada' : 'Unlisted',
-                  sub: language === 'es' ? 'Solo accesible por enlace' : 'Accessible via link only',
+                  sub: !isPremium && !currentUser?.is_admin
+                    ? (language === 'es' ? 'Requiere Pathd Premium' : 'Requires Pathd Premium')
+                    : (language === 'es' ? 'Solo accesible por enlace' : 'Accessible via link only'),
                   disabled: false,
+                  premiumLocked: !isPremium && !currentUser?.is_admin && visibility !== 'unlisted',
                 },
                 {
                   val: 'private' as const,
@@ -852,10 +832,13 @@ export const ExtensionEditor: React.FC = () => {
                     ? language === 'es'
                       ? `Bloqueada (${existingExt?.external_active_adopters_count} usuarios activos)`
                       : `Locked (${existingExt?.external_active_adopters_count} active users)`
+                    : !isPremium && !currentUser?.is_admin
+                    ? (language === 'es' ? 'Requiere Pathd Premium' : 'Requires Pathd Premium')
                     : language === 'es'
                     ? 'Solo visible para vos'
                     : 'Only visible to you',
                   disabled: isPrivateLocked,
+                  premiumLocked: !isPremium && !currentUser?.is_admin && visibility !== 'private',
                 },
               ].map((opt) => {
                 const active = visibility === opt.val;
@@ -864,20 +847,27 @@ export const ExtensionEditor: React.FC = () => {
                     key={opt.val}
                     type="button"
                     disabled={opt.disabled}
-                    onClick={() => setVisibility(opt.val)}
+                    onClick={() => {
+                      if (opt.premiumLocked) {
+                        navigate('/pricing');
+                        return;
+                      }
+                      setVisibility(opt.val);
+                    }}
                     style={{
                       textAlign: 'left',
                       padding: '0.65rem 0.8rem',
                       borderRadius: 10,
                       border: active ? '1.5px solid var(--accent-primary)' : '1px solid var(--border-color)',
                       background: active ? 'rgba(var(--accent-rgb, 99, 102, 241), 0.1)' : 'var(--bg-primary)',
-                      opacity: opt.disabled ? 0.5 : 1,
+                      opacity: opt.disabled || opt.premiumLocked ? 0.55 : 1,
                       cursor: opt.disabled ? 'not-allowed' : 'pointer',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 600, fontSize: '0.86rem', color: 'var(--text-primary)' }}>
                       {opt.icon}
                       {opt.label}
+                      {opt.premiumLocked && <Lock size={12} style={{ color: '#f59e0b', marginLeft: 'auto' }} />}
                     </div>
                     <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>{opt.sub}</div>
                   </button>

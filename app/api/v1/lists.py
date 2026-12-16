@@ -412,20 +412,7 @@ def create_list(
     from app.api.v1.users import get_effective_plan_tier
     is_premium_tier = (get_effective_plan_tier(current_user) == "premium")
     if not is_premium_tier:
-        existing_created = len(_get_user_real_created_guide_ids(db, current_user.id))
-        if existing_created >= 2:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Your current plan allows creating up to 2 guides. Upgrade to Pathd Premium for unlimited guides."
-            )
-        existing_saved = db.query(SavedList).filter(SavedList.user_id == current_user.id).count()
-        if existing_saved >= 3:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="You are already following 3 guides (the maximum for your plan). Unfollow a guide or upgrade to Pathd Premium to create a new guide."
-            )
-    if not is_premium_tier:
-        # Only Premium users can create private or unlisted guides
+        # Only Premium users can create private or unlisted guides; public guides are unlimited for all users
         intended = "public"
     else:
         # Enforce draft state on initial creation, saving intended visibility inside section_descriptions
@@ -754,17 +741,11 @@ def get_list_details(
     creator_username = creator.username if creator else "Comunidad de Pathd"
     creator_plan_tier = get_effective_plan_tier(creator) if creator else None
 
-    # Calculate edit permissions
+    # Calculate edit permissions (creators can always edit their own guides)
     can_edit = False
     if current_user:
-        if bool(getattr(current_user, 'is_admin', False)):
+        if bool(getattr(current_user, 'is_admin', False)) or reading_list.creator_id == current_user.id:
             can_edit = True
-        elif reading_list.creator_id == current_user.id:
-            if get_effective_plan_tier(current_user) == "premium":
-                can_edit = True
-            else:
-                user_lists_ids = _get_user_real_created_guide_ids(db, current_user.id)[:2]
-                can_edit = reading_list.id in user_lists_ids
 
     # Fetch list items and their progress
     is_tracker = _is_tracker_list(db, reading_list)
@@ -1126,13 +1107,6 @@ def update_list(
         from app.api.v1.users import get_effective_plan_tier
         is_premium_tier = (get_effective_plan_tier(current_user) == "premium")
         if not is_premium_tier:
-            # Check if this list is among the first 2 created
-            user_lists_ids = _get_user_real_created_guide_ids(db, current_user.id)[:2]
-            if reading_list.id not in user_lists_ids:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="This guide is read-only. Upgrade to Premium to edit it."
-                )
             # Only Premium users can switch to private or unlisted
             if list_in.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.UNLISTED):
                 list_in.visibility = VisibilityEnum.PUBLIC
@@ -1276,14 +1250,6 @@ def add_item_to_list(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the creator can modify this list"
             )
-        from app.api.v1.users import get_effective_plan_tier
-        if get_effective_plan_tier(current_user) != "premium":
-            user_lists_ids = _get_user_real_created_guide_ids(db, current_user.id)[:2]
-            if reading_list.id not in user_lists_ids:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="This guide is read-only. Upgrade to Premium to edit it."
-                )
         
     new_item = ListItem(
         list_id=list_id,
@@ -1335,14 +1301,6 @@ def delete_item_from_list(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the creator can modify this list"
             )
-        from app.api.v1.users import get_effective_plan_tier
-        if get_effective_plan_tier(current_user) != "premium":
-            user_lists_ids = _get_user_real_created_guide_ids(db, current_user.id)[:2]
-            if reading_list.id not in user_lists_ids:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="This guide is read-only. Upgrade to Premium to edit it."
-                )
         
     item = db.query(ListItem).filter(
         ListItem.id == item_id,
@@ -1392,34 +1350,6 @@ def save_list_to_library(
     ).first()
     if existing_save:
         return {"message": "List already saved to library"}
-        
-    # Non-premium users (Free, Streaming, Reading) limit: max 3 followed guides in total (including own followed guides)
-    from app.api.v1.users import get_effective_plan_tier
-    is_premium_tier = (get_effective_plan_tier(current_user) == "premium")
-    if not is_premium_tier:
-        saved_all = db.query(SavedList).join(ReadingList, SavedList.list_id == ReadingList.id)\
-            .filter(SavedList.user_id == current_user.id)\
-            .order_by(SavedList.saved_at.asc()).all()
-
-        if len(saved_all) >= 3:
-            third_saved = saved_all[2]
-            third_guide = third_saved.reading_list
-            third_title = third_guide.title if third_guide else f"Guía #{third_saved.list_id}"
-
-            if replace_last:
-                # Automatically swap the 3rd followed guide
-                db.delete(third_saved)
-                db.flush()
-            else:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail={
-                        "code": "FOLLOW_LIMIT_REACHED",
-                        "message": f"You have reached the limit of 3 followed guides. If you continue, it will replace '{third_title}'.",
-                        "replace_guide_id": third_saved.list_id,
-                        "replace_guide_title": third_title
-                    }
-                )
 
     saved = SavedList(user_id=current_user.id, list_id=list_id)
     db.add(saved)
