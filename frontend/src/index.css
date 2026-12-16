@@ -5176,6 +5176,48 @@ button.glass-card:hover,
     flex: 1 !important;
     min-height: 0 !important;
   }
+
+  /* Share card modals on mobile: stay strictly between top header (56px) and bottom navbar (60px) */
+  .share-card-modal-overlay,
+  .share-review-modal-overlay {
+    position: fixed !important;
+    top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100vw !important;
+    height: calc(100dvh - 56px - env(safe-area-inset-top, 0px) - 60px - env(safe-area-inset-bottom, 0px)) !important;
+    max-height: calc(100dvh - 56px - env(safe-area-inset-top, 0px) - 60px - env(safe-area-inset-bottom, 0px)) !important;
+    padding: 0.65rem 0.85rem !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    z-index: 970 !important;
+  }
+
+  .share-card-modal-overlay > .modal-card,
+  .share-review-modal-overlay > .modal-card {
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 460px !important;
+    height: auto !important;
+    max-height: calc(100dvh - 56px - env(safe-area-inset-top, 0px) - 60px - env(safe-area-inset-bottom, 0px) - 1.3rem) !important;
+    border-radius: 16px !important;
+    border: 1px solid var(--border-color) !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48) !important;
+    padding: 1rem 1.05rem !important;
+    margin: 0 auto !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    box-sizing: border-box !important;
+  }
 }
 
 .settings-password-grid {

@@ -444,36 +444,8 @@ export const ViewGuide: React.FC = () => {
     }
   };
 
-  const handleShareGuideClick = async () => {
+  const handleShareGuideClick = () => {
     if (!guide) return;
-    const isMobileDevice =
-      typeof navigator !== 'undefined' &&
-      (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-        (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches));
-
-    if (isMobileDevice && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      const displayTitle = tGuide(guide.title);
-      const countPart =
-        typeof guide.total_count === 'number' && guide.total_count > 0
-          ? language === 'es'
-            ? ` (${guide.total_count} obras)`
-            : ` (${guide.total_count} works)`
-          : '';
-      const shareText =
-        language === 'es'
-          ? `Mira esta guía en Pathd: «${displayTitle}»${countPart} — descubre el orden ideal y lleva tu seguimiento paso a paso 👇`
-          : `Check out this guide on Pathd: "${displayTitle}"${countPart} — discover the ideal order and track your progress step by step 👇`;
-      try {
-        await navigator.share({
-          title: `${displayTitle} · Pathd`,
-          text: shareText,
-          url: `${window.location.origin}/guide/${guide.id}`
-        });
-        return;
-      } catch (err: any) {
-        if (err?.name === 'AbortError') return;
-      }
-    }
     setShowShareModal(true);
   };
 
