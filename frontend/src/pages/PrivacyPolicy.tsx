@@ -97,7 +97,7 @@ export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onClose, isModal }
           </h1>
         </div>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '2rem' }}>
-          {isEs ? 'Última actualización: 10 de diciembre de 2026' : 'Last updated: December 10, 2026'}
+          {isEs ? 'Última actualización: 16 de diciembre de 2026' : 'Last updated: December 16, 2026'}
         </p>
 
         <section style={{ marginBottom: '2rem' }}>
@@ -113,6 +113,7 @@ export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onClose, isModal }
             <li><strong>{isEs ? 'Datos de Cuenta:' : 'Account Data:'}</strong> {isEs ? 'Tu correo electrónico, nombre de usuario y contraseña hasheada de forma segura.' : 'Your email address, username, and securely hashed password.'}</li>
             <li><strong>{isEs ? 'Autenticación con Google:' : 'Google Sign-In:'}</strong> {isEs ? 'Si inicias sesión con Google, recibimos tu nombre, correo electrónico y foto de perfil pública para autenticarte.' : 'If you sign in using Google, we receive your name, email address, and public profile picture to authenticate you.'}</li>
             <li><strong>{isEs ? 'Contenido de Usuario:' : 'User Content:'}</strong> {isEs ? 'Listas de seguimiento, guías creadas, extensiones de guías, notas, progreso de lectura/visionado, historial de re-consumo, reseñas y comentarios.' : 'Tracking lists, created guides, guide extensions, notes, reading/watching progress, re-consumption history, reviews, and comments.'}</li>
+            <li><strong>{isEs ? 'Importación de Biblioteca:' : 'Library Imports:'}</strong> {isEs ? 'Si utilizas la herramienta de importación (CSV, XML, JSON o ZIP), los archivos se procesan únicamente en memoria para agregar tus obras a tu biblioteca y no se conservan como archivos originales en nuestros servidores.' : 'If you use the import tool (CSV, XML, JSON, or ZIP), uploaded files are processed strictly to add matching works to your library and are not retained as raw files on our servers.'}</li>
           </ul>
         </section>
 
@@ -191,9 +192,16 @@ export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onClose, isModal }
                   <td style={{ padding: '0.6rem 0.75rem' }}>{isEs ? 'Persistente (sesión)' : 'Session-based'}</td>
                 </tr>
                 <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
+                  <td style={{ padding: '0.6rem 0.75rem', fontWeight: 600 }}>{isEs ? 'Token de acceso' : 'Access Token'}</td>
+                  <td style={{ padding: '0.6rem 0.75rem' }}>LocalStorage</td>
+                  <td style={{ padding: '0.6rem 0.75rem', fontFamily: 'monospace' }}>access_token</td>
+                  <td style={{ padding: '0.6rem 0.75rem' }}>{isEs ? 'Autenticación de peticiones mientras la sesión está activa' : 'Authenticate API requests while signed in'}</td>
+                  <td style={{ padding: '0.6rem 0.75rem' }}>{isEs ? 'Hasta cerrar sesión' : 'Until sign-out'}</td>
+                </tr>
+                <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
                   <td style={{ padding: '0.6rem 0.75rem', fontWeight: 600 }}>{isEs ? 'Idioma' : 'Language'}</td>
                   <td style={{ padding: '0.6rem 0.75rem' }}>LocalStorage</td>
-                  <td style={{ padding: '0.6rem 0.75rem', fontFamily: 'monospace' }}>preferred_language</td>
+                  <td style={{ padding: '0.6rem 0.75rem', fontFamily: 'monospace' }}>language</td>
                   <td style={{ padding: '0.6rem 0.75rem' }}>{isEs ? 'Recordar preferencia de idioma (ES / EN)' : 'Remember language preference (ES / EN)'}</td>
                   <td style={{ padding: '0.6rem 0.75rem' }}>{isEs ? 'Persistente local' : 'Local persistent'}</td>
                 </tr>
@@ -225,9 +233,16 @@ export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onClose, isModal }
                 duration: isEs ? 'Persistente (sesión)' : 'Session-based'
               },
               {
+                name: isEs ? 'Token de acceso' : 'Access Token',
+                type: 'LocalStorage',
+                keyName: 'access_token',
+                purpose: isEs ? 'Autenticación de peticiones mientras la sesión está activa' : 'Authenticate API requests while signed in',
+                duration: isEs ? 'Hasta cerrar sesión' : 'Until sign-out'
+              },
+              {
                 name: isEs ? 'Idioma' : 'Language',
                 type: 'LocalStorage',
-                keyName: 'preferred_language',
+                keyName: 'language',
                 purpose: isEs ? 'Recordar preferencia de idioma (ES / EN)' : 'Remember language preference (ES / EN)',
                 duration: isEs ? 'Persistente local' : 'Local persistent'
               },

@@ -84,7 +84,7 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({ onClose, isModal
           </h1>
         </div>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '2rem' }}>
-          {isEs ? 'Última actualización: 10 de diciembre de 2026' : 'Last updated: December 10, 2026'}
+          {isEs ? 'Última actualización: 16 de diciembre de 2026' : 'Last updated: December 16, 2026'}
         </p>
 
         <section style={{ marginBottom: '2rem' }}>
@@ -129,6 +129,11 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({ onClose, isModal
               <strong>{isEs ? 'Merchant of Record:' : 'Merchant of Record:'}</strong> {isEs
                 ? 'Todos los pagos y cobros recurrentes son procesados de forma segura por nuestro Merchant of Record internacional, Dodo Payments (dodopayments.com). Dodo Payments se encarga de la recaudación tributaria aplicable, facturación y procesamiento bancario seguro.'
                 : 'All recurring payments and checkouts are securely processed by our international Merchant of Record, Dodo Payments (dodopayments.com). Dodo Payments handles applicable tax collection, invoicing, and secure banking compliance.'}
+            </li>
+            <li>
+              <strong>{isEs ? 'Prueba Gratis de 7 Días:' : '7-Day Free Trial:'}</strong> {isEs
+                ? 'Pathd Premium puede ofrecer un período de prueba gratuito de 7 días para nuevos suscriptores. Puedes cancelar gratis en cualquier momento antes de que finalice la prueba desde Ajustes sin que se realice ningún cobro.'
+                : 'Pathd Premium may include a 7-day free trial for new subscribers. You can cancel for free anytime before the trial ends from Settings with no charge.'}
             </li>
             <li>
               <strong>{isEs ? 'Renovación Automática:' : 'Automatic Renewal:'}</strong> {isEs
@@ -187,8 +192,8 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({ onClose, isModal
           </h2>
           <p style={{ color: 'var(--text-secondary)' }}>
             {isEs
-              ? 'Pathd indexa, organiza y muestra información descriptiva, sinopsis y portadas de medios mediante APIs y fuentes públicas de terceros. Pathd es un cliente independiente y no reclama propiedad sobre las obras con derechos de autor mostradas. Todas las marcas registradas, nombres de personajes, logotipos y portadas pertenecen exclusivamente a sus respectivos creadores y editoriales, mostrándose únicamente con fines identificatorios y de catalogación personal bajo uso legítimo (Fair Use / derecho de cita). Expresamos nuestro agradecimiento y crédito a las siguientes plataformas:'
-              : 'Pathd indexes, organizes, and presents descriptive metadata, synopses, and artwork using public third-party APIs and sources. Pathd is an independent service and does not claim ownership over the copyrighted media displayed. All trademarks, character names, logos, and cover artwork belong exclusively to their respective creators and publishers, displayed strictly for identification and personal cataloging purposes under Fair Use. We acknowledge and credit the following data providers:'}
+              ? 'Pathd indexa, organiza y muestra información descriptiva, sinopsis y portadas de medios mediante APIs y fuentes públicas de terceros. Pathd es un cliente independiente y no reclama propiedad sobre las obras con derechos de autor mostradas. Todas las marcas registradas, nombres de personajes, logotipos y portadas pertenecen exclusivamente a sus respectivos creadores y editoriales, mostrándose únicamente con fines identificatorios y de catalogación personal bajo uso legítimo (Fair Use / derecho de cita). Las imágenes compartibles generadas desde el navegador se ofrecen exclusivamente para uso personal y social no comercial. Expresamos nuestro agradecimiento y crédito a las siguientes plataformas:'
+              : 'Pathd indexes, organizes, and presents descriptive metadata, synopses, and artwork using public third-party APIs and sources. Pathd is an independent service and does not claim ownership over the copyrighted media displayed. All trademarks, character names, logos, and cover artwork belong exclusively to their respective creators and publishers, displayed strictly for identification and personal cataloging purposes under Fair Use. Shareable cards generated in your browser are provided solely for personal, non-commercial social sharing. We acknowledge and credit the following data providers:'}
           </p>
           
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem', marginTop: '1.25rem' }}>
