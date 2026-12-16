@@ -743,11 +743,12 @@ export const Social: React.FC = () => {
           </p>
           {tab === 'following' && (
             <button
+              type="button"
               onClick={() => goToSocialStep(1)}
               className="btn-primary"
               style={{
-                padding: '0.7rem 1.75rem',
-                borderRadius: '25px',
+                padding: '0.6rem 1.35rem',
+                borderRadius: '10px',
                 fontWeight: 600,
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -760,11 +761,12 @@ export const Social: React.FC = () => {
           )}
           {tab === 'me' && (
             <button
+              type="button"
               onClick={() => navigate('/search')}
               className="btn-primary"
               style={{
-                padding: '0.7rem 1.75rem',
-                borderRadius: '25px',
+                padding: '0.6rem 1.35rem',
+                borderRadius: '10px',
                 fontWeight: 600,
                 display: 'inline-flex',
                 alignItems: 'center',
