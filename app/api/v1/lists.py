@@ -785,7 +785,6 @@ def get_list_details(
 
         # Query consumption history counts for this user and items in this list
         from app.models.consumption import ConsumptionHistory
-        from sqlalchemy import func, or_
         all_ext_ids = [it.external_id for it in items if it.external_id]
         if all_ext_ids:
             c_counts = db.query(
@@ -1459,7 +1458,6 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
             series_filters.append(UserLibraryItem.external_id == show_ext_id)
         if show_name:
             series_filters.append(UserLibraryItem.title == show_name)
-        from sqlalchemy import or_
         existing_series = db.query(UserLibraryItem).filter(
             UserLibraryItem.user_id == user_id,
             UserLibraryItem.item_type.in_(["series", "anime"]),
@@ -1502,7 +1500,6 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
                 import re
                 vol_title = re.sub(r"\s*#\s*\d+(?:\.\d+)?.*$", "", item.title).strip() or item.title
 
-            from sqlalchemy import or_
             vol_filters = []
             if vol_ext_id:
                 vol_filters.append(UserLibraryItem.external_id == vol_ext_id)
@@ -1873,7 +1870,6 @@ def _expand_external_id_variants(ext_id: str) -> list:
 def _cleanup_orphan_from_guide_library_items(db: Session, user_id: int):
     """Remove shadow 'from_guide' UserLibraryItem rows that no longer have any consumed/completed items."""
     from app.models.consumption import ConsumptionHistory
-    from sqlalchemy import or_
 
     from_guide_items = db.query(UserLibraryItem).filter(
         UserLibraryItem.user_id == user_id,

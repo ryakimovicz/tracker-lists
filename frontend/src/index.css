@@ -294,6 +294,11 @@ body {
   body:has(.sidebar) .klipy-modal-overlay {
     padding-right: calc(1rem + var(--main-content-margin-right, 0px)) !important;
   }
+
+  body:has(.sidebar) .cookie-banner {
+    left: calc(250px + 1.5rem) !important;
+    right: calc(var(--main-content-margin-right, 0px) + 1.5rem) !important;
+  }
 }
 
 .main-content {
@@ -5217,6 +5222,12 @@ button.glass-card:hover,
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch !important;
     box-sizing: border-box !important;
+  }
+
+  body:has(.mobile-bottom-nav) .cookie-banner {
+    left: 0.85rem !important;
+    right: 0.85rem !important;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 

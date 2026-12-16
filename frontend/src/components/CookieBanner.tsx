@@ -27,6 +27,7 @@ export const CookieBanner: React.FC = () => {
 
   return (
     <aside
+      className="cookie-banner"
       aria-label={isEs ? "Aviso de cookies y privacidad" : "Cookie and privacy notice"}
       style={{
         position: 'fixed',

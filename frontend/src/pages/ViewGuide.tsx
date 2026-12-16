@@ -1631,7 +1631,7 @@ export const ViewGuide: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="container" style={{ padding: '2rem 1rem', textAlign: 'center' }}>
+      <div className="container view-guide-page" style={{ width: '100%', maxWidth: '640px', margin: '0 auto', padding: '2.5rem 1rem', textAlign: 'center' }}>
         <p>{language === 'es' ? 'Cargando guía...' : 'Loading guide...'}</p>
       </div>
     );
@@ -1639,12 +1639,12 @@ export const ViewGuide: React.FC = () => {
 
   if (errorMsg || !guide) {
     return (
-      <div className="container" style={{ padding: '2rem 1rem', textAlign: 'center' }}>
+      <div className="container view-guide-page" style={{ width: '100%', maxWidth: '640px', margin: '0 auto', padding: '2.5rem 1rem', textAlign: 'center' }}>
         <button onClick={() => navigate(-1)} className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem' }}>
           <ArrowLeft size={16} /> {language === 'es' ? 'Volver' : 'Back'}
         </button>
         <div className="glass-card" style={{ padding: '2rem', borderColor: '#ef4444' }}>
-          <p style={{ color: '#ef4444' }}>{errorMsg || (language === 'es' ? 'Guía no encontrada.' : 'Guide not found.')}</p>
+          <p style={{ color: '#ef4444', margin: 0 }}>{errorMsg || (language === 'es' ? 'Guía no encontrada.' : 'Guide not found.')}</p>
         </div>
       </div>
     );
