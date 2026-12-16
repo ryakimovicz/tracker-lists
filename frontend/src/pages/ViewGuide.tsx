@@ -46,6 +46,7 @@ import {
 } from 'lucide-react';
 import { ItemDetailsModal, RootReviewEditor } from '../components/ItemDetailsModal';
 import { ReplaceSavedGuideModal } from '../components/ReplaceSavedGuideModal';
+import { ReplaceExtensionModal } from '../components/ReplaceExtensionModal';
 import { ReportModal } from '../components/ReportModal';
 import { ShareGuideModal } from '../components/ShareGuideModal';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -170,6 +171,12 @@ export const ViewGuide: React.FC = () => {
   const [loadingExtensions, setLoadingExtensions] = useState(false);
   const [hiddenExtensionIds, setHiddenExtensionIds] = useState<Set<number>>(new Set());
   const [previewExtension, setPreviewExtension] = useState<GuideExtension | null>(null);
+  const [previewReplacePrompt, setPreviewReplacePrompt] = useState<{
+    targetExt: GuideExtension;
+    activeId: number;
+    activeTitle: string;
+  } | null>(null);
+  const [isReplacingPreviewExt, setIsReplacingPreviewExt] = useState(false);
   const [extComposer, setExtComposer] = useState<null | { mode: 'create' } | { mode: 'edit'; ext: GuideExtension }>(null);
   const [extDraftTitle, setExtDraftTitle] = useState('');
   const [extDraftDesc, setExtDraftDesc] = useState('');
@@ -2562,8 +2569,17 @@ export const ViewGuide: React.FC = () => {
                         setPreviewExtension(null);
                         await fetchGuideExtensions(true);
                         fetchListDetails();
-                      } catch {
-                        handleSelectCommunityTab('extensions');
+                      } catch (err: any) {
+                        const detail = err?.response?.data?.detail;
+                        if (err?.response?.status === 409 && detail?.code === 'EXTENSION_LIMIT_REACHED') {
+                          setPreviewReplacePrompt({
+                            targetExt: previewExtension,
+                            activeId: detail.active_addition_id,
+                            activeTitle: detail.active_addition_title,
+                          });
+                        } else {
+                          handleSelectCommunityTab('extensions');
+                        }
                       }
                     }}
                     style={{ fontSize: '0.8rem', padding: '0.38rem 0.82rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
@@ -4136,6 +4152,7 @@ export const ViewGuide: React.FC = () => {
             }}
             onStartCreate={startCreateExtension}
             onStartEdit={startEditExtension}
+            onOpenProModal={() => setShowProModal(true)}
           />
         ) : communityTab === 'reviews' ? (
           guideReviews.length === 0 ? (
@@ -5050,6 +5067,34 @@ export const ViewGuide: React.FC = () => {
         guideToReplaceTitle={replaceGuideModal.guideToReplaceTitle}
         onConfirmReplace={() => handleToggleSaveGuide(true)}
         onOpenProModal={() => setShowProModal(true)}
+      />
+
+      {/* Replace Extension Modal (triggered from Preview banner) */}
+      <ReplaceExtensionModal
+        isOpen={Boolean(previewReplacePrompt)}
+        activeTitle={previewReplacePrompt?.activeTitle || ''}
+        targetTitle={previewReplacePrompt?.targetExt.title || ''}
+        isSubmitting={isReplacingPreviewExt}
+        onClose={() => setPreviewReplacePrompt(null)}
+        onConfirmReplace={async () => {
+          if (!previewReplacePrompt || isReplacingPreviewExt) return;
+          setIsReplacingPreviewExt(true);
+          try {
+            await apiClient.post(
+              `/additions/additions/${previewReplacePrompt.targetExt.id}/adopt`,
+              { replace_addition_id: previewReplacePrompt.activeId }
+            );
+            setPreviewReplacePrompt(null);
+            setPreviewExtension(null);
+            await fetchGuideExtensions(true);
+            fetchListDetails();
+          } catch {
+            setPreviewReplacePrompt(null);
+          } finally {
+            setIsReplacingPreviewExt(false);
+          }
+        }}
+        onViewPremium={() => setShowProModal(true)}
       />
 
       {/* Pro Modal */}

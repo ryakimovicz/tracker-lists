@@ -33,6 +33,7 @@ import { getCategoryColor } from '../utils/categoryOrder';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
 import { AuthorUsername, renderFormattedContentWithMentions } from './MentionTag';
 import { ReportModal } from './ReportModal';
+import { ReplaceExtensionModal } from './ReplaceExtensionModal';
 import {
   collectExtensionTranslatableTexts,
   countExtensionStats,
@@ -54,6 +55,7 @@ interface GuideExtensionsTabProps {
   onPreview: (ext: GuideExtension | null) => void;
   onStartCreate?: () => void;
   onStartEdit?: (ext: GuideExtension) => void;
+  onOpenProModal?: () => void;
 }
 
 const ExtensionItemsPreviewRow: React.FC<{
@@ -257,6 +259,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
   onPreview,
   onStartCreate,
   onStartEdit,
+  onOpenProModal,
 }) => {
   const navigate = useNavigate();
   const { language } = useTranslation();
@@ -1558,57 +1561,27 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
       )}
 
       {/* Replace Extension Modal (Free/Pack 1-per-guide limit) */}
-      {replacePrompt && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 10050,
-            background: 'rgba(0,0,0,0.65)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1rem',
-          }}
-          onClick={() => setReplacePrompt(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: 460,
-              background: 'var(--bg-secondary)',
-              borderRadius: 16,
-              border: '1px solid var(--border-color)',
-              padding: '1.25rem',
-            }}
-          >
-            <h3 style={{ margin: '0 0 0.5rem', fontSize: '1.05rem' }}>
-              {language === 'es' ? 'Límite de 1 extensión por guía' : '1 extension per guide limit'}
-            </h3>
-            <p style={{ margin: '0 0 1rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-              {language === 'es'
-                ? `Los planes Free y Packs permiten 1 extensión activa por guía. Actualmente tenés «${replacePrompt.activeTitle}». ¿Querés reemplazarla por «${replacePrompt.targetExt.title}» o subir a Premium para usar ilimitadas?`
-                : `Free and Pack plans allow 1 active extension per guide. You currently have "${replacePrompt.activeTitle}". Replace it with "${replacePrompt.targetExt.title}" or upgrade to Premium for unlimited extensions?`}
-            </p>
-            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-              <button type="button" className="btn-secondary" onClick={() => setReplacePrompt(null)}>
-                {language === 'es' ? 'Cancelar' : 'Cancel'}
-              </button>
-              <button type="button" className="btn-secondary" onClick={() => navigate('/pricing')}>
-                {language === 'es' ? 'Ver Premium' : 'View Premium'}
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => handleAdopt(replacePrompt.targetExt, replacePrompt.activeId)}
-              >
-                {language === 'es' ? 'Reemplazar' : 'Replace'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ReplaceExtensionModal
+        isOpen={Boolean(replacePrompt)}
+        activeTitle={replacePrompt?.activeTitle || ''}
+        targetTitle={replacePrompt?.targetExt.title || ''}
+        isSubmitting={Boolean(replacePrompt && busyId === replacePrompt.targetExt.id)}
+        onClose={() => setReplacePrompt(null)}
+        onConfirmReplace={() => {
+          if (replacePrompt) {
+            handleAdopt(replacePrompt.targetExt, replacePrompt.activeId);
+          }
+        }}
+        onViewPremium={() => {
+          if (onOpenProModal) {
+            onOpenProModal();
+          } else {
+            const nextParams = new URLSearchParams(window.location.search);
+            nextParams.set('modal', 'premium');
+            navigate(`${window.location.pathname}?${nextParams.toString()}`);
+          }
+        }}
+      />
 
       {/* Mobile Swipe-Down Bottom Sheet for Extension Card Menu */}
       {openMenuExtId !== null && isMobileMenu && (() => {
