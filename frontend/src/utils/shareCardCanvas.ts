@@ -54,6 +54,8 @@ export interface GuideShareCardData {
   completedCount?: number;
   progressPercent?: number;
   includeProgress?: boolean;
+  progressUsername?: string | null;
+  progressUserPhotoUrl?: string | null;
   language: 'es' | 'en';
   theme?: ShareCardTheme;
 }
@@ -918,12 +920,28 @@ export async function renderGuideShareCard(
 
   drawBaseBackground(ctx, w, h, accent, palette);
 
-  const heroImg = await loadImageCorsSafe(data.bannerUrl || data.coverUrl);
+  const [heroImg, progressAvatarImg] = await Promise.all([
+    loadImageCorsSafe(data.bannerUrl || data.coverUrl),
+    data.includeProgress && data.progressUsername
+      ? loadImageCorsSafe(data.progressUserPhotoUrl)
+      : Promise.resolve(null),
+  ]);
+
+  const isStory = format === 'story';
+  const hasProgress = Boolean(data.includeProgress && typeof data.progressPercent === 'number');
+  const pct = hasProgress ? Math.max(0, Math.min(100, Math.round(data.progressPercent!))) : 0;
 
   const heroX = 64;
-  const heroY = format === 'story' ? 236 : 72;
   const heroW = w - 128;
-  const heroH = format === 'story' ? 560 : 410;
+  const cardGap = isStory ? 36 : 28;
+  const heroH = isStory ? 780 : 510;
+  const infoH = isStory
+    ? (hasProgress ? (pct === 100 ? 440 : 390) : 260)
+    : (1080 - 72 - heroH - cardGap - 148);
+  const safeTop = isStory ? 236 : 72;
+  const safeBottom = isStory ? h - 312 : h - 148;
+  const stackH = heroH + cardGap + infoH;
+  const heroY = isStory ? safeTop + Math.max(0, Math.round((safeBottom - safeTop - stackH) / 2)) : safeTop;
 
   // Hero banner card
   ctx.fillStyle = '#121826';
@@ -937,7 +955,7 @@ export async function renderGuideShareCard(
     ctx.clip();
     const scrim = ctx.createLinearGradient(heroX, heroY, heroX, heroY + heroH);
     scrim.addColorStop(0, 'rgba(9, 13, 22, 0.15)');
-    scrim.addColorStop(0.6, 'rgba(9, 13, 22, 0.55)');
+    scrim.addColorStop(0.55, 'rgba(9, 13, 22, 0.52)');
     scrim.addColorStop(1, 'rgba(9, 13, 22, 0.94)');
     ctx.fillStyle = scrim;
     ctx.fillRect(heroX, heroY, heroW, heroH);
@@ -951,34 +969,36 @@ export async function renderGuideShareCard(
     ctx.fill();
   }
 
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.strokeStyle = palette.posterBorder;
   ctx.lineWidth = 2;
   drawRoundedRect(ctx, heroX, heroY, heroW, heroH, 30);
   ctx.stroke();
 
   // Badge top-left inside hero
   const badgeText = isEs ? 'GUÍA CRONOLÓGICA' : 'CHRONOLOGICAL GUIDE';
-  ctx.font = `800 18px ${FONT_HEADING}`;
-  const badgeW = ctx.measureText(badgeText).width + 32;
-  ctx.fillStyle = 'rgba(9, 13, 22, 0.78)';
-  drawRoundedRect(ctx, heroX + 28, heroY + 28, badgeW, 38, 19);
+  const badgeFontSize = isStory ? 24 : 20;
+  const badgeH = isStory ? 48 : 42;
+  ctx.font = `800 ${badgeFontSize}px ${FONT_HEADING}`;
+  const badgeW = ctx.measureText(badgeText).width + 40;
+  ctx.fillStyle = 'rgba(9, 13, 22, 0.8)';
+  drawRoundedRect(ctx, heroX + 32, heroY + 32, badgeW, badgeH, badgeH / 2);
   ctx.fill();
   ctx.strokeStyle = `${accent}aa`;
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.fillStyle = accent;
   ctx.textBaseline = 'middle';
-  ctx.fillText(badgeText, heroX + 44, heroY + 47);
+  ctx.fillText(badgeText, heroX + 52, heroY + 32 + badgeH / 2 + 1);
 
   // Guide Title + Meta at bottom of hero
-  ctx.font = `800 ${format === 'story' ? 54 : 46}px ${FONT_HEADING}`;
+  ctx.font = `800 ${isStory ? 62 : 50}px ${FONT_HEADING}`;
   ctx.fillStyle = '#ffffff';
   ctx.textBaseline = 'alphabetic';
-  const titleLines = wrapText(ctx, data.title, heroW - 64, 3);
-  const lineH = format === 'story' ? 64 : 54;
-  const titleStartY = heroY + heroH - 72 - (titleLines.length - 1) * lineH;
+  const titleLines = wrapText(ctx, data.title, heroW - 68, 3);
+  const lineH = isStory ? 74 : 58;
+  const titleStartY = heroY + heroH - (isStory ? 88 : 76) - (titleLines.length - 1) * lineH;
   titleLines.forEach((line, idx) => {
-    ctx.fillText(line, heroX + 32, titleStartY + idx * lineH);
+    ctx.fillText(line, heroX + 34, titleStartY + idx * lineH);
   });
 
   const metaParts: string[] = [];
@@ -987,13 +1007,12 @@ export async function renderGuideShareCard(
   if (typeof data.averageRating === 'number' && data.averageRating > 0) {
     metaParts.push(`★ ${data.averageRating.toFixed(1)}`);
   }
-  ctx.font = `600 24px ${FONT_BODY}`;
-  ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
-  ctx.fillText(metaParts.join('  ·  '), heroX + 32, heroY + heroH - 26);
+  ctx.font = `600 ${isStory ? 30 : 26}px ${FONT_BODY}`;
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.9)';
+  ctx.fillText(metaParts.join('  ·  '), heroX + 34, heroY + heroH - (isStory ? 34 : 28));
 
-  // Progress Section (if user follows & chose to include progress)
-  const infoY = heroY + heroH + 38;
-  const infoH = h - infoY - (format === 'story' ? 312 : 150);
+  // Progress / Info Section
+  const infoY = heroY + heroH + cardGap;
 
   ctx.fillStyle = palette.cardBg;
   drawRoundedRect(ctx, 64, infoY, w - 128, infoH, 28);
@@ -1002,33 +1021,72 @@ export async function renderGuideShareCard(
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  if (data.includeProgress && typeof data.progressPercent === 'number') {
-    const pct = Math.max(0, Math.min(100, Math.round(data.progressPercent)));
+  if (hasProgress) {
     const completed = data.completedCount ?? 0;
 
-    ctx.font = `700 26px ${FONT_HEADING}`;
+    const labelSize = isStory ? 34 : 26;
+    const avatarR = data.progressUsername ? (isStory ? 26 : 20) : 0;
+    const headerRowH = Math.max(labelSize, avatarR * 2);
+    const pctSize = isStory ? 132 : 96;
+    const countSize = isStory ? 38 : 30;
+    const barH = isStory ? 36 : 26;
+    const showCelebration = pct === 100;
+    const captionSize = isStory ? 30 : 24;
+
+    const gapLabelToPct = isStory ? 28 : 18;
+    const gapPctToBar = isStory ? 40 : 28;
+    const gapBarToCaption = showCelebration ? (isStory ? 46 : 34) : 0;
+    const blockH =
+      headerRowH +
+      gapLabelToPct +
+      pctSize * 0.82 +
+      gapPctToBar +
+      barH +
+      (showCelebration ? gapBarToCaption + captionSize : 0);
+    const startY = infoY + Math.max(32, (infoH - blockH) / 2);
+
+    const headerCenterY = startY + headerRowH / 2;
+    const progressHeading = data.progressUsername
+      ? (isEs ? `Progreso de ${data.progressUsername}` : `${data.progressUsername}'s progress`)
+      : (isEs ? 'Mi progreso' : 'My progress');
+
+    let textStartX = 108;
+    if (data.progressUsername && avatarR > 0) {
+      drawAvatar(ctx, progressAvatarImg, 108 + avatarR, headerCenterY, avatarR, data.progressUsername, accent);
+      textStartX = 108 + avatarR * 2 + (isStory ? 18 : 14);
+    }
+
+    let effLabelSize = labelSize;
+    const maxHeadingW = w - textStartX - 108;
+    ctx.font = `700 ${effLabelSize}px ${FONT_HEADING}`;
+    while (effLabelSize > 20 && ctx.measureText(progressHeading).width > maxHeadingW) {
+      effLabelSize -= 2;
+      ctx.font = `700 ${effLabelSize}px ${FONT_HEADING}`;
+    }
     ctx.fillStyle = palette.textSecondary;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(progressHeading, textStartX, headerCenterY + 1);
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(isEs ? 'Mi progreso en esta guía' : 'My progress on this guide', 108, infoY + (format === 'story' ? 120 : 82));
 
-    ctx.font = `800 ${format === 'story' ? 108 : 84}px ${FONT_HEADING}`;
+    const pctY = startY + headerRowH + gapLabelToPct + pctSize * 0.82;
+    ctx.font = `800 ${pctSize}px ${FONT_HEADING}`;
     ctx.fillStyle = accent;
-    ctx.fillText(`${pct}%`, 108, infoY + (format === 'story' ? 250 : 186));
+    ctx.fillText(`${pct}%`, 108, pctY);
 
-    ctx.font = `600 28px ${FONT_BODY}`;
+    ctx.font = `700 ${countSize}px ${FONT_BODY}`;
     ctx.fillStyle = palette.textPrimary;
     ctx.textAlign = 'right';
     ctx.fillText(
       `${completed} / ${data.itemsCount} ${isEs ? 'completadas' : 'completed'}`,
       w - 108,
-      infoY + (format === 'story' ? 240 : 178)
+      pctY - (isStory ? 12 : 8)
     );
     ctx.textAlign = 'left';
 
     const barX = 108;
     const barW = w - 216;
-    const barY = infoY + (format === 'story' ? 305 : 226);
-    const barH = format === 'story' ? 32 : 24;
+    const barY = pctY + gapPctToBar;
 
     ctx.fillStyle = palette.trackBg;
     drawRoundedRect(ctx, barX, barY, barW, barH, barH / 2);
@@ -1040,32 +1098,45 @@ export async function renderGuideShareCard(
       ctx.fill();
     }
 
-    ctx.font = `500 22px ${FONT_BODY}`;
-    ctx.fillStyle = palette.textMuted;
-    ctx.fillText(
-      pct === 100
-        ? (isEs ? '¡Guía completada al 100% en Pathd!' : 'Guide 100% completed on Pathd!')
-        : (isEs ? 'Sigue esta guía paso a paso en Pathd' : 'Follow this guide step by step on Pathd'),
-      108,
-      barY + (format === 'story' ? 88 : 72)
-    );
+    if (showCelebration) {
+      ctx.font = `700 ${captionSize}px ${FONT_BODY}`;
+      ctx.fillStyle = accent;
+      ctx.fillText(
+        isEs ? '¡Guía completada al 100%!' : '100% completed!',
+        108,
+        barY + barH + gapBarToCaption
+      );
+    }
   } else {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `700 ${format === 'story' ? 38 : 32}px ${FONT_HEADING}`;
+    ctx.font = `800 ${isStory ? 46 : 36}px ${FONT_HEADING}`;
     ctx.fillStyle = palette.textPrimary;
-    ctx.fillText(
+    const ctaLines = wrapText(
+      ctx,
       isEs ? 'Seguí el orden paso a paso en Pathd' : 'Follow the order step by step on Pathd',
-      w / 2,
-      infoY + infoH * 0.42
+      w - 220,
+      2
     );
-    ctx.font = `500 24px ${FONT_BODY}`;
+    const ctaLineH = isStory ? 58 : 46;
+    const ctaStartY = infoY + infoH * 0.42 - ((ctaLines.length - 1) * ctaLineH) / 2;
+    ctaLines.forEach((line, idx) => {
+      ctx.fillText(line, w / 2, ctaStartY + idx * ctaLineH);
+    });
+
+    ctx.font = `600 ${isStory ? 30 : 25}px ${FONT_BODY}`;
     ctx.fillStyle = palette.textMuted;
-    ctx.fillText(
+    const subLines = wrapText(
+      ctx,
       isEs ? 'Películas · Series · Anime · Libros · Cómics · Manga · Juegos' : 'Movies · TV · Anime · Books · Comics · Manga · Games',
-      w / 2,
-      infoY + infoH * 0.62
+      w - 220,
+      2
     );
+    const subLineH = isStory ? 42 : 34;
+    const subStartY = infoY + infoH * 0.65 - ((subLines.length - 1) * subLineH) / 2;
+    subLines.forEach((line, idx) => {
+      ctx.fillText(line, w / 2, subStartY + idx * subLineH);
+    });
     ctx.textAlign = 'left';
   }
 
