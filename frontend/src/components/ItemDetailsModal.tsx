@@ -941,6 +941,7 @@ export const RootReviewEditor: React.FC<{
                 className="input-field"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
+                maxLength={5000}
                 placeholder={
                   reviewPlaceholder ||
                   (language === 'es'
@@ -1114,6 +1115,7 @@ const RootCommentEditor: React.FC<{
         className="input-field"
         value={commentText}
         onChange={(e) => onChangeText(e.target.value)}
+        maxLength={2000}
         placeholder={language === 'es' ? 'Escribe un comentario sobre esta obra...' : 'Write a comment about this item...'}
         style={{ width: '100%', minHeight: '65px', padding: '0.65rem', background: 'rgba(0,0,0,0.15)', resize: 'vertical' }}
       />
@@ -1272,6 +1274,7 @@ const ReviewReplyForm: React.FC<{
         ref={textareaRef}
         value={text}
         onChange={(e) => setText(e.target.value)}
+        maxLength={2000}
         placeholder={language === 'es' ? 'Escribe una respuesta...' : 'Write a reply...'}
         rows={2}
         className="input-field"

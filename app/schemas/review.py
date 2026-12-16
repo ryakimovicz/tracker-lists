@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 class MediaReviewCreate(BaseModel):
     rating: Optional[float] = Field(None, ge=0.5, le=5.0, description="Rating from 0.5 to 5.0 stars")
-    content: Optional[str] = Field(None, description="Optional text commentary review")
+    content: Optional[str] = Field(None, max_length=5000, description="Optional text commentary review")
     media_url: Optional[str] = Field(None, description="Optional attached media/GIF URL")
     media_type: Optional[str] = Field(None, description="Optional media type (gif, sticker, meme, clip)")
     parent_id: Optional[int] = Field(None, description="Parent review ID if this is a reply")

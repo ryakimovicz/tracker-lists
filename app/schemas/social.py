@@ -11,7 +11,7 @@ class ListRatingResponse(BaseModel):
     total_ratings: int = 0
 
 class CommentCreate(BaseModel):
-    content: Optional[str] = Field(None, max_length=1000)
+    content: Optional[str] = Field(None, max_length=2000)
     parent_id: Optional[int] = None
     media_url: Optional[str] = None
     media_type: Optional[str] = None
@@ -69,7 +69,7 @@ class ActivityLikeToggleResponse(BaseModel):
     likes_count: int
 
 class ActivityCommentCreate(BaseModel):
-    content: Optional[str] = Field(None, max_length=1500)
+    content: Optional[str] = Field(None, max_length=2000)
     parent_id: Optional[int] = None
     media_url: Optional[str] = None
     media_type: Optional[str] = None  # 'gif', 'meme', 'sticker', 'clip', 'emoji'

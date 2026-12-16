@@ -47,6 +47,7 @@ import {
 } from 'lucide-react';
 import { ItemDetailsModal, RootReviewEditor, MediaAttachmentView } from '../components/ItemDetailsModal';
 import { KlipyPicker, type SelectedKlipyMedia } from '../components/KlipyPicker';
+import { AutoResizeCommentInput } from '../components/AutoResizeCommentInput';
 import { ReplaceSavedGuideModal } from '../components/ReplaceSavedGuideModal';
 import { ReplaceExtensionModal } from '../components/ReplaceExtensionModal';
 import { ReportModal } from '../components/ReportModal';
@@ -355,7 +356,7 @@ export const ViewGuide: React.FC = () => {
   const [replyMedia, setReplyMedia] = useState<SelectedKlipyMedia | null>(null);
   const [replyIsSpoiler, setReplyIsSpoiler] = useState(false);
   const [showReplyKlipy, setShowReplyKlipy] = useState(false);
-  const replyTextareaRef = useRef<HTMLInputElement | null>(null);
+  const replyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     if (!replyTarget) return;
     const raf = window.requestAnimationFrame(() => {
@@ -4406,19 +4407,19 @@ export const ViewGuide: React.FC = () => {
                         />
                       </div>
                     )}
-                    <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
-                      <input
-                        ref={replyTextareaRef}
-                        type="text"
+                    <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'flex-end' }}>
+                      <AutoResizeCommentInput
+                        inputRef={replyTextareaRef}
                         value={replyText}
-                        onChange={(e) => setReplyText(e.target.value)}
+                        onChange={setReplyText}
+                        maxHeight={100}
                         placeholder={language === 'es' ? `Respondiendo a @${placeholderUser}...` : `Replying to @${placeholderUser}...`}
-                        maxLength={1000}
+                        maxLength={2000}
                         style={{
                           flex: 1,
                           minWidth: 0,
                           padding: '0.5rem 0.85rem',
-                          borderRadius: '20px',
+                          borderRadius: '18px',
                           border: '1px solid var(--border-color)',
                           background: 'var(--bg-primary)',
                           color: 'var(--text-primary)',
@@ -5414,17 +5415,17 @@ export const ViewGuide: React.FC = () => {
                       />
                     </div>
                   )}
-                  <div style={{ display: 'flex', gap: '0.55rem', alignItems: 'center' }}>
-                    <input
-                      type="text"
+                  <div style={{ display: 'flex', gap: '0.55rem', alignItems: 'flex-end' }}>
+                    <AutoResizeCommentInput
                       value={newCommentText}
-                      onChange={(e) => setNewCommentText(e.target.value)}
-                      maxLength={1000}
+                      onChange={setNewCommentText}
+                      maxHeight={120}
+                      maxLength={2000}
                       placeholder={language === 'es' ? 'Escribe un comentario...' : 'Write a comment...'}
                       style={{
                         flex: 1,
                         minWidth: 0,
-                        padding: '0.58rem 0.95rem',
+                        padding: '0.55rem 0.95rem',
                         borderRadius: '20px',
                         border: '1px solid var(--border-color)',
                         background: 'var(--bg-secondary, rgba(255,255,255,0.04))',

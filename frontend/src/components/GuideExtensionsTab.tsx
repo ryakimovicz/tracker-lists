@@ -768,7 +768,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
               <textarea
                 autoFocus
                 rows={2}
-                maxLength={1000}
+                maxLength={2000}
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
                 placeholder={language === 'es' ? `Respondiendo a ${c.username}...` : `Replying to ${c.username}...`}
@@ -787,7 +787,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                 }}
               />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>{replyText.length} / 1000</span>
+                <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>{replyText.length} / 2000</span>
                 <div style={{ display: 'flex', gap: '0.45rem' }}>
                   <button
                     type="button"
@@ -1504,7 +1504,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                       <div style={{ flex: 1 }}>
                         <textarea
                           rows={2}
-                          maxLength={1000}
+                          maxLength={2000}
                           value={newCommentText[ext.id] || ''}
                           onChange={(e) => setNewCommentText((prev) => ({ ...prev, [ext.id]: e.target.value }))}
                           placeholder={language === 'es' ? 'Escribe un comentario sobre esta extensión...' : 'Write a comment about this extension...'}
@@ -1524,7 +1524,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                         />
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.4rem' }}>
                           <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                            {(newCommentText[ext.id] || '').length} / 1000
+                            {(newCommentText[ext.id] || '').length} / 2000
                           </span>
                           <button
                             type="button"

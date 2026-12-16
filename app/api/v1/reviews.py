@@ -136,6 +136,13 @@ def edit_review_or_reply(
 
     fields_set = review_in.model_fields_set if hasattr(review_in, 'model_fields_set') else set(getattr(review_in, '__fields_set__', []))
     if "content" in fields_set:
+        is_comment_or_reply = review.parent_id is not None or review.rating is None
+        max_len = 2000 if is_comment_or_reply else 5000
+        if review_in.content and len(review_in.content) > max_len:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Content exceeds maximum length of {max_len} characters"
+            )
         review.content = review_in.content
         review.is_edited = datetime.now(timezone.utc)
     if "media_url" in fields_set:
@@ -425,6 +432,8 @@ def create_or_update_review(
 
     # Handle Threaded Replies (when parent_id is provided)
     if review_in.parent_id:
+        if review_in.content and len(review_in.content) > 2000:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reply exceeds maximum length of 2000 characters")
         parent_rev = db.query(MediaReview).filter(
             MediaReview.id == review_in.parent_id,
             MediaReview.external_id.in_(candidates)
@@ -450,6 +459,7 @@ def create_or_update_review(
             content=review_in.content,
             media_url=review_in.media_url,
             media_type=review_in.media_type,
+            is_spoiler=bool(review_in.is_spoiler),
             created_at=datetime.now(timezone.utc)
         )
         db.add(reply_review)
@@ -500,6 +510,7 @@ def create_or_update_review(
             media_url=reply_review.media_url,
             media_type=reply_review.media_type,
             parent_id=reply_review.parent_id,
+            is_spoiler=bool(reply_review.is_spoiler),
             created_at=reply_review.created_at,
             vote_count=0,
             is_voted_by_me=False
@@ -507,6 +518,8 @@ def create_or_update_review(
 
     # If marked explicitly as a community comment (or has media / no rating in a comment context)
     if review_in.is_comment:
+        if review_in.content and len(review_in.content) > 2000:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Comment exceeds maximum length of 2000 characters")
         comment_record = MediaReview(
             user_id=current_user.id,
             parent_id=None,
@@ -516,6 +529,7 @@ def create_or_update_review(
             content=review_in.content,
             media_url=review_in.media_url,
             media_type=review_in.media_type,
+            is_spoiler=bool(review_in.is_spoiler),
             created_at=datetime.now(timezone.utc)
         )
         db.add(comment_record)
@@ -554,6 +568,7 @@ def create_or_update_review(
             media_type=comment_record.media_type,
             parent_id=None,
             is_edited=None,
+            is_spoiler=bool(comment_record.is_spoiler),
             created_at=comment_record.created_at,
             vote_count=0,
             is_voted_by_me=False

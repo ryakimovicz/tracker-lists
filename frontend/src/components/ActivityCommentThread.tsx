@@ -13,6 +13,7 @@ import { MediaAttachmentView } from './ItemDetailsModal';
 import { renderFormattedContentWithMentions, AuthorUsername } from './MentionTag';
 import { ConfirmModal } from './ConfirmModal';
 import { ReportModal } from './ReportModal';
+import { AutoResizeCommentInput } from './AutoResizeCommentInput';
 
 export interface ActivityCommentItem {
   id: number;
@@ -294,7 +295,7 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
     await apiClient.post(`/social/activity/comments/${reportCommentId}/report`, { reason });
   };
 
-  const replyInputRef = useRef<HTMLInputElement | null>(null);
+  const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (replyTarget && replyInputRef.current) {
@@ -652,21 +653,24 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
           {/* Reply form under this specific comment/reply */}
           {isReplyingThis && (
             <form onSubmit={(e) => handlePostReply(e, item.id)} style={{ marginTop: '0.65rem' }}>
-              <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                <input
-                  ref={replyInputRef}
-                  type="text"
+              <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-end' }}>
+                <AutoResizeCommentInput
+                  inputRef={replyInputRef}
                   value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
+                  onChange={setReplyText}
+                  maxLength={2000}
+                  maxHeight={100}
                   placeholder={`${isEs ? 'Respondiendo a' : 'Replying to'} @${item.username}...`}
                   style={{
                     flex: 1,
+                    minWidth: 0,
                     padding: '0.45rem 0.75rem',
-                    borderRadius: '20px',
+                    borderRadius: '18px',
                     border: '1px solid var(--border-color)',
                     background: 'var(--bg-primary, rgba(0,0,0,0.2))',
                     color: 'var(--text-primary)',
-                    fontSize: '0.84rem'
+                    fontSize: '0.84rem',
+                    outline: 'none'
                   }}
                 />
                 <button
@@ -764,21 +768,23 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: '0.55rem', alignItems: 'center' }}>
-            <input
-              type="text"
+          <div style={{ display: 'flex', gap: '0.55rem', alignItems: 'flex-end' }}>
+            <AutoResizeCommentInput
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={setText}
+              maxLength={2000}
+              maxHeight={120}
               placeholder={isEs ? 'Escribe un comentario...' : 'Write a comment...'}
               style={{
                 flex: 1,
                 minWidth: 0,
-                padding: '0.58rem 0.95rem',
+                padding: '0.55rem 0.95rem',
                 borderRadius: '20px',
                 border: '1px solid var(--border-color)',
                 background: 'var(--bg-secondary, rgba(255,255,255,0.04))',
                 color: 'var(--text-primary)',
-                fontSize: '0.88rem'
+                fontSize: '0.88rem',
+                outline: 'none'
               }}
             />
             <button
