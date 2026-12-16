@@ -11,8 +11,11 @@ class ListRatingResponse(BaseModel):
     total_ratings: int = 0
 
 class CommentCreate(BaseModel):
-    content: str = Field(..., min_length=1, max_length=1000)
+    content: Optional[str] = Field(None, max_length=1000)
     parent_id: Optional[int] = None
+    media_url: Optional[str] = None
+    media_type: Optional[str] = None
+    audio_url: Optional[str] = None
 
 class CommentResponse(BaseModel):
     id: int
@@ -20,6 +23,9 @@ class CommentResponse(BaseModel):
     list_id: int
     parent_id: Optional[int] = None
     content: Optional[str] = None
+    media_url: Optional[str] = None
+    media_type: Optional[str] = None
+    audio_url: Optional[str] = None
     is_deleted: bool = False
     created_at: datetime
     creator_username: str

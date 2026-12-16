@@ -768,6 +768,7 @@ export const RootReviewEditor: React.FC<{
   isEpisode: boolean;
   user: any;
   language: string;
+  reviewPlaceholder?: string;
 }> = React.memo(({
   initialRating,
   initialReview,
@@ -779,13 +780,13 @@ export const RootReviewEditor: React.FC<{
   isItemTracked,
   isEpisode,
   user,
-  language
+  language,
+  reviewPlaceholder
 }) => {
   const [rating, setRating] = useState<number>(initialRating);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [text, setText] = useState<string>(initialReview);
   const [isSpoiler, setIsSpoiler] = useState<boolean>(initialIsSpoiler);
-  const [isWritingReview, setIsWritingReview] = useState<boolean>(false);
   const [isOwnSpoilerRevealed, setIsOwnSpoilerRevealed] = useState<boolean>(false);
   const [isOwnReviewExpanded, setIsOwnReviewExpanded] = useState<boolean>(false);
 
@@ -806,20 +807,24 @@ export const RootReviewEditor: React.FC<{
     return null;
   }
 
-  // If already published/saved, display fixed review (stars + optional text) with a single "Eliminar reseña" button
-  if (hasExistingReview && !isWritingReview) {
+  // If already rated/saved, display fixed rating header (stars + delete button).
+  // If no review text has been published yet, keep the optional review textarea visible below until published.
+  if (hasExistingReview || rating > 0) {
+    const displayedRating = initialRating > 0 ? initialRating : rating;
+    const hasPublishedText = Boolean(initialReview && initialReview.trim());
+
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
             <h5 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)' }}>
               {language === 'es' ? 'Tu reseña' : 'Your Review'}
             </h5>
-            <StarRatingDisplay rating={initialRating} size={18} gap="3px" />
+            <StarRatingDisplay rating={displayedRating} size={18} gap="3px" />
             <span style={{ fontSize: '0.85rem', color: '#f59e0b', fontWeight: 700 }}>
-              {initialRating}
+              {displayedRating}
             </span>
-            {initialIsSpoiler && (
+            {initialIsSpoiler && hasPublishedText && (
               <span style={{
                 fontSize: '0.72rem',
                 padding: '2px 6px',
@@ -840,7 +845,12 @@ export const RootReviewEditor: React.FC<{
 
           <button
             type="button"
-            onClick={onDelete}
+            onClick={() => {
+              setRating(0);
+              setText('');
+              setIsSpoiler(false);
+              onDelete();
+            }}
             disabled={isSaving}
             title={language === 'es' ? 'Eliminar reseña' : 'Delete review'}
             aria-label={language === 'es' ? 'Eliminar reseña' : 'Delete review'}
@@ -862,7 +872,7 @@ export const RootReviewEditor: React.FC<{
           </button>
         </div>
 
-        {initialReview && initialReview.trim() && (
+        {hasPublishedText ? (
           <div style={{ position: 'relative', minWidth: 0, width: '100%' }}>
             <div style={{
               padding: '0.75rem',
@@ -924,12 +934,72 @@ export const RootReviewEditor: React.FC<{
               </button>
             )}
           </div>
+        ) : (
+          user && isItemTracked && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginTop: '0.15rem' }}>
+              <textarea
+                className="input-field"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={
+                  reviewPlaceholder ||
+                  (language === 'es'
+                    ? 'Escribe una reseña sobre esta obra (opcional)...'
+                    : 'Write a review about this item (optional)...')
+                }
+                style={{ width: '100%', minHeight: '80px', padding: '0.75rem', background: 'var(--bg-secondary)', resize: 'vertical' }}
+              />
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <label style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                  fontSize: '0.84rem',
+                  color: isSpoiler ? '#ef4444' : 'var(--text-secondary)',
+                  fontWeight: isSpoiler ? 600 : 400,
+                  transition: 'color 0.2s ease'
+                }}>
+                  <input
+                    type="checkbox"
+                    checked={isSpoiler}
+                    onChange={(e) => setIsSpoiler(e.target.checked)}
+                    style={{
+                      cursor: 'pointer',
+                      accentColor: '#ef4444',
+                      width: '15px',
+                      height: '15px'
+                    }}
+                  />
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <EyeOff size={13} />
+                    {language === 'es' ? 'Contiene spoilers' : 'Contains spoilers'}
+                  </span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => onSave(displayedRating, text, isSpoiler)}
+                  className="btn-primary"
+                  disabled={isSaving || !user || displayedRating === 0 || !text.trim()}
+                  style={{ padding: '0.4rem 1.25rem', fontSize: '0.85rem', fontWeight: 600 }}
+                >
+                  {isSaving
+                    ? (language === 'es' ? 'Publicando...' : 'Publishing...')
+                    : (language === 'es' ? 'Publicar' : 'Publish')
+                  }
+                </button>
+              </div>
+            </div>
+          )
         )}
       </div>
     );
   }
 
-  // Composing / Writing state: Stars + optional review text + single "Guardar" button
+  // Unrated state: interactive star picker
   const effectiveRating = hoverRating > 0 ? hoverRating : rating;
 
   const handleContainerMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -951,7 +1021,6 @@ export const RootReviewEditor: React.FC<{
     const rawVal = ratio * 5;
     const roundedHalf = Math.max(0.5, Math.min(5, Math.ceil(rawVal * 2) / 2));
     setRating(roundedHalf);
-    setIsWritingReview(true);
     onSave(roundedHalf, text, isSpoiler);
   };
 
@@ -1010,65 +1079,6 @@ export const RootReviewEditor: React.FC<{
           </span>
         )}
       </div>
-
-      {/* Show text input, spoiler checkbox and Guardar button once stars are selected */}
-      {user && isItemTracked && rating > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginTop: '0.2rem' }}>
-          <textarea
-            className="input-field"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={language === 'es' ? 'Escribe una reseña sobre esta obra (opcional)...' : 'Write a review about this item (optional)...'}
-            style={{ width: '100%', minHeight: '80px', padding: '0.75rem', background: 'var(--bg-secondary)', resize: 'vertical' }}
-          />
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <label style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-              cursor: 'pointer',
-              userSelect: 'none',
-              fontSize: '0.84rem',
-              color: isSpoiler ? '#ef4444' : 'var(--text-secondary)',
-              fontWeight: isSpoiler ? 600 : 400,
-              transition: 'color 0.2s ease'
-            }}>
-              <input
-                type="checkbox"
-                checked={isSpoiler}
-                onChange={(e) => setIsSpoiler(e.target.checked)}
-                style={{
-                  cursor: 'pointer',
-                  accentColor: '#ef4444',
-                  width: '15px',
-                  height: '15px'
-                }}
-              />
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                <EyeOff size={13} />
-                {language === 'es' ? 'Contiene spoilers' : 'Contains spoilers'}
-              </span>
-            </label>
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsWritingReview(false);
-                onSave(rating, text, isSpoiler);
-              }}
-              className="btn-primary"
-              disabled={isSaving || !user || rating === 0 || !text.trim()}
-              style={{ padding: '0.4rem 1.25rem', fontSize: '0.85rem', fontWeight: 600 }}
-            >
-              {isSaving
-                ? (language === 'es' ? 'Publicando...' : 'Publishing...')
-                : (language === 'es' ? 'Publicar' : 'Publish')
-              }
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 });

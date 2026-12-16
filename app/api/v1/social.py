@@ -193,6 +193,10 @@ def add_comment(
     reading_list = db.query(ReadingList).filter(ReadingList.id == list_id).first()
     if not reading_list:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
+
+    clean_content = (comment_in.content or "").strip()
+    if not clean_content and not comment_in.media_url:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Comment must contain text or media")
         
     effective_parent_id = None
     if comment_in.parent_id:
@@ -212,7 +216,10 @@ def add_comment(
         user_id=current_user.id,
         list_id=list_id,
         parent_id=effective_parent_id,
-        content=comment_in.content
+        content=clean_content,
+        media_url=comment_in.media_url,
+        media_type=comment_in.media_type,
+        audio_url=comment_in.audio_url
     )
     db.add(new_comment)
     db.commit()
@@ -225,7 +232,10 @@ def add_comment(
         user_id=new_comment.user_id,
         list_id=new_comment.list_id,
         parent_id=new_comment.parent_id,
-        content=new_comment.content,
+        content=new_comment.content or None,
+        media_url=new_comment.media_url,
+        media_type=new_comment.media_type,
+        audio_url=new_comment.audio_url,
         created_at=new_comment.created_at,
         creator_username=current_user.username,
         photo_url=current_user.photo_url,
@@ -260,7 +270,10 @@ def get_list_comments(
                 user_id=c.user_id,
                 list_id=c.list_id,
                 parent_id=c.parent_id,
-                content=None if is_del else c.content,
+                content=None if is_del else (c.content or None),
+                media_url=None if is_del else getattr(c, 'media_url', None),
+                media_type=None if is_del else getattr(c, 'media_type', None),
+                audio_url=None if is_del else getattr(c, 'audio_url', None),
                 is_deleted=is_del,
                 created_at=c.created_at,
                 creator_username="Usuario" if is_del else (c.user.username if c.user else "Unknown"),
@@ -293,7 +306,10 @@ def delete_comment(
 
     if has_replies:
         comment.is_deleted = True
-        comment.content = None
+        comment.content = ""
+        comment.media_url = None
+        comment.media_type = None
+        comment.audio_url = None
         db.commit()
     else:
         parent_id_val = comment.parent_id

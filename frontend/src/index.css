@@ -299,6 +299,31 @@ body {
     left: calc(250px + 1.5rem) !important;
     right: calc(var(--main-content-margin-right, 0px) + 1.5rem) !important;
   }
+
+  body:has(.sidebar) .guide-comments-composer-bar {
+    left: 250px;
+    right: var(--main-content-margin-right, 0px);
+  }
+}
+
+.guide-comments-composer-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 800;
+  background: var(--bg-primary, #0f1523);
+  border-top: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.18);
+  padding: 0.8rem 1.5rem;
+  box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  .guide-comments-composer-bar {
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+    padding: 0.7rem 0.9rem;
+  }
 }
 
 .main-content {

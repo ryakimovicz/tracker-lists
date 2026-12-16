@@ -36,6 +36,7 @@ import {
   Star,
   MessageSquare,
   Send,
+  Image as ImageIcon,
   Trash2,
   ThumbsUp,
   Reply,
@@ -44,7 +45,8 @@ import {
   Flag,
   X
 } from 'lucide-react';
-import { ItemDetailsModal, RootReviewEditor } from '../components/ItemDetailsModal';
+import { ItemDetailsModal, RootReviewEditor, MediaAttachmentView } from '../components/ItemDetailsModal';
+import { KlipyPicker, type SelectedKlipyMedia } from '../components/KlipyPicker';
 import { ReplaceSavedGuideModal } from '../components/ReplaceSavedGuideModal';
 import { ReplaceExtensionModal } from '../components/ReplaceExtensionModal';
 import { ReportModal } from '../components/ReportModal';
@@ -79,6 +81,9 @@ interface CommentItem {
   list_id: number;
   parent_id?: number | null;
   content: string | null;
+  media_url?: string | null;
+  media_type?: string | null;
+  audio_url?: string | null;
   is_deleted?: boolean;
   created_at: string;
   creator_username: string;
@@ -337,12 +342,29 @@ export const ViewGuide: React.FC = () => {
     };
   }, [communityTab, loading, guide, language, extensions.length, guideReviews.length, comments.length, moveCommunityTabIndicator]);
   const [newCommentText, setNewCommentText] = useState('');
+  const [commentMedia, setCommentMedia] = useState<SelectedKlipyMedia | null>(null);
+  const [showCommentKlipy, setShowCommentKlipy] = useState(false);
   const [replyTarget, setReplyTarget] = useState<{
     rootCommentId: number;
     replyToUser: string;
     targetCommentId: number;
   } | null>(null);
   const [replyText, setReplyText] = useState('');
+  const [replyMedia, setReplyMedia] = useState<SelectedKlipyMedia | null>(null);
+  const [showReplyKlipy, setShowReplyKlipy] = useState(false);
+  const replyTextareaRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (!replyTarget) return;
+    const raf = window.requestAnimationFrame(() => {
+      const el = replyTextareaRef.current;
+      if (el) {
+        el.focus();
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [replyTarget]);
   const REPLIES_PAGE_SIZE = 5;
   const [collapsedReplies, setCollapsedReplies] = useState<Record<number, boolean>>({});
   const [visibleRepliesCount, setVisibleRepliesCount] = useState<Record<number, number>>({});
@@ -808,12 +830,18 @@ export const ViewGuide: React.FC = () => {
 
   const handlePostComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!guide || !newCommentText.trim() || isSubmittingComment) return;
+    if (!guide || (!newCommentText.trim() && !commentMedia) || isSubmittingComment) return;
     setIsSubmittingComment(true);
     try {
-      const res = await apiClient.post(`/social/lists/${guide.id}/comments`, { content: newCommentText.trim() });
+      const res = await apiClient.post(`/social/lists/${guide.id}/comments`, {
+        content: newCommentText.trim() || null,
+        media_url: commentMedia?.url || null,
+        media_type: commentMedia?.type || null,
+        audio_url: commentMedia?.type === 'clip' ? commentMedia.url : null
+      });
       setComments(prev => [res.data, ...prev]);
       setNewCommentText('');
+      setCommentMedia(null);
     } catch (err) {
       console.error("Failed to post comment", err);
     } finally {
@@ -864,6 +892,7 @@ export const ViewGuide: React.FC = () => {
     if (replyTarget && replyTarget.targetCommentId === targetCommentId) {
       setReplyTarget(null);
       setReplyText('');
+      setReplyMedia(null);
     } else {
       setReplyTarget({
         rootCommentId,
@@ -871,6 +900,7 @@ export const ViewGuide: React.FC = () => {
         targetCommentId
       });
       setReplyText(`@${targetUsername} `);
+      setReplyMedia(null);
       // Auto un-collapse so thread is visible
       setCollapsedReplies(prev => ({ ...prev, [rootCommentId]: false }));
     }
@@ -878,15 +908,19 @@ export const ViewGuide: React.FC = () => {
 
   const handlePostReply = async (e: React.FormEvent, rootParentId: number) => {
     e.preventDefault();
-    if (!guide || !replyText.trim() || isSubmittingComment) return;
+    if (!guide || (!replyText.trim() && !replyMedia) || isSubmittingComment) return;
     setIsSubmittingComment(true);
     try {
       const res = await apiClient.post(`/social/lists/${guide.id}/comments`, {
-        content: replyText.trim(),
-        parent_id: rootParentId
+        content: replyText.trim() || null,
+        parent_id: rootParentId,
+        media_url: replyMedia?.url || null,
+        media_type: replyMedia?.type || null,
+        audio_url: replyMedia?.type === 'clip' ? replyMedia.url : null
       });
       setComments(prev => [...prev, res.data]);
       setReplyText('');
+      setReplyMedia(null);
       setReplyTarget(null);
       // Auto un-collapse parent so the new reply is visible immediately
       setCollapsedReplies(prev => ({ ...prev, [rootParentId]: false }));
@@ -2320,6 +2354,11 @@ export const ViewGuide: React.FC = () => {
                   isEpisode={false}
                   user={currentUser}
                   language={language}
+                  reviewPlaceholder={
+                    language === 'es'
+                      ? 'Escribe una reseña sobre esta guía (opcional)...'
+                      : 'Write a review about this guide (optional)...'
+                  }
                 />
               </div>
             )}
@@ -4331,82 +4370,17 @@ export const ViewGuide: React.FC = () => {
           </div>
         ) : (
         <>
-        {/* New Comment Box */}
-        {currentUser ? (
-          <form onSubmit={handlePostComment} style={{ marginBottom: '2rem', display: 'flex', gap: '0.85rem', alignItems: 'flex-start' }}>
-            {currentUser.photo_url ? (
-              <img
-                src={currentUser.photo_url}
-                alt={currentUser.username}
-                style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--accent-primary)', flexShrink: 0, marginTop: '0.2rem' }}
-              />
-            ) : (
-              <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, flexShrink: 0, marginTop: '0.2rem' }}>
-                {(currentUser.username || 'U')[0].toUpperCase()}
-              </div>
-            )}
-            <div style={{ flex: 1 }}>
-              <textarea
-                value={newCommentText}
-                onChange={(e) => setNewCommentText(e.target.value)}
-                placeholder={language === 'es' ? 'Escribe un comentario público sobre esta guía...' : 'Write a public comment on this guide...'}
-                rows={3}
-                maxLength={1000}
-                style={{
-                  width: '100%',
-                  padding: '0.85rem',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border-color)',
-                  background: 'var(--bg-secondary)',
-                  color: 'var(--text-primary)',
-                  resize: 'vertical',
-                  fontSize: '0.92rem',
-                  fontFamily: 'inherit',
-                  outline: 'none',
-                  boxSizing: 'border-box'
-                }}
-              />
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.5rem' }}>
-                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                  {newCommentText.length} / 1000
-                </span>
-                <button
-                  type="submit"
-                  disabled={!newCommentText.trim() || isSubmittingComment}
-                  className="btn-primary"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.4rem',
-                    padding: '0.5rem 1.25rem',
-                    fontSize: '0.88rem',
-                    opacity: (!newCommentText.trim() || isSubmittingComment) ? 0.6 : 1,
-                    cursor: (!newCommentText.trim() || isSubmittingComment) ? 'not-allowed' : 'pointer'
-                  }}
-                >
-                  <Send size={15} />
-                  {isSubmittingComment ? (language === 'es' ? 'Publicando...' : 'Posting...') : (language === 'es' ? 'Comentar' : 'Comment')}
-                </button>
-              </div>
-            </div>
-          </form>
-        ) : (
-          <div style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '8px', marginBottom: '1.5rem', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-            {language === 'es' ? 'Inicia sesión para dejar un comentario.' : 'Log in to leave a comment.'}
-          </div>
-        )}
-
         {/* Comments List */}
         {isLoadingComments ? (
-          <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+          <div style={{ padding: '1.5rem', paddingBottom: '5.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
             {language === 'es' ? 'Cargando comentarios...' : 'Loading comments...'}
           </div>
         ) : comments.length === 0 ? (
-          <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.92rem', fontStyle: 'italic' }}>
+          <div style={{ padding: '2rem 1rem 5.5rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.92rem', fontStyle: 'italic' }}>
             {language === 'es' ? 'Aún no hay comentarios en esta guía. ¡Sé el primero en opinar!' : 'No comments on this guide yet. Be the first to comment!'}
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', paddingBottom: '5.5rem' }}>
             {(() => {
               const rootNodes = buildCommentTree(comments);
 
@@ -4417,79 +4391,103 @@ export const ViewGuide: React.FC = () => {
                     onSubmit={(e) => handlePostReply(e, rootCommentId)}
                     style={{
                       marginLeft: targetCommentId === rootCommentId ? '1.5rem' : '0.5rem',
-                      padding: '1rem',
+                      padding: '0.75rem 0.9rem',
                       background: 'var(--bg-secondary)',
-                      borderRadius: '8px',
-                      border: '1px solid var(--accent-primary)',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border-color)',
                       display: 'flex',
-                      gap: '0.75rem',
-                      alignItems: 'flex-start',
+                      flexDirection: 'column',
+                      gap: '0.55rem',
                       marginTop: '0.4rem'
                     }}
                   >
-                    {currentUser?.photo_url ? (
-                      <img
-                        src={currentUser.photo_url}
-                        alt=""
-                        style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }}
-                      />
-                    ) : (
-                      <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'var(--accent-primary)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', fontWeight: 700 }}>
-                        {(currentUser?.username || 'U')[0].toUpperCase()}
+                    {replyMedia && (
+                      <div>
+                        <MediaAttachmentView
+                          mediaUrl={replyMedia.url}
+                          mediaType={replyMedia.type}
+                          maxWidth="180px"
+                          maxHeight="130px"
+                          borderAccent
+                          isRemovable
+                          onRemove={() => setReplyMedia(null)}
+                          removeTitle={language === 'es' ? 'Quitar multimedia' : 'Remove media'}
+                          allowPausePlay={true}
+                        />
                       </div>
                     )}
-                    <div style={{ flex: 1 }}>
-                      <textarea
-                        autoFocus
+                    <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
+                      <input
+                        ref={replyTextareaRef}
+                        type="text"
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
                         placeholder={language === 'es' ? `Respondiendo a @${placeholderUser}...` : `Replying to @${placeholderUser}...`}
-                        rows={2}
                         maxLength={1000}
                         style={{
-                          width: '100%',
-                          padding: '0.65rem',
-                          borderRadius: '6px',
+                          flex: 1,
+                          minWidth: 0,
+                          padding: '0.5rem 0.85rem',
+                          borderRadius: '20px',
                           border: '1px solid var(--border-color)',
                           background: 'var(--bg-primary)',
                           color: 'var(--text-primary)',
-                          resize: 'vertical',
-                          fontSize: '0.88rem',
-                          fontFamily: 'inherit',
-                          outline: 'none',
-                          boxSizing: 'border-box'
+                          fontSize: '0.86rem',
+                          outline: 'none'
                         }}
                       />
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.4rem' }}>
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                          {replyText.length} / 1000
-                        </span>
-                        <div style={{ display: 'flex', gap: '0.5rem' }}>
-                          <button
-                            type="button"
-                            onClick={() => { setReplyTarget(null); setReplyText(''); }}
-                            className="btn-secondary"
-                            style={{ padding: '0.35rem 0.8rem', fontSize: '0.8rem' }}
-                          >
-                            {language === 'es' ? 'Cancelar' : 'Cancel'}
-                          </button>
-                          <button
-                            type="submit"
-                            disabled={!replyText.trim() || isSubmittingComment}
-                            className="btn-primary"
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.35rem',
-                              padding: '0.35rem 0.9rem',
-                              fontSize: '0.8rem'
-                            }}
-                          >
-                            <Send size={13} />
-                            {isSubmittingComment ? (language === 'es' ? 'Enviando...' : 'Sending...') : (language === 'es' ? 'Responder' : 'Reply')}
-                          </button>
-                        </div>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowReplyKlipy(true)}
+                        title="KLIPY (GIFs / Memes / Audio)"
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'var(--accent-primary)',
+                          cursor: 'pointer',
+                          padding: '0.35rem',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0
+                        }}
+                      >
+                        <ImageIcon size={18} />
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={(!replyText.trim() && !replyMedia) || isSubmittingComment}
+                        className="btn-primary"
+                        style={{
+                          padding: '0.48rem 0.85rem',
+                          borderRadius: '20px',
+                          fontSize: '0.8rem',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0
+                        }}
+                      >
+                        <Send size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setReplyTarget(null); setReplyText(''); setReplyMedia(null); }}
+                        title={language === 'es' ? 'Cancelar' : 'Cancel'}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'var(--text-muted)',
+                          cursor: 'pointer',
+                          padding: '0.3rem',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0
+                        }}
+                      >
+                        <X size={15} />
+                      </button>
                     </div>
                   </form>
                 );
@@ -4529,8 +4527,8 @@ export const ViewGuide: React.FC = () => {
                           position: 'sticky',
                           top: 0,
                           zIndex: 5,
-                          background: 'var(--bg-card-solid, var(--bg-primary))',
-                          boxShadow: '0 -24px 0 12px var(--bg-primary), 0 4px 14px rgba(0, 0, 0, 0.28)'
+                          background: 'var(--bg-card-solid, var(--bg-secondary))',
+                          boxShadow: '0 4px 14px rgba(0, 0, 0, 0.24)'
                         } : {})
                       }}
                     >
@@ -4634,15 +4632,30 @@ export const ViewGuide: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Comment text */}
+                      {/* Comment text & media */}
                       {node.is_deleted ? (
                         <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
                           {language === 'es' ? 'Comentario eliminado.' : 'Comment deleted.'}
                         </p>
                       ) : (
-                        <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.45' }}>
-                          {renderCommentContent(translatedComments[node.id]?.show ? translatedComments[node.id].text : node.content)}
-                        </p>
+                        <>
+                          {node.content && node.content.trim().length > 0 && (
+                            <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.45' }}>
+                              {renderCommentContent(translatedComments[node.id]?.show ? translatedComments[node.id].text : node.content)}
+                            </p>
+                          )}
+                          {node.media_url && (
+                            <div style={{ marginTop: '0.35rem' }}>
+                              <MediaAttachmentView
+                                mediaUrl={node.media_url}
+                                mediaType={node.media_type}
+                                maxWidth="320px"
+                                maxHeight="220px"
+                                allowPausePlay={true}
+                              />
+                            </div>
+                          )}
+                        </>
                       )}
 
                       {/* Actions */}
@@ -4884,15 +4897,30 @@ export const ViewGuide: React.FC = () => {
                                   </div>
                                 </div>
 
-                                {/* Reply Text */}
+                                {/* Reply Text & Media */}
                                 {reply.is_deleted ? (
                                   <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
                                     {language === 'es' ? 'Comentario eliminado.' : 'Comment deleted.'}
                                   </p>
                                 ) : (
-                                  <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.4' }}>
-                                    {renderCommentContent(translatedComments[reply.id]?.show ? translatedComments[reply.id].text : reply.content)}
-                                  </p>
+                                  <>
+                                    {reply.content && reply.content.trim().length > 0 && (
+                                      <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.4' }}>
+                                        {renderCommentContent(translatedComments[reply.id]?.show ? translatedComments[reply.id].text : reply.content)}
+                                      </p>
+                                    )}
+                                    {reply.media_url && (
+                                      <div style={{ marginTop: '0.35rem' }}>
+                                        <MediaAttachmentView
+                                          mediaUrl={reply.media_url}
+                                          mediaType={reply.media_type}
+                                          maxWidth="280px"
+                                          maxHeight="200px"
+                                          allowPausePlay={true}
+                                        />
+                                      </div>
+                                    )}
+                                  </>
                                 )}
 
                                 {/* Reply Actions */}
@@ -5217,6 +5245,118 @@ export const ViewGuide: React.FC = () => {
           </button>,
           document.body
         )}
+
+      {/* Fixed Bottom Comment Composer Bar for Guide Comments Tab */}
+      {communityTab === 'comments' &&
+        (hasAcceptedCommentsSpoiler || (guide?.progress_percentage ?? 0) >= 100) &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="guide-comments-composer-bar" style={guideAccentCssVars}>
+            <div className="container" style={{ padding: 0 }}>
+              {currentUser ? (
+                <form onSubmit={handlePostComment} style={{ margin: 0 }}>
+                  {commentMedia && (
+                    <div style={{ marginBottom: '0.65rem' }}>
+                      <MediaAttachmentView
+                        mediaUrl={commentMedia.url}
+                        mediaType={commentMedia.type}
+                        maxWidth="220px"
+                        maxHeight="140px"
+                        borderAccent
+                        isRemovable
+                        onRemove={() => setCommentMedia(null)}
+                        removeTitle={language === 'es' ? 'Quitar multimedia' : 'Remove media'}
+                        allowPausePlay={true}
+                      />
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', gap: '0.55rem', alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      value={newCommentText}
+                      onChange={(e) => setNewCommentText(e.target.value)}
+                      maxLength={1000}
+                      placeholder={language === 'es' ? 'Escribe un comentario...' : 'Write a comment...'}
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        padding: '0.58rem 0.95rem',
+                        borderRadius: '20px',
+                        border: '1px solid var(--border-color)',
+                        background: 'var(--bg-secondary, rgba(255,255,255,0.04))',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.88rem',
+                        outline: 'none'
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowCommentKlipy(true)}
+                      title="KLIPY (GIFs / Memes / Audio)"
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: 'var(--accent-primary)',
+                        cursor: 'pointer',
+                        padding: '0.4rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0
+                      }}
+                    >
+                      <ImageIcon size={20} />
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmittingComment || (!newCommentText.trim() && !commentMedia)}
+                      className="btn-primary"
+                      style={{
+                        padding: '0.55rem 0.95rem',
+                        borderRadius: '20px',
+                        fontSize: '0.85rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0
+                      }}
+                    >
+                      <Send size={15} />
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div style={{ padding: '0.25rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                  {language === 'es' ? 'Inicia sesión para comentar.' : 'Log in to comment.'}
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Klipy Pickers for Guide Comments & Replies */}
+      {showCommentKlipy && (
+        <KlipyPicker
+          isOpen={true}
+          onClose={() => setShowCommentKlipy(false)}
+          onSelectMedia={(m) => {
+            setCommentMedia(m);
+            setShowCommentKlipy(false);
+          }}
+        />
+      )}
+
+      {showReplyKlipy && (
+        <KlipyPicker
+          isOpen={true}
+          onClose={() => setShowReplyKlipy(false)}
+          onSelectMedia={(m) => {
+            setReplyMedia(m);
+            setShowReplyKlipy(false);
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -264,13 +264,20 @@ def auto_migrate_schema():
 
         if "comments" in inspector.get_table_names():
             existing_comm_cols = {col["name"] for col in inspector.get_columns("comments")}
-            if "is_deleted" not in existing_comm_cols:
-                try:
-                    with engine.begin() as conn:
-                        conn.execute(text("ALTER TABLE comments ADD COLUMN is_deleted BOOLEAN DEFAULT FALSE;"))
-                    logger.info("Auto-migration: Added column 'is_deleted' to comments table.")
-                except Exception as e:
-                    logger.warning(f"Auto-migration: Failed to add column 'is_deleted' to comments: {e}")
+            comm_cols_to_add = [
+                ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+                ("media_url", "VARCHAR(500)"),
+                ("media_type", "VARCHAR(50)"),
+                ("audio_url", "VARCHAR(500)"),
+            ]
+            for col_name, col_type in comm_cols_to_add:
+                if col_name not in existing_comm_cols:
+                    try:
+                        with engine.begin() as conn:
+                            conn.execute(text(f"ALTER TABLE comments ADD COLUMN {col_name} {col_type};"))
+                        logger.info(f"Auto-migration: Added column '{col_name}' to comments table.")
+                    except Exception as e:
+                        logger.warning(f"Auto-migration: Failed to add column '{col_name}' to comments: {e}")
 
         if "activity_comments" in inspector.get_table_names():
             existing_act_comm_cols = {col["name"] for col in inspector.get_columns("activity_comments")}
