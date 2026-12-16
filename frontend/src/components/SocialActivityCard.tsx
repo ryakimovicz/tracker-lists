@@ -108,8 +108,11 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
     }
   };
 
+  const isOwnPost = Boolean(isOwnActivity || (user?.id != null && activity.user_id === user.id));
+  const canLike = Boolean(user && !isOwnPost);
+
   const performLike = async () => {
-    if (!user) return;
+    if (!canLike) return;
 
     setLikeAnimating(true);
     setTimeout(() => setLikeAnimating(false), 300);
@@ -217,6 +220,11 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
       Math.abs(currentScrollY - lastMeta.scrollY) <= 5;
 
     if (timeSinceLastTap > 0 && timeSinceLastTap < 300 && isNearLastTap) {
+      if (!canLike) {
+        lastTapRef.current = 0;
+        return;
+      }
+
       // Double tap confirmed!
       lastDoubleTapTimeRef.current = now;
       lastTapRef.current = 0;
@@ -1572,42 +1580,64 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
         }}
       >
         {/* Like Button (ThumbsUp) */}
-        <button
-          onClick={handleToggleLike}
-          disabled={!user}
-          style={{
-            background: isLiked ? 'color-mix(in srgb, var(--accent-primary) 15%, transparent)' : 'transparent',
-            border: isLiked ? '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)' : '1px solid transparent',
-            color: isLiked ? 'var(--accent-primary)' : 'var(--text-secondary)',
-            borderRadius: '20px',
-            padding: '0.35rem 0.75rem',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.45rem',
-            cursor: user ? 'pointer' : 'default',
-            fontSize: '0.88rem',
-            fontWeight: 600,
-            transition: 'all 0.15s ease',
-            transform: likeAnimating ? 'scale(1.15)' : 'scale(1)'
-          }}
-          onMouseEnter={(e) => {
-            setIsLikeHovered(true);
-            if (!isLiked) {
-              e.currentTarget.style.color = 'var(--accent-primary)';
-              e.currentTarget.style.background = 'color-mix(in srgb, var(--accent-primary) 8%, transparent)';
-            }
-          }}
-          onMouseLeave={(e) => {
-            setIsLikeHovered(false);
-            if (!isLiked) {
-              e.currentTarget.style.color = 'var(--text-secondary)';
-              e.currentTarget.style.background = 'transparent';
-            }
-          }}
-        >
-          <ThumbsUp size={17} fill={isLiked ? 'var(--accent-primary)' : 'none'} color={isLiked ? 'var(--accent-primary)' : 'currentColor'} />
-          <span>{likesCount}</span>
-        </button>
+        {canLike ? (
+          <button
+            type="button"
+            onClick={handleToggleLike}
+            style={{
+              background: isLiked ? 'color-mix(in srgb, var(--accent-primary) 15%, transparent)' : 'transparent',
+              border: isLiked ? '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)' : '1px solid transparent',
+              color: isLiked ? 'var(--accent-primary)' : 'var(--text-secondary)',
+              borderRadius: '20px',
+              padding: '0.35rem 0.75rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              cursor: 'pointer',
+              fontSize: '0.88rem',
+              fontWeight: 600,
+              transition: 'all 0.15s ease',
+              transform: likeAnimating ? 'scale(1.15)' : 'scale(1)'
+            }}
+            onMouseEnter={(e) => {
+              setIsLikeHovered(true);
+              if (!isLiked) {
+                e.currentTarget.style.color = 'var(--accent-primary)';
+                e.currentTarget.style.background = 'color-mix(in srgb, var(--accent-primary) 8%, transparent)';
+              }
+            }}
+            onMouseLeave={(e) => {
+              setIsLikeHovered(false);
+              if (!isLiked) {
+                e.currentTarget.style.color = 'var(--text-secondary)';
+                e.currentTarget.style.background = 'transparent';
+              }
+            }}
+          >
+            <ThumbsUp size={17} fill={isLiked ? 'var(--accent-primary)' : 'none'} color={isLiked ? 'var(--accent-primary)' : 'currentColor'} />
+            <span>{likesCount}</span>
+          </button>
+        ) : (
+          <div
+            title={isOwnPost ? (isEs ? 'No puedes dar like a tu propia publicación' : 'You cannot like your own post') : undefined}
+            style={{
+              background: isLiked ? 'color-mix(in srgb, var(--accent-primary) 15%, transparent)' : 'transparent',
+              border: isLiked ? '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)' : '1px solid transparent',
+              color: isLiked ? 'var(--accent-primary)' : 'var(--text-secondary)',
+              borderRadius: '20px',
+              padding: '0.35rem 0.75rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              cursor: canHaveComments ? 'pointer' : 'default',
+              fontSize: '0.88rem',
+              fontWeight: 600
+            }}
+          >
+            <ThumbsUp size={17} fill={isLiked ? 'var(--accent-primary)' : 'none'} color={isLiked ? 'var(--accent-primary)' : 'currentColor'} />
+            <span>{likesCount}</span>
+          </div>
+        )}
 
         {/* Comment Indicator / Button (Hidden for Reviews) */}
         {canHaveComments && (

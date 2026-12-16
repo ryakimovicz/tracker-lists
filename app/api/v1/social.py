@@ -1168,6 +1168,9 @@ def toggle_activity_like(
     if not act:
         raise HTTPException(status_code=404, detail="Activity not found")
 
+    if act.user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="You cannot like your own post")
+
     target_author = db.query(User).filter(User.id == act.user_id).first()
     if target_author and getattr(target_author, "is_private", False):
         is_own = bool(current_user.id == target_author.id)

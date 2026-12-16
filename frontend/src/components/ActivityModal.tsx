@@ -34,6 +34,8 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
   const { user } = useAuth();
   const { language } = useTranslation();
   const isEs = language === 'es';
+  const isOwnPost = Boolean(user?.id != null && activity.user_id === user.id);
+  const canLike = Boolean(user && !isOwnPost);
 
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === 'light';
@@ -184,8 +186,9 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
               }}
             >
               <button
-                onClick={onToggleLike}
-                disabled={!user}
+                onClick={canLike ? onToggleLike : undefined}
+                disabled={!canLike}
+                title={isOwnPost ? (isEs ? 'No puedes dar like a tu propia publicación' : 'You cannot like your own post') : undefined}
                 style={{
                   background: isLiked ? 'color-mix(in srgb, var(--accent-primary) 15%, transparent)' : 'transparent',
                   border: isLiked ? '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)' : '1px solid transparent',
@@ -195,7 +198,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '0.45rem',
-                  cursor: user ? 'pointer' : 'default',
+                  cursor: canLike ? 'pointer' : 'default',
                   fontSize: '0.85rem',
                   fontWeight: 600,
                   transition: 'all 0.15s ease'

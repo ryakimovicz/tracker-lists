@@ -5,6 +5,7 @@ import { ActivityModal } from './ActivityModal';
 import { SocialActivityCard } from './SocialActivityCard';
 import type { ActivityCardData } from './SocialActivityCard';
 import { PathdLoader } from './PathdLoader';
+import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
 
 export const PostRouteModal: React.FC = () => {
@@ -13,6 +14,7 @@ export const PostRouteModal: React.FC = () => {
   const location = useLocation();
   const pathParts = location.pathname.split('/').filter(Boolean);
   const id = params.id || (pathParts[0] === 'post' ? pathParts[1] : undefined);
+  const { user } = useAuth();
   const { language } = useTranslation();
   const isEs = language === 'es';
 
@@ -79,7 +81,7 @@ export const PostRouteModal: React.FC = () => {
 
   const handleToggleLike = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!activity) return;
+    if (!activity || !user || activity.user_id === user.id) return;
 
     const prevLiked = isLiked;
     const prevCount = likesCount;
