@@ -4670,20 +4670,57 @@ export const ViewGuide: React.FC = () => {
                                 Spoiler
                               </span>
                             )}
-                            <div style={{ position: 'relative' }}>
-                              <div style={{
-                                filter: isSpoilerHidden ? 'blur(7px)' : 'none',
-                                userSelect: isSpoilerHidden ? 'none' : 'auto',
-                                pointerEvents: isSpoilerHidden ? 'none' : 'auto',
-                                transition: 'filter 0.2s ease'
-                              }}>
-                                {node.content && node.content.trim().length > 0 && (
-                                  <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.45' }}>
-                                    {renderCommentContent(translatedComments[node.id]?.show ? translatedComments[node.id].text : node.content)}
-                                  </p>
-                                )}
-                                {node.media_url && (
-                                  <div style={{ marginTop: '0.35rem' }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                              {node.content && node.content.trim().length > 0 && (
+                                <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.5' }}>
+                                  {isSpoilerHidden ? (
+                                    <span
+                                      role="button"
+                                      tabIndex={0}
+                                      className="spoiler-text-hidden"
+                                      onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [node.id]: true }))}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                          e.preventDefault();
+                                          setRevealedCommentSpoilers(prev => ({ ...prev, [node.id]: true }));
+                                        }
+                                      }}
+                                      title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                                    >
+                                      {renderCommentContent(translatedComments[node.id]?.show ? translatedComments[node.id].text : node.content)}
+                                    </span>
+                                  ) : (
+                                    renderCommentContent(translatedComments[node.id]?.show ? translatedComments[node.id].text : node.content)
+                                  )}
+                                </p>
+                              )}
+                              {node.media_url && (
+                                <div style={{ marginTop: '0.2rem' }}>
+                                  {isSpoilerHidden ? (
+                                    <div
+                                      role="button"
+                                      tabIndex={0}
+                                      className="spoiler-media-hidden"
+                                      onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [node.id]: true }))}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                          e.preventDefault();
+                                          setRevealedCommentSpoilers(prev => ({ ...prev, [node.id]: true }));
+                                        }
+                                      }}
+                                      title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                                    >
+                                      <div className="spoiler-media-blur">
+                                        <MediaAttachmentView
+                                          mediaUrl={node.media_url}
+                                          mediaType={node.media_type}
+                                          maxWidth="320px"
+                                          maxHeight="220px"
+                                          allowPausePlay={false}
+                                        />
+                                      </div>
+                                    </div>
+                                  ) : (
                                     <MediaAttachmentView
                                       mediaUrl={node.media_url}
                                       mediaType={node.media_type}
@@ -4691,26 +4728,8 @@ export const ViewGuide: React.FC = () => {
                                       maxHeight="220px"
                                       allowPausePlay={true}
                                     />
-                                  </div>
-                                )}
-                              </div>
-                              {isSpoilerHidden && (
-                                <button
-                                  type="button"
-                                  onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [node.id]: true }))}
-                                  className="btn-secondary"
-                                  style={{
-                                    position: 'absolute',
-                                    top: '50%',
-                                    left: '50%',
-                                    transform: 'translate(-50%, -50%)',
-                                    fontSize: '0.78rem',
-                                    padding: '0.3rem 0.8rem',
-                                    whiteSpace: 'nowrap'
-                                  }}
-                                >
-                                  {language === 'es' ? 'Mostrar comentario' : 'Show comment'}
-                                </button>
+                                  )}
+                                </div>
                               )}
                             </div>
                           </div>
@@ -4983,20 +5002,57 @@ export const ViewGuide: React.FC = () => {
                                           Spoiler
                                         </span>
                                       )}
-                                      <div style={{ position: 'relative' }}>
-                                        <div style={{
-                                          filter: isReplySpoilerHidden ? 'blur(7px)' : 'none',
-                                          userSelect: isReplySpoilerHidden ? 'none' : 'auto',
-                                          pointerEvents: isReplySpoilerHidden ? 'none' : 'auto',
-                                          transition: 'filter 0.2s ease'
-                                        }}>
-                                          {reply.content && reply.content.trim().length > 0 && (
-                                            <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.4' }}>
-                                              {renderCommentContent(translatedComments[reply.id]?.show ? translatedComments[reply.id].text : reply.content)}
-                                            </p>
-                                          )}
-                                          {reply.media_url && (
-                                            <div style={{ marginTop: '0.35rem' }}>
+                                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                                        {reply.content && reply.content.trim().length > 0 && (
+                                          <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.45' }}>
+                                            {isReplySpoilerHidden ? (
+                                              <span
+                                                role="button"
+                                                tabIndex={0}
+                                                className="spoiler-text-hidden"
+                                                onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [reply.id]: true }))}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Enter' || e.key === ' ') {
+                                                    e.preventDefault();
+                                                    setRevealedCommentSpoilers(prev => ({ ...prev, [reply.id]: true }));
+                                                  }
+                                                }}
+                                                title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                                              >
+                                                {renderCommentContent(translatedComments[reply.id]?.show ? translatedComments[reply.id].text : reply.content)}
+                                              </span>
+                                            ) : (
+                                              renderCommentContent(translatedComments[reply.id]?.show ? translatedComments[reply.id].text : reply.content)
+                                            )}
+                                          </p>
+                                        )}
+                                        {reply.media_url && (
+                                          <div style={{ marginTop: '0.2rem' }}>
+                                            {isReplySpoilerHidden ? (
+                                              <div
+                                                role="button"
+                                                tabIndex={0}
+                                                className="spoiler-media-hidden"
+                                                onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [reply.id]: true }))}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Enter' || e.key === ' ') {
+                                                    e.preventDefault();
+                                                    setRevealedCommentSpoilers(prev => ({ ...prev, [reply.id]: true }));
+                                                  }
+                                                }}
+                                                title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                                              >
+                                                <div className="spoiler-media-blur">
+                                                  <MediaAttachmentView
+                                                    mediaUrl={reply.media_url}
+                                                    mediaType={reply.media_type}
+                                                    maxWidth="280px"
+                                                    maxHeight="200px"
+                                                    allowPausePlay={false}
+                                                  />
+                                                </div>
+                                              </div>
+                                            ) : (
                                               <MediaAttachmentView
                                                 mediaUrl={reply.media_url}
                                                 mediaType={reply.media_type}
@@ -5004,26 +5060,8 @@ export const ViewGuide: React.FC = () => {
                                                 maxHeight="200px"
                                                 allowPausePlay={true}
                                               />
-                                            </div>
-                                          )}
-                                        </div>
-                                        {isReplySpoilerHidden && (
-                                          <button
-                                            type="button"
-                                            onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [reply.id]: true }))}
-                                            className="btn-secondary"
-                                            style={{
-                                              position: 'absolute',
-                                              top: '50%',
-                                              left: '50%',
-                                              transform: 'translate(-50%, -50%)',
-                                              fontSize: '0.74rem',
-                                              padding: '0.25rem 0.7rem',
-                                              whiteSpace: 'nowrap'
-                                            }}
-                                          >
-                                            {language === 'es' ? 'Mostrar comentario' : 'Show comment'}
-                                          </button>
+                                            )}
+                                          </div>
                                         )}
                                       </div>
                                     </div>

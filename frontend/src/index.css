@@ -326,6 +326,65 @@ body {
   }
 }
 
+/* Click-to-reveal rectangular spoiler mask for comments & replies */
+.spoiler-text-hidden {
+  display: inline;
+  background: rgba(148, 163, 184, 0.26);
+  color: transparent !important;
+  border-radius: 5px;
+  padding: 0.08rem 0.35rem;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease;
+}
+
+.spoiler-text-hidden * {
+  color: transparent !important;
+  background: transparent !important;
+  pointer-events: none;
+}
+
+.spoiler-text-hidden:hover {
+  background: rgba(148, 163, 184, 0.38);
+}
+
+[data-theme="light"] .spoiler-text-hidden {
+  background: rgba(15, 23, 42, 0.18);
+}
+
+[data-theme="light"] .spoiler-text-hidden:hover {
+  background: rgba(15, 23, 42, 0.28);
+}
+
+.spoiler-media-hidden {
+  position: relative;
+  display: inline-block;
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.spoiler-media-hidden > .spoiler-media-blur {
+  filter: blur(18px) brightness(0.65);
+  transform: scale(1.06);
+  pointer-events: none;
+  user-select: none;
+}
+
+.spoiler-media-hidden::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.18);
+  transition: background 0.15s ease;
+}
+
+.spoiler-media-hidden:hover::after {
+  background: rgba(15, 23, 42, 0.08);
+}
+
 .main-content {
   flex: 1;
   min-width: 0;

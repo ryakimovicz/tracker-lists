@@ -445,24 +445,63 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
                     Spoiler
                   </span>
                 )}
-                <div style={{ position: 'relative' }}>
-                  <div style={{
-                    filter: isSpoilerHidden ? 'blur(7px)' : 'none',
-                    userSelect: isSpoilerHidden ? 'none' : 'auto',
-                    pointerEvents: isSpoilerHidden ? 'none' : 'auto',
-                    transition: 'filter 0.2s ease'
-                  }}>
-                    {item.content && (
-                      <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.88rem', lineHeight: 1.4, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
-                        {renderFormattedContentWithMentions(
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  {item.content && (
+                    <p style={{ margin: '0 0 0.1rem 0', fontSize: '0.88rem', lineHeight: 1.5, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                      {isSpoilerHidden ? (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          className="spoiler-text-hidden"
+                          onClick={() => setRevealedSpoilers(prev => ({ ...prev, [item.id]: true }))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setRevealedSpoilers(prev => ({ ...prev, [item.id]: true }));
+                            }
+                          }}
+                          title={isEs ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                        >
+                          {renderFormattedContentWithMentions(
+                            translatedComments[item.id]?.show ? translatedComments[item.id].text : item.content
+                          )}
+                        </span>
+                      ) : (
+                        renderFormattedContentWithMentions(
                           translatedComments[item.id]?.show ? translatedComments[item.id].text : item.content
-                        )}
-                      </p>
-                    )}
+                        )
+                      )}
+                    </p>
+                  )}
 
-                    {/* Media / GIF / Clip */}
-                    {item.media_url && (
-                      <div style={{ margin: '0.45rem 0' }}>
+                  {/* Media / GIF / Clip */}
+                  {item.media_url && (
+                    <div style={{ margin: '0.25rem 0' }}>
+                      {isSpoilerHidden ? (
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          className="spoiler-media-hidden"
+                          onClick={() => setRevealedSpoilers(prev => ({ ...prev, [item.id]: true }))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setRevealedSpoilers(prev => ({ ...prev, [item.id]: true }));
+                            }
+                          }}
+                          title={isEs ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                        >
+                          <div className="spoiler-media-blur">
+                            <MediaAttachmentView
+                              mediaUrl={item.media_url}
+                              mediaType={item.media_type}
+                              maxWidth="320px"
+                              maxHeight="220px"
+                              allowPausePlay={false}
+                            />
+                          </div>
+                        </div>
+                      ) : (
                         <MediaAttachmentView
                           mediaUrl={item.media_url}
                           mediaType={item.media_type}
@@ -470,26 +509,8 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
                           maxHeight="220px"
                           allowPausePlay={true}
                         />
-                      </div>
-                    )}
-                  </div>
-                  {isSpoilerHidden && (
-                    <button
-                      type="button"
-                      onClick={() => setRevealedSpoilers(prev => ({ ...prev, [item.id]: true }))}
-                      className="btn-secondary"
-                      style={{
-                        position: 'absolute',
-                        top: '50%',
-                        left: '50%',
-                        transform: 'translate(-50%, -50%)',
-                        fontSize: '0.75rem',
-                        padding: '0.25rem 0.7rem',
-                        whiteSpace: 'nowrap'
-                      }}
-                    >
-                      {isEs ? 'Mostrar comentario' : 'Show comment'}
-                    </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
