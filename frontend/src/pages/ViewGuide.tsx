@@ -48,6 +48,7 @@ import { ItemDetailsModal, RootReviewEditor } from '../components/ItemDetailsMod
 import { ReplaceSavedGuideModal } from '../components/ReplaceSavedGuideModal';
 import { ReportModal } from '../components/ReportModal';
 import { ShareGuideModal } from '../components/ShareGuideModal';
+import { ConfirmModal } from '../components/ConfirmModal';
 import { GuideExtensionsTab } from '../components/GuideExtensionsTab';
 import {
   InlineExtensionTopBar,
@@ -392,6 +393,56 @@ export const ViewGuide: React.FC = () => {
 
   const { isAuthenticated } = useAuth();
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showDeleteGuideConfirm, setShowDeleteGuideConfirm] = useState(false);
+  const [deletingGuide, setDeletingGuide] = useState(false);
+  const deleteGuideHistoryPushedRef = useRef(false);
+
+  const closeDeleteGuideConfirm = (popHistory = true) => {
+    if (deletingGuide) return;
+    setShowDeleteGuideConfirm(false);
+    if (popHistory && deleteGuideHistoryPushedRef.current && typeof window !== 'undefined') {
+      deleteGuideHistoryPushedRef.current = false;
+      window.history.back();
+    } else if (!popHistory) {
+      deleteGuideHistoryPushedRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (!showDeleteGuideConfirm || typeof window === 'undefined') return;
+    if (!deleteGuideHistoryPushedRef.current) {
+      window.history.pushState(
+        { ...(window.history.state || {}), deleteGuideConfirmModal: true },
+        '',
+        window.location.href
+      );
+      deleteGuideHistoryPushedRef.current = true;
+    }
+    const handlePopState = () => {
+      deleteGuideHistoryPushedRef.current = false;
+      setShowDeleteGuideConfirm(false);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [showDeleteGuideConfirm]);
+
+  const handleConfirmDeleteGuide = async () => {
+    if (!guide || deletingGuide) return;
+    setDeletingGuide(true);
+    try {
+      await apiClient.delete(`/lists/${guide.id}`);
+      deleteGuideHistoryPushedRef.current = false;
+      setShowDeleteGuideConfirm(false);
+      window.dispatchEvent(new Event('guides-updated'));
+      navigate('/guides', { replace: true });
+    } catch (err) {
+      console.error('Error deleting guide:', err);
+    } finally {
+      setDeletingGuide(false);
+    }
+  };
 
   const handleShareGuideClick = async () => {
     if (!guide) return;
@@ -2075,44 +2126,77 @@ export const ViewGuide: React.FC = () => {
           {!previewExtension && (
           <div className="view-guide-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
             {currentUser && guide && (currentUser.id === guide.creator_id || currentUser.is_admin) && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (guide.can_edit) {
-                    navigate(`/create?id=${guide.id}`);
-                  } else {
-                    setShowProModal(true);
-                  }
-                }}
-                title={guide.can_edit ? (language === 'es' ? 'Editar guía' : 'Edit guide') : (language === 'es' ? 'Guía en modo solo lectura (Pasa a Premium para editar)' : 'Read-only guide (Upgrade to Premium to edit)')}
-                style={{
-                  background: guide.can_edit ? 'var(--bg-secondary)' : 'rgba(245, 158, 11, 0.15)',
-                  border: guide.can_edit ? '1px solid var(--border-color)' : '1px solid rgba(245, 158, 11, 0.4)',
-                  color: guide.can_edit ? 'var(--text-secondary)' : '#f59e0b',
-                  borderRadius: '50%',
-                  width: '42px',
-                  height: '42px',
-                  minWidth: '42px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  flexShrink: 0
-                }}
-                onMouseEnter={(e) => {
-                  (e.currentTarget as HTMLElement).style.color = guide.can_edit ? 'var(--accent-primary)' : '#f59e0b';
-                  (e.currentTarget as HTMLElement).style.borderColor = guide.can_edit ? 'var(--accent-primary)' : '#f59e0b';
-                  (e.currentTarget as HTMLElement).style.background = guide.can_edit ? 'rgba(124, 58, 237, 0.1)' : 'rgba(245, 158, 11, 0.25)';
-                }}
-                onMouseLeave={(e) => {
-                  (e.currentTarget as HTMLElement).style.color = guide.can_edit ? 'var(--text-secondary)' : '#f59e0b';
-                  (e.currentTarget as HTMLElement).style.borderColor = guide.can_edit ? 'var(--border-color)' : 'rgba(245, 158, 11, 0.4)';
-                  (e.currentTarget as HTMLElement).style.background = guide.can_edit ? 'var(--bg-secondary)' : 'rgba(245, 158, 11, 0.15)';
-                }}
-              >
-                {guide.can_edit ? <Pencil size={18} /> : <Lock size={18} />}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (guide.can_edit) {
+                      navigate(`/create?id=${guide.id}`);
+                    } else {
+                      setShowProModal(true);
+                    }
+                  }}
+                  title={guide.can_edit ? (language === 'es' ? 'Editar guía' : 'Edit guide') : (language === 'es' ? 'Guía en modo solo lectura (Pasa a Premium para editar)' : 'Read-only guide (Upgrade to Premium to edit)')}
+                  style={{
+                    background: guide.can_edit ? 'var(--bg-secondary)' : 'rgba(245, 158, 11, 0.15)',
+                    border: guide.can_edit ? '1px solid var(--border-color)' : '1px solid rgba(245, 158, 11, 0.4)',
+                    color: guide.can_edit ? 'var(--text-secondary)' : '#f59e0b',
+                    borderRadius: '50%',
+                    width: '42px',
+                    height: '42px',
+                    minWidth: '42px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    flexShrink: 0
+                  }}
+                  onMouseEnter={(e) => {
+                    (e.currentTarget as HTMLElement).style.color = guide.can_edit ? 'var(--accent-primary)' : '#f59e0b';
+                    (e.currentTarget as HTMLElement).style.borderColor = guide.can_edit ? 'var(--accent-primary)' : '#f59e0b';
+                    (e.currentTarget as HTMLElement).style.background = guide.can_edit ? 'rgba(124, 58, 237, 0.1)' : 'rgba(245, 158, 11, 0.25)';
+                  }}
+                  onMouseLeave={(e) => {
+                    (e.currentTarget as HTMLElement).style.color = guide.can_edit ? 'var(--text-secondary)' : '#f59e0b';
+                    (e.currentTarget as HTMLElement).style.borderColor = guide.can_edit ? 'var(--border-color)' : 'rgba(245, 158, 11, 0.4)';
+                    (e.currentTarget as HTMLElement).style.background = guide.can_edit ? 'var(--bg-secondary)' : 'rgba(245, 158, 11, 0.15)';
+                  }}
+                >
+                  {guide.can_edit ? <Pencil size={18} /> : <Lock size={18} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteGuideConfirm(true)}
+                  title={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
+                  aria-label={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
+                  style={{
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid rgba(239, 68, 68, 0.28)',
+                    color: '#ef4444',
+                    borderRadius: '50%',
+                    width: '42px',
+                    height: '42px',
+                    minWidth: '42px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    flexShrink: 0
+                  }}
+                  onMouseEnter={(e) => {
+                    (e.currentTarget as HTMLElement).style.borderColor = '#ef4444';
+                    (e.currentTarget as HTMLElement).style.background = 'rgba(239, 68, 68, 0.14)';
+                  }}
+                  onMouseLeave={(e) => {
+                    (e.currentTarget as HTMLElement).style.borderColor = 'rgba(239, 68, 68, 0.28)';
+                    (e.currentTarget as HTMLElement).style.background = 'var(--bg-secondary)';
+                  }}
+                >
+                  <Trash2 size={18} />
+                </button>
+              </>
             )}
 
 
@@ -5031,6 +5115,21 @@ export const ViewGuide: React.FC = () => {
               }
             : null
         }
+      />
+      {/* Delete Guide Confirmation Modal */}
+      <ConfirmModal
+        isOpen={showDeleteGuideConfirm}
+        title={language === 'es' ? '¿Eliminar esta guía?' : 'Delete this guide?'}
+        message={
+          language === 'es'
+            ? 'Esta acción eliminará la guía y sus elementos de forma permanente.'
+            : 'This action will permanently delete this guide and its items.'
+        }
+        confirmText={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
+        type="danger"
+        isLoading={deletingGuide}
+        onConfirm={handleConfirmDeleteGuide}
+        onClose={() => closeDeleteGuideConfirm(true)}
       />
       {/* Floating Create Extension FAB on Guide view (icon-only with + badge, only while following guide) */}
       {communityTab === 'guide' && !extComposer && !previewExtension && isAuthenticated && guide && isSaved &&

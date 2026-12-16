@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from '../context/LanguageContext';
@@ -45,7 +45,8 @@ import {
   ChevronRight,
   SlidersHorizontal,
   Check,
-  Undo2
+  Undo2,
+  RotateCcw
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ProModal } from '../components/ProModal';
@@ -680,12 +681,52 @@ export const CreateGuide: React.FC = () => {
 
   // Mobile Guide Settings bottom-sheet state is derived directly from ?guideOpts=1 below
 
-  // Delete confirmation modal & quick Undo toast
+  // Delete / Discard confirmation modal & quick Undo toast
   const [pendingDelete, setPendingDelete] = useState<{
     title: string;
     description: string;
+    confirmLabel?: string;
+    isDiscard?: boolean;
     onConfirm: () => void;
   } | null>(null);
+  const pendingDeleteHistoryPushedRef = useRef(false);
+
+  const closePendingDelete = (popHistory = true) => {
+    setPendingDelete(null);
+    if (popHistory && pendingDeleteHistoryPushedRef.current && typeof window !== 'undefined') {
+      pendingDeleteHistoryPushedRef.current = false;
+      window.history.back();
+    } else if (!popHistory) {
+      pendingDeleteHistoryPushedRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (!pendingDelete || typeof window === 'undefined') return;
+    if (!pendingDeleteHistoryPushedRef.current) {
+      window.history.pushState(
+        { ...(window.history.state || {}), createGuideConfirmModal: true },
+        '',
+        window.location.href
+      );
+      pendingDeleteHistoryPushedRef.current = true;
+    }
+    const handlePopState = () => {
+      pendingDeleteHistoryPushedRef.current = false;
+      setPendingDelete(null);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closePendingDelete(true);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [Boolean(pendingDelete)]);
   const [undoToast, setUndoToast] = useState<{
     message: string;
     previousFlow: DocElement[];
@@ -791,6 +832,23 @@ export const CreateGuide: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAutoSaving, setIsAutoSaving] = useState(false);
   const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
+  const [publishedAppearance, setPublishedAppearance] = useState<{
+    guideId: number | null;
+    bannerUrl: string | null;
+    bannerPosition: string;
+    bannerItemType: string | null;
+    backgroundUrl: string | null;
+    backgroundPosition: string;
+    accentColor: string | null;
+  }>({
+    guideId: null,
+    bannerUrl: null,
+    bannerPosition: '50% 50%',
+    bannerItemType: null,
+    backgroundUrl: null,
+    backgroundPosition: '50% 50%',
+    accentColor: null,
+  });
 
 
   const parseError = (err: any) => {
@@ -992,8 +1050,62 @@ export const CreateGuide: React.FC = () => {
       setBackgroundUrl(savedStructure?.background_url || null);
       setBackgroundPosition(savedStructure?.background_position || '50% 50%');
       setAccentColor(savedStructure?.accent_color || null);
+      setPublishedAppearance(prev => {
+        if (prev.guideId === guide.id) return prev;
+        return {
+          guideId: guide.id,
+          bannerUrl: savedStructure?.banner_url || null,
+          bannerPosition: savedStructure?.banner_position || '50% 50%',
+          bannerItemType: savedStructure?.banner_item_type || null,
+          backgroundUrl: savedStructure?.background_url || null,
+          backgroundPosition: savedStructure?.background_position || '50% 50%',
+          accentColor: savedStructure?.accent_color || null,
+        };
+      });
     }
   }, [guide]);
+
+  const hasPublishableChanges = useMemo(() => {
+    if (!guide) return false;
+    if (guide.visibility === 'draft') return true;
+
+    const targetVis = guide.section_descriptions?.intended_visibility || guide.visibility || 'public';
+    if (targetVis !== guide.visibility) return true;
+    if (title.trim() !== (guide.title || '').trim()) return true;
+    if (description.trim() !== (guide.description || '').trim()) return true;
+
+    const publishedFlow = Array.isArray(guide.section_descriptions?.flow)
+      ? guide.section_descriptions.flow
+      : [];
+    if (JSON.stringify(docFlow) !== JSON.stringify(publishedFlow)) return true;
+
+    if (publishedAppearance.guideId === guide.id) {
+      if (
+        (bannerUrl || null) !== (publishedAppearance.bannerUrl || null) ||
+        (bannerPosition || '50% 50%') !== (publishedAppearance.bannerPosition || '50% 50%') ||
+        (bannerItemType || null) !== (publishedAppearance.bannerItemType || null) ||
+        (backgroundUrl || null) !== (publishedAppearance.backgroundUrl || null) ||
+        (backgroundPosition || '50% 50%') !== (publishedAppearance.backgroundPosition || '50% 50%') ||
+        (accentColor || null) !== (publishedAppearance.accentColor || null)
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }, [
+    guide,
+    title,
+    description,
+    docFlow,
+    bannerUrl,
+    bannerPosition,
+    bannerItemType,
+    backgroundUrl,
+    backgroundPosition,
+    accentColor,
+    publishedAppearance,
+  ]);
 
   const getAddedExternalIds = () => {
     const ids: string[] = [];
@@ -1179,6 +1291,15 @@ export const CreateGuide: React.FC = () => {
         section_descriptions: updatedSecDesc
       });
       setGuide(response.data);
+      setPublishedAppearance({
+        guideId: response.data.id,
+        bannerUrl: bannerUrl || null,
+        bannerPosition: bannerPosition || '50% 50%',
+        bannerItemType: bannerItemType || null,
+        backgroundUrl: backgroundUrl || null,
+        backgroundPosition: backgroundPosition || '50% 50%',
+        accentColor: accentColor || null,
+      });
       setSuccessMsg(language === 'es' ? '¡Cambios publicados con éxito!' : 'Guide published successfully!');
       setTimeout(() => setSuccessMsg(''), 4000);
     } catch (err: any) {
@@ -1186,6 +1307,99 @@ export const CreateGuide: React.FC = () => {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleRequestDiscardChanges = () => {
+    if (!guide || guide.visibility === 'draft' || !hasPublishableChanges) return;
+    setPendingDelete({
+      title: language === 'es' ? '¿Descartar cambios?' : 'Discard changes?',
+      description:
+        language === 'es'
+          ? 'Se perderán todos los cambios sin publicar y la guía volverá a su última versión publicada.'
+          : 'All unpublished changes will be lost and the guide will revert to its last published version.',
+      confirmLabel: language === 'es' ? 'Descartar' : 'Discard',
+      isDiscard: true,
+      onConfirm: async () => {
+        closePendingDelete(true);
+        setIsSubmitting(true);
+        setErrorMsg('');
+        setSuccessMsg('');
+        try {
+          const publishedFlow = Array.isArray(guide.section_descriptions?.flow)
+            ? guide.section_descriptions.flow
+            : [];
+          const revertedTitle = (guide.title || '').trim();
+          const revertedDesc = (guide.description || '').trim();
+          const revertedBannerUrl = publishedAppearance.guideId === guide.id ? publishedAppearance.bannerUrl : (guide.section_descriptions?.banner_url || null);
+          const revertedBannerPos = publishedAppearance.guideId === guide.id ? publishedAppearance.bannerPosition : (guide.section_descriptions?.banner_position || '50% 50%');
+          const revertedBannerItemType = publishedAppearance.guideId === guide.id ? publishedAppearance.bannerItemType : (guide.section_descriptions?.banner_item_type || null);
+          const revertedBgUrl = publishedAppearance.guideId === guide.id ? publishedAppearance.backgroundUrl : (guide.section_descriptions?.background_url || null);
+          const revertedBgPos = publishedAppearance.guideId === guide.id ? publishedAppearance.backgroundPosition : (guide.section_descriptions?.background_position || '50% 50%');
+          const revertedAccent = publishedAppearance.guideId === guide.id ? publishedAppearance.accentColor : (guide.section_descriptions?.accent_color || null);
+
+          const revertedSecDesc = {
+            ...guide.section_descriptions,
+            flow: publishedFlow,
+            draft_flow: publishedFlow,
+            draft_title: revertedTitle,
+            draft_description: revertedDesc,
+            intended_visibility: guide.visibility,
+            banner_url: revertedBannerUrl,
+            banner_position: revertedBannerPos,
+            banner_item_type: revertedBannerItemType,
+            background_url: revertedBgUrl,
+            background_position: revertedBgPos,
+            accent_color: revertedAccent,
+          };
+
+          await apiClient.put(`/lists/${guide.id}`, {
+            section_descriptions: revertedSecDesc,
+          });
+
+          setDocFlow(publishedFlow);
+          setTitle(revertedTitle);
+          setDescription(revertedDesc);
+          setBannerUrl(revertedBannerUrl);
+          setBannerPosition(revertedBannerPos);
+          setBannerItemType(revertedBannerItemType);
+          setBackgroundUrl(revertedBgUrl);
+          setBackgroundPosition(revertedBgPos);
+          setAccentColor(revertedAccent);
+          setGuide(prev => prev ? { ...prev, section_descriptions: revertedSecDesc } : null);
+          setSuccessMsg(language === 'es' ? 'Cambios descartados.' : 'Changes discarded.');
+          setTimeout(() => setSuccessMsg(''), 3500);
+        } catch (err: any) {
+          setErrorMsg(parseError(err));
+        } finally {
+          setIsSubmitting(false);
+        }
+      },
+    });
+  };
+
+  const handleRequestDeleteGuide = () => {
+    if (!guide) return;
+    setPendingDelete({
+      title: language === 'es' ? '¿Eliminar esta guía?' : 'Delete this guide?',
+      description:
+        language === 'es'
+          ? 'Esta acción eliminará la guía y sus elementos de forma permanente.'
+          : 'This action will permanently delete this guide and its items.',
+      onConfirm: async () => {
+        closePendingDelete(false);
+        setIsSubmitting(true);
+        setErrorMsg('');
+        try {
+          await apiClient.delete(`/lists/${guide.id}`);
+          window.dispatchEvent(new Event('guides-updated'));
+          navigate('/guides', { replace: true });
+        } catch (err: any) {
+          setErrorMsg(parseError(err));
+        } finally {
+          setIsSubmitting(false);
+        }
+      },
+    });
   };
 
   // Document actions
@@ -1421,7 +1635,7 @@ export const CreateGuide: React.FC = () => {
             : `This subblock contains ${itemsCount} ${itemsCount === 1 ? 'item' : 'items'}.`,
           onConfirm: () => {
             executeRemoveDocElement(id, subblockId);
-            setPendingDelete(null);
+            closePendingDelete(true);
           }
         });
         return;
@@ -1444,7 +1658,7 @@ export const CreateGuide: React.FC = () => {
             : `This block contains ${totalWorks} ${totalWorks === 1 ? 'item' : 'items'}${subCount > 0 ? ` and ${subCount} ${subCount === 1 ? 'subblock' : 'subblocks'}` : ''}.`,
           onConfirm: () => {
             executeRemoveDocElement(id);
-            setPendingDelete(null);
+            closePendingDelete(true);
           }
         });
         return;
@@ -1468,7 +1682,7 @@ export const CreateGuide: React.FC = () => {
                 : 'This section will be removed from the guide.'),
           onConfirm: () => {
             executeRemoveDocElement(id);
-            setPendingDelete(null);
+            closePendingDelete(true);
           }
         });
         return;
@@ -2881,10 +3095,57 @@ export const CreateGuide: React.FC = () => {
                     </button>
                   );
                 })()}
+                {guide && (
+                  <button
+                    type="button"
+                    onClick={handleRequestDeleteGuide}
+                    disabled={isSubmitting}
+                    className="btn-secondary"
+                    title={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
+                    aria-label={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '38px',
+                      height: '38px',
+                      padding: 0,
+                      borderRadius: '10px',
+                      color: '#ef4444',
+                      borderColor: 'rgba(239, 68, 68, 0.32)',
+                    }}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                )}
+                {guide && guide.visibility !== 'draft' && hasPublishableChanges && (
+                  <button
+                    type="button"
+                    onClick={handleRequestDiscardChanges}
+                    disabled={isSubmitting}
+                    className="btn-secondary"
+                    title={language === 'es' ? 'Descartar cambios' : 'Discard changes'}
+                    aria-label={language === 'es' ? 'Descartar cambios' : 'Discard changes'}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '38px',
+                      height: '38px',
+                      padding: 0,
+                      borderRadius: '10px',
+                      color: '#f59e0b',
+                      borderColor: 'rgba(245, 158, 11, 0.35)',
+                    }}
+                  >
+                    <RotateCcw size={16} />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handlePublishGuide}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !hasPublishableChanges}
+                  title={!hasPublishableChanges ? (language === 'es' ? 'No hay cambios para publicar' : 'No changes to publish') : undefined}
                   className="btn-primary create-guide-mobile-publish-btn"
                   style={{
                     display: 'inline-flex',
@@ -2896,6 +3157,8 @@ export const CreateGuide: React.FC = () => {
                     borderRadius: '10px',
                     fontSize: '0.86rem',
                     fontWeight: 600,
+                    opacity: !hasPublishableChanges ? 0.45 : 1,
+                    cursor: isSubmitting || !hasPublishableChanges ? 'not-allowed' : 'pointer',
                   }}
                 >
                   <Save size={15} />
@@ -3051,7 +3314,70 @@ export const CreateGuide: React.FC = () => {
                       </button>
                     );
                   })()}
-                  <button onClick={handlePublishGuide} disabled={isSubmitting} className="btn-primary create-guide-publish-btn" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem', padding: '0.5rem 1.15rem', height: '38px', fontSize: '0.85rem' }}>
+                  {guide && (
+                    <button
+                      type="button"
+                      onClick={handleRequestDeleteGuide}
+                      disabled={isSubmitting}
+                      className="btn-secondary"
+                      title={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
+                      aria-label={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '38px',
+                        height: '38px',
+                        padding: 0,
+                        color: '#ef4444',
+                        borderColor: 'rgba(239, 68, 68, 0.32)',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
+                  {guide && guide.visibility !== 'draft' && hasPublishableChanges && (
+                    <button
+                      type="button"
+                      onClick={handleRequestDiscardChanges}
+                      disabled={isSubmitting}
+                      className="btn-secondary"
+                      title={language === 'es' ? 'Descartar cambios' : 'Discard changes'}
+                      aria-label={language === 'es' ? 'Descartar cambios' : 'Discard changes'}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.4rem',
+                        height: '38px',
+                        padding: '0 0.85rem',
+                        fontSize: '0.84rem',
+                        color: '#f59e0b',
+                        borderColor: 'rgba(245, 158, 11, 0.35)',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <RotateCcw size={15} /> <span>{language === 'es' ? 'Descartar' : 'Discard'}</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={handlePublishGuide}
+                    disabled={isSubmitting || !hasPublishableChanges}
+                    title={!hasPublishableChanges ? (language === 'es' ? 'No hay cambios para publicar' : 'No changes to publish') : undefined}
+                    className="btn-primary create-guide-publish-btn"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.45rem',
+                      padding: '0.5rem 1.15rem',
+                      height: '38px',
+                      fontSize: '0.85rem',
+                      opacity: !hasPublishableChanges ? 0.45 : 1,
+                      cursor: isSubmitting || !hasPublishableChanges ? 'not-allowed' : 'pointer',
+                    }}
+                  >
                     <Save size={16} /> <span>{isSubmitting ? '...' : language === 'es' ? 'Publicar' : 'Publish'}</span>
                   </button>
                 </div>
@@ -5242,13 +5568,13 @@ export const CreateGuide: React.FC = () => {
       {/* Delete Confirmation Modal */}
       {pendingDelete && createPortal(
         <div
-          className="create-guide-sheet-backdrop"
-          onClick={() => setPendingDelete(null)}
+          className="create-guide-sheet-backdrop create-guide-confirm-modal-overlay"
+          onClick={() => closePendingDelete(true)}
           style={{
             ...activeGuideAccentVars,
             position: 'fixed',
             inset: 0,
-            zIndex: 3300,
+            zIndex: 960,
             background: 'rgba(0, 0, 0, 0.65)',
             backdropFilter: 'blur(4px)',
             display: 'flex',
@@ -5277,14 +5603,14 @@ export const CreateGuide: React.FC = () => {
                 width: '36px',
                 height: '36px',
                 borderRadius: '10px',
-                background: 'rgba(239, 68, 68, 0.14)',
-                color: '#ef4444',
+                background: pendingDelete.isDiscard ? 'rgba(245, 158, 11, 0.16)' : 'rgba(239, 68, 68, 0.14)',
+                color: pendingDelete.isDiscard ? '#f59e0b' : '#ef4444',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
               }}>
-                <Trash2 size={18} />
+                {pendingDelete.isDiscard ? <RotateCcw size={18} /> : <Trash2 size={18} />}
               </div>
               <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3 }}>
                 {pendingDelete.title}
@@ -5296,7 +5622,7 @@ export const CreateGuide: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.55rem', marginTop: '0.25rem' }}>
               <button
                 type="button"
-                onClick={() => setPendingDelete(null)}
+                onClick={() => closePendingDelete(true)}
                 className="btn-secondary"
                 style={{ padding: '0.5rem 1rem', borderRadius: '10px', fontSize: '0.86rem', fontWeight: 600 }}
               >
@@ -5309,8 +5635,8 @@ export const CreateGuide: React.FC = () => {
                   padding: '0.5rem 1.05rem',
                   borderRadius: '10px',
                   border: 'none',
-                  background: '#ef4444',
-                  color: '#ffffff',
+                  background: pendingDelete.isDiscard ? '#f59e0b' : '#ef4444',
+                  color: pendingDelete.isDiscard ? '#0f172a' : '#ffffff',
                   fontSize: '0.86rem',
                   fontWeight: 700,
                   cursor: 'pointer',
@@ -5319,8 +5645,8 @@ export const CreateGuide: React.FC = () => {
                   gap: '0.35rem',
                 }}
               >
-                <Trash2 size={15} />
-                <span>{language === 'es' ? 'Eliminar' : 'Delete'}</span>
+                {pendingDelete.isDiscard ? <RotateCcw size={15} /> : <Trash2 size={15} />}
+                <span>{pendingDelete.confirmLabel || (language === 'es' ? 'Eliminar' : 'Delete')}</span>
               </button>
             </div>
           </div>

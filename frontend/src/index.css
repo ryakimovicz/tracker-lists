@@ -277,7 +277,8 @@ body {
   body:has(.sidebar) .item-details-modal-overlay,
   body:has(.sidebar) .music-details-modal-overlay,
   body:has(.sidebar) .activity-modal-overlay,
-  body:has(.sidebar) .klipy-modal-overlay {
+  body:has(.sidebar) .klipy-modal-overlay,
+  body:has(.sidebar) .create-guide-confirm-modal-overlay {
     left: 250px !important;
     right: 0 !important;
     width: auto !important;
@@ -285,7 +286,8 @@ body {
     box-sizing: border-box !important;
   }
 
-  body:has(.sidebar) .activity-modal-overlay {
+  body:has(.sidebar) .activity-modal-overlay,
+  body:has(.sidebar) .create-guide-confirm-modal-overlay {
     padding-right: calc(1.25rem + var(--main-content-margin-right, 0px)) !important;
   }
 
@@ -4752,6 +4754,14 @@ button.glass-card:hover,
     height: auto !important;
     max-height: none !important;
     z-index: 970 !important;
+  }
+
+  .create-guide-confirm-modal-overlay {
+    top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 0 !important;
+    right: 0 !important;
+    z-index: 960 !important;
   }
 
   .item-details-modal-card,
