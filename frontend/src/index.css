@@ -4756,12 +4756,14 @@ button.glass-card:hover,
     z-index: 970 !important;
   }
 
-  .create-guide-confirm-modal-overlay {
+  .create-guide-confirm-modal-overlay,
+  .share-card-modal-overlay,
+  .share-review-modal-overlay {
     top: calc(56px + env(safe-area-inset-top, 0px)) !important;
     bottom: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
     left: 0 !important;
     right: 0 !important;
-    z-index: 960 !important;
+    z-index: 970 !important;
   }
 
   .item-details-modal-card,

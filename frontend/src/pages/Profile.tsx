@@ -19,8 +19,9 @@ import { ProModal } from '../components/ProModal';
 import { ReplaceFavoriteModal } from '../components/ReplaceFavoriteModal';
 import { AdBanner } from '../components/AdBanner';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { ShareCardModal, type ProfileShareCardTab } from '../components/ShareCardModal';
 import { PathdLoader } from '../components/PathdLoader';
-import { getOrderedCategories, getCategoryIcon } from '../utils/categoryOrder';
+import { getOrderedCategories, getCategoryIcon, getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 import { getMaxFavoritesForCategory, hasPremiumBadge, getVisibleBannerUrl, getVisibleBackgroundUrl } from '../utils/planPermissions';
 import { resolveResponsivePosition } from '../utils/artworkPosition';
 import { useContinuousScroll } from '../hooks/useContinuousScroll';
@@ -43,6 +44,7 @@ import {
   Eye,
   Edit,
   Settings,
+  Share2,
   Star,
   UserPlus,
   UserCheck,
@@ -679,6 +681,8 @@ export const Profile: React.FC = () => {
   const [showBannerModal, setShowBannerModal] = useState(false);
   const [showBackgroundModal, setShowBackgroundModal] = useState(false);
   const [showProModal, setShowProModal] = useState(false);
+  const [showShareCardModal, setShowShareCardModal] = useState(false);
+  const [shareCardInitialTab, setShareCardInitialTab] = useState<ProfileShareCardTab>('profile');
   const [showMusicGuideModal, setShowMusicGuideModal] = useState(false);
   const [replaceModalState, setReplaceModalState] = useState<{
     isOpen: boolean;
@@ -3786,6 +3790,163 @@ export const Profile: React.FC = () => {
     return ids.size;
   }, [profile?.created_lists, profile?.saved_lists]);
 
+  const shareCardPayload = useMemo(() => {
+    if (!profile) return null;
+    const isEs = language === 'es';
+    const catKeys = getOrderedCategories(
+      isOwnProfile ? (profile.category_order || currentUser?.category_order) : profile.category_order
+    );
+    const catLabelsEs: Record<string, string> = {
+      movie: 'Películas',
+      series: 'Series',
+      anime: 'Anime',
+      book: 'Libros',
+      comic: 'Cómics',
+      manga: 'Manga',
+      game: 'Juegos',
+    };
+    const catLabelsEn: Record<string, string> = {
+      movie: 'Movies',
+      series: 'TV Series',
+      anime: 'Anime',
+      book: 'Books',
+      comic: 'Comics',
+      manga: 'Manga',
+      game: 'Games',
+    };
+
+    const completedStatuses = new Set(['completed', 'read']);
+    const countsByCat: Record<string, number> = {};
+    const totalByCat: Record<string, number> = {};
+    let totalCompleted = 0;
+
+    for (const item of visualLibraryItems) {
+      const isGuideOnlyEpisodic =
+        item.custom_badge === 'from_guide' &&
+        (item.item_type === 'series' || item.item_type === 'anime' || item.item_type === 'episode' || item.item_type === 'season' || item.item_type === 'comic');
+      if (isGuideOnlyEpisodic) continue;
+
+      const catKey =
+        item.item_type === 'episode' || item.item_type === 'season'
+          ? 'series'
+          : item.item_type || 'movie';
+
+      totalByCat[catKey] = (totalByCat[catKey] || 0) + 1;
+
+      const status = String(item.status || '').toLowerCase();
+      if (!completedStatuses.has(status) && !item.is_hundred_percent) continue;
+
+      countsByCat[catKey] = (countsByCat[catKey] || 0) + 1;
+      totalCompleted += 1;
+    }
+
+    const categories = catKeys.map((k) => ({
+      key: k,
+      label: isEs ? catLabelsEs[k] : catLabelsEn[k],
+      count: countsByCat[k] || 0,
+      total: totalByCat[k] || 0,
+      color: getCategoryColor(k),
+    }));
+
+    const formatFavoriteProgress = (it: LibraryItem): string | null => {
+      const st = String(it.status || '').toLowerCase();
+      const isDone = completedStatuses.has(st) || Boolean(it.is_hundred_percent);
+      const parts: string[] = [];
+
+      if (it.item_type === 'movie') {
+        const mins = it.pages_read || it.total_pages || 0;
+        if (mins > 0) {
+          const h = Math.floor(mins / 60);
+          const m = mins % 60;
+          parts.push(h > 0 ? `${h}h ${m > 0 ? `${String(m).padStart(2, '0')}m` : '00m'}` : `${m}m`);
+        }
+      } else if (it.item_type === 'game') {
+        const mins = it.pages_read || 0;
+        if (mins > 0) {
+          const h = Math.floor(mins / 60);
+          const m = mins % 60;
+          parts.push(h >= 100 ? `${h}h` : h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`);
+        }
+      } else if (it.item_type === 'series' || it.item_type === 'anime') {
+        if (it.last_seen_episode && !isDone) {
+          const epMatch = it.last_seen_episode.match(/S(\d+)\s*E(\d+)/i);
+          if (epMatch) {
+            parts.push(isEs ? `T${Number(epMatch[1])} E${Number(epMatch[2])}` : `S${Number(epMatch[1])} E${Number(epMatch[2])}`);
+          } else {
+            parts.push(it.last_seen_episode);
+          }
+        }
+      } else if (it.item_type === 'comic') {
+        if (it.last_seen_episode) {
+          const numMatch = it.last_seen_episode.match(/#?\s*(\d+)/);
+          parts.push(numMatch ? `#${numMatch[1]}` : it.last_seen_episode);
+        } else {
+          const read = it.pages_read || 0;
+          const total = it.total_pages || 0;
+          const count = isDone ? (total > 0 ? total : read) : read;
+          if (count > 0) parts.push(`${count} ${isEs ? 'págs.' : 'pp.'}`);
+        }
+      } else if (it.item_type === 'manga') {
+        const rawRead = it.pages_read || 0;
+        const rawTotal = it.total_pages || 0;
+        const read = rawRead >= 10000 ? (rawRead % 10000) : rawRead;
+        const total = rawTotal >= 10000 ? (rawTotal % 10000) : rawTotal;
+        const count = isDone ? (total > 0 ? total : read) : read;
+        if (count > 0) parts.push(`${count} ${isEs ? 'caps.' : 'chs.'}`);
+      } else if (it.item_type === 'book') {
+        const read = it.pages_read || 0;
+        const total = it.total_pages || 0;
+        const count = isDone ? (total > 0 ? total : read) : read;
+        if (count > 0) parts.push(`${count} ${isEs ? 'págs.' : 'pp.'}`);
+      }
+
+      if (isDone) {
+        const doneWord =
+          it.item_type === 'book' || it.item_type === 'comic' || it.item_type === 'manga'
+            ? (isEs ? 'Leído' : 'Read')
+            : (isEs ? 'Completado' : 'Completed');
+        if (parts.length > 0) {
+          return `✓ ${parts[0]}`;
+        }
+        return `✓ ${doneWord}`;
+      }
+
+      return parts.length > 0 ? parts.join(' · ') : null;
+    };
+
+    const favorites = displayedFavorites.map((it) => ({
+      title: it.title,
+      item_type: it.item_type,
+      image_url: it.image_url,
+      rating: it.rating ?? null,
+      color: getCategoryColor(it.item_type),
+      categoryLabel: getCategorySingularLabel(it.item_type, language),
+      progressLabel: formatFavoriteProgress(it),
+      isHundredPercent: Boolean(it.is_hundred_percent),
+    }));
+
+    const accentHex = profile.profile_color
+      ? getProfileTheme(profile.profile_color, isLight).accent
+      : '#f59e0b';
+
+    return {
+      profileData: {
+        username: profile.username,
+        photoUrl: profile.photo_url,
+        accentColor: accentHex,
+        totalCompleted,
+        guidesCount: uniqueGuidesCount,
+        categories,
+      },
+      favoritesData: {
+        username: profile.username,
+        photoUrl: profile.photo_url,
+        accentColor: accentHex,
+        favorites,
+      },
+    };
+  }, [profile, visualLibraryItems, displayedFavorites, uniqueGuidesCount, language, isLight]);
+
   useEffect(() => {
     const activeIdx = mainTabs.findIndex(t => t.id === activeProfileTab);
     moveDesktopProfileIndicator(activeIdx >= 0 ? activeIdx : 0, true);
@@ -5314,6 +5475,45 @@ export const Profile: React.FC = () => {
               title={language === 'es' ? 'Personalizar perfil' : 'Customize profile'}
             >
               <Pencil size={18} />
+            </button>
+          )}
+
+          {(isOwnProfile || !(profile as any).is_private) && (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                setShareCardInitialTab(activeProfileTab === 'favorites' ? 'favorites' : 'profile');
+                setShowShareCardModal(true);
+              }}
+              style={{
+                position: 'absolute',
+                top: '1.25rem',
+                right: isOwnProfile ? '4.15rem' : '1.25rem',
+                width: '38px',
+                height: '38px',
+                minWidth: '38px',
+                minHeight: '38px',
+                aspectRatio: '1 / 1',
+                padding: 0,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: '50%',
+                background: isLight ? 'rgba(255, 255, 255, 0.8)' : 'rgba(0, 0, 0, 0.65)',
+                backdropFilter: 'blur(8px)',
+                border: isLight ? '1px solid rgba(0, 0, 0, 0.12)' : '1px solid rgba(255, 255, 255, 0.2)',
+                color: isLight ? 'var(--text-primary)' : 'white',
+                cursor: 'pointer',
+                zIndex: 3,
+                boxShadow: isLight ? '0 4px 12px rgba(0,0,0,0.1)' : '0 4px 12px rgba(0,0,0,0.3)',
+                transition: 'all 0.2s ease',
+                flexShrink: 0
+              }}
+              title={language === 'es' ? 'Compartir tarjeta de perfil' : 'Share profile card'}
+              aria-label={language === 'es' ? 'Compartir tarjeta de perfil' : 'Share profile card'}
+            >
+              <Share2 size={17} />
             </button>
           )}
 
@@ -8036,6 +8236,16 @@ export const Profile: React.FC = () => {
       {/* Pro / Premium Modal */}
       {showProModal && (
         <ProModal onClose={() => setShowProModal(false)} />
+      )}
+
+      {shareCardPayload && (
+        <ShareCardModal
+          isOpen={showShareCardModal}
+          onClose={() => setShowShareCardModal(false)}
+          initialTab={shareCardInitialTab}
+          profileData={shareCardPayload.profileData}
+          favoritesData={shareCardPayload.favoritesData}
+        />
       )}
 
       {/* Replace Favorite Modal (Confirmation & 10/10 Selector) */}

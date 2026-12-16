@@ -1,8 +1,9 @@
 import json
 from typing import Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 from xml.sax.saxutils import escape
-from fastapi import APIRouter, Depends, Query, Response
+import requests as http_requests
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -34,6 +35,85 @@ ITEM_TYPE_LABELS = {
     "manga": ("Manga", "Book"),
     "game": ("Video Game", "VideoGame"),
 }
+
+ALLOWED_IMAGE_PROXY_HOSTS = (
+    "anilist.co",
+    "tvmaze.com",
+    "tmdb.org",
+    "igdb.com",
+    "fanart.tv",
+    "openlibrary.org",
+    "metron.cloud",
+    "wikimedia.org",
+    "googleusercontent.com",
+    "trakt.tv",
+    "kitsu.io",
+    "kitsu.app",
+    "myanimelist.net",
+    "gamespot.com",
+    "unsplash.com",
+    "imgur.com",
+    "archive.org",
+    "pathd.net",
+)
+
+
+def _is_allowed_proxy_host(hostname: Optional[str]) -> bool:
+    if not hostname:
+        return False
+    host = hostname.lower().strip(".")
+    for allowed in ALLOWED_IMAGE_PROXY_HOSTS:
+        if host == allowed or host.endswith(f".{allowed}"):
+            return True
+    return False
+
+
+@router.get("/seo/image-proxy")
+def proxy_share_card_image(url: str = Query(..., min_length=10, max_length=1500)):
+    """
+    Allowlisted image proxy with CORS headers so client-side share card Canvas
+    rendering can draw external avatars, posters, and banners without tainting.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme not in ("https", "http") or not _is_allowed_proxy_host(parsed.hostname):
+        raise HTTPException(status_code=400, detail="Unsupported image host")
+
+    try:
+        upstream = http_requests.get(
+            url,
+            timeout=6,
+            headers={"User-Agent": "Pathd-ShareCard/1.0 (+https://pathd.net)"},
+            stream=True,
+        )
+    except Exception:
+        raise HTTPException(status_code=502, detail="Could not fetch image")
+
+    if upstream.status_code != 200:
+        raise HTTPException(status_code=502, detail="Upstream image error")
+
+    content_type = (upstream.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+    if not content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="URL did not return an image")
+
+    max_bytes = 5 * 1024 * 1024
+    chunks = []
+    total = 0
+    for chunk in upstream.iter_content(chunk_size=65536):
+        if not chunk:
+            continue
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(status_code=413, detail="Image too large")
+        chunks.append(chunk)
+
+    return Response(
+        content=b"".join(chunks),
+        media_type=content_type,
+        headers={
+            "Access-Control-Allow-Origin": "*",
+            "Cache-Control": "public, max-age=86400",
+        },
+    )
 
 
 def _safe_og_image(url: Optional[str]) -> str:

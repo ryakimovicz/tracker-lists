@@ -5,7 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
-import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, Languages, Loader2 } from 'lucide-react';
+import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, Languages, Loader2, Share2 } from 'lucide-react';
 
 
 
@@ -21,6 +21,8 @@ import { isKlipyFavorite, toggleKlipyFavorite } from '../utils/klipyFavorites';
 import { renderFormattedContentWithMentions, AuthorUsername } from './MentionTag';
 import { ConfirmModal } from './ConfirmModal';
 import { ReportModal } from './ReportModal';
+import { ShareReviewModal } from './ShareReviewModal';
+import { getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 import { MobileProgressPickerModal } from './MobileProgressPickerModal';
 import { sortComicIssues } from '../utils/comicOrder';
 
@@ -5266,6 +5268,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   };
 
   const [reportReviewTarget, setReportReviewTarget] = useState<{ id: number; isReview?: boolean } | null>(null);
+  const [shareReviewTarget, setShareReviewTarget] = useState<any | null>(null);
 
   const handleReportReviewItem = (reviewId: number, isReview = false) => {
     if (!user) return;
@@ -11090,6 +11093,29 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                 <span>{rootNode.vote_count || 0}</span>
                               </button>
 
+                              {!rootNode.is_deleted && ((rootNode.rating != null && rootNode.rating > 0) || Boolean(rootNode.content && rootNode.content.trim())) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShareReviewTarget(rootNode)}
+                                  title={language === 'es' ? 'Compartir tarjeta de reseña' : 'Share review card'}
+                                  style={{
+                                    background: 'transparent',
+                                    border: '1px solid var(--border-color)',
+                                    color: 'var(--text-secondary)',
+                                    borderRadius: '4px',
+                                    padding: '0.2rem 0.5rem',
+                                    fontSize: '0.75rem',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.3rem',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  <Share2 size={12} />
+                                  <span>{language === 'es' ? 'Compartir' : 'Share'}</span>
+                                </button>
+                              )}
+
                               {user && !rootNode.is_deleted && rootNode.content && (!rootNode.is_spoiler || user.id === rootNode.user_id || isItemConsumed || revealedReviewSpoilers[rootNode.id]) && (translatedItemReviews[rootNode.id]?.show || shouldShowTranslateButton(rootNode.content, language)) && (
                                 <button
                                   type="button"
@@ -13796,6 +13822,28 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   reportReviewTarget?.isReview
                     ? (language === 'es' ? 'reseña' : 'review')
                     : (language === 'es' ? 'comentario' : 'comment')
+                }
+              />
+              <ShareReviewModal
+                isOpen={shareReviewTarget !== null}
+                onClose={() => setShareReviewTarget(null)}
+                review={
+                  shareReviewTarget && selectedItem
+                    ? {
+                        itemTitle: selectedItem.title,
+                        itemType: selectedItem.item_type || 'movie',
+                        categoryLabel: getCategorySingularLabel(selectedItem.item_type || 'movie', language),
+                        categoryColor: getCategoryColor(selectedItem.item_type || 'movie'),
+                        posterUrl: selectedItem.image_url,
+                        rating: shareReviewTarget.rating ?? null,
+                        reviewText: shareReviewTarget.content || null,
+                        username: shareReviewTarget.username || 'Pathd',
+                        userPhotoUrl: shareReviewTarget.photo_url || shareReviewTarget.user_photo_url || null,
+                        shareUrl: selectedItem.external_id
+                          ? `${window.location.origin}/item/${encodeURIComponent(selectedItem.item_type || 'movie')}/${encodeURIComponent(selectedItem.external_id)}`
+                          : undefined,
+                      }
+                    : null
                 }
               />
     </div>

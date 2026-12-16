@@ -9,9 +9,21 @@ import {
   Star,
   Send,
   MessageCircle,
-  Globe
+  Globe,
+  Link2,
+  Image as ImageIcon,
+  Download,
+  Square,
+  Smartphone,
+  Loader2,
 } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
+import {
+  renderGuideShareCard,
+  downloadCanvasPng,
+  shareCanvasPng,
+  type ShareCardFormat,
+} from '../utils/shareCardCanvas';
 
 export interface ShareGuideInfo {
   id: number;
@@ -22,6 +34,10 @@ export interface ShareGuideInfo {
   averageRating?: number | null;
   bannerUrl?: string | null;
   coverUrl?: string | null;
+  accentColor?: string | null;
+  completedCount?: number;
+  progressPercent?: number;
+  isFollowing?: boolean;
 }
 
 interface ShareGuideModalProps {
@@ -38,6 +54,13 @@ export const ShareGuideModal: React.FC<ShareGuideModalProps> = ({
   const { language } = useTranslation();
   const isEs = language === 'es';
   const [copied, setCopied] = useState(false);
+  const [shareTab, setShareTab] = useState<'link' | 'card'>('link');
+  const [cardFormat, setCardFormat] = useState<ShareCardFormat>('square');
+  const [includeProgress, setIncludeProgress] = useState(true);
+  const [cardPreviewUrl, setCardPreviewUrl] = useState<string | null>(null);
+  const [renderingCard, setRenderingCard] = useState(false);
+  const [busyCardAction, setBusyCardAction] = useState<'download' | 'share' | null>(null);
+  const cardCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const pushedHistoryRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -45,6 +68,7 @@ export const ShareGuideModal: React.FC<ShareGuideModalProps> = ({
   useEffect(() => {
     if (!isOpen) {
       setCopied(false);
+      setShareTab('link');
       return;
     }
 
@@ -82,6 +106,46 @@ export const ShareGuideModal: React.FC<ShareGuideModalProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
+
+  const hasProgress = Boolean(guide?.isFollowing && typeof guide?.progressPercent === 'number');
+
+  useEffect(() => {
+    if (!isOpen || !guide || shareTab !== 'card') return;
+    let cancelled = false;
+    setRenderingCard(true);
+    const run = async () => {
+      try {
+        const canvas = await renderGuideShareCard(
+          {
+            id: guide.id,
+            title: guide.title,
+            creatorUsername: guide.creatorUsername,
+            itemsCount: guide.itemsCount || 0,
+            averageRating: guide.averageRating,
+            bannerUrl: guide.bannerUrl,
+            coverUrl: guide.coverUrl,
+            accentColor: guide.accentColor,
+            completedCount: guide.completedCount,
+            progressPercent: guide.progressPercent,
+            includeProgress: hasProgress && includeProgress,
+            language: isEs ? 'es' : 'en',
+          },
+          cardFormat
+        );
+        if (cancelled) return;
+        cardCanvasRef.current = canvas;
+        setCardPreviewUrl(canvas.toDataURL('image/png'));
+      } catch (err) {
+        console.error('Failed to render guide share card:', err);
+      } finally {
+        if (!cancelled) setRenderingCard(false);
+      }
+    };
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, guide, shareTab, cardFormat, includeProgress, hasProgress, isEs]);
 
   const handleClose = () => {
     if (pushedHistoryRef.current && window.history.state?.shareGuideModal) {
@@ -179,22 +243,48 @@ export const ShareGuideModal: React.FC<ShareGuideModalProps> = ({
     }
   ];
 
+  const cardFilename = `pathd-guide-${guide.id}-${cardFormat}.png`;
+
+  const handleDownloadCard = async () => {
+    if (!cardCanvasRef.current || busyCardAction) return;
+    setBusyCardAction('download');
+    try {
+      await downloadCanvasPng(cardCanvasRef.current, cardFilename);
+    } finally {
+      setBusyCardAction(null);
+    }
+  };
+
+  const handleShareCard = async () => {
+    if (!cardCanvasRef.current || busyCardAction) return;
+    setBusyCardAction('share');
+    try {
+      await shareCanvasPng(cardCanvasRef.current, cardFilename, `${guide.title} · Pathd`, `${shareText}\n${shareUrl}`);
+    } catch {
+      // cancelled
+    } finally {
+      setBusyCardAction(null);
+    }
+  };
+
   const modalNode = (
     <div
       className="content-modal-overlay replace-favorite-modal-overlay"
       onClick={handleClose}
-      style={{ zIndex: 13000 }}
+      style={{ zIndex: 960 }}
     >
       <div
         className="modal-card"
         style={{
-          maxWidth: '460px',
+          maxWidth: '480px',
           width: '100%',
+          maxHeight: '88vh',
+          overflowY: 'auto',
           display: 'flex',
           flexDirection: 'column',
-          gap: '1rem',
+          gap: '0.95rem',
           position: 'relative',
-          padding: '1.35rem 1.4rem'
+          padding: '1.3rem 1.4rem'
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -243,6 +333,216 @@ export const ShareGuideModal: React.FC<ShareGuideModalProps> = ({
           </div>
         </div>
 
+        {/* Mode Switcher: Link vs Shareable PNG Card */}
+        <div
+          style={{
+            display: 'inline-flex',
+            background: 'var(--bg-primary)',
+            border: '1px solid var(--border-color)',
+            borderRadius: 10,
+            padding: 3,
+            gap: 3,
+            alignSelf: 'flex-start',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setShareTab('link')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              padding: '0.38rem 0.75rem',
+              borderRadius: 8,
+              border: 'none',
+              cursor: 'pointer',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              background: shareTab === 'link' ? 'var(--accent-primary)' : 'transparent',
+              color: shareTab === 'link' ? 'var(--accent-text, #0f172a)' : 'var(--text-secondary)',
+            }}
+          >
+            <Link2 size={14} />
+            {isEs ? 'Enlace' : 'Link'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShareTab('card')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              padding: '0.38rem 0.75rem',
+              borderRadius: 8,
+              border: 'none',
+              cursor: 'pointer',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              background: shareTab === 'card' ? 'var(--accent-primary)' : 'transparent',
+              color: shareTab === 'card' ? 'var(--accent-text, #0f172a)' : 'var(--text-secondary)',
+            }}
+          >
+            <ImageIcon size={14} />
+            {isEs ? 'Tarjeta PNG' : 'PNG Card'}
+          </button>
+        </div>
+
+        {shareTab === 'card' ? (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  background: 'var(--bg-primary)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: 9,
+                  padding: 3,
+                  gap: 3,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setCardFormat('square')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    padding: '0.32rem 0.62rem',
+                    borderRadius: 7,
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    background: cardFormat === 'square' ? 'var(--bg-tertiary)' : 'transparent',
+                    color: cardFormat === 'square' ? 'var(--text-primary)' : 'var(--text-muted)',
+                  }}
+                >
+                  <Square size={13} />
+                  1:1
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCardFormat('story')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    padding: '0.32rem 0.62rem',
+                    borderRadius: 7,
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    background: cardFormat === 'story' ? 'var(--bg-tertiary)' : 'transparent',
+                    color: cardFormat === 'story' ? 'var(--text-primary)' : 'var(--text-muted)',
+                  }}
+                >
+                  <Smartphone size={13} />
+                  9:16
+                </button>
+              </div>
+
+              {hasProgress && (
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    fontSize: '0.8rem',
+                    color: 'var(--text-secondary)',
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={includeProgress}
+                    onChange={(e) => setIncludeProgress(e.target.checked)}
+                    style={{ accentColor: 'var(--accent-primary)' }}
+                  />
+                  <span>{isEs ? 'Mostrar mi progreso' : 'Show my progress'}</span>
+                </label>
+              )}
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: 'var(--bg-primary)',
+                border: '1px solid var(--border-color)',
+                borderRadius: 12,
+                padding: '0.65rem',
+                minHeight: 220,
+              }}
+            >
+              {renderingCard && !cardPreviewUrl ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--text-secondary)', fontSize: '0.84rem' }}>
+                  <Loader2 size={16} className="spin" />
+                  <span>{isEs ? 'Generando tarjeta...' : 'Generating card...'}</span>
+                </div>
+              ) : cardPreviewUrl ? (
+                <img
+                  src={cardPreviewUrl}
+                  alt={guide.title}
+                  style={{
+                    maxWidth: '100%',
+                    maxHeight: cardFormat === 'story' ? '340px' : '300px',
+                    borderRadius: 10,
+                    boxShadow: '0 10px 28px rgba(0, 0, 0, 0.45)',
+                    opacity: renderingCard ? 0.6 : 1,
+                    transition: 'opacity 0.15s ease',
+                  }}
+                />
+              ) : null}
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={handleDownloadCard}
+                disabled={renderingCard || busyCardAction !== null || !cardPreviewUrl}
+                className="btn-primary"
+                style={{
+                  flex: 1,
+                  minWidth: 135,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.45rem',
+                  padding: '0.58rem 0.9rem',
+                  fontSize: '0.84rem',
+                  fontWeight: 700,
+                }}
+              >
+                {busyCardAction === 'download' ? <Loader2 size={15} className="spin" /> : <Download size={15} />}
+                <span>{isEs ? 'Descargar PNG' : 'Download PNG'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleShareCard}
+                disabled={renderingCard || busyCardAction !== null || !cardPreviewUrl}
+                className="btn-secondary"
+                style={{
+                  flex: 1,
+                  minWidth: 135,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.45rem',
+                  padding: '0.58rem 0.9rem',
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                }}
+              >
+                {busyCardAction === 'share' ? <Loader2 size={15} className="spin" /> : <Share2 size={15} />}
+                <span>{isEs ? 'Compartir' : 'Share'}</span>
+              </button>
+            </div>
+          </>
+        ) : (
+        <>
         {/* Engaging Visual Preview Card */}
         <div
           style={{
@@ -380,6 +680,8 @@ export const ShareGuideModal: React.FC<ShareGuideModalProps> = ({
             </a>
           ))}
         </div>
+        </>
+        )}
       </div>
     </div>
   );

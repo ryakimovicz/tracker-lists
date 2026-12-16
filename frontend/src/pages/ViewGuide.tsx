@@ -5108,10 +5108,14 @@ export const ViewGuide: React.FC = () => {
                 title: tGuide(guide.title),
                 description: guide.description ? tGuide(guide.description) : null,
                 creatorUsername: guide.creator_username,
-                itemsCount: guide.total_count,
+                itemsCount: Math.max(0, (guide.total_count || 0) - (guide.skipped_count || 0)),
                 averageRating: guide.average_rating,
                 bannerUrl: canShowGuideImages ? guide.section_descriptions?.banner_url : null,
-                coverUrl: guide.items?.find((it: any) => it.image_url)?.image_url || null
+                coverUrl: guide.items?.find((it: any) => it.image_url)?.image_url || null,
+                accentColor: guide.section_descriptions?.accent_color || null,
+                completedCount: guide.completed_count,
+                progressPercent: guide.progress_percentage,
+                isFollowing: isSaved,
               }
             : null
         }
