@@ -184,13 +184,13 @@ export const Landing: React.FC = () => {
         : 'They are community-created lists that anyone can build and share, organized into sections and blocks where you can mix any kind of work (movies, TV shows, anime, books, comics, manga, and games) in chronological or thematic order, and track your progress step by step without losing track of any saga or universe.'
     },
     {
-      q: isEs ? '¿Para qué sirven los packs de Streaming y Lectura si todas las categorías son gratis?' : 'What are the Streaming and Reading packs for if all categories are free?',
+      q: isEs ? '¿Para qué sirve Pathd Premium si todas las categorías son gratis?' : 'What is Pathd Premium for if all categories are free?',
       a: isEs
-        ? 'El seguimiento de obras en las 7 categorías es gratis para todos. Los packs son opcionales y desbloquean funciones extra, como más obras favoritas, historial detallado de re-consumo, desenfoque anti-spoilers y personalización de perfil con portadas y fondos, enfocados en las categorías que más usas.'
-        : 'Tracking works across all 7 categories is free for everyone. Packs are optional upgrades that unlock extra perks, such as more favorite works, detailed re-consumption history, anti-spoiler blur, and profile customization with banners and backgrounds, focused on the categories you use most.'
+        ? 'El seguimiento de obras en las 7 categorías y las guías públicas son gratis para todos. Pathd Premium es una mejora opcional que desbloquea funciones extra en las 7 categorías: hasta 10 favoritos por categoría, estadísticas avanzadas y Cross-Media, historial detallado de re-consumo, desenfoque anti-spoilers, personalización visual del perfil y guías, guías/extensiones privadas y múltiples extensiones activas por guía.'
+        : 'Tracking works across all 7 categories and public guides are free for everyone. Pathd Premium is an optional upgrade unlocking extra perks across all 7 categories: up to 10 favorites per category, advanced & Cross-Media statistics, detailed re-consumption history, anti-spoiler blur, profile & guide visual customization, private/unlisted guides and extensions, and multiple active extensions per guide.'
     },
     {
-      q: isEs ? '¿Puedo cancelar un pack cuando quiera y conservar mis datos?' : 'Can I cancel a pack anytime and keep my data?',
+      q: isEs ? '¿Puedo cancelar Premium cuando quiera y conservar mis datos?' : 'Can I cancel Premium anytime and keep my data?',
       a: isEs
         ? 'Sí. Puedes cancelar tu suscripción en cualquier momento desde Ajustes sin complicaciones. Tu estantería, progreso, reseñas y guías nunca se pierden.'
         : 'Yes. You can cancel your subscription anytime from Settings with no hassle. Your shelf, progress, reviews, and guides are never lost.'
@@ -592,29 +592,29 @@ export const Landing: React.FC = () => {
               accentText: premiumAccentText,
               accentBg: premiumAccentBg,
               accentBorder: premiumAccentBorder,
-              title: isEs ? 'Pack Premium' : 'Premium Pack',
-              tagline: isEs ? 'Todo Pathd sin límites en las 7 categorías, incluyendo Juegos.' : 'All of Pathd unlocked across all 7 categories, including Games.',
+              title: 'Pathd Premium',
+              tagline: isEs ? 'Todo Pathd desbloqueado en las 7 categorías.' : 'All of Pathd unlocked across all 7 categories.',
               categories,
               ctaLabel: isEs ? 'Crear cuenta gratis' : 'Create free account',
               benefits: isEs
                 ? [
-                    { icon: Sparkles, text: 'Todas las mejoras en las 7 categorías (incluye Juegos, 10 favoritos y orden libre)' },
+                    { icon: Sparkles, text: 'Hasta 10 favoritos por categoría y orden personalizable' },
                     { icon: InfinityIcon, text: 'Múltiples extensiones activas a la vez en una misma guía' },
                     { icon: Lock, text: 'Guías y extensiones privadas o no listadas, más banner y color en tus guías' },
-                    { icon: Palette, text: 'Personaliza el color de acento en toda la interfaz' },
+                    { icon: Palette, text: 'Color de tema personalizado en toda la app' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con cualquier obra del catálogo' },
                     { icon: EyeOff, text: 'Desenfoque anti-spoilers e historial completo de re-consumo' },
-                    { icon: BarChart3, text: 'Estadísticas completas + Cross-Media (Juegos, comparativa anual y filtros por guía)' },
+                    { icon: BarChart3, text: 'Estadísticas completas y Cross-Media (comparativa anual y filtros por guía)' },
                     { icon: Crown, text: 'Insignia Premium destacada en tu perfil y comentarios' }
                   ]
                 : [
-                    { icon: Sparkles, text: 'All upgrades across all 7 categories (includes Games, 10 favorites & custom order)' },
+                    { icon: Sparkles, text: 'Up to 10 favorites per category and custom ordering' },
                     { icon: InfinityIcon, text: 'Multiple active extensions per guide simultaneously' },
                     { icon: Lock, text: 'Private & unlisted guides and extensions, plus custom guide banners & colors' },
-                    { icon: Palette, text: 'Custom accent theme color across the entire app' },
+                    { icon: Palette, text: 'Custom theme color across the entire app' },
                     { icon: ImageIcon, text: 'Profile banners & backgrounds from any title in the catalog' },
                     { icon: EyeOff, text: 'Anti-spoiler episode blur & full re-consumption history' },
-                    { icon: BarChart3, text: 'Full + Cross-Media statistics (Games, year-over-year comparison & guide filters)' },
+                    { icon: BarChart3, text: 'Full & Cross-Media statistics (year-over-year comparison & guide filters)' },
                     { icon: Crown, text: 'Premium badge featured on your profile and comments' }
                   ]
             }
@@ -635,11 +635,11 @@ export const Landing: React.FC = () => {
                 transition: 'border-color 0.2s ease'
               }}
             >
-              {/* 4 Segmented Tabs */}
+              {/* 2 Segmented Tabs: Free vs Premium */}
               <div style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(4, 1fr)',
-                gap: '0.4rem',
+                gridTemplateColumns: 'repeat(2, 1fr)',
+                gap: '0.45rem',
                 padding: '0.3rem',
                 marginTop: '0.35rem',
                 borderRadius: '12px',
@@ -648,9 +648,7 @@ export const Landing: React.FC = () => {
               }}>
                 {([
                   { key: 'free' as const, label: isEs ? 'Gratis' : 'Free', sub: '$0', color: '#10b981' },
-                  { key: 'streaming' as const, label: 'Streaming', sub: '$1.99', color: 'var(--color-movie)' },
-                  { key: 'reading' as const, label: isEs ? 'Lectura' : 'Reading', sub: '$1.99', color: 'var(--color-manga)' },
-                  { key: 'premium' as const, label: 'Premium', sub: landingPremiumBilling === 'annual' ? '$2.50' : '$3.99', color: premiumAccent, star: true }
+                  { key: 'premium' as const, label: 'Pathd Premium', sub: landingPremiumBilling === 'annual' ? '$2.50' : '$3.99', color: premiumAccent, star: true }
                 ]).map((tab) => {
                   const active = selectedLandingPlan === tab.key;
                   return (
@@ -831,42 +829,6 @@ export const Landing: React.FC = () => {
                   </div>
                 )}
 
-                {/* Visual Category Chips (only for paid plans, labeled as upgrades) */}
-                {selectedLandingPlan !== 'free' && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.35rem' }}>
-                    <span
-                      style={{
-                        fontSize: '0.74rem',
-                        fontWeight: 600,
-                        color: 'var(--text-muted)',
-                        marginRight: '0.15rem'
-                      }}
-                    >
-                      {isEs ? 'Mejoras en:' : 'Upgrades for:'}
-                    </span>
-                    {planMeta.categories.map((c) => (
-                      <span
-                        key={c.key}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.3rem',
-                          padding: '0.24rem 0.58rem',
-                          borderRadius: '999px',
-                          background: 'var(--bg-secondary)',
-                          border: '1px solid var(--border-color)',
-                          fontSize: '0.74rem',
-                          fontWeight: 600,
-                          color: 'var(--text-primary)'
-                        }}
-                      >
-                        {getCategoryIcon(c.key, { size: 12 })}
-                        <span>{c.label}</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-
                 {/* Live Premium Badge + Interactive Color Picker */}
                 {selectedLandingPlan === 'premium' && (
                   <div style={{
@@ -986,11 +948,9 @@ export const Landing: React.FC = () => {
                 </Link>
                 {selectedLandingPlan !== 'free' && (
                   <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', textAlign: 'center', margin: '0.55rem 0 0 0' }}>
-                    {selectedLandingPlan === 'premium'
-                      ? (landingPremiumBilling === 'annual'
-                          ? (isEs ? 'Activa la prueba gratis de 7 días desde tu cuenta (luego $29.99/año). Pueden aplicarse impuestos locales. Cancela cuando quieras.' : 'Activate your 7-day free trial from your account (then $29.99/yr). Local taxes may apply. Cancel anytime.')
-                          : (isEs ? 'Activa la prueba gratis de 7 días desde tu cuenta (luego $3.99/mes). Pueden aplicarse impuestos locales. Cancela cuando quieras.' : 'Activate your 7-day free trial from your account (then $3.99/mo). Local taxes may apply. Cancel anytime.'))
-                      : (isEs ? 'Crea tu cuenta gratis y activa este pack ($1.99/mes) cuando quieras desde la app. Cancela cuando quieras.' : 'Create your free account and activate this pack ($1.99/mo) anytime in the app. Cancel anytime.')}
+                    {landingPremiumBilling === 'annual'
+                      ? (isEs ? 'Activa la prueba gratis de 7 días desde tu cuenta (luego $29.99/año). Pueden aplicarse impuestos locales. Cancela gratis cuando quieras.' : 'Activate your 7-day free trial from your account (then $29.99/yr). Local taxes may apply. Cancel for free anytime.')
+                      : (isEs ? 'Activa la prueba gratis de 7 días desde tu cuenta (luego $3.99/mes). Pueden aplicarse impuestos locales. Cancela gratis cuando quieras.' : 'Activate your 7-day free trial from your account (then $3.99/mo). Local taxes may apply. Cancel for free anytime.')}
                   </p>
                 )}
               </div>

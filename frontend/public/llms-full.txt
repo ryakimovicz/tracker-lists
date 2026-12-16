@@ -20,12 +20,10 @@ Most media enthusiasts juggle 4–6 disconnected apps (such as Letterboxd for mo
 - **One-Click Sync & Translation:** Sync already-consumed shelf items into a guide (including adopted extensions) and translate guide/extension text between Spanish and English.
 - **Completed Guides:** Completing 100% of a guide (and its adopted extensions) awards a completed guide badge on the user's profile with base and extension breakdown stats.
 
-### 3. Profile Statistics (Plan-Tiered)
+### 3. Profile Statistics
 - **Free ($0):** Historical summary totals (unique works, re-consumptions count, completed, in progress, completed guides), 0.5–5.0 star rating distribution, and category filter.
-- **Streaming Pack ($1.99/mo):** Adds real watch time (days, hours, minutes), movies & episodes watched, monthly activity chart, top genres/decades/studios/directors, weekly streaks, date ranges (All time, This year, Last year, Last 30 days), status & min-rating filters, and re-consumption toggle for Movies, TV Shows, and Anime.
-- **Reading Pack ($1.99/mo):** Adds pages read, comic issues read, manga chapters, monthly activity chart, top genres/decades/authors/publishers, weekly streaks, date ranges, and re-consumption toggle for Books, Comics, and Manga.
-- **Premium Pack ($3.99/mo or $29.99/yr, 7-day free trial):** Unlocks everything in Streaming + Reading + Video Games (completed, 100%, platforms), unified cross-media monthly chart, year-over-year comparisons, custom date ranges, specific year selector, and per-guide filtering.
-- **Public Profile Showcase:** When any user visits a public profile of a Pack or Premium subscriber, they can view that user's full statistics.
+- **Pathd Premium ($3.99/mo or $29.99/yr, 7-day free trial):** Unlocks full analytics across all 7 categories (real watch time, pages/issues/chapters read, games completed & 100%, monthly cross-media activity chart, top genres/decades/studios/authors, weekly streaks, year-over-year comparisons, custom date ranges, specific year selector, and per-guide filtering).
+- **Public Profile Showcase:** When any user visits a public profile of a Premium subscriber, they can view that user's full statistics.
 
 ### 4. Privacy & Business Model
 - No third-party ad networks or advertising tracking cookies.

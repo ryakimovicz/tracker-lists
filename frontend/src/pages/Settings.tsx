@@ -1069,8 +1069,8 @@ export const SettingsPage: React.FC = () => {
                     ? `Tienes acceso de regalo activo hasta el ${user?.pro_expires_at ? new Date(user.pro_expires_at).toLocaleDateString() : 'fin del período'}. Puedes activar tu suscripción ahora y el primer cobro se realizará recién al vencer el regalo.`
                     : `You have gifted access active until ${user?.pro_expires_at ? new Date(user.pro_expires_at).toLocaleDateString() : 'end of period'}. You can subscribe now and your first billing will occur only after the gift expires.`)
                   : (isEs
-                    ? 'Elige entre Pack de Streaming ($1.99/mes), Pack de Lectura ($1.99/mes) o Pack Premium ($3.99/mes o $29.99/año con prueba gratis de 7 días) para desbloquear más favoritos, personalización, anti-spoiler e historial.'
-                    : 'Choose between Streaming Pack ($1.99/mo), Reading Pack ($1.99/mo), or Premium Pack ($3.99/mo or $29.99/yr with a 7-day free trial) to unlock more favorites, customization, anti-spoiler, and history.')}
+                    ? 'Activa Pathd Premium ($3.99/mes o $29.99/año con prueba gratis de 7 días) para desbloquear hasta 10 favoritos por categoría, personalización, estadísticas avanzadas, anti-spoiler e historial en las 7 categorías.'
+                    : 'Activate Pathd Premium ($3.99/mo or $29.99/yr with a 7-day free trial) to unlock up to 10 favorites per category, customization, advanced statistics, anti-spoiler blur, and full history across all 7 categories.')}
               </p>
             </div>
 

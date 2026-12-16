@@ -79,11 +79,9 @@ async def create_checkout_session(
     or changes the plan on an existing active subscription.
     """
     api_key = settings.DODO_PAYMENTS_API_KEY
-    plan = (payload.plan if payload else "premium").lower().strip()
+    plan = "premium"
     billing_cycle = (payload.billing_cycle if payload else "monthly").lower().strip()
-    if plan not in ("streaming", "reading", "premium"):
-        plan = "premium"
-    if plan != "premium" or billing_cycle not in ("monthly", "annual"):
+    if billing_cycle not in ("monthly", "annual"):
         billing_cycle = "monthly"
 
     product_id = DODO_PRODUCT_IDS.get((plan, billing_cycle)) or settings.DODO_PAYMENTS_PRODUCT_ID
@@ -593,11 +591,9 @@ async def preview_change_plan(
             detail="No active Dodo Payments subscription found."
         )
 
-    plan = (payload.plan if payload else "premium").lower().strip()
+    plan = "premium"
     billing_cycle = (payload.billing_cycle if payload else "monthly").lower().strip()
-    if plan not in ("streaming", "reading", "premium"):
-        plan = "premium"
-    if plan != "premium" or billing_cycle not in ("monthly", "annual"):
+    if billing_cycle not in ("monthly", "annual"):
         billing_cycle = "monthly"
 
     product_id = DODO_PRODUCT_IDS.get((plan, billing_cycle)) or settings.DODO_PAYMENTS_PRODUCT_ID

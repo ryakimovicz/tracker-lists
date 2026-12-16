@@ -121,8 +121,8 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({ onClose, isModal
           </h2>
           <p style={{ color: 'var(--text-secondary)' }}>
             {isEs
-              ? 'Pathd ofrece acceso opcional a suscripciones de pago (Pack de Streaming, Pack de Lectura y Pack Premium) que desbloquean funciones avanzadas de personalización, estadísticas y seguimiento:'
-              : 'Pathd offers optional paid subscriptions (Streaming Pack, Reading Pack, and Premium Pack) that unlock advanced customization, statistics, and tracking features:'}
+              ? 'Pathd ofrece acceso opcional a la suscripción Pathd Premium (mensual o anual) que desbloquea funciones avanzadas de personalización, estadísticas y seguimiento en las 7 categorías:'
+              : 'Pathd offers optional access to the Pathd Premium subscription (monthly or annual) that unlocks advanced customization, statistics, and tracking features across all 7 categories:'}
           </p>
           <ul style={{ color: 'var(--text-secondary)', paddingLeft: '1.5rem', marginTop: '0.5rem' }}>
             <li>

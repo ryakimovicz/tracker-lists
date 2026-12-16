@@ -865,10 +865,10 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
             </div>
           </div>
         ) : renderLockedTeaser(
-          isEs ? 'Juegos y comparativas Cross-Media' : 'Gaming & Cross-Media insights',
+          isEs ? 'Estadísticas de videojuegos y Cross-Media' : 'Gaming & Cross-Media insights',
           isEs
-            ? 'Incluye todo Streaming y Lectura, más estadísticas de videojuegos, comparativa año contra año y filtros por guía.'
-            : 'Includes all Streaming and Reading stats, plus gaming insights, year-over-year comparisons, and guide filters.',
+            ? 'Desbloquea estadísticas detalladas en las 7 categorías, comparativa año contra año y filtros por guía con Pathd Premium.'
+            : 'Unlock detailed analytics across all 7 categories, year-over-year comparisons, and guide filters with Pathd Premium.',
           'Premium'
         )}
       </div>

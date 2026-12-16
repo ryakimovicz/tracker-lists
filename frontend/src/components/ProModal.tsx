@@ -4,7 +4,6 @@ import { useTranslation } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { Star, Check, X, Palette, Lock, Crown, Image as ImageIcon, RotateCcw, EyeOff, Heart, ArrowUpDown, Infinity as InfinityIcon, Sparkles, BarChart3 } from 'lucide-react';
 import { apiClient } from '../api/client';
-import { getCategoryIcon } from '../utils/categoryOrder';
 import { PROFILE_THEME_COLORS, getProfileTheme } from '../utils/profileThemes';
 
 
@@ -17,7 +16,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
   const { user, refreshProfile } = useAuth();
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [selectedPlan, setSelectedPlan] = useState<'streaming' | 'reading' | 'premium'>('premium');
+  const selectedPlan: 'premium' = 'premium';
   const [premiumBilling, setPremiumBilling] = useState<'monthly' | 'annual'>('annual');
   const [showPlanChangeConfirm, setShowPlanChangeConfirm] = useState(false);
   const [updatingPaymentMethod, setUpdatingPaymentMethod] = useState(false);
@@ -299,13 +298,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
           borderRadius: '20px',
           boxShadow: '0 25px 50px rgba(0,0,0,0.65)',
           background: 'var(--bg-secondary)',
-          border: `1px solid ${
-            selectedPlan === 'streaming'
-              ? 'color-mix(in srgb, var(--color-movie) 38%, var(--border-color))'
-              : selectedPlan === 'reading'
-                ? 'color-mix(in srgb, var(--color-manga) 38%, var(--border-color))'
-                : premiumAccentBorder
-          }`,
+          border: `1px solid ${premiumAccentBorder}`,
           transition: 'border-color 0.2s ease'
         }} 
         onClick={e => e.stopPropagation()}
@@ -415,8 +408,8 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
               accent: premiumAccent,
               accentBg: premiumAccentBg,
               accentBorder: premiumAccentBorder,
-              title: isEs ? 'Pack Premium' : 'Premium Pack',
-              tagline: isEs ? 'Todo Pathd sin límites en las 7 categorías, incluyendo Juegos.' : 'All of Pathd unlocked across all 7 categories, including Games.',
+              title: 'Pathd Premium',
+              tagline: isEs ? 'Todo Pathd desbloqueado en las 7 categorías.' : 'All of Pathd unlocked across all 7 categories.',
               categories: [
                 { key: 'movie', label: isEs ? 'Películas' : 'Movies' },
                 { key: 'series', label: isEs ? 'Series' : 'TV Shows' },
@@ -428,128 +421,30 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
               ],
               benefits: isEs
                 ? [
-                    { icon: Sparkles, text: 'Todas las mejoras en las 7 categorías (incluye Juegos, 10 favoritos y orden libre)' },
+                    { icon: Sparkles, text: 'Hasta 10 favoritos por categoría y orden personalizable' },
                     { icon: InfinityIcon, text: 'Múltiples extensiones activas a la vez en una misma guía' },
                     { icon: Lock, text: 'Guías y extensiones privadas o no listadas, más banner y color en tus guías' },
-                    { icon: Palette, text: 'Personaliza el color de acento en toda la interfaz' },
+                    { icon: Palette, text: 'Color de tema personalizado en toda la app' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con cualquier obra del catálogo' },
                     { icon: EyeOff, text: 'Desenfoque anti-spoilers e historial completo de re-consumo' },
-                    { icon: BarChart3, text: 'Estadísticas completas + Cross-Media (Juegos, comparativa anual y filtros por guía)' },
+                    { icon: BarChart3, text: 'Estadísticas completas y Cross-Media (comparativa anual y filtros por guía)' },
                     { icon: Crown, text: 'Insignia Premium destacada en tu perfil y comentarios' }
                   ]
                 : [
-                    { icon: Sparkles, text: 'All upgrades across all 7 categories (includes Games, 10 favorites & custom order)' },
+                    { icon: Sparkles, text: 'Up to 10 favorites per category and custom ordering' },
                     { icon: InfinityIcon, text: 'Multiple active extensions per guide simultaneously' },
                     { icon: Lock, text: 'Private & unlisted guides and extensions, plus custom guide banners & colors' },
-                    { icon: Palette, text: 'Custom accent theme color across the entire app' },
+                    { icon: Palette, text: 'Custom theme color across the entire app' },
                     { icon: ImageIcon, text: 'Profile banners & backgrounds from any title in the catalog' },
                     { icon: EyeOff, text: 'Anti-spoiler episode blur & full re-consumption history' },
-                    { icon: BarChart3, text: 'Full + Cross-Media statistics (Games, year-over-year comparison & guide filters)' },
+                    { icon: BarChart3, text: 'Full & Cross-Media statistics (year-over-year comparison & guide filters)' },
                     { icon: Crown, text: 'Premium badge featured on your profile and comments' }
                   ]
             }
           }[selectedPlan];
 
-          const selectTab = (plan: 'streaming' | 'reading' | 'premium') => {
-            setSelectedPlan(plan);
-            setShowPlanChangeConfirm(false);
-            setPreviewCharge(null);
-            setErrorMsg('');
-          };
-
           return (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', overflowY: 'auto', paddingTop: '0.65rem', paddingRight: '0.15rem', marginBottom: '0.9rem' }}>
-              {/* 3 Segmented Tabs */}
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
-                gap: '0.45rem',
-                padding: '0.3rem',
-                borderRadius: '12px',
-                background: 'var(--bg-tertiary)',
-                border: '1px solid var(--border-color)'
-              }}>
-                {([
-                  { key: 'streaming' as const, label: 'Streaming', sub: '$1.99', color: 'var(--color-movie)' },
-                  { key: 'reading' as const, label: isEs ? 'Lectura' : 'Reading', sub: '$1.99', color: 'var(--color-manga)' },
-                  { key: 'premium' as const, label: 'Premium', sub: premiumBilling === 'annual' ? '$2.50' : '$3.99', color: premiumAccent, star: true }
-                ]).map((tab) => {
-                  const active = selectedPlan === tab.key;
-                  const isCurrentTab = hasSubTab && currentTierTab === tab.key;
-                  return (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => selectTab(tab.key)}
-                      style={{
-                        position: 'relative',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '0.12rem',
-                        padding: '0.5rem 0.35rem',
-                        borderRadius: '9px',
-                        border: active ? `1.5px solid ${tab.color}` : '1.5px solid transparent',
-                        background: active
-                          ? `color-mix(in srgb, ${tab.color} 14%, transparent)`
-                          : 'transparent',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      {tab.key === 'premium' && !isCurrentTab && (
-                        <span style={{
-                          position: 'absolute',
-                          top: '-8px',
-                          right: '6px',
-                          fontSize: '0.6rem',
-                          fontWeight: 800,
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.03em',
-                          padding: '0.08rem 0.4rem',
-                          borderRadius: '999px',
-                          background: premiumAccent,
-                          color: premiumAccentText
-                        }}>
-                          {isEs ? 'Popular' : 'Popular'}
-                        </span>
-                      )}
-                      {isCurrentTab && (
-                        <span style={{
-                          position: 'absolute',
-                          top: '-8px',
-                          right: '6px',
-                          fontSize: '0.6rem',
-                          fontWeight: 800,
-                          textTransform: 'uppercase',
-                          padding: '0.08rem 0.4rem',
-                          borderRadius: '999px',
-                          background: '#10b981',
-                          color: '#0f172a'
-                        }}>
-                          {isEs ? 'Actual' : 'Current'}
-                        </span>
-                      )}
-                      <span style={{
-                        fontSize: '0.84rem',
-                        fontWeight: 700,
-                        color: active ? tab.color : 'var(--text-primary)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.25rem'
-                      }}>
-                        {tab.star && <Star size={12} fill={active ? premiumAccent : 'currentColor'} color={active ? premiumAccent : 'currentColor'} />}
-                        {tab.label}
-                      </span>
-                      <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>
-                        {tab.sub}/{isEs ? 'mes' : 'mo'}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', overflowY: 'auto', paddingTop: '0.35rem', paddingRight: '0.15rem', marginBottom: '0.9rem' }}>
               {/* Focused Plan Card */}
               <div style={{
                 padding: '1.1rem 1.15rem',
@@ -679,44 +574,10 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                     lineHeight: 1.4
                   }}>
                     {isEs
-                      ? 'Incluye todo tu plan actual y suma Juegos, guías y extensiones privadas, color de interfaz e insignia Premium.'
-                      : 'Includes everything in your current pack plus Games, private guides & extensions, custom UI color, and the Premium badge.'}
+                      ? 'Desbloquea todas las funciones en las 7 categorías, guías y extensiones privadas, color de interfaz e insignia Premium.'
+                      : 'Unlocks every feature across all 7 categories, private guides & extensions, custom UI color, and the Premium badge.'}
                   </div>
                 )}
-
-                {/* Visual Category Chips + Mini Premium Preview */}
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.35rem' }}>
-                  <span
-                    style={{
-                      fontSize: '0.72rem',
-                      fontWeight: 600,
-                      color: 'var(--text-muted)',
-                      marginRight: '0.15rem'
-                    }}
-                  >
-                    {isEs ? 'Mejoras en:' : 'Upgrades for:'}
-                  </span>
-                  {planMeta.categories.map((c) => (
-                    <span
-                      key={c.key}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.3rem',
-                        padding: '0.22rem 0.55rem',
-                        borderRadius: '999px',
-                        background: 'var(--bg-secondary)',
-                        border: '1px solid var(--border-color)',
-                        fontSize: '0.72rem',
-                        fontWeight: 600,
-                        color: 'var(--text-primary)'
-                      }}
-                    >
-                      {getCategoryIcon(c.key, { size: 12 })}
-                      <span>{c.label}</span>
-                    </span>
-                  ))}
-                </div>
 
                 {selectedPlan === 'premium' && (
                   <div style={{
@@ -853,23 +714,11 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                   padding: '0.85rem',
                   fontSize: '1rem',
                   fontWeight: 700,
-                  background: selectedPlan === 'streaming'
-                    ? 'var(--color-movie)'
-                    : selectedPlan === 'reading'
-                      ? 'var(--color-manga)'
-                      : premiumAccent,
+                  background: premiumAccent,
                   border: 'none',
-                  color: selectedPlan === 'streaming'
-                    ? 'var(--color-text-movie, #0f172a)'
-                    : selectedPlan === 'reading'
-                      ? 'var(--color-text-manga, #0f172a)'
-                      : premiumAccentText,
+                  color: premiumAccentText,
                   borderRadius: '10px',
-                  boxShadow: selectedPlan === 'streaming'
-                    ? '0 4px 15px color-mix(in srgb, var(--color-movie) 35%, transparent)'
-                    : selectedPlan === 'reading'
-                      ? '0 4px 15px color-mix(in srgb, var(--color-manga) 35%, transparent)'
-                      : `0 4px 15px color-mix(in srgb, ${premiumAccent} 40%, transparent)`,
+                  boxShadow: `0 4px 15px color-mix(in srgb, ${premiumAccent} 40%, transparent)`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -887,22 +736,14 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                   : isSameCurrentPlan
                     ? (isEs ? 'Este es tu plan actual' : 'This is your current plan')
                     : hasSub
-                      ? (selectedPlan === 'streaming'
-                          ? (isEs ? 'Cambiar a Pack de Streaming ($1.99/mes)' : 'Switch to Streaming Pack ($1.99/mo)')
-                          : selectedPlan === 'reading'
-                            ? (isEs ? 'Cambiar a Pack de Lectura ($1.99/mes)' : 'Switch to Reading Pack ($1.99/mo)')
-                            : (premiumBilling === 'annual'
-                                ? (isEs ? 'Cambiar a Premium Anual ($29.99/año)' : 'Switch to Annual Premium ($29.99/yr)')
-                                : (isEs ? 'Cambiar a Premium ($3.99/mes)' : 'Switch to Premium ($3.99/mo)')))
-                      : selectedPlan === 'streaming'
-                        ? (isEs ? 'Suscribirse a Pack de Streaming ($1.99/mes)' : 'Subscribe to Streaming Pack ($1.99/mo)')
-                        : selectedPlan === 'reading'
-                          ? (isEs ? 'Suscribirse a Pack de Lectura ($1.99/mes)' : 'Subscribe to Reading Pack ($1.99/mo)')
-                          : user?.is_pro
-                            ? (premiumBilling === 'annual'
-                                ? (isEs ? 'Mantener Premium Anual ($29.99/año)' : 'Keep Annual Premium ($29.99/yr)')
-                                : (isEs ? 'Mantener Premium ($3.99/mes)' : 'Keep Premium ($3.99/mo)'))
-                            : (isEs ? 'Comenzar prueba gratis de 7 días' : 'Start 7-day free trial')}
+                      ? (premiumBilling === 'annual'
+                          ? (isEs ? 'Cambiar a Premium Anual ($29.99/año)' : 'Switch to Annual Premium ($29.99/yr)')
+                          : (isEs ? 'Cambiar a Premium ($3.99/mes)' : 'Switch to Premium ($3.99/mo)'))
+                      : user?.is_pro
+                        ? (premiumBilling === 'annual'
+                            ? (isEs ? 'Mantener Premium Anual ($29.99/año)' : 'Keep Annual Premium ($29.99/yr)')
+                            : (isEs ? 'Mantener Premium ($3.99/mes)' : 'Keep Premium ($3.99/mo)'))
+                        : (isEs ? 'Comenzar prueba gratis de 7 días' : 'Start 7-day free trial')}
               </button>
 
               {!user?.is_pro && (
@@ -915,14 +756,14 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                   {selectedPlan === 'premium'
                     ? (premiumBilling === 'annual'
                         ? (isEs
-                            ? 'Luego $29.99/año. Pueden aplicarse impuestos locales según tu país. Cancela cuando quieras.'
-                            : 'Then $29.99/yr. Local taxes may apply depending on your country. Cancel anytime.')
+                            ? 'Luego $29.99/año. Pueden aplicarse impuestos locales según tu país. Cancela gratis cuando quieras.'
+                            : 'Then $29.99/yr. Local taxes may apply depending on your country. Cancel for free anytime.')
                         : (isEs
-                            ? 'Luego $3.99/mes. Pueden aplicarse impuestos locales según tu país. Cancela cuando quieras.'
-                            : 'Then $3.99/mo. Local taxes may apply depending on your country. Cancel anytime.'))
+                            ? 'Luego $3.99/mes. Pueden aplicarse impuestos locales según tu país. Cancela gratis cuando quieras.'
+                            : 'Then $3.99/mo. Local taxes may apply depending on your country. Cancel for free anytime.'))
                     : (isEs
-                        ? 'Pueden aplicarse impuestos locales según tu país. Cancela cuando quieras.'
-                        : 'Local taxes may apply depending on your country. Cancel anytime.')}
+                        ? 'Pueden aplicarse impuestos locales según tu país. Cancela gratis cuando quieras.'
+                        : 'Local taxes may apply depending on your country. Cancel for free anytime.')}
                 </p>
               )}
 
