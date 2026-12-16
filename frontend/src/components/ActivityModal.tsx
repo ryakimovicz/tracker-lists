@@ -46,6 +46,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
   }, [user?.is_pro, user?.profile_color, isLight]);
 
   const mouseDownOnBackdropRef = React.useRef(false);
+  const [composerContainer, setComposerContainer] = React.useState<HTMLDivElement | null>(null);
 
   // Handle ESC key to close
   useEffect(() => {
@@ -150,6 +151,7 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
         <div
           style={{
             flex: 1,
+            minHeight: 0,
             overflowY: 'auto',
             padding: '1.25rem',
             display: 'flex',
@@ -226,9 +228,21 @@ export const ActivityModal: React.FC<ActivityModalProps> = ({
             <ActivityCommentThread
               activityId={activity.id}
               onCommentsCountChange={onCommentsCountChange}
+              composerContainer={composerContainer}
             />
           </div>
         </div>
+
+        {/* Pinned Bottom Comment Composer Slot */}
+        <div
+          ref={setComposerContainer}
+          className="activity-modal-composer-slot"
+          style={{
+            flexShrink: 0,
+            position: 'relative',
+            zIndex: 10
+          }}
+        />
       </div>
     </div>,
     document.body

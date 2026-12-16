@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Send, Reply, Trash2, ThumbsUp, Image as ImageIcon, Flag, ChevronDown, ChevronRight, Languages } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -34,11 +35,13 @@ export interface ActivityCommentItem {
 interface ActivityCommentThreadProps {
   activityId: number;
   onCommentsCountChange?: (count: number) => void;
+  composerContainer?: HTMLElement | null;
 }
 
 export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
   activityId,
-  onCommentsCountChange
+  onCommentsCountChange,
+  composerContainer
 }) => {
   const { user } = useAuth();
   const { language } = useTranslation();
@@ -626,12 +629,35 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
     );
   };
 
-  return (
-    <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem', marginTop: '0.75rem' }}>
-      {/* Input box */}
+  const composerBar = (
+    <div
+      className="activity-comment-composer"
+      style={{
+        borderTop: '1px solid var(--border-color, rgba(255, 255, 255, 0.1))',
+        background: 'var(--bg-primary, #0f1523)',
+        padding: '0.85rem 1.25rem',
+        boxShadow: '0 -8px 24px rgba(0, 0, 0, 0.18)'
+      }}
+    >
       {user ? (
-        <form onSubmit={handlePostComment} style={{ marginBottom: '1rem' }}>
-          <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
+        <form onSubmit={handlePostComment} style={{ margin: 0 }}>
+          {selectedMedia && (
+            <div style={{ marginBottom: '0.65rem' }}>
+              <MediaAttachmentView
+                mediaUrl={selectedMedia.url}
+                mediaType={selectedMedia.type}
+                maxWidth="220px"
+                maxHeight="140px"
+                borderAccent
+                isRemovable
+                onRemove={() => setSelectedMedia(null)}
+                removeTitle={isEs ? 'Quitar multimedia' : 'Remove media'}
+                allowPausePlay={true}
+              />
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: '0.55rem', alignItems: 'center' }}>
             <input
               type="text"
               value={text}
@@ -639,10 +665,11 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
               placeholder={isEs ? 'Escribe un comentario...' : 'Write a comment...'}
               style={{
                 flex: 1,
-                padding: '0.55rem 0.9rem',
+                minWidth: 0,
+                padding: '0.58rem 0.95rem',
                 borderRadius: '20px',
                 border: '1px solid var(--border-color)',
-                background: 'var(--bg-primary, rgba(0,0,0,0.15))',
+                background: 'var(--bg-secondary, rgba(255,255,255,0.04))',
                 color: 'var(--text-primary)',
                 fontSize: '0.88rem'
               }}
@@ -656,7 +683,11 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
                 border: 'none',
                 color: 'var(--accent-primary)',
                 cursor: 'pointer',
-                padding: '0.4rem'
+                padding: '0.4rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
               }}
             >
               <ImageIcon size={20} />
@@ -665,34 +696,30 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
               type="submit"
               disabled={submitting || (!text.trim() && !selectedMedia)}
               className="btn-primary"
-              style={{ padding: '0.55rem 1rem', borderRadius: '20px', fontSize: '0.85rem' }}
+              style={{
+                padding: '0.55rem 0.95rem',
+                borderRadius: '20px',
+                fontSize: '0.85rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}
             >
               <Send size={15} />
             </button>
           </div>
-
-          {selectedMedia && (
-            <div style={{ marginTop: '0.6rem' }}>
-              <MediaAttachmentView
-                mediaUrl={selectedMedia.url}
-                mediaType={selectedMedia.type}
-                maxWidth="220px"
-                maxHeight="160px"
-                borderAccent
-                isRemovable
-                onRemove={() => setSelectedMedia(null)}
-                removeTitle={isEs ? 'Quitar multimedia' : 'Remove media'}
-                allowPausePlay={true}
-              />
-            </div>
-          )}
         </form>
       ) : (
-        <div style={{ padding: '0.6rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+        <div style={{ padding: '0.25rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
           {isEs ? 'Inicia sesión para comentar.' : 'Log in to comment.'}
         </div>
       )}
+    </div>
+  );
 
+  return (
+    <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.85rem' }}>
       {/* List */}
       {loading ? (
         <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
@@ -791,6 +818,11 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
           })}
         </div>
       )}
+
+      {/* Pinned Comment Composer (portaled into modal footer when provided) */}
+      {composerContainer !== undefined
+        ? (composerContainer ? createPortal(composerBar, composerContainer) : null)
+        : composerBar}
 
       {/* Klipy pickers */}
       {showKlipy && (
