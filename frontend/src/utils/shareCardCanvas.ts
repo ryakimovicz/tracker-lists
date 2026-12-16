@@ -1,6 +1,7 @@
 import { apiClient } from '../api/client';
 
 export type ShareCardFormat = 'square' | 'story';
+export type ShareCardTheme = 'light' | 'dark';
 
 export interface ShareCardCategoryStat {
   key: string;
@@ -29,6 +30,7 @@ export interface ProfileShareCardData {
   guidesCount: number;
   categories: ShareCardCategoryStat[];
   language: 'es' | 'en';
+  theme?: ShareCardTheme;
 }
 
 export interface FavoritesShareCardData {
@@ -37,6 +39,7 @@ export interface FavoritesShareCardData {
   accentColor?: string | null;
   favorites: ShareCardFavoriteItem[];
   language: 'es' | 'en';
+  theme?: ShareCardTheme;
 }
 
 export interface GuideShareCardData {
@@ -52,6 +55,7 @@ export interface GuideShareCardData {
   progressPercent?: number;
   includeProgress?: boolean;
   language: 'es' | 'en';
+  theme?: ShareCardTheme;
 }
 
 export interface ReviewShareCardData {
@@ -66,6 +70,7 @@ export interface ReviewShareCardData {
   userPhotoUrl?: string | null;
   shareUrl?: string;
   language: 'es' | 'en';
+  theme?: ShareCardTheme;
 }
 
 const FONT_HEADING = '"Plus Jakarta Sans", "DM Sans", system-ui, -apple-system, sans-serif';
@@ -247,67 +252,166 @@ function drawPathdLogoMark(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.restore();
 }
 
+function resolveShareTheme(explicit?: ShareCardTheme): ShareCardTheme {
+  if (explicit === 'light' || explicit === 'dark') return explicit;
+  if (typeof document !== 'undefined') {
+    return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  }
+  return 'dark';
+}
+
+interface CardPalette {
+  isLight: boolean;
+  bgStart: string;
+  bgMid: string;
+  bgEnd: string;
+  glow1Alpha: string;
+  glow2Color: string;
+  glowZero: string;
+  frameBorder: string;
+  cardBg: string;
+  cardBorder: string;
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+  textDim: string;
+  trackBg: string;
+  footerDivider: string;
+  footerBrand: string;
+  footerUrl: string;
+  guideKpiColor: string;
+  emptyStar: string;
+  starFill: string;
+  starText: string;
+  posterBorder: string;
+  posterShadow: string;
+}
+
+function getCardPalette(theme: ShareCardTheme): CardPalette {
+  if (theme === 'light') {
+    return {
+      isLight: true,
+      bgStart: '#f8fafc',
+      bgMid: '#eef2f7',
+      bgEnd: '#f1f5f9',
+      glow1Alpha: '22',
+      glow2Color: 'rgba(59, 130, 246, 0.12)',
+      glowZero: 'rgba(248, 250, 252, 0)',
+      frameBorder: 'rgba(15, 23, 42, 0.09)',
+      cardBg: 'rgba(255, 255, 255, 0.94)',
+      cardBorder: 'rgba(15, 23, 42, 0.10)',
+      textPrimary: '#0f172a',
+      textSecondary: '#334155',
+      textMuted: '#64748b',
+      textDim: '#94a3b8',
+      trackBg: 'rgba(15, 23, 42, 0.09)',
+      footerDivider: 'rgba(15, 23, 42, 0.10)',
+      footerBrand: '#0f172a',
+      footerUrl: '#475569',
+      guideKpiColor: '#0d9488',
+      emptyStar: 'rgba(15, 23, 42, 0.15)',
+      starFill: '#f59e0b',
+      starText: '#d97706',
+      posterBorder: 'rgba(15, 23, 42, 0.12)',
+      posterShadow: 'rgba(15, 23, 42, 0.22)',
+    };
+  }
+  return {
+    isLight: false,
+    bgStart: '#090d16',
+    bgMid: '#0d1424',
+    bgEnd: '#090d16',
+    glow1Alpha: '30',
+    glow2Color: 'rgba(96, 165, 250, 0.16)',
+    glowZero: 'rgba(9, 13, 22, 0)',
+    frameBorder: 'rgba(255, 255, 255, 0.08)',
+    cardBg: 'rgba(18, 24, 38, 0.88)',
+    cardBorder: 'rgba(255, 255, 255, 0.09)',
+    textPrimary: '#f8fafc',
+    textSecondary: 'rgba(226, 232, 240, 0.88)',
+    textMuted: 'rgba(148, 163, 184, 0.78)',
+    textDim: 'rgba(148, 163, 184, 0.55)',
+    trackBg: 'rgba(255, 255, 255, 0.08)',
+    footerDivider: 'rgba(255, 255, 255, 0.10)',
+    footerBrand: '#f8fafc',
+    footerUrl: 'rgba(226, 232, 240, 0.80)',
+    guideKpiColor: '#2dd4bf',
+    emptyStar: 'rgba(255, 255, 255, 0.16)',
+    starFill: '#fbbf24',
+    starText: '#fbbf24',
+    posterBorder: 'rgba(255, 255, 255, 0.16)',
+    posterShadow: 'rgba(0, 0, 0, 0.55)',
+  };
+}
+
 function drawBaseBackground(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  accent: string
+  accent: string,
+  palette: CardPalette
 ) {
-  // Deep cinema charcoal background
   const bgGrad = ctx.createLinearGradient(0, 0, w, h);
-  bgGrad.addColorStop(0, '#090d16');
-  bgGrad.addColorStop(0.55, '#0d1424');
-  bgGrad.addColorStop(1, '#090d16');
+  bgGrad.addColorStop(0, palette.bgStart);
+  bgGrad.addColorStop(0.55, palette.bgMid);
+  bgGrad.addColorStop(1, palette.bgEnd);
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, w, h);
 
   // Subtle accent glow top-left
   const glow1 = ctx.createRadialGradient(w * 0.15, h * 0.12, 0, w * 0.15, h * 0.12, w * 0.65);
-  glow1.addColorStop(0, `${accent}30`);
-  glow1.addColorStop(1, 'rgba(9, 13, 22, 0)');
+  glow1.addColorStop(0, `${accent}${palette.glow1Alpha}`);
+  glow1.addColorStop(1, palette.glowZero);
   ctx.fillStyle = glow1;
   ctx.fillRect(0, 0, w, h);
 
   // Subtle secondary glow bottom-right
   const glow2 = ctx.createRadialGradient(w * 0.88, h * 0.88, 0, w * 0.88, h * 0.88, w * 0.55);
-  glow2.addColorStop(0, 'rgba(96, 165, 250, 0.16)');
-  glow2.addColorStop(1, 'rgba(9, 13, 22, 0)');
+  glow2.addColorStop(0, palette.glow2Color);
+  glow2.addColorStop(1, palette.glowZero);
   ctx.fillStyle = glow2;
   ctx.fillRect(0, 0, w, h);
 
   // Subtle outer frame border
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.strokeStyle = palette.frameBorder;
   ctx.lineWidth = 2;
   drawRoundedRect(ctx, 28, 28, w - 56, h - 56, 36);
   ctx.stroke();
 }
 
-function drawFooter(ctx: CanvasRenderingContext2D, w: number, h: number, subtitle: string) {
+function drawFooter(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  subtitle: string,
+  palette: CardPalette
+) {
   const isStory = h > w;
-  const footerY = isStory ? h - 96 : h - 88;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+  // Keep 9:16 footer safely above Instagram/WhatsApp/TikTok bottom UI (~240px)
+  const footerY = isStory ? h - 256 : h - 88;
+  ctx.strokeStyle = palette.footerDivider;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(64, footerY - (isStory ? 34 : 26));
-  ctx.lineTo(w - 64, footerY - (isStory ? 34 : 26));
+  ctx.moveTo(64, footerY - (isStory ? 30 : 26));
+  ctx.lineTo(w - 64, footerY - (isStory ? 30 : 26));
   ctx.stroke();
 
-  const logoSize = isStory ? 48 : 42;
-  drawPathdLogoMark(ctx, 64, footerY - (isStory ? 10 : 8), logoSize);
+  const logoSize = isStory ? 44 : 42;
+  drawPathdLogoMark(ctx, 64, footerY - 8, logoSize);
 
-  ctx.font = `800 ${isStory ? 40 : 34}px ${FONT_HEADING}`;
-  ctx.fillStyle = '#f8fafc';
+  ctx.font = `800 ${isStory ? 38 : 34}px ${FONT_HEADING}`;
+  ctx.fillStyle = palette.footerBrand;
   ctx.textBaseline = 'middle';
   const textX = 64 + logoSize + 14;
-  ctx.fillText('Path', textX, footerY + (isStory ? 16 : 14));
+  ctx.fillText('Path', textX, footerY + 14);
   const pathW = ctx.measureText('Path').width;
   ctx.fillStyle = '#f59e0b';
-  ctx.fillText('d', textX + pathW, footerY + (isStory ? 16 : 14));
+  ctx.fillText('d', textX + pathW, footerY + 14);
 
-  ctx.font = `600 ${isStory ? 30 : 25}px ${FONT_BODY}`;
-  ctx.fillStyle = 'rgba(226, 232, 240, 0.8)';
+  ctx.font = `600 ${isStory ? 28 : 25}px ${FONT_BODY}`;
+  ctx.fillStyle = palette.footerUrl;
   ctx.textAlign = 'right';
-  ctx.fillText(subtitle, w - 64, footerY + (isStory ? 16 : 14));
+  ctx.fillText(subtitle, w - 64, footerY + 14);
   ctx.textAlign = 'left';
 }
 
@@ -349,6 +453,102 @@ function drawAvatar(
   ctx.stroke();
 }
 
+function drawCategoryIcon(
+  ctx: CanvasRenderingContext2D,
+  categoryKey: string,
+  x: number,
+  y: number,
+  size: number,
+  color: string
+) {
+  const key = (categoryKey || '').toLowerCase().trim();
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 24, size / 24);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const strokePaths = (ds: string[]) => {
+    for (const d of ds) {
+      ctx.stroke(new Path2D(d));
+    }
+  };
+
+  switch (key) {
+    case 'movie': {
+      drawRoundedRect(ctx, 3, 3, 18, 18, 2);
+      ctx.stroke();
+      strokePaths([
+        'M7 3v18',
+        'M3 7.5h4',
+        'M3 12h18',
+        'M3 16.5h4',
+        'M17 3v18',
+        'M17 7.5h4',
+        'M17 16.5h4',
+      ]);
+      break;
+    }
+    case 'series': {
+      strokePaths(['m17 2-5 5-5-5']);
+      drawRoundedRect(ctx, 2, 7, 20, 15, 2);
+      ctx.stroke();
+      break;
+    }
+    case 'anime': {
+      ctx.translate(12, 12);
+      ctx.rotate(Math.PI / 4);
+      ctx.translate(-12, -12);
+      strokePaths([
+        'M 1.8 9.2 C 7.2 9.2 9.2 7.2 9.2 1.8',
+        'M 14.8 1.8 C 14.8 7.2 16.8 9.2 22.2 9.2',
+        'M 22.2 14.8 C 16.8 14.8 14.8 16.8 14.8 22.2',
+        'M 9.2 22.2 C 9.2 16.8 7.2 14.8 1.8 14.8',
+      ]);
+      break;
+    }
+    case 'book': {
+      strokePaths([
+        'M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20',
+      ]);
+      break;
+    }
+    case 'comic': {
+      strokePaths([
+        'M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z',
+      ]);
+      break;
+    }
+    case 'manga': {
+      strokePaths([
+        'M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719',
+      ]);
+      break;
+    }
+    case 'game': {
+      strokePaths([
+        'M6 11h4',
+        'M8 9v4',
+        'M15 12h0.01',
+        'M18 10h0.01',
+        'M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z',
+      ]);
+      break;
+    }
+    default: {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(12, 12, 7, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+  }
+
+  ctx.restore();
+}
+
 export async function renderProfileShareCard(
   data: ProfileShareCardData,
   format: ShareCardFormat
@@ -360,14 +560,15 @@ export async function renderProfileShareCard(
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
   const isEs = data.language === 'es';
+  const palette = getCardPalette(resolveShareTheme(data.theme));
   const accent = resolveCanvasHexColor(data.accentColor, '#f59e0b');
 
-  drawBaseBackground(ctx, w, h, accent);
+  drawBaseBackground(ctx, w, h, accent, palette);
 
   const avatarImg = await loadImageCorsSafe(data.photoUrl);
   const isStory = format === 'story';
-  const topOffset = isStory ? 116 : 68;
-  const avatarR = isStory ? 76 : 62;
+  const topOffset = isStory ? 236 : 68;
+  const avatarR = isStory ? 68 : 62;
   const avatarCx = 68 + avatarR;
   const avatarCy = topOffset + avatarR;
   const headerTextX = avatarCx + avatarR + 30;
@@ -377,16 +578,16 @@ export async function renderProfileShareCard(
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = `800 ${isStory ? 74 : 58}px ${FONT_HEADING}`;
-  ctx.fillStyle = '#f8fafc';
+  ctx.font = `800 ${isStory ? 68 : 58}px ${FONT_HEADING}`;
+  ctx.fillStyle = palette.textPrimary;
   ctx.fillText(data.username, headerTextX, avatarCy + 2);
   ctx.textBaseline = 'alphabetic';
 
   // 2 KPI Stat Cards (Completadas & Guías)
-  const kpiY = topOffset + (isStory ? 196 : 154);
+  const kpiY = topOffset + (isStory ? 164 : 154);
   const kpiGap = 28;
   const kpiW = (w - 128 - kpiGap) / 2;
-  const kpiH = isStory ? 236 : 162;
+  const kpiH = isStory ? 200 : 162;
 
   const kpis = [
     {
@@ -397,92 +598,89 @@ export async function renderProfileShareCard(
     {
       value: String(data.guidesCount),
       label: isEs ? 'Guías' : 'Guides',
-      color: '#2dd4bf',
+      color: palette.guideKpiColor,
     },
   ];
 
   kpis.forEach((kpi, idx) => {
     const x = 64 + idx * (kpiW + kpiGap);
-    ctx.fillStyle = 'rgba(18, 24, 38, 0.9)';
+    ctx.fillStyle = palette.cardBg;
     drawRoundedRect(ctx, x, kpiY, kpiW, kpiH, 26);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.strokeStyle = palette.cardBorder;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.font = `800 ${isStory ? 92 : 66}px ${FONT_HEADING}`;
+    ctx.font = `800 ${isStory ? 82 : 66}px ${FONT_HEADING}`;
     ctx.fillStyle = kpi.color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(kpi.value, x + kpiW / 2, kpiY + kpiH * 0.42);
 
-    ctx.font = `600 ${isStory ? 34 : 25}px ${FONT_BODY}`;
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+    ctx.font = `600 ${isStory ? 30 : 25}px ${FONT_BODY}`;
+    ctx.fillStyle = palette.textSecondary;
     ctx.fillText(kpi.label, x + kpiW / 2, kpiY + kpiH * 0.78);
   });
   ctx.textAlign = 'left';
 
   // Category Breakdown Card
-  const catsY = kpiY + kpiH + (isStory ? 42 : 30);
-  const catsH = h - catsY - (isStory ? 164 : 146);
-  ctx.fillStyle = 'rgba(18, 24, 38, 0.88)';
+  const catsY = kpiY + kpiH + 30;
+  const catsH = h - catsY - (isStory ? 312 : 146);
+  ctx.fillStyle = palette.cardBg;
   drawRoundedRect(ctx, 64, catsY, w - 128, catsH, 28);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+  ctx.strokeStyle = palette.cardBorder;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  ctx.font = `800 ${isStory ? 42 : 30}px ${FONT_HEADING}`;
-  ctx.fillStyle = '#f8fafc';
+  ctx.font = `800 ${isStory ? 38 : 30}px ${FONT_HEADING}`;
+  ctx.fillStyle = palette.textPrimary;
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(isEs ? 'Progreso por categoría' : 'Progress by category', 100, catsY + (isStory ? 72 : 56));
+  ctx.fillText(isEs ? 'Progreso por categoría' : 'Progress by category', 100, catsY + (isStory ? 62 : 56));
 
   ctx.textAlign = 'right';
-  ctx.font = `600 ${isStory ? 26 : 20}px ${FONT_BODY}`;
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
-  ctx.fillText(isEs ? 'completadas / total' : 'completed / total', w - 100, catsY + (isStory ? 70 : 54));
+  ctx.font = `600 ${isStory ? 24 : 20}px ${FONT_BODY}`;
+  ctx.fillStyle = palette.textMuted;
+  ctx.fillText(isEs ? 'completadas / total' : 'completed / total', w - 100, catsY + (isStory ? 60 : 54));
   ctx.textAlign = 'left';
 
   const sortedCats = data.categories;
-  const rowStartY = catsY + (isStory ? 128 : 88);
-  const availableH = catsH - (isStory ? 156 : 106);
+  const rowStartY = catsY + (isStory ? 108 : 88);
+  const availableH = catsH - (isStory ? 128 : 106);
   const rowStep = availableH / Math.max(1, sortedCats.length);
 
   sortedCats.forEach((cat, i) => {
     const ry = rowStartY + i * rowStep;
     const barX = 100;
     const barW = w - 200;
-    const barH = isStory ? 28 : 15;
-    const dotR = isStory ? 10 : 7;
+    const barH = isStory ? 22 : 15;
+    const iconSize = isStory ? 32 : 24;
     const catHex = resolveCanvasHexColor(cat.color, accent);
     const totalVal = Math.max(cat.total || 0, cat.count || 0);
 
-    // Small category color dot
-    ctx.fillStyle = catHex;
-    ctx.beginPath();
-    ctx.arc(barX + dotR, ry + (isStory ? 16 : 13), dotR, 0, Math.PI * 2);
-    ctx.fill();
+    // Category icon matching Pathd UI
+    drawCategoryIcon(ctx, cat.key, barX, ry + (isStory ? 0 : 1), iconSize, catHex);
 
-    ctx.font = `700 ${isStory ? 40 : 26}px ${FONT_BODY}`;
-    ctx.fillStyle = totalVal > 0 ? '#f1f5f9' : 'rgba(148, 163, 184, 0.65)';
+    ctx.font = `700 ${isStory ? 36 : 26}px ${FONT_BODY}`;
+    ctx.fillStyle = totalVal > 0 ? palette.textPrimary : palette.textMuted;
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(cat.label, barX + dotR * 2 + 14, ry + (isStory ? 30 : 22));
+    ctx.fillText(cat.label, barX + iconSize + (isStory ? 14 : 12), ry + (isStory ? 28 : 22));
 
     // Right side: bold completed count + muted "/ total"
     const totalText = ` / ${totalVal}`;
-    ctx.font = `600 ${isStory ? 32 : 22}px ${FONT_BODY}`;
+    ctx.font = `600 ${isStory ? 28 : 22}px ${FONT_BODY}`;
     const totalTextW = ctx.measureText(totalText).width;
     ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
-    ctx.fillText(totalText, barX + barW, ry + (isStory ? 30 : 22));
+    ctx.fillStyle = palette.textMuted;
+    ctx.fillText(totalText, barX + barW, ry + (isStory ? 28 : 22));
 
-    ctx.font = `800 ${isStory ? 42 : 27}px ${FONT_HEADING}`;
-    ctx.fillStyle = cat.count > 0 ? catHex : 'rgba(148, 163, 184, 0.5)';
-    ctx.fillText(String(cat.count), barX + barW - totalTextW, ry + (isStory ? 30 : 22));
+    ctx.font = `800 ${isStory ? 38 : 27}px ${FONT_HEADING}`;
+    ctx.fillStyle = cat.count > 0 ? catHex : palette.textDim;
+    ctx.fillText(String(cat.count), barX + barW - totalTextW, ry + (isStory ? 28 : 22));
     ctx.textAlign = 'left';
 
-    const trackY = ry + (isStory ? 52 : 31);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    const trackY = ry + (isStory ? 46 : 31);
+    ctx.fillStyle = palette.trackBg;
     drawRoundedRect(ctx, barX, trackY, barW, barH, barH / 2);
     ctx.fill();
 
@@ -495,7 +693,7 @@ export async function renderProfileShareCard(
     }
   });
 
-  drawFooter(ctx, w, h, `pathd.net/user/${data.username}`);
+  drawFooter(ctx, w, h, `pathd.net/user/${data.username}`, palette);
   return canvas;
 }
 
@@ -538,9 +736,10 @@ export async function renderFavoritesShareCard(
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
   const isEs = data.language === 'es';
+  const palette = getCardPalette(resolveShareTheme(data.theme));
   const accent = resolveCanvasHexColor(data.accentColor, '#f59e0b');
 
-  drawBaseBackground(ctx, w, h, accent);
+  drawBaseBackground(ctx, w, h, accent, palette);
 
   const maxSlots = format === 'story' ? 9 : 7;
   const items = selectBalancedFavorites(data.favorites, maxSlots);
@@ -550,8 +749,8 @@ export async function renderFavoritesShareCard(
   ]);
 
   const isStory = format === 'story';
-  const topOffset = isStory ? 116 : 64;
-  const avatarR = isStory ? 56 : 46;
+  const topOffset = isStory ? 236 : 64;
+  const avatarR = isStory ? 50 : 46;
   const avatarCx = 68 + avatarR;
   const avatarCy = topOffset + avatarR;
   drawAvatar(ctx, avatarImg, avatarCx, avatarCy, avatarR, data.username, accent);
@@ -559,7 +758,7 @@ export async function renderFavoritesShareCard(
   const favHeading = isEs ? `Los favoritos de ${data.username}` : `${data.username}'s Favorites`;
   const headingX = avatarCx + avatarR + 26;
   const maxHeadingW = w - headingX - 64;
-  let headingSize = isStory ? 54 : 46;
+  let headingSize = isStory ? 52 : 46;
   ctx.font = `800 ${headingSize}px ${FONT_HEADING}`;
   while (headingSize > 30 && ctx.measureText(favHeading).width > maxHeadingW) {
     headingSize -= 2;
@@ -567,7 +766,7 @@ export async function renderFavoritesShareCard(
   }
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#f8fafc';
+  ctx.fillStyle = palette.textPrimary;
   ctx.fillText(favHeading, headingX, avatarCy + 2);
   ctx.textBaseline = 'alphabetic';
 
@@ -575,19 +774,22 @@ export async function renderFavoritesShareCard(
   const cols = format === 'square' && items.length === 7 ? 4 : 3;
   const rows = Math.ceil(Math.max(1, items.length) / cols);
   const gridX = 64;
-  const gridY = topOffset + avatarR * 2 + (isStory ? 44 : 30);
+  const gridY = topOffset + avatarR * 2 + (isStory ? 32 : 30);
   const gridW = w - 128;
-  const gridH = h - gridY - (isStory ? 160 : 144);
-  const gap = cols === 4 ? 18 : 24;
+  const gridH = h - gridY - (isStory ? 312 : 144);
+  const gap = cols === 4 ? 18 : (isStory ? 22 : 24);
   const cellW = (gridW - gap * (cols - 1)) / cols;
-  const cellH = Math.min(format === 'story' ? 470 : 340, (gridH - gap * (rows - 1)) / Math.max(1, rows));
+  const cellH = Math.min(format === 'story' ? 398 : 340, (gridH - gap * (rows - 1)) / Math.max(1, rows));
 
   if (items.length === 0) {
-    ctx.fillStyle = 'rgba(18, 24, 38, 0.85)';
+    ctx.fillStyle = palette.cardBg;
     drawRoundedRect(ctx, gridX, gridY, gridW, 240, 24);
     ctx.fill();
+    ctx.strokeStyle = palette.cardBorder;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
     ctx.font = `600 28px ${FONT_BODY}`;
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.75)';
+    ctx.fillStyle = palette.textMuted;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
@@ -689,14 +891,14 @@ export async function renderFavoritesShareCard(
       }
 
       // Card border
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.strokeStyle = palette.posterBorder;
       ctx.lineWidth = 1.5;
       drawRoundedRect(ctx, x, y, cellW, cellH, 20);
       ctx.stroke();
     });
   }
 
-  drawFooter(ctx, w, h, `pathd.net/user/${data.username}`);
+  drawFooter(ctx, w, h, `pathd.net/user/${data.username}`, palette);
   return canvas;
 }
 
@@ -711,16 +913,17 @@ export async function renderGuideShareCard(
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
   const isEs = data.language === 'es';
-  const accent = resolveCanvasHexColor(data.accentColor, '#2dd4bf');
+  const palette = getCardPalette(resolveShareTheme(data.theme));
+  const accent = resolveCanvasHexColor(data.accentColor, palette.guideKpiColor);
 
-  drawBaseBackground(ctx, w, h, accent);
+  drawBaseBackground(ctx, w, h, accent, palette);
 
   const heroImg = await loadImageCorsSafe(data.bannerUrl || data.coverUrl);
 
   const heroX = 64;
-  const heroY = format === 'story' ? 140 : 72;
+  const heroY = format === 'story' ? 236 : 72;
   const heroW = w - 128;
-  const heroH = format === 'story' ? 680 : 410;
+  const heroH = format === 'story' ? 560 : 410;
 
   // Hero banner card
   ctx.fillStyle = '#121826';
@@ -789,13 +992,13 @@ export async function renderGuideShareCard(
   ctx.fillText(metaParts.join('  ·  '), heroX + 32, heroY + heroH - 26);
 
   // Progress Section (if user follows & chose to include progress)
-  const infoY = heroY + heroH + (format === 'story' ? 56 : 38);
-  const infoH = h - infoY - 150;
+  const infoY = heroY + heroH + 38;
+  const infoH = h - infoY - (format === 'story' ? 312 : 150);
 
-  ctx.fillStyle = 'rgba(18, 24, 38, 0.88)';
+  ctx.fillStyle = palette.cardBg;
   drawRoundedRect(ctx, 64, infoY, w - 128, infoH, 28);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.strokeStyle = palette.cardBorder;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
@@ -804,7 +1007,7 @@ export async function renderGuideShareCard(
     const completed = data.completedCount ?? 0;
 
     ctx.font = `700 26px ${FONT_HEADING}`;
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
+    ctx.fillStyle = palette.textSecondary;
     ctx.textBaseline = 'alphabetic';
     ctx.fillText(isEs ? 'Mi progreso en esta guía' : 'My progress on this guide', 108, infoY + (format === 'story' ? 120 : 82));
 
@@ -813,7 +1016,7 @@ export async function renderGuideShareCard(
     ctx.fillText(`${pct}%`, 108, infoY + (format === 'story' ? 250 : 186));
 
     ctx.font = `600 28px ${FONT_BODY}`;
-    ctx.fillStyle = '#e2e8f0';
+    ctx.fillStyle = palette.textPrimary;
     ctx.textAlign = 'right';
     ctx.fillText(
       `${completed} / ${data.itemsCount} ${isEs ? 'completadas' : 'completed'}`,
@@ -827,7 +1030,7 @@ export async function renderGuideShareCard(
     const barY = infoY + (format === 'story' ? 305 : 226);
     const barH = format === 'story' ? 32 : 24;
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillStyle = palette.trackBg;
     drawRoundedRect(ctx, barX, barY, barW, barH, barH / 2);
     ctx.fill();
 
@@ -838,7 +1041,7 @@ export async function renderGuideShareCard(
     }
 
     ctx.font = `500 22px ${FONT_BODY}`;
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+    ctx.fillStyle = palette.textMuted;
     ctx.fillText(
       pct === 100
         ? (isEs ? '¡Guía completada al 100% en Pathd!' : 'Guide 100% completed on Pathd!')
@@ -850,14 +1053,14 @@ export async function renderGuideShareCard(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `700 ${format === 'story' ? 38 : 32}px ${FONT_HEADING}`;
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = palette.textPrimary;
     ctx.fillText(
       isEs ? 'Seguí el orden paso a paso en Pathd' : 'Follow the order step by step on Pathd',
       w / 2,
       infoY + infoH * 0.42
     );
     ctx.font = `500 24px ${FONT_BODY}`;
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.78)';
+    ctx.fillStyle = palette.textMuted;
     ctx.fillText(
       isEs ? 'Películas · Series · Anime · Libros · Cómics · Manga · Juegos' : 'Movies · TV · Anime · Books · Comics · Manga · Games',
       w / 2,
@@ -866,7 +1069,7 @@ export async function renderGuideShareCard(
     ctx.textAlign = 'left';
   }
 
-  drawFooter(ctx, w, h, `pathd.net/guide/${data.id}`);
+  drawFooter(ctx, w, h, `pathd.net/guide/${data.id}`, palette);
   return canvas;
 }
 
@@ -895,7 +1098,8 @@ function drawRatingStars(
   cy: number,
   rating: number,
   starSize: number,
-  gap: number
+  gap: number,
+  palette: CardPalette
 ): number {
   const outerR = starSize / 2;
   const innerR = outerR * 0.45;
@@ -904,7 +1108,7 @@ function drawRatingStars(
     const fillLevel = Math.max(0, Math.min(1, rating - i));
 
     // Empty star base
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.fillStyle = palette.emptyStar;
     drawStarShape(ctx, cx, cy, outerR, innerR);
     ctx.fill();
 
@@ -915,7 +1119,7 @@ function drawRatingStars(
         ctx.rect(cx - outerR, cy - outerR, outerR * 2 * fillLevel, outerR * 2);
         ctx.clip();
       }
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = palette.starFill;
       drawStarShape(ctx, cx, cy, outerR, innerR);
       ctx.fill();
       ctx.restore();
@@ -935,9 +1139,10 @@ export async function renderReviewShareCard(
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
   const isEs = data.language === 'es';
+  const palette = getCardPalette(resolveShareTheme(data.theme));
   const accent = resolveCanvasHexColor(data.categoryColor, '#f59e0b');
 
-  drawBaseBackground(ctx, w, h, accent);
+  drawBaseBackground(ctx, w, h, accent, palette);
 
   const [posterImg, avatarImg] = await Promise.all([
     loadImageCorsSafe(data.posterUrl),
@@ -956,7 +1161,7 @@ export async function renderReviewShareCard(
 
     // Poster card
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowColor = palette.posterShadow;
     ctx.shadowBlur = 32;
     ctx.shadowOffsetY = 14;
     ctx.fillStyle = '#121826';
@@ -974,7 +1179,7 @@ export async function renderReviewShareCard(
       drawRoundedRect(ctx, posterX, topY, posterW, posterH, 20);
       ctx.fill();
     }
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.strokeStyle = palette.posterBorder;
     ctx.lineWidth = 2;
     drawRoundedRect(ctx, posterX, topY, posterW, posterH, 20);
     ctx.stroke();
@@ -999,7 +1204,7 @@ export async function renderReviewShareCard(
 
     // Work title
     ctx.font = `800 44px ${FONT_HEADING}`;
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = palette.textPrimary;
     ctx.textBaseline = 'alphabetic';
     const titleLines = wrapText(ctx, data.itemTitle, metaW, 3);
     titleLines.forEach((line, idx) => {
@@ -1009,9 +1214,9 @@ export async function renderReviewShareCard(
     // Stars
     if (hasRating) {
       const starsY = topY + 116 + (titleLines.length - 1) * 52 + 22;
-      const starsEndX = drawRatingStars(ctx, metaX, starsY, data.rating!, 32, 8);
+      const starsEndX = drawRatingStars(ctx, metaX, starsY, data.rating!, 32, 8, palette);
       ctx.font = `800 30px ${FONT_HEADING}`;
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = palette.starText;
       ctx.textBaseline = 'middle';
       ctx.fillText(
         `${data.rating! % 1 === 0 ? data.rating!.toFixed(0) : data.rating!.toFixed(1)} / 5`,
@@ -1026,19 +1231,19 @@ export async function renderReviewShareCard(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.font = `700 24px ${FONT_HEADING}`;
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = palette.textPrimary;
     ctx.fillText(data.username, metaX + 66, authorY - 8);
     ctx.font = `500 18px ${FONT_BODY}`;
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+    ctx.fillStyle = palette.textMuted;
     ctx.fillText(isEs ? 'Reseña en Pathd' : 'Review on Pathd', metaX + 66, authorY + 16);
 
     // Quote card
     const quoteY = topY + posterH + 40;
     const quoteH = h - quoteY - 150;
-    ctx.fillStyle = 'rgba(18, 24, 38, 0.88)';
+    ctx.fillStyle = palette.cardBg;
     drawRoundedRect(ctx, 76, quoteY, w - 152, quoteH, 28);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeStyle = palette.cardBorder;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
@@ -1059,7 +1264,7 @@ export async function renderReviewShareCard(
     const maxLines = Math.max(3, Math.floor((quoteH - 96) / lineHeight));
 
     ctx.font = `${cleanReview ? '500' : '600'} ${fontSize}px ${FONT_BODY}`;
-    ctx.fillStyle = cleanReview ? '#e2e8f0' : 'rgba(203, 213, 225, 0.75)';
+    ctx.fillStyle = cleanReview ? palette.textPrimary : palette.textMuted;
     ctx.textBaseline = 'alphabetic';
     const qLines = wrapText(ctx, quoteText, w - 252, maxLines);
     const totalTextH = qLines.length * lineHeight;
@@ -1069,13 +1274,13 @@ export async function renderReviewShareCard(
     });
   } else {
     // 9:16 Story layout: Centered large poster + Title/Stars + Editorial Quote card
-    const posterW = 340;
-    const posterH = 510;
+    const posterW = 300;
+    const posterH = 450;
     const posterX = (w - posterW) / 2;
-    const posterY = 148;
+    const posterY = 236;
 
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+    ctx.shadowColor = palette.posterShadow;
     ctx.shadowBlur = 44;
     ctx.shadowOffsetY = 20;
     ctx.fillStyle = '#121826';
@@ -1093,7 +1298,7 @@ export async function renderReviewShareCard(
       drawRoundedRect(ctx, posterX, posterY, posterW, posterH, 26);
       ctx.fill();
     }
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.strokeStyle = palette.posterBorder;
     ctx.lineWidth = 2;
     drawRoundedRect(ctx, posterX, posterY, posterW, posterH, 26);
     ctx.stroke();
@@ -1102,7 +1307,7 @@ export async function renderReviewShareCard(
     const pillLabel = data.categoryLabel.toUpperCase();
     ctx.font = `800 18px ${FONT_HEADING}`;
     const pillW = ctx.measureText(pillLabel).width + 34;
-    const pillY = posterY + posterH + 40;
+    const pillY = posterY + posterH + 32;
     ctx.fillStyle = `${accent}24`;
     drawRoundedRect(ctx, (w - pillW) / 2, pillY, pillW, 36, 18);
     ctx.fill();
@@ -1115,42 +1320,42 @@ export async function renderReviewShareCard(
     ctx.fillText(pillLabel, w / 2, pillY + 18);
 
     // Title centered
-    ctx.font = `800 50px ${FONT_HEADING}`;
-    ctx.fillStyle = '#f8fafc';
+    ctx.font = `800 46px ${FONT_HEADING}`;
+    ctx.fillStyle = palette.textPrimary;
     ctx.textBaseline = 'alphabetic';
     const titleLines = wrapText(ctx, data.itemTitle, w - 160, 2);
     titleLines.forEach((line, idx) => {
-      ctx.fillText(line, w / 2, pillY + 96 + idx * 60);
+      ctx.fillText(line, w / 2, pillY + 90 + idx * 56);
     });
     ctx.textAlign = 'left';
 
     // Stars centered
-    let nextY = pillY + 106 + (titleLines.length - 1) * 60;
+    let nextY = pillY + 98 + (titleLines.length - 1) * 56;
     if (hasRating) {
-      const starSize = 38;
+      const starSize = 36;
       const starGap = 10;
       const ratingLabel = `${data.rating! % 1 === 0 ? data.rating!.toFixed(0) : data.rating!.toFixed(1)} / 5`;
-      ctx.font = `800 34px ${FONT_HEADING}`;
+      ctx.font = `800 32px ${FONT_HEADING}`;
       const labelW = ctx.measureText(ratingLabel).width;
       const totalRowW = 5 * starSize + 4 * starGap + 18 + labelW;
       const startX = (w - totalRowW) / 2;
-      const starsCy = nextY + 34;
-      const endX = drawRatingStars(ctx, startX, starsCy, data.rating!, starSize, starGap);
-      ctx.fillStyle = '#fbbf24';
+      const starsCy = nextY + 32;
+      const endX = drawRatingStars(ctx, startX, starsCy, data.rating!, starSize, starGap, palette);
+      ctx.fillStyle = palette.starText;
       ctx.textBaseline = 'middle';
       ctx.fillText(ratingLabel, endX + 18, starsCy + 1);
-      nextY = starsCy + 54;
+      nextY = starsCy + 48;
     } else {
-      nextY += 28;
+      nextY += 24;
     }
 
     // Quote card
-    const quoteY = nextY + 20;
-    const quoteH = h - quoteY - 165;
-    ctx.fillStyle = 'rgba(18, 24, 38, 0.88)';
+    const quoteY = nextY + 18;
+    const quoteH = h - quoteY - 312;
+    ctx.fillStyle = palette.cardBg;
     drawRoundedRect(ctx, 76, quoteY, w - 152, quoteH, 30);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeStyle = palette.cardBorder;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
@@ -1170,7 +1375,7 @@ export async function renderReviewShareCard(
     const maxLines = Math.max(4, Math.floor(quoteAreaH / lineHeight));
 
     ctx.font = `${cleanReview ? '500' : '600'} ${fontSize}px ${FONT_BODY}`;
-    ctx.fillStyle = cleanReview ? '#e2e8f0' : 'rgba(203, 213, 225, 0.75)';
+    ctx.fillStyle = cleanReview ? palette.textPrimary : palette.textMuted;
     ctx.textBaseline = 'alphabetic';
     const qLines = wrapText(ctx, quoteText, w - 260, maxLines);
     const totalTextH = qLines.length * lineHeight;
@@ -1185,14 +1390,14 @@ export async function renderReviewShareCard(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.font = `700 26px ${FONT_HEADING}`;
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = palette.textPrimary;
     ctx.fillText(data.username, 190, attrY - 8);
     ctx.font = `500 20px ${FONT_BODY}`;
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+    ctx.fillStyle = palette.textMuted;
     ctx.fillText(isEs ? 'Reseña en Pathd' : 'Review on Pathd', 190, attrY + 18);
   }
 
-  drawFooter(ctx, w, h, `pathd.net/user/${data.username}`);
+  drawFooter(ctx, w, h, `pathd.net/user/${data.username}`, palette);
   return canvas;
 }
 

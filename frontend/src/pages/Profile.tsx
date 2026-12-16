@@ -3865,39 +3865,71 @@ export const Profile: React.FC = () => {
         if (mins > 0) {
           const h = Math.floor(mins / 60);
           const m = mins % 60;
-          parts.push(h >= 100 ? `${h}h` : h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`);
+          const timeText =
+            h >= 100
+              ? `${h}h`
+              : h > 0
+              ? (m > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${h}h`)
+              : `${m}m`;
+          const playedSuffix = isEs ? (h > 0 ? 'jugadas' : 'jugados') : 'played';
+          parts.push(`${timeText} ${playedSuffix}`);
         }
       } else if (it.item_type === 'series' || it.item_type === 'anime') {
         if (it.last_seen_episode && !isDone) {
-          const epMatch = it.last_seen_episode.match(/S(\d+)\s*E(\d+)/i);
-          if (epMatch) {
-            parts.push(isEs ? `T${Number(epMatch[1])} E${Number(epMatch[2])}` : `S${Number(epMatch[1])} E${Number(epMatch[2])}`);
-          } else {
-            parts.push(it.last_seen_episode);
-          }
+          const epMatch = it.last_seen_episode.match(/[ST](\d+)\s*\|?\s*E(\d+)/i);
+          const epText = epMatch
+            ? (isEs ? `T${Number(epMatch[1])} E${Number(epMatch[2])}` : `S${Number(epMatch[1])} E${Number(epMatch[2])}`)
+            : it.last_seen_episode;
+          parts.push(isEs ? `Últ. visto: ${epText}` : `Last seen: ${epText}`);
         }
       } else if (it.item_type === 'comic') {
         if (it.last_seen_episode) {
-          const numMatch = it.last_seen_episode.match(/#?\s*(\d+)/);
-          parts.push(numMatch ? `#${numMatch[1]}` : it.last_seen_episode);
+          const hashMatch = it.last_seen_episode.match(/#\s*(\d+(?:\.\d+)?)/);
+          let issueNum: string | null = hashMatch ? hashMatch[1] : null;
+          if (!issueNum) {
+            const withoutYear = it.last_seen_episode.replace(/\(\s*\d{4}\s*\)/g, '');
+            const fallbackMatch = withoutYear.match(/\b(\d+(?:\.\d+)?)\b/);
+            issueNum = fallbackMatch ? fallbackMatch[1] : null;
+          }
+          if (issueNum) {
+            parts.push(
+              isDone
+                ? (isEs ? `Leído · #${issueNum}` : `Read · #${issueNum}`)
+                : (isEs ? `Últ. leído: #${issueNum}` : `Last read: #${issueNum}`)
+            );
+          } else if (!isDone) {
+            parts.push(isEs ? `Últ. leído: ${it.last_seen_episode}` : `Last read: ${it.last_seen_episode}`);
+          }
         } else {
           const read = it.pages_read || 0;
           const total = it.total_pages || 0;
-          const count = isDone ? (total > 0 ? total : read) : read;
-          if (count > 0) parts.push(`${count} ${isEs ? 'págs.' : 'pp.'}`);
+          if (isDone) {
+            const count = total > 0 ? total : read;
+            if (count > 0) parts.push(`${count} ${isEs ? 'págs.' : 'pp.'}`);
+          } else if (read > 0) {
+            parts.push(isEs ? `Últ. pág.: ${read}` : `Last p.: ${read}`);
+          }
         }
       } else if (it.item_type === 'manga') {
         const rawRead = it.pages_read || 0;
         const rawTotal = it.total_pages || 0;
         const read = rawRead >= 10000 ? (rawRead % 10000) : rawRead;
         const total = rawTotal >= 10000 ? (rawTotal % 10000) : rawTotal;
-        const count = isDone ? (total > 0 ? total : read) : read;
-        if (count > 0) parts.push(`${count} ${isEs ? 'caps.' : 'chs.'}`);
+        if (isDone) {
+          const count = total > 0 ? total : read;
+          if (count > 0) parts.push(`${count} ${isEs ? 'caps.' : 'chs.'}`);
+        } else if (read > 0) {
+          parts.push(isEs ? `Últ. cap.: ${read}` : `Last ch.: ${read}`);
+        }
       } else if (it.item_type === 'book') {
         const read = it.pages_read || 0;
         const total = it.total_pages || 0;
-        const count = isDone ? (total > 0 ? total : read) : read;
-        if (count > 0) parts.push(`${count} ${isEs ? 'págs.' : 'pp.'}`);
+        if (isDone) {
+          const count = total > 0 ? total : read;
+          if (count > 0) parts.push(`${count} ${isEs ? 'págs.' : 'pp.'}`);
+        } else if (read > 0) {
+          parts.push(isEs ? `Últ. pág.: ${read}` : `Last p.: ${read}`);
+        }
       }
 
       if (isDone) {

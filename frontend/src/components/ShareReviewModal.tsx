@@ -11,6 +11,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
+import { useTheme } from '../context/ThemeContext';
 import {
   renderReviewShareCard,
   downloadCanvasPng,
@@ -31,6 +32,7 @@ export const ShareReviewModal: React.FC<ShareReviewModalProps> = ({
   review,
 }) => {
   const { language } = useTranslation();
+  const { resolvedTheme } = useTheme();
   const isEs = language === 'es';
   const [format, setFormat] = useState<ShareCardFormat>('square');
   const [rendering, setRendering] = useState(false);
@@ -92,7 +94,7 @@ export const ShareReviewModal: React.FC<ShareReviewModalProps> = ({
     const run = async () => {
       try {
         const canvas = await renderReviewShareCard(
-          { ...review, language: isEs ? 'es' : 'en' },
+          { ...review, language: isEs ? 'es' : 'en', theme: resolvedTheme },
           format
         );
         if (cancelled) return;
@@ -109,7 +111,7 @@ export const ShareReviewModal: React.FC<ShareReviewModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, review, format, isEs]);
+  }, [isOpen, review, format, isEs, resolvedTheme]);
 
   const handleClose = () => {
     if (pushedHistoryRef.current && window.history.state?.shareReviewModal) {

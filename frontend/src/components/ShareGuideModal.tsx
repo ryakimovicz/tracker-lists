@@ -18,6 +18,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
+import { useTheme } from '../context/ThemeContext';
 import {
   renderGuideShareCard,
   downloadCanvasPng,
@@ -52,6 +53,7 @@ export const ShareGuideModal: React.FC<ShareGuideModalProps> = ({
   guide
 }) => {
   const { language } = useTranslation();
+  const { resolvedTheme } = useTheme();
   const isEs = language === 'es';
   const [copied, setCopied] = useState(false);
   const [shareTab, setShareTab] = useState<'link' | 'card'>('link');
@@ -129,6 +131,7 @@ export const ShareGuideModal: React.FC<ShareGuideModalProps> = ({
             progressPercent: guide.progressPercent,
             includeProgress: hasProgress && includeProgress,
             language: isEs ? 'es' : 'en',
+            theme: resolvedTheme,
           },
           cardFormat
         );
@@ -145,7 +148,7 @@ export const ShareGuideModal: React.FC<ShareGuideModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, guide, shareTab, cardFormat, includeProgress, hasProgress, isEs]);
+  }, [isOpen, guide, shareTab, cardFormat, includeProgress, hasProgress, isEs, resolvedTheme]);
 
   const handleClose = () => {
     if (pushedHistoryRef.current && window.history.state?.shareGuideModal) {

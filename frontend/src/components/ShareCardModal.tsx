@@ -13,6 +13,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
+import { useTheme } from '../context/ThemeContext';
 import {
   renderProfileShareCard,
   renderFavoritesShareCard,
@@ -41,6 +42,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   favoritesData,
 }) => {
   const { language } = useTranslation();
+  const { resolvedTheme } = useTheme();
   const isEs = language === 'es';
   const [activeTab, setActiveTab] = useState<ProfileShareCardTab>(initialTab);
   const [format, setFormat] = useState<ShareCardFormat>('square');
@@ -113,8 +115,8 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
         const lang: 'es' | 'en' = isEs ? 'es' : 'en';
         const canvas =
           activeTab === 'profile'
-            ? await renderProfileShareCard({ ...profileData, language: lang }, format)
-            : await renderFavoritesShareCard({ ...favoritesData, language: lang }, format);
+            ? await renderProfileShareCard({ ...profileData, language: lang, theme: resolvedTheme }, format)
+            : await renderFavoritesShareCard({ ...favoritesData, language: lang, theme: resolvedTheme }, format);
         if (cancelled) return;
         canvasRef.current = canvas;
         setPreviewUrl(canvas.toDataURL('image/png'));
@@ -129,7 +131,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, activeTab, format, isEs, profileData, favoritesData]);
+  }, [isOpen, activeTab, format, isEs, resolvedTheme, profileData, favoritesData]);
 
   const handleClose = () => {
     if (pushedHistoryRef.current && window.history.state?.shareCardModal) {
