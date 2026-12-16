@@ -27,4 +27,4 @@ Allow: /
 
 # LLM discovery files: https://pathd.net/llms.txt and https://pathd.net/llms-full.txt
 Sitemap: https://pathd.net/sitemap.xml
-Sitemap: https://pathd.net/api/v1/sitemap.xml
+Sitemap: https://api.pathd.net/api/v1/sitemap.xml

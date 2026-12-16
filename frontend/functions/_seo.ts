@@ -27,6 +27,20 @@ interface SeoMetaPayload {
 const DEFAULT_API_BASE = 'https://api.pathd.net';
 const FETCH_TIMEOUT_MS = 2500;
 
+const BOT_UA_PATTERN =
+  /bot|crawl|spider|slurp|mediapartners|whatsapp|discord|twitter|facebookexternalhit|facebot|telegram|slack|linkedin|reddit|pinterest|skype|applebot|google-inspectiontool|googleother|bingpreview|duckduck|yandex|baidu|oai-searchbot|gptbot|chatgpt-user|claudebot|perplexity|opengraph|embedly|iframely|vkshare|w3c_validator|curl|wget|headlesschrome|lighthouse/i;
+
+function shouldInjectDynamicSeo(request: Request): boolean {
+  try {
+    const url = new URL(request.url);
+    if (url.searchParams.get('__seo') === '1') return true;
+  } catch {
+    // ignore malformed URL
+  }
+  const ua = request.headers.get('user-agent') || '';
+  return BOT_UA_PATTERN.test(ua);
+}
+
 declare class HTMLRewriter {
   on(selector: string, handlers: {
     element?: (element: {
@@ -34,6 +48,7 @@ declare class HTMLRewriter {
       setAttribute: (name: string, value: string) => void;
       setInnerContent: (content: string, options?: { html?: boolean }) => void;
       append: (content: string, options?: { html?: boolean }) => void;
+      remove: () => void;
     }) => void;
   }): HTMLRewriter;
   transform(response: Response): Response;
@@ -66,6 +81,11 @@ export async function renderWithDynamicSeo(
   const assetResponse = await env.ASSETS.fetch(indexUrl);
   if (!assetResponse.ok) {
     return context.next();
+  }
+
+  // Fast path for normal human browsers: return static SPA immediately (0ms overhead)
+  if (!shouldInjectDynamicSeo(request)) {
+    return assetResponse;
   }
 
   const apiBase = (env.API_BASE_URL || DEFAULT_API_BASE).replace(/\/+$/, '');
@@ -151,6 +171,14 @@ export async function renderWithDynamicSeo(
         }
       },
     })
+    .on('script[type="application/ld+json"]', {
+      element(el) {
+        // Remove homepage WebApplication/FAQPage JSON-LD when injecting page-specific structured data
+        if (meta && meta.json_ld) {
+          el.remove();
+        }
+      },
+    })
     .on('head', {
       element(el) {
         el.append(`<meta name="robots" content="${escapeAttr(robots)}" />`, { html: true });
@@ -166,11 +194,12 @@ export async function renderWithDynamicSeo(
   const transformed = rewriter.transform(assetResponse);
   const headers = new Headers(transformed.headers);
   headers.set('Content-Type', 'text/html; charset=utf-8');
-  headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
+  headers.set('Cache-Control', 'public, max-age=0, s-maxage=300, must-revalidate');
+  headers.set('Vary', 'User-Agent');
 
   return new Response(transformed.body, {
-    status: transformed.status,
-    statusText: transformed.statusText,
+    status: meta.found ? 200 : 404,
+    statusText: meta.found ? 'OK' : 'Not Found',
     headers,
   });
 }
