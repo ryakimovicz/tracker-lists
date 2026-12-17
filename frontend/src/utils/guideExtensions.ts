@@ -96,6 +96,10 @@ export interface ExtensionComment {
   addition_id: number;
   parent_id?: number | null;
   content: string;
+  media_url?: string | null;
+  media_type?: string | null;
+  audio_url?: string | null;
+  is_spoiler?: boolean;
   is_deleted: boolean;
   created_at: string;
   replies: ExtensionComment[];

@@ -86,7 +86,11 @@ class AdditionComment(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     addition_id = Column(Integer, ForeignKey("list_additions.id", ondelete="CASCADE"), nullable=False)
     parent_id = Column(Integer, ForeignKey("addition_comments.id", ondelete="CASCADE"), nullable=True)
-    content = Column(Text, nullable=False)
+    content = Column(Text, nullable=True)
+    media_url = Column(String(500), nullable=True)
+    media_type = Column(String(50), nullable=True)
+    audio_url = Column(String(500), nullable=True)
+    is_spoiler = Column(Boolean, default=False, nullable=False)
     is_deleted = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 

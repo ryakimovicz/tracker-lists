@@ -901,6 +901,9 @@ def toggle_addition_vote(
     if not addition:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extension not found")
 
+    if addition.user_id == current_user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot like your own extension")
+
     existing_vote = db.query(AdditionVote).filter(
         AdditionVote.user_id == current_user.id,
         AdditionVote.addition_id == addition_id,
@@ -908,10 +911,12 @@ def toggle_addition_vote(
     if existing_vote:
         db.delete(existing_vote)
         db.commit()
-        return {"message": "Vote removed", "voted": False}
+        count = db.query(AdditionVote).filter(AdditionVote.addition_id == addition_id).count()
+        return {"message": "Vote removed", "voted": False, "vote_count": count}
     db.add(AdditionVote(user_id=current_user.id, addition_id=addition_id, rating=5))
     db.commit()
-    return {"message": "Vote added", "voted": True}
+    count = db.query(AdditionVote).filter(AdditionVote.addition_id == addition_id).count()
+    return {"message": "Vote added", "voted": True, "vote_count": count}
 
 
 @router.get("/additions/{addition_id}/comments", response_model=List[AdditionCommentResponse])
@@ -945,7 +950,11 @@ def get_addition_comments(
             user_photo_url=c.user.photo_url if c.user else None,
             addition_id=c.addition_id,
             parent_id=c.parent_id,
-            content="[Deleted]" if c.is_deleted else c.content,
+            content="[Deleted]" if c.is_deleted else (c.content or ""),
+            media_url=None if c.is_deleted else getattr(c, "media_url", None),
+            media_type=None if c.is_deleted else getattr(c, "media_type", None),
+            audio_url=None if c.is_deleted else getattr(c, "audio_url", None),
+            is_spoiler=False if c.is_deleted else bool(getattr(c, "is_spoiler", False)),
             is_deleted=bool(c.is_deleted),
             created_at=c.created_at,
             replies=[],
@@ -981,6 +990,10 @@ def add_addition_comment(
     if vis == "private" and addition.user_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot comment on a private extension")
 
+    clean_content = (comment_in.content or "").strip()
+    if not clean_content and not comment_in.media_url:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Comment must contain text or media")
+
     if comment_in.parent_id:
         parent = db.query(AdditionComment).filter(
             AdditionComment.id == comment_in.parent_id,
@@ -993,7 +1006,11 @@ def add_addition_comment(
         user_id=current_user.id,
         addition_id=addition_id,
         parent_id=comment_in.parent_id,
-        content=comment_in.content.strip(),
+        content=clean_content,
+        media_url=comment_in.media_url,
+        media_type=comment_in.media_type,
+        audio_url=comment_in.audio_url,
+        is_spoiler=bool(comment_in.is_spoiler),
         created_at=datetime.now(timezone.utc),
     )
     db.add(comment)
@@ -1007,7 +1024,11 @@ def add_addition_comment(
         user_photo_url=current_user.photo_url,
         addition_id=comment.addition_id,
         parent_id=comment.parent_id,
-        content=comment.content,
+        content=comment.content or "",
+        media_url=comment.media_url,
+        media_type=comment.media_type,
+        audio_url=comment.audio_url,
+        is_spoiler=bool(comment.is_spoiler),
         is_deleted=False,
         created_at=comment.created_at,
         replies=[],
@@ -1033,6 +1054,10 @@ def delete_addition_comment(
     if has_replies:
         comment.is_deleted = True
         comment.content = "[Deleted]"
+        comment.media_url = None
+        comment.media_type = None
+        comment.audio_url = None
+        comment.is_spoiler = False
     else:
         db.delete(comment)
     db.commit()

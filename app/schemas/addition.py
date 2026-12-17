@@ -113,8 +113,12 @@ class AdditionItemProgressUpdate(BaseModel):
 
 
 class AdditionCommentCreate(BaseModel):
-    content: str = Field(..., min_length=1, max_length=2000)
+    content: Optional[str] = Field(None, max_length=2000)
     parent_id: Optional[int] = None
+    media_url: Optional[str] = None
+    media_type: Optional[str] = None
+    audio_url: Optional[str] = None
+    is_spoiler: bool = False
 
 
 class AdditionCommentResponse(BaseModel):
@@ -124,7 +128,11 @@ class AdditionCommentResponse(BaseModel):
     user_photo_url: Optional[str] = None
     addition_id: int
     parent_id: Optional[int] = None
-    content: str
+    content: Optional[str] = None
+    media_url: Optional[str] = None
+    media_type: Optional[str] = None
+    audio_url: Optional[str] = None
+    is_spoiler: bool = False
     is_deleted: bool = False
     created_at: datetime
     replies: List["AdditionCommentResponse"] = Field(default_factory=list)

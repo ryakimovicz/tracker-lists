@@ -336,6 +336,10 @@ def auto_migrate_schema():
             add_comm_cols_to_add = [
                 ("parent_id", "INTEGER"),
                 ("is_deleted", "BOOLEAN DEFAULT FALSE"),
+                ("is_spoiler", "BOOLEAN DEFAULT FALSE"),
+                ("media_url", "VARCHAR(500)"),
+                ("media_type", "VARCHAR(50)"),
+                ("audio_url", "VARCHAR(500)"),
             ]
             for col_name, col_type in add_comm_cols_to_add:
                 if col_name not in existing_add_comm_cols:

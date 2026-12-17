@@ -4,9 +4,10 @@ import { useNavigate } from 'react-router-dom';
 import {
   Search,
   Plus,
-  Star,
+  ThumbsUp,
   Users,
   Eye,
+  EyeOff,
   X,
   MessageSquare,
   Flag,
@@ -20,6 +21,7 @@ import {
   Sparkles,
   Loader2,
   Send,
+  Image as ImageIcon,
   Languages,
   ChevronDown,
   ChevronUp,
@@ -34,6 +36,9 @@ import { shouldShowTranslateButton } from '../utils/languageDetect';
 import { AuthorUsername, renderFormattedContentWithMentions } from './MentionTag';
 import { ReportModal } from './ReportModal';
 import { ReplaceExtensionModal } from './ReplaceExtensionModal';
+import { MediaAttachmentView } from './ItemDetailsModal';
+import { KlipyPicker, type SelectedKlipyMedia } from './KlipyPicker';
+import { AutoResizeCommentInput } from './AutoResizeCommentInput';
 import {
   collectExtensionTranslatableTexts,
   countExtensionStats,
@@ -279,8 +284,15 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
   const [commentsByExt, setCommentsByExt] = useState<Record<number, ExtensionComment[]>>({});
   const [loadingComments, setLoadingComments] = useState<Record<number, boolean>>({});
   const [newCommentText, setNewCommentText] = useState<Record<number, string>>({});
+  const [newCommentMedia, setNewCommentMedia] = useState<Record<number, SelectedKlipyMedia | null>>({});
+  const [newCommentSpoiler, setNewCommentSpoiler] = useState<Record<number, boolean>>({});
   const [replyTo, setReplyTo] = useState<{ extId: number; commentId: number; username: string } | null>(null);
   const [replyText, setReplyText] = useState('');
+  const [replyMedia, setReplyMedia] = useState<SelectedKlipyMedia | null>(null);
+  const [replySpoiler, setReplySpoiler] = useState(false);
+  const replyInputRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const [klipyTarget, setKlipyTarget] = useState<{ type: 'comment'; extId: number } | { type: 'reply' } | null>(null);
+  const [revealedCommentSpoilers, setRevealedCommentSpoilers] = useState<Record<number, boolean>>({});
   const [collapsedReplies, setCollapsedReplies] = useState<Record<number, boolean>>({});
   const [translatedComments, setTranslatedComments] = useState<Record<number, { text: string; show: boolean; loading: boolean }>>({});
   const [translatedExts, setTranslatedExts] = useState<Record<number, { map: Record<string, string>; show: boolean; loading: boolean }>>({});
@@ -347,6 +359,19 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
       window.removeEventListener('popstate', onPopState);
     };
   }, [openMenuExtId]);
+
+  useEffect(() => {
+    if (!replyTo) return;
+    const raf = window.requestAnimationFrame(() => {
+      const el = replyInputRef.current;
+      if (el) {
+        el.focus();
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [replyTo]);
 
   useEffect(() => {
     if (focusedExtensionId) {
@@ -446,16 +471,17 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
     }
   };
 
-  const handleRate = async (extId: number, rating: number) => {
+  const handleToggleLike = async (ext: GuideExtension) => {
     if (!currentUser) {
       navigate(`/login?next=/guide/${guideId}?tab=extensions`);
       return;
     }
+    if (currentUser.id === ext.user_id) return;
     try {
-      await apiClient.post(`/additions/additions/${extId}/rate`, { rating });
+      await apiClient.post(`/additions/additions/${ext.id}/vote`);
       await onRefresh();
     } catch (err: any) {
-      showToast(err?.response?.data?.detail || (language === 'es' ? 'Error al valorar.' : 'Failed to rate.'), 'error');
+      showToast(err?.response?.data?.detail || (language === 'es' ? 'Error al dar like.' : 'Failed to toggle like.'), 'error');
     }
   };
 
@@ -465,18 +491,28 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
       return;
     }
     const text = (parentId ? replyText : newCommentText[extId] || '').trim();
-    if (!text) return;
+    const media = parentId ? replyMedia : (newCommentMedia[extId] || null);
+    const isSpoiler = parentId ? replySpoiler : Boolean(newCommentSpoiler[extId]);
+    if (!text && !media) return;
     try {
       await apiClient.post(`/additions/additions/${extId}/comments`, {
-        content: text,
+        content: text || null,
         parent_id: parentId ?? null,
+        media_url: media?.url || null,
+        media_type: media?.type || null,
+        audio_url: media?.type === 'clip' ? media.url : null,
+        is_spoiler: isSpoiler,
       });
       if (parentId) {
         setReplyText('');
+        setReplyMedia(null);
+        setReplySpoiler(false);
         setReplyTo(null);
         setCollapsedReplies((prev) => ({ ...prev, [parentId]: false }));
       } else {
         setNewCommentText((prev) => ({ ...prev, [extId]: '' }));
+        setNewCommentMedia((prev) => ({ ...prev, [extId]: null }));
+        setNewCommentSpoiler((prev) => ({ ...prev, [extId]: false }));
       }
       await Promise.all([loadComments(extId), onRefresh()]);
     } catch (err: any) {
@@ -581,15 +617,11 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
       );
     }
     if (sortBy === 'popular') {
-      list.sort((a, b) => b.adopters_count - a.adopters_count || b.average_rating - a.average_rating);
+      list.sort((a, b) => b.adopters_count - a.adopters_count || b.vote_count - a.vote_count);
     } else if (sortBy === 'recent') {
       list.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     } else {
-      list.sort((a, b) => {
-        const scoreA = a.vote_count > 0 ? (a.average_rating * a.vote_count + 3.5 * 2) / (a.vote_count + 2) : 0;
-        const scoreB = b.vote_count > 0 ? (b.average_rating * b.vote_count + 3.5 * 2) / (b.vote_count + 2) : 0;
-        return scoreB - scoreA || b.adopters_count - a.adopters_count;
-      });
+      list.sort((a, b) => b.vote_count - a.vote_count || b.adopters_count - a.adopters_count);
     }
     return list;
   }, [extensions, filterMode, searchQuery, sortBy, currentUser]);
@@ -698,16 +730,96 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
             </div>
           </div>
 
-          {/* Comment text */}
+          {/* Comment text & media */}
           {c.is_deleted ? (
             <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
               {language === 'es' ? 'Comentario eliminado.' : 'Comment deleted.'}
             </p>
-          ) : (
-            <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: 1.45 }}>
-              {renderFormattedContentWithMentions(tr?.show ? tr.text : c.content)}
-            </p>
-          )}
+          ) : (() => {
+            const isSpoilerHidden = Boolean(c.is_spoiler && currentUser?.id !== c.user_id && !revealedCommentSpoilers[c.id]);
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                {c.is_spoiler && (
+                  <span style={{
+                    alignSelf: 'flex-start',
+                    fontSize: '0.68rem',
+                    padding: '1px 5px',
+                    borderRadius: '4px',
+                    background: 'rgba(239, 68, 68, 0.15)',
+                    color: '#ef4444',
+                    border: '1px solid rgba(239, 68, 68, 0.3)',
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '3px'
+                  }}>
+                    <EyeOff size={10} />
+                    Spoiler
+                  </span>
+                )}
+                {c.content && c.content.trim().length > 0 && (
+                  <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+                    {isSpoilerHidden ? (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        className="spoiler-text-hidden"
+                        onClick={() => setRevealedCommentSpoilers((prev) => ({ ...prev, [c.id]: true }))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setRevealedCommentSpoilers((prev) => ({ ...prev, [c.id]: true }));
+                          }
+                        }}
+                        title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                      >
+                        {renderFormattedContentWithMentions(tr?.show ? tr.text : c.content)}
+                      </span>
+                    ) : (
+                      renderFormattedContentWithMentions(tr?.show ? tr.text : c.content)
+                    )}
+                  </p>
+                )}
+                {c.media_url && (
+                  <div style={{ marginTop: '0.2rem' }}>
+                    {isSpoilerHidden ? (
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        className="spoiler-media-hidden"
+                        onClick={() => setRevealedCommentSpoilers((prev) => ({ ...prev, [c.id]: true }))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setRevealedCommentSpoilers((prev) => ({ ...prev, [c.id]: true }));
+                          }
+                        }}
+                        title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                      >
+                        <div className="spoiler-media-blur">
+                          <MediaAttachmentView
+                            mediaUrl={c.media_url}
+                            mediaType={c.media_type}
+                            maxWidth="280px"
+                            maxHeight="200px"
+                            allowPausePlay={false}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <MediaAttachmentView
+                        mediaUrl={c.media_url}
+                        mediaType={c.media_type}
+                        maxWidth="280px"
+                        maxHeight="200px"
+                        allowPausePlay={true}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Action row */}
           {!c.is_deleted && (
@@ -719,9 +831,13 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                     if (isReplyingHere) {
                       setReplyTo(null);
                       setReplyText('');
+                      setReplyMedia(null);
+                      setReplySpoiler(false);
                     } else {
                       setReplyTo({ extId, commentId: c.id, username: c.username });
-                      setReplyText('');
+                      setReplyText(`@${c.username} `);
+                      setReplyMedia(null);
+                      setReplySpoiler(false);
                     }
                   }}
                   style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: 0 }}
@@ -730,7 +846,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                   {language === 'es' ? 'Responder' : 'Reply'}
                 </button>
               )}
-              {showTranslate && (
+              {showTranslate && !(c.is_spoiler && currentUser?.id !== c.user_id && !revealedCommentSpoilers[c.id]) && (
                 <button
                   type="button"
                   onClick={() => handleTranslateComment(c.id, c.content)}
@@ -764,52 +880,123 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
 
           {/* Inline reply form */}
           {isReplyingHere && (
-            <div style={{ marginTop: '0.45rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-              <textarea
-                autoFocus
-                rows={2}
-                maxLength={2000}
-                value={replyText}
-                onChange={(e) => setReplyText(e.target.value)}
-                placeholder={language === 'es' ? `Respondiendo a ${c.username}...` : `Replying to ${c.username}...`}
-                style={{
-                  width: '100%',
-                  padding: '0.6rem',
-                  borderRadius: 6,
-                  border: '1px solid var(--border-color)',
-                  background: 'var(--bg-primary)',
-                  color: 'var(--text-primary)',
-                  resize: 'vertical',
-                  fontSize: '0.86rem',
-                  fontFamily: 'inherit',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
-              />
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>{replyText.length} / 2000</span>
-                <div style={{ display: 'flex', gap: '0.45rem' }}>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => { setReplyTo(null); setReplyText(''); }}
-                    style={{ padding: '0.32rem 0.7rem', fontSize: '0.78rem' }}
-                  >
-                    {language === 'es' ? 'Cancelar' : 'Cancel'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    disabled={!replyText.trim()}
-                    onClick={() => handlePostComment(extId, c.id)}
-                    style={{ padding: '0.32rem 0.8rem', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-                  >
-                    <Send size={12} />
-                    {language === 'es' ? 'Responder' : 'Reply'}
-                  </button>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handlePostComment(extId, c.id);
+              }}
+              style={{ marginTop: '0.45rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+            >
+              {replyMedia && (
+                <div>
+                  <MediaAttachmentView
+                    mediaUrl={replyMedia.url}
+                    mediaType={replyMedia.type}
+                    maxWidth="180px"
+                    maxHeight="130px"
+                    borderAccent
+                    isRemovable
+                    onRemove={() => setReplyMedia(null)}
+                    removeTitle={language === 'es' ? 'Quitar multimedia' : 'Remove media'}
+                    allowPausePlay={true}
+                  />
                 </div>
+              )}
+              <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'flex-end' }}>
+                <AutoResizeCommentInput
+                  inputRef={replyInputRef}
+                  value={replyText}
+                  onChange={setReplyText}
+                  maxLength={2000}
+                  maxHeight={100}
+                  placeholder={language === 'es' ? `Respondiendo a @${c.username}...` : `Replying to @${c.username}...`}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    padding: '0.5rem 0.85rem',
+                    borderRadius: '18px',
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-primary)',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.86rem',
+                    outline: 'none',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setReplySpoiler((prev) => !prev)}
+                  title={language === 'es' ? (replySpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (replySpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
+                  aria-pressed={replySpoiler}
+                  style={{
+                    background: replySpoiler ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
+                    border: replySpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
+                    color: replySpoiler ? '#ef4444' : 'var(--text-muted)',
+                    borderRadius: '999px',
+                    cursor: 'pointer',
+                    padding: '0.32rem 0.45rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <EyeOff size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setKlipyTarget({ type: 'reply' })}
+                  title="KLIPY (GIFs / Memes / Audio)"
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--accent-primary)',
+                    cursor: 'pointer',
+                    padding: '0.35rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <ImageIcon size={18} />
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={!replyText.trim() && !replyMedia}
+                  style={{
+                    padding: '0.48rem 0.85rem',
+                    borderRadius: '20px',
+                    fontSize: '0.8rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Send size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setReplyTo(null); setReplyText(''); setReplyMedia(null); setReplySpoiler(false); }}
+                  title={language === 'es' ? 'Cancelar' : 'Cancel'}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--text-muted)',
+                    cursor: 'pointer',
+                    padding: '0.3rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <X size={15} />
+                </button>
               </div>
-            </div>
+            </form>
           )}
         </div>
 
@@ -860,11 +1047,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
         style={{
           display: 'flex',
           flexDirection: 'column',
-          gap: '1.1rem',
-          padding: '1.2rem 1.15rem',
-          borderRadius: 14,
-          background: 'var(--bg-secondary)',
-          border: '1px solid var(--border-color)',
+          gap: '0.95rem',
         }}
       >
         <div>
@@ -959,7 +1142,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                 {language === 'es' ? 'Orden:' : 'Sort:'}
               </span>
               {[
-                { key: 'top' as const, label: language === 'es' ? 'Mejor valoradas' : 'Top rated' },
+                { key: 'top' as const, label: language === 'es' ? 'Más gustadas' : 'Most liked' },
                 { key: 'popular' as const, label: language === 'es' ? 'Más usadas' : 'Most used' },
                 { key: 'recent' as const, label: language === 'es' ? 'Recientes' : 'Recent' },
               ].map((opt) => {
@@ -1289,10 +1472,6 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                       <AuthorUsername username={ext.username} />
                     </button>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                      <Star size={13} fill={ext.vote_count > 0 ? '#f59e0b' : 'none'} style={{ color: '#f59e0b' }} />
-                      {ext.vote_count > 0 ? `${ext.average_rating.toFixed(1)} (${ext.vote_count})` : language === 'es' ? 'Sin votos' : 'No ratings'}
-                    </span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                       <Users size={13} />
                       {ext.adopters_count} {ext.adopters_count === 1 ? (language === 'es' ? 'usuario' : 'user') : language === 'es' ? 'usuarios' : 'users'}
                     </span>
@@ -1398,7 +1577,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
 
               {/* Placement summary + compact works preview */}
               {(placements.length > 0 || (ext.items && ext.items.length > 0)) && (
-                <div style={{ padding: '0.72rem 0.9rem', borderRadius: 10, background: 'var(--bg-primary)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                   {placements.length > 0 && (
                     <div>
                       <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
@@ -1428,116 +1607,194 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                 </div>
               )}
 
-              {/* Footer action */}
+              {/* Footer actions: Like + Comments */}
               <div
                 className="ext-card-footer"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
+                  gap: '0.75rem',
                   paddingTop: '0.75rem',
                   borderTop: '1px solid var(--border-color)',
+                  flexWrap: 'wrap',
                 }}
               >
+                {(() => {
+                  const canLikeExt = Boolean(currentUser && !isOwner);
+                  return (
+                    <button
+                      type="button"
+                      disabled={!canLikeExt}
+                      onClick={canLikeExt ? () => handleToggleLike(ext) : undefined}
+                      title={
+                        isOwner
+                          ? (language === 'es' ? 'No puedes dar like a tu propia extensión' : 'You cannot like your own extension')
+                          : !currentUser
+                          ? (language === 'es' ? 'Inicia sesión para dar like' : 'Log in to like')
+                          : undefined
+                      }
+                      style={{
+                        background: ext.is_voted_by_me ? 'color-mix(in srgb, var(--accent-primary) 15%, transparent)' : 'transparent',
+                        border: ext.is_voted_by_me ? '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)' : '1px solid var(--border-color)',
+                        color: ext.is_voted_by_me ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                        cursor: canLikeExt ? 'pointer' : 'default',
+                        fontSize: '0.82rem',
+                        fontWeight: 600,
+                        padding: '0.42rem 0.78rem',
+                        borderRadius: 10,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      <ThumbsUp
+                        size={14}
+                        fill={ext.is_voted_by_me ? 'var(--accent-primary)' : 'none'}
+                        color={ext.is_voted_by_me ? 'var(--accent-primary)' : 'currentColor'}
+                      />
+                      <span>{ext.vote_count || 0}</span>
+                    </button>
+                  );
+                })()}
+
                 <button
                   type="button"
                   className="ext-card-rate-btn"
                   onClick={() => toggleExpand(ext.id)}
                   style={{
-                    background: 'color-mix(in srgb, var(--accent-primary) 12%, transparent)',
-                    border: '1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent)',
-                    color: 'var(--accent-primary)',
+                    background: isExpanded ? 'color-mix(in srgb, var(--accent-primary) 14%, transparent)' : 'transparent',
+                    border: isExpanded ? '1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent)' : '1px solid var(--border-color)',
+                    color: isExpanded ? 'var(--accent-primary)' : 'var(--text-secondary)',
                     cursor: 'pointer',
                     fontSize: '0.82rem',
                     fontWeight: 600,
-                    padding: '0.45rem 0.85rem',
+                    padding: '0.42rem 0.85rem',
                     borderRadius: 10,
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '0.45rem',
+                    transition: 'all 0.15s ease',
                   }}
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.38rem' }}>
                     <MessageSquare size={14} />
-                    {language === 'es' ? `Valorar y comentar (${ext.comments_count})` : `Rate & comment (${ext.comments_count})`}
+                    {language === 'es' ? `Comentarios (${ext.comments_count})` : `Comments (${ext.comments_count})`}
                   </span>
                   {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                 </button>
               </div>
 
-              {/* Expanded Rating & Comments drawer */}
+              {/* Expanded Comments drawer */}
               {isExpanded && (
                 <div style={{ marginTop: '0.85rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border-color)' }}>
-                  {/* Interactive star rating */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.85rem', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>
-                      {language === 'es' ? 'Tu valoración:' : 'Your rating:'}
-                    </span>
-                    <div style={{ display: 'inline-flex', gap: '0.2rem' }}>
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                          key={star}
-                          type="button"
-                          onClick={() => handleRate(ext.id, star)}
-                          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 2 }}
-                        >
-                          <Star
-                            size={18}
-                            fill={(ext.user_rating || 0) >= star ? '#f59e0b' : 'none'}
-                            style={{ color: '#f59e0b' }}
+                  {/* New comment form (matches Social & Guide comment composer) */}
+                  {currentUser ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handlePostComment(ext.id);
+                      }}
+                      style={{ marginBottom: '0.85rem' }}
+                    >
+                      {newCommentMedia[ext.id] && (
+                        <div style={{ marginBottom: '0.55rem' }}>
+                          <MediaAttachmentView
+                            mediaUrl={newCommentMedia[ext.id]!.url}
+                            mediaType={newCommentMedia[ext.id]!.type}
+                            maxWidth="220px"
+                            maxHeight="140px"
+                            borderAccent
+                            isRemovable
+                            onRemove={() => setNewCommentMedia((prev) => ({ ...prev, [ext.id]: null }))}
+                            removeTitle={language === 'es' ? 'Quitar multimedia' : 'Remove media'}
+                            allowPausePlay={true}
                           />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* New comment form (matches ViewGuide comment composer) */}
-                  {currentUser && (
-                    <div style={{ marginBottom: '0.85rem', display: 'flex', gap: '0.65rem', alignItems: 'flex-start' }}>
-                      {currentUser.photo_url ? (
-                        <img src={currentUser.photo_url} alt={currentUser.username} style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid var(--border-color)' }} />
-                      ) : (
-                        <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary, var(--accent-primary)))', color: '#fff', fontSize: '0.8rem', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                          {(currentUser.username || 'U')[0].toUpperCase()}
                         </div>
                       )}
-                      <div style={{ flex: 1 }}>
-                        <textarea
-                          rows={2}
-                          maxLength={2000}
+                      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end' }}>
+                        <AutoResizeCommentInput
                           value={newCommentText[ext.id] || ''}
-                          onChange={(e) => setNewCommentText((prev) => ({ ...prev, [ext.id]: e.target.value }))}
-                          placeholder={language === 'es' ? 'Escribe un comentario sobre esta extensión...' : 'Write a comment about this extension...'}
+                          onChange={(val) => setNewCommentText((prev) => ({ ...prev, [ext.id]: val }))}
+                          maxLength={2000}
+                          maxHeight={120}
+                          placeholder={language === 'es' ? 'Escribe un comentario...' : 'Write a comment...'}
                           style={{
-                            width: '100%',
-                            padding: '0.65rem',
-                            borderRadius: 6,
+                            flex: 1,
+                            minWidth: 0,
+                            padding: '0.55rem 0.95rem',
+                            borderRadius: '20px',
                             border: '1px solid var(--border-color)',
                             background: 'var(--bg-primary)',
                             color: 'var(--text-primary)',
-                            resize: 'vertical',
                             fontSize: '0.88rem',
-                            fontFamily: 'inherit',
                             outline: 'none',
-                            boxSizing: 'border-box',
                           }}
                         />
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.4rem' }}>
-                          <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                            {(newCommentText[ext.id] || '').length} / 2000
-                          </span>
-                          <button
-                            type="button"
-                            className="btn-primary"
-                            disabled={!(newCommentText[ext.id] || '').trim()}
-                            onClick={() => handlePostComment(ext.id)}
-                            style={{ padding: '0.35rem 0.85rem', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-                          >
-                            <Send size={13} />
-                            {language === 'es' ? 'Comentar' : 'Comment'}
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setNewCommentSpoiler((prev) => ({ ...prev, [ext.id]: !prev[ext.id] }))}
+                          title={
+                            language === 'es'
+                              ? (newCommentSpoiler[ext.id] ? 'Quitar marca de spoiler' : 'Marcar como spoiler')
+                              : (newCommentSpoiler[ext.id] ? 'Remove spoiler tag' : 'Mark as spoiler')
+                          }
+                          aria-pressed={Boolean(newCommentSpoiler[ext.id])}
+                          style={{
+                            background: newCommentSpoiler[ext.id] ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
+                            border: newCommentSpoiler[ext.id] ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
+                            color: newCommentSpoiler[ext.id] ? '#ef4444' : 'var(--text-muted)',
+                            borderRadius: '999px',
+                            cursor: 'pointer',
+                            padding: '0.38rem 0.5rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          <EyeOff size={18} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setKlipyTarget({ type: 'comment', extId: ext.id })}
+                          title="KLIPY (GIFs / Memes / Audio)"
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: 'var(--accent-primary)',
+                            cursor: 'pointer',
+                            padding: '0.4rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <ImageIcon size={20} />
+                        </button>
+                        <button
+                          type="submit"
+                          className="btn-primary"
+                          disabled={!(newCommentText[ext.id] || '').trim() && !newCommentMedia[ext.id]}
+                          style={{
+                            padding: '0.55rem 0.95rem',
+                            borderRadius: '20px',
+                            fontSize: '0.85rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Send size={15} />
+                        </button>
                       </div>
+                    </form>
+                  ) : (
+                    <div style={{ marginBottom: '0.75rem', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                      {language === 'es' ? 'Inicia sesión para comentar.' : 'Log in to comment.'}
                     </div>
                   )}
 
@@ -1800,6 +2057,22 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
             } else {
               await apiClient.post(`/additions/additions/comments/${reportTarget.id}/report`, { reason });
             }
+          }}
+        />
+      )}
+
+      {/* Klipy Picker for Extension Comments & Replies */}
+      {klipyTarget && (
+        <KlipyPicker
+          isOpen={true}
+          onClose={() => setKlipyTarget(null)}
+          onSelectMedia={(m) => {
+            if (klipyTarget.type === 'reply') {
+              setReplyMedia(m);
+            } else {
+              setNewCommentMedia((prev) => ({ ...prev, [klipyTarget.extId]: m }));
+            }
+            setKlipyTarget(null);
           }}
         />
       )}
