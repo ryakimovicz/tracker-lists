@@ -45,6 +45,32 @@ def _is_premium_user(user: Optional[User]) -> bool:
     return get_effective_plan_tier(user) == "premium"
 
 
+def _assert_addition_visible(
+    db: Session,
+    addition: ListAddition,
+    current_user: Optional[User],
+) -> ReadingList:
+    """
+    Ensure the parent guide and extension are visible to current_user.
+    Private extensions and extensions on private/draft guides are strictly
+    accessible only to their creator; everyone else receives 404 to prevent ID probing.
+    """
+    reading_list = db.query(ReadingList).filter(ReadingList.id == addition.list_id).first()
+    if not reading_list:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extension not found")
+
+    if reading_list.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.DRAFT):
+        if not current_user or reading_list.creator_id != current_user.id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extension not found")
+
+    vis = addition.visibility or ("public" if addition.is_shared else "private")
+    if vis == "private":
+        if not current_user or addition.user_id != current_user.id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extension not found")
+
+    return reading_list
+
+
 def _get_user_active_and_paused_additions(
     db: Session,
     user: Optional[User],
@@ -566,7 +592,7 @@ def get_list_additions(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guide not found")
 
     if reading_list.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.DRAFT):
-        if not current_user or (reading_list.creator_id != current_user.id and not getattr(current_user, "is_admin", False)):
+        if not current_user or reading_list.creator_id != current_user.id:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot view extensions for a private guide")
 
     _, all_adopted, active_ids, paused_ids = _get_user_active_and_paused_additions(db, current_user, list_id)
@@ -643,18 +669,7 @@ def get_single_addition(
     if not addition:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extension not found")
 
-    reading_list = db.query(ReadingList).filter(ReadingList.id == addition.list_id).first()
-    if not reading_list:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Parent guide not found")
-
-    if reading_list.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.DRAFT):
-        if not current_user or (reading_list.creator_id != current_user.id and not getattr(current_user, "is_admin", False)):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Parent guide is private")
-
-    vis = addition.visibility or ("public" if addition.is_shared else "private")
-    if vis == "private":
-        if not current_user or (addition.user_id != current_user.id and not getattr(current_user, "is_admin", False)):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This extension is private")
+    _assert_addition_visible(db, addition, current_user)
 
     _, all_adopted, active_ids, paused_ids = _get_user_active_and_paused_additions(db, current_user, addition.list_id)
     return _serialize_addition(db, addition, current_user, all_adopted, active_ids, paused_ids)
@@ -671,15 +686,7 @@ def adopt_addition(
     if not addition:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extension not found")
 
-    vis = addition.visibility or ("public" if addition.is_shared else "private")
-    if vis == "private" and addition.user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot adopt a private extension")
-
-    reading_list = db.query(ReadingList).filter(ReadingList.id == addition.list_id).first()
-    if not reading_list:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guide not found")
-    if reading_list.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.DRAFT) and reading_list.creator_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot adopt extension on a private guide")
+    _assert_addition_visible(db, addition, current_user)
 
     is_premium = _is_premium_user(current_user)
 
@@ -778,9 +785,7 @@ def update_addition_item_progress(
     if not addition:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extension not found")
 
-    vis = addition.visibility or ("public" if addition.is_shared else "private")
-    if vis == "private" and addition.user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    _assert_addition_visible(db, addition, current_user)
 
     from app.models.saved_list import SavedList
     is_following_guide = db.query(SavedList.id).filter(
@@ -871,9 +876,7 @@ def rate_addition(
     if not addition:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extension not found")
 
-    vis = addition.visibility or ("public" if addition.is_shared else "private")
-    if vis == "private" and addition.user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot rate a private extension")
+    _assert_addition_visible(db, addition, current_user)
 
     vote = db.query(AdditionVote).filter(
         AdditionVote.user_id == current_user.id,
@@ -900,6 +903,8 @@ def toggle_addition_vote(
     addition = db.query(ListAddition).filter(ListAddition.id == addition_id).first()
     if not addition:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extension not found")
+
+    _assert_addition_visible(db, addition, current_user)
 
     if addition.user_id == current_user.id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot like your own extension")
@@ -928,9 +933,7 @@ def get_addition_comments(
     addition = db.query(ListAddition).filter(ListAddition.id == addition_id).first()
     if not addition:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extension not found")
-    vis = addition.visibility or ("public" if addition.is_shared else "private")
-    if vis == "private" and (not current_user or addition.user_id != current_user.id):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Extension is private")
+    _assert_addition_visible(db, addition, current_user)
 
     all_comments = (
         db.query(AdditionComment)
@@ -986,14 +989,13 @@ def add_addition_comment(
     if not addition:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extension not found")
 
-    vis = addition.visibility or ("public" if addition.is_shared else "private")
-    if vis == "private" and addition.user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot comment on a private extension")
+    _assert_addition_visible(db, addition, current_user)
 
     clean_content = (comment_in.content or "").strip()
     if not clean_content and not comment_in.media_url:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Comment must contain text or media")
 
+    effective_parent_id = None
     if comment_in.parent_id:
         parent = db.query(AdditionComment).filter(
             AdditionComment.id == comment_in.parent_id,
@@ -1001,11 +1003,18 @@ def add_addition_comment(
         ).first()
         if not parent:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Parent comment not found")
+        curr = parent
+        while curr.parent_id is not None:
+            root = db.query(AdditionComment).filter(AdditionComment.id == curr.parent_id).first()
+            if not root:
+                break
+            curr = root
+        effective_parent_id = curr.id
 
     comment = AdditionComment(
         user_id=current_user.id,
         addition_id=addition_id,
-        parent_id=comment_in.parent_id,
+        parent_id=effective_parent_id,
         content=clean_content,
         media_url=comment_in.media_url,
         media_type=comment_in.media_type,
@@ -1073,6 +1082,7 @@ def report_addition(
     addition = db.query(ListAddition).filter(ListAddition.id == addition_id).first()
     if not addition:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extension not found")
+    _assert_addition_visible(db, addition, current_user)
 
     existing = db.query(AdditionReport).filter(
         AdditionReport.user_id == current_user.id,
@@ -1096,6 +1106,11 @@ def report_addition_comment(
     comment = db.query(AdditionComment).filter(AdditionComment.id == comment_id).first()
     if not comment or comment.is_deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found")
+
+    addition = db.query(ListAddition).filter(ListAddition.id == comment.addition_id).first()
+    if not addition:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found")
+    _assert_addition_visible(db, addition, current_user)
 
     existing = db.query(AdditionCommentReport).filter(
         AdditionCommentReport.user_id == current_user.id,

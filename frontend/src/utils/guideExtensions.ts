@@ -467,55 +467,38 @@ export function describeExtensionPlacements(
     byId.set(String(el.id), el);
   }
 
-  return (ext.flow_patches || []).map((patch) => {
-    const el = patch.element;
-    const totalItems = (ext.items || []).length;
-    const itemsSuffix =
-      totalItems > 0
-        ? ` (${totalItems} ${totalItems === 1 ? (language === 'es' ? 'obra' : 'item') : language === 'es' ? 'obras' : 'items'})`
-        : '';
-
+  const lines = (ext.flow_patches || []).map((patch) => {
     if (patch.anchor_type === 'inside_block_items' || patch.anchor_type === 'inside_subblock_after_items') {
       const blk = patch.anchor_id ? byId.get(String(patch.anchor_id)) : null;
-      const blkTitle = blk?.title || patch.anchor_fallback_label || (language === 'es' ? 'Bloque eliminado' : 'Removed block');
-      return language === 'es'
-        ? `Dentro del bloque «${blkTitle}» → +${totalItems} ${totalItems === 1 ? 'obra' : 'obras'}`
-        : `Inside block "${blkTitle}" → +${totalItems} ${totalItems === 1 ? 'item' : 'items'}`;
+      const blkTitle = blk?.title || patch.anchor_fallback_label || (language === 'es' ? 'esta sección' : 'this section');
+      return language === 'es' ? `Dentro de «${blkTitle}»` : `Inside "${blkTitle}"`;
     }
 
     if (patch.anchor_type === 'inside_subblock_items') {
       const blk = patch.anchor_id ? byId.get(String(patch.anchor_id)) : null;
       const sub = blk?.subblocks?.find((s: any) => String(s.id) === String(patch.anchor_subblock_id));
-      const subTitle = sub?.title || patch.anchor_fallback_label || (language === 'es' ? 'Subbloque eliminado' : 'Removed subblock');
-      return language === 'es'
-        ? `Dentro del subbloque «${subTitle}» → +${totalItems} ${totalItems === 1 ? 'obra' : 'obras'}`
-        : `Inside subblock "${subTitle}" → +${totalItems} ${totalItems === 1 ? 'item' : 'items'}`;
+      const subTitle = sub?.title || patch.anchor_fallback_label || (language === 'es' ? 'esta sección' : 'this section');
+      return language === 'es' ? `Dentro de «${subTitle}»` : `Inside "${subTitle}"`;
     }
 
-    const typeLabel =
-      el.type === 'section'
-        ? language === 'es' ? 'Sección' : 'Section'
-        : el.type === 'subblock'
-        ? language === 'es' ? 'Subbloque' : 'Subblock'
-        : language === 'es' ? 'Bloque' : 'Block';
-
-    let where = '';
     if (patch.anchor_type === 'start') {
-      where = language === 'es' ? 'Al inicio de la guía' : 'At start of guide';
-    } else if (patch.anchor_type === 'end') {
-      where = language === 'es' ? 'Al final de la guía' : 'At end of guide';
-    } else if (patch.anchor_type === 'inside_block') {
+      return language === 'es' ? 'Al inicio de la guía' : 'At the start of the guide';
+    }
+    if (patch.anchor_type === 'end') {
+      return language === 'es' ? 'Al final de la guía' : 'At the end of the guide';
+    }
+    if (patch.anchor_type === 'inside_block') {
       const blk = patch.anchor_id ? byId.get(String(patch.anchor_id)) : null;
-      const blkTitle = blk?.title || patch.anchor_fallback_label || (language === 'es' ? 'Bloque eliminado' : 'Removed block');
-      where = language === 'es' ? `Dentro de «${blkTitle}»` : `Inside "${blkTitle}"`;
-    } else {
-      const target = patch.anchor_id ? byId.get(String(patch.anchor_id)) : null;
-      const targetTitle = target?.title || patch.anchor_fallback_label || (language === 'es' ? 'Elemento eliminado' : 'Removed element');
-      where = language === 'es' ? `Después de «${targetTitle}»` : `After "${targetTitle}"`;
+      const blkTitle = blk?.title || patch.anchor_fallback_label || (language === 'es' ? 'esta sección' : 'this section');
+      return language === 'es' ? `Dentro de «${blkTitle}»` : `Inside "${blkTitle}"`;
     }
 
-    return `${where} → ${typeLabel}: ${el.title || (language === 'es' ? 'Sin título' : 'Untitled')}${itemsSuffix}`;
+    const target = patch.anchor_id ? byId.get(String(patch.anchor_id)) : null;
+    const targetTitle = target?.title || patch.anchor_fallback_label || (language === 'es' ? 'otra sección' : 'another section');
+    return language === 'es' ? `Después de «${targetTitle}»` : `After "${targetTitle}"`;
   });
+
+  return Array.from(new Set(lines.filter(Boolean)));
 }
 
 export function collectExtensionTranslatableTexts(ext: GuideExtension): string[] {

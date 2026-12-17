@@ -4,6 +4,9 @@ import { useNavigate } from 'react-router-dom';
 import {
   Search,
   Plus,
+  Minus,
+  Check,
+  CornerDownRight,
   ThumbsUp,
   Users,
   Eye,
@@ -299,6 +302,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
 
   // Replace extension modal for Free/Pack 1-per-guide limit
   const [openMenuExtId, setOpenMenuExtId] = useState<number | null>(null);
+  const [hoveredRemoveId, setHoveredRemoveId] = useState<number | null>(null);
   const [sheetDragY, setSheetDragY] = useState(0);
   const [isSheetDragging, setIsSheetDragging] = useState(false);
   const sheetStartYRef = React.useRef<number | null>(null);
@@ -373,12 +377,21 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
     return () => window.cancelAnimationFrame(raf);
   }, [replyTo]);
 
+  const lastScrolledFocusRef = React.useRef<number | null>(null);
+
   useEffect(() => {
-    if (focusedExtensionId) {
-      setExpandedExtId(focusedExtensionId);
-      loadComments(focusedExtensionId);
-    }
-  }, [focusedExtensionId]);
+    if (!focusedExtensionId || loading) return;
+    if (lastScrolledFocusRef.current === focusedExtensionId) return;
+    if (!extensions.some((e) => e.id === focusedExtensionId)) return;
+    lastScrolledFocusRef.current = focusedExtensionId;
+    const raf = window.requestAnimationFrame(() => {
+      const cardEl = document.querySelector<HTMLElement>(`[data-ext-card-id="${focusedExtensionId}"]`);
+      if (cardEl) {
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [focusedExtensionId, loading, extensions]);
 
   const loadComments = async (extId: number) => {
     setLoadingComments((prev) => ({ ...prev, [extId]: true }));
@@ -623,8 +636,15 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
     } else {
       list.sort((a, b) => b.vote_count - a.vote_count || b.adopters_count - a.adopters_count);
     }
+    if (focusedExtensionId) {
+      const idx = list.findIndex((e) => e.id === focusedExtensionId);
+      if (idx > 0) {
+        const [focused] = list.splice(idx, 1);
+        list.unshift(focused);
+      }
+    }
     return list;
-  }, [extensions, filterMode, searchQuery, sortBy, currentUser]);
+  }, [extensions, filterMode, searchQuery, sortBy, currentUser, focusedExtensionId]);
 
   const formatCommentDate = (dateStr: string) => {
     try {
@@ -638,11 +658,27 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
     }
   };
 
-  const renderCommentNode = (extId: number, c: ExtensionComment, depth = 0) => {
+  const getAllDescendantReplies = (comment: ExtensionComment): ExtensionComment[] => {
+    const list: ExtensionComment[] = [];
+    const traverse = (node: ExtensionComment) => {
+      if (node.replies && node.replies.length > 0) {
+        for (const r of node.replies) {
+          list.push(r);
+          traverse(r);
+        }
+      }
+    };
+    traverse(comment);
+    list.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    return list;
+  };
+
+  const renderCommentNode = (extId: number, c: ExtensionComment, isReply = false) => {
     const tr = translatedComments[c.id];
     const canDelete = currentUser && (currentUser.id === c.user_id || currentUser.is_admin);
     const isReplyingHere = replyTo?.extId === extId && replyTo?.commentId === c.id;
-    const hasReplies = Array.isArray(c.replies) && c.replies.length > 0;
+    const flatReplies = isReply ? [] : getAllDescendantReplies(c);
+    const hasReplies = flatReplies.length > 0;
     const isRepliesCollapsed = collapsedReplies[c.id] === true;
     const showTranslate = !c.is_deleted && shouldShowTranslateButton(c.content, language);
 
@@ -650,85 +686,97 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
       <div
         key={c.id}
         style={{
-          marginLeft: depth > 0 ? '1.35rem' : 0,
           display: 'flex',
           flexDirection: 'column',
-          gap: '0.5rem',
-          marginBottom: depth === 0 ? '0.65rem' : '0.45rem',
         }}
       >
         <div
           style={{
-            padding: depth > 0 ? '0.85rem 1rem' : '1rem 1.1rem',
-            borderRadius: 8,
-            background: depth > 0 ? 'var(--bg-primary)' : 'var(--bg-secondary)',
-            border: '1px solid var(--border-color)',
-            borderLeft: depth > 0 ? '2px solid var(--border-color)' : '1px solid var(--border-color)',
             display: 'flex',
-            flexDirection: 'column',
-            gap: '0.55rem',
+            gap: '0.65rem',
+            padding: isReply ? '0.45rem 0' : '0.6rem 0',
+            borderBottom: isReply ? 'none' : '1px solid rgba(255, 255, 255, 0.04)',
           }}
         >
-          {/* Header (exact ViewGuide comment style) */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0 }}>
+          {/* Avatar */}
+          <div style={{ flexShrink: 0 }}>
+            {c.is_deleted ? (
+              <div style={{ width: isReply ? 24 : 28, height: isReply ? 24 : 28, borderRadius: '50%', background: 'var(--bg-tertiary)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: 700 }}>
+                ?
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate(`/u/${c.username}`)}
+                style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', display: 'flex' }}
+              >
+                {c.user_photo_url ? (
+                  <img
+                    src={c.user_photo_url}
+                    alt={c.username}
+                    style={{ width: isReply ? 24 : 28, height: isReply ? 24 : 28, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--border-color)' }}
+                  />
+                ) : (
+                  <div style={{ width: isReply ? 24 : 28, height: isReply ? 24 : 28, borderRadius: '50%', background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary, var(--accent-primary)))', color: '#fff', fontSize: isReply ? '0.7rem' : '0.76rem', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
+                    {(c.username || 'U')[0].toUpperCase()}
+                  </div>
+                )}
+              </button>
+            )}
+          </div>
+
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+            {/* Header (matches Social ActivityCommentThread) */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
               {c.is_deleted ? (
-                <div style={{ width: 30, height: 30, borderRadius: '50%', background: 'var(--bg-tertiary)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.8rem', fontWeight: 700, flexShrink: 0 }}>
-                  ?
-                </div>
+                <AuthorUsername
+                  username={c.username}
+                  isDeleted={true}
+                  deletedLabel={language === 'es' ? 'Usuario' : 'User'}
+                  style={{ fontSize: '0.84rem' }}
+                />
               ) : (
                 <button
                   type="button"
                   onClick={() => navigate(`/u/${c.username}`)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem', background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', minWidth: 0 }}
+                  style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
                 >
-                  {c.user_photo_url ? (
-                    <img
-                      src={c.user_photo_url}
-                      alt={c.username}
-                      style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--border-color)', flexShrink: 0 }}
-                    />
-                  ) : (
-                    <div style={{ width: 30, height: 30, borderRadius: '50%', background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary, var(--accent-primary)))', color: '#fff', fontSize: '0.78rem', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, flexShrink: 0 }}>
-                      {(c.username || 'U')[0].toUpperCase()}
-                    </div>
-                  )}
                   <AuthorUsername
                     username={c.username}
-                    isDeleted={c.is_deleted}
-                    deletedLabel={language === 'es' ? 'Usuario' : 'User'}
-                    style={{ fontSize: '0.88rem' }}
+                    isDeleted={false}
+                    style={{ fontSize: '0.84rem' }}
                   />
                 </button>
               )}
-              <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                • {formatCommentDate(c.created_at)}
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                {formatCommentDate(c.created_at)}
               </span>
-            </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
-              {currentUser && !c.is_deleted && currentUser.id !== c.user_id && (
-                <button
-                  type="button"
-                  onClick={() => setReportTarget({ type: 'comment', id: c.id, label: c.username })}
-                  title={language === 'es' ? 'Reportar' : 'Report'}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.2rem', display: 'flex' }}
-                >
-                  <Flag size={13} />
-                </button>
-              )}
               {canDelete && !c.is_deleted && (
                 <button
                   type="button"
                   onClick={() => handleDeleteComment(extId, c.id)}
                   title={language === 'es' ? 'Eliminar comentario' : 'Delete comment'}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.2rem', display: 'flex' }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.1rem', display: 'inline-flex', alignItems: 'center' }}
+                  onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
+                  onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
                 >
-                  <Trash2 size={14} />
+                  <Trash2 size={12} />
+                </button>
+              )}
+              {currentUser && !c.is_deleted && currentUser.id !== c.user_id && (
+                <button
+                  type="button"
+                  onClick={() => setReportTarget({ type: 'comment', id: c.id, label: c.username })}
+                  title={language === 'es' ? 'Reportar' : 'Report'}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.1rem', display: 'inline-flex', alignItems: 'center' }}
+                  onMouseEnter={(e) => (e.currentTarget.style.color = '#f59e0b')}
+                  onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
+                >
+                  <Flag size={12} />
                 </button>
               )}
             </div>
-          </div>
 
           {/* Comment text & media */}
           {c.is_deleted ? (
@@ -840,10 +888,12 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                       setReplySpoiler(false);
                     }
                   }}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: 0 }}
+                  style={{ background: 'transparent', border: 'none', color: isReplyingHere ? 'var(--accent-primary)' : 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: 0 }}
                 >
                   <Reply size={13} />
-                  {language === 'es' ? 'Responder' : 'Reply'}
+                  {isReplyingHere
+                    ? (language === 'es' ? 'Cancelar' : 'Cancel')
+                    : (language === 'es' ? 'Responder' : 'Reply')}
                 </button>
               )}
               {showTranslate && !(c.is_spoiler && currentUser?.id !== c.user_id && !revealedCommentSpoilers[c.id]) && (
@@ -868,8 +918,8 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                 >
                   {isRepliesCollapsed
                     ? language === 'es'
-                      ? `Ver ${c.replies.length} ${c.replies.length === 1 ? 'respuesta' : 'respuestas'}`
-                      : `View ${c.replies.length} ${c.replies.length === 1 ? 'reply' : 'replies'}`
+                      ? `Ver ${flatReplies.length} ${flatReplies.length === 1 ? 'respuesta' : 'respuestas'}`
+                      : `View ${flatReplies.length} ${flatReplies.length === 1 ? 'reply' : 'replies'}`
                     : language === 'es'
                     ? 'Ocultar respuestas'
                     : 'Hide replies'}
@@ -977,31 +1027,26 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                 >
                   <Send size={13} />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => { setReplyTo(null); setReplyText(''); setReplyMedia(null); setReplySpoiler(false); }}
-                  title={language === 'es' ? 'Cancelar' : 'Cancel'}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--text-muted)',
-                    cursor: 'pointer',
-                    padding: '0.3rem',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <X size={15} />
-                </button>
               </div>
             </form>
           )}
+          </div>
         </div>
 
-        {hasReplies && !isRepliesCollapsed && (
-          <div>{c.replies.map((rep) => renderCommentNode(extId, rep, depth + 1))}</div>
+        {!isReply && hasReplies && !isRepliesCollapsed && (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              marginLeft: '1.5rem',
+              paddingLeft: '0.85rem',
+              borderLeft: '2px solid var(--border-color)',
+              marginTop: '0.1rem',
+              marginBottom: '0.35rem',
+            }}
+          >
+            {flatReplies.map((rep) => renderCommentNode(extId, rep, true))}
+          </div>
         )}
       </div>
     );
@@ -1202,6 +1247,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
           const placements = describeExtensionPlacements(baseFlow, ext, language as 'es' | 'en');
           const isOwner = Boolean(currentUser && currentUser.id === ext.user_id);
           const isPreviewing = previewExtensionId === ext.id;
+          const isFocused = Boolean(focusedExtensionId && ext.id === focusedExtensionId);
           const isExpanded = expandedExtId === ext.id;
           const hasMenuActions = ext.visibility !== 'private' || isOwner || Boolean(currentUser && !isOwner);
           const extTr = translatedExts[ext.id];
@@ -1214,14 +1260,20 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
           return (
             <div
               key={ext.id}
+              data-ext-card-id={ext.id}
               className="ext-card"
               style={{
                 padding: '1.15rem 1.2rem',
                 borderRadius: 14,
-                background: 'var(--bg-secondary)',
-                border: ext.is_active_for_me
+                background: isFocused
+                  ? 'color-mix(in srgb, var(--accent-primary) 6%, var(--bg-secondary))'
+                  : 'var(--bg-secondary)',
+                border: isFocused || ext.is_active_for_me
                   ? '1.5px solid var(--accent-primary)'
                   : '1px solid var(--border-color)',
+                boxShadow: isFocused
+                  ? '0 0 0 1px color-mix(in srgb, var(--accent-primary) 22%, transparent), 0 8px 26px color-mix(in srgb, var(--accent-primary) 14%, transparent)'
+                  : undefined,
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '0.95rem',
@@ -1231,7 +1283,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
               {/* True top-right corner ⋮ menu */}
               {hasMenuActions && (
                 <div
-                  style={{ position: 'absolute', top: '0.85rem', right: '0.85rem', zIndex: 20 }}
+                  style={{ position: 'absolute', top: '1.15rem', right: '0.9rem', zIndex: 20 }}
                   onClick={(e) => e.stopPropagation()}
                 >
                   <button
@@ -1243,8 +1295,8 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                     aria-label={language === 'es' ? 'Más opciones' : 'More options'}
                     title={language === 'es' ? 'Más opciones' : 'More options'}
                     style={{
-                      width: 32,
-                      height: 32,
+                      width: 34,
+                      height: 34,
                       borderRadius: 8,
                       border: '1px solid transparent',
                       background: openMenuExtId === ext.id ? 'var(--bg-primary)' : 'transparent',
@@ -1404,6 +1456,27 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                 }}
               >
                 <div style={{ flex: 1, minWidth: 220 }}>
+                  {isFocused && (
+                    <div style={{ marginBottom: '0.45rem' }}>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.35rem',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          color: 'var(--accent-primary)',
+                          background: 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
+                          border: '1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent)',
+                          borderRadius: 99,
+                          padding: '0.18rem 0.6rem',
+                        }}
+                      >
+                        <Link2 size={12} />
+                        {language === 'es' ? 'Extensión compartida' : 'Shared extension'}
+                      </span>
+                    </div>
+                  )}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', minWidth: 0 }}>
                     <h4 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>{tExtText(ext.title)}</h4>
                     {ext.visibility === 'private' && (
@@ -1471,20 +1544,18 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                       )}
                       <AuthorUsername username={ext.username} />
                     </button>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                    <span
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      title={language === 'es' ? 'Usuarios que la agregaron' : 'Users using this extension'}
+                    >
                       <Users size={13} />
-                      {ext.adopters_count} {ext.adopters_count === 1 ? (language === 'es' ? 'usuario' : 'user') : language === 'es' ? 'usuarios' : 'users'}
+                      {ext.adopters_count}
                     </span>
-                    <span>
-                      {[
-                        stats.sections > 0 ? `+${stats.sections} ${stats.sections === 1 ? (language === 'es' ? 'sección' : 'section') : language === 'es' ? 'secciones' : 'sections'}` : null,
-                        stats.blocks > 0 ? `+${stats.blocks} ${stats.blocks === 1 ? (language === 'es' ? 'bloque' : 'block') : language === 'es' ? 'bloques' : 'blocks'}` : null,
-                        stats.subblocks > 0 ? `+${stats.subblocks} ${stats.subblocks === 1 ? (language === 'es' ? 'subbloque' : 'subblock') : language === 'es' ? 'subbloques' : 'subblocks'}` : null,
-                        `${stats.items} ${stats.items === 1 ? (language === 'es' ? 'obra' : 'item') : language === 'es' ? 'obras' : 'items'}`,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
+                    {stats.items > 0 && (
+                      <span>
+                        +{stats.items} {stats.items === 1 ? (language === 'es' ? 'obra' : 'item') : language === 'es' ? 'obras' : 'items'}
+                      </span>
+                    )}
                   </div>
 
                   {ext.description && (
@@ -1524,17 +1595,17 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                 </div>
 
                 {/* Primary actions */}
-                <div className="ext-card-primary-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+                <div className="ext-card-primary-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className="btn-secondary"
                     onClick={() => onPreview(isPreviewing ? null : ext)}
-                    style={{ fontSize: '0.82rem', padding: '0.48rem 0.85rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.38rem' }}
+                    style={{ fontSize: '0.82rem', padding: '0.45rem 0.8rem', borderRadius: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}
                   >
                     <Eye size={14} />
                     {isPreviewing
-                      ? language === 'es' ? 'Quitar vista previa' : 'Stop preview'
-                      : language === 'es' ? 'Previsualizar' : 'Preview'}
+                      ? language === 'es' ? 'Cerrar vista' : 'Close preview'
+                      : language === 'es' ? 'Vista previa' : 'Preview'}
                   </button>
 
                   {ext.is_adopted ? (
@@ -1542,23 +1613,39 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                       type="button"
                       disabled={busyId === ext.id}
                       onClick={() => handleRemoveAdoption(ext)}
+                      onMouseEnter={() => setHoveredRemoveId(ext.id)}
+                      onMouseLeave={() => setHoveredRemoveId((prev) => (prev === ext.id ? null : prev))}
                       style={{
+                        minWidth: '108px',
                         fontSize: '0.82rem',
-                        padding: '0.48rem 0.85rem',
+                        padding: '0.45rem 0.85rem',
                         borderRadius: 10,
-                        border: '1px solid rgba(239, 68, 68, 0.45)',
-                        background: 'rgba(239, 68, 68, 0.1)',
-                        color: '#ef4444',
+                        border: hoveredRemoveId === ext.id
+                          ? '1px solid rgba(239, 68, 68, 0.45)'
+                          : '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)',
+                        background: hoveredRemoveId === ext.id
+                          ? 'rgba(239, 68, 68, 0.12)'
+                          : 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
+                        color: hoveredRemoveId === ext.id ? '#ef4444' : 'var(--accent-primary)',
                         cursor: 'pointer',
                         fontWeight: 600,
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: '0.38rem',
+                        gap: '0.35rem',
+                        transition: 'all 0.15s ease',
                       }}
                     >
-                      {busyId === ext.id ? <Loader2 size={14} className="spin" /> : <X size={14} />}
-                      {language === 'es' ? 'Quitar de mi guía' : 'Remove from guide'}
+                      {busyId === ext.id ? (
+                        <Loader2 size={14} className="spin" />
+                      ) : hoveredRemoveId === ext.id ? (
+                        <Minus size={14} />
+                      ) : (
+                        <Check size={14} />
+                      )}
+                      {hoveredRemoveId === ext.id
+                        ? (language === 'es' ? 'Quitar' : 'Remove')
+                        : (language === 'es' ? 'Agregada' : 'Added')}
                     </button>
                   ) : (
                     <button
@@ -1566,43 +1653,46 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
                       className="btn-primary"
                       disabled={busyId === ext.id}
                       onClick={() => handleAdopt(ext)}
-                      style={{ fontSize: '0.82rem', padding: '0.48rem 0.9rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.38rem' }}
+                      style={{ minWidth: '108px', fontSize: '0.82rem', padding: '0.45rem 0.85rem', borderRadius: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}
                     >
                       {busyId === ext.id ? <Loader2 size={14} className="spin" /> : <Plus size={14} />}
-                      {language === 'es' ? 'Agregar a mi guía' : 'Add to guide'}
+                      {language === 'es' ? 'Agregar' : 'Add'}
                     </button>
                   )}
                 </div>
               </div>
 
-              {/* Placement summary + compact works preview */}
+              {/* Compact placement note + works strip */}
               {(placements.length > 0 || (ext.items && ext.items.length > 0)) && (
-                <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                   {placements.length > 0 && (
-                    <div>
-                      <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                        {language === 'es' ? 'Dónde se ubica en la guía' : 'Placement in guide'}
-                      </div>
-                      <ul style={{ margin: 0, paddingLeft: '1.1rem', fontSize: '0.83rem', color: 'var(--text-primary)', display: 'flex', flexDirection: 'column', gap: '0.24rem', lineHeight: 1.4 }}>
-                        {placements.slice(0, isExpanded ? placements.length : 3).map((line, i) => (
-                          <li key={i}>{line}</li>
-                        ))}
-                        {!isExpanded && placements.length > 3 && (
-                          <li style={{ color: 'var(--text-secondary)', listStyle: 'none', marginLeft: '-1.1rem' }}>
-                            +{placements.length - 3} {language === 'es' ? 'ubicaciones más...' : 'more placements...'}
-                          </li>
-                        )}
-                      </ul>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem' }}>
+                      {placements.slice(0, isExpanded ? placements.length : 2).map((line, i) => (
+                        <div
+                          key={i}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
+                            fontSize: '0.8rem',
+                            color: 'var(--text-secondary)',
+                            lineHeight: 1.35,
+                          }}
+                        >
+                          <CornerDownRight size={13} style={{ color: 'var(--accent-primary)', flexShrink: 0, opacity: 0.85 }} />
+                          <span>{line}</span>
+                        </div>
+                      ))}
+                      {!isExpanded && placements.length > 2 && (
+                        <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', paddingLeft: '1.15rem' }}>
+                          +{placements.length - 2} {language === 'es' ? 'más' : 'more'}
+                        </span>
+                      )}
                     </div>
                   )}
 
                   {ext.items && ext.items.length > 0 && (
-                    <div style={{ borderTop: placements.length > 0 ? '1px solid var(--border-color)' : 'none', paddingTop: placements.length > 0 ? '0.55rem' : 0 }}>
-                      <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
-                        {language === 'es' ? 'Obras que agrega' : 'Included items'}
-                      </div>
-                      <ExtensionItemsPreviewRow items={ext.items} language={language} />
-                    </div>
+                    <ExtensionItemsPreviewRow items={ext.items} language={language} />
                   )}
                 </div>
               )}

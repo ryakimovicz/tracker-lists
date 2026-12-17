@@ -721,7 +721,8 @@ def get_user_up_next(
     adopted_additions = db.query(ListAddition).join(
         UserAdoptedAddition, UserAdoptedAddition.addition_id == ListAddition.id
     ).filter(
-        UserAdoptedAddition.user_id == current_user.id
+        UserAdoptedAddition.user_id == current_user.id,
+        or_(ListAddition.visibility != "private", ListAddition.user_id == current_user.id),
     ).all()
     all_active_additions = list(set(user_additions + adopted_additions))
     

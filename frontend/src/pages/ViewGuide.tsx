@@ -1074,15 +1074,31 @@ export const ViewGuide: React.FC = () => {
       const extParam = new URLSearchParams(window.location.search).get('extension');
       if (extParam && /^\d+$/.test(extParam)) {
         const targetExtId = parseInt(extParam, 10);
-        setFocusedExtensionId(targetExtId);
-        if (!list.some((e) => e.id === targetExtId)) {
+        let foundTarget = list.some((e) => e.id === targetExtId);
+        if (!foundTarget) {
           try {
             const singleRes = await apiClient.get(`/additions/additions/${targetExtId}`);
             if (singleRes.data && Number(singleRes.data.list_id) === Number(id)) {
               list.unshift(singleRes.data);
+              foundTarget = true;
             }
           } catch {
             // private or nonexistent extension
+          }
+        }
+        if (foundTarget) {
+          setFocusedExtensionId(targetExtId);
+        } else {
+          setFocusedExtensionId(null);
+          const cleanParams = new URLSearchParams(window.location.search);
+          if (cleanParams.has('extension')) {
+            cleanParams.delete('extension');
+            const qs = cleanParams.toString();
+            window.history.replaceState(
+              window.history.state,
+              '',
+              `${window.location.pathname}${qs ? `?${qs}` : ''}`
+            );
           }
         }
       }
@@ -4209,150 +4225,171 @@ export const ViewGuide: React.FC = () => {
               {language === 'es' ? 'Aún no hay reseñas en esta guía. ¡Sé el primero en valorarla!' : 'No reviews on this guide yet. Be the first to review it!'}
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              {guideReviews.map((rev: any) => {
-                const isSpoilerHidden = Boolean(rev.is_spoiler && !revealedReviewSpoilers[rev.id]);
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              {guideReviews.map((rev: any, idx: number) => {
+                const isSpoilerHidden = Boolean(rev.is_spoiler && currentUser?.id !== rev.user_id && !revealedReviewSpoilers[rev.id]);
+                const isOwnRev = Boolean(currentUser?.id != null && rev.user_id === currentUser.id);
+                const canVoteRev = Boolean(currentUser && !isOwnRev);
                 return (
-                  <div key={rev.id} style={{ padding: '1rem 1.25rem', borderRadius: '10px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-                      <div className="view-guide-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
-                        {(rev.photo_url || rev.user_photo_url) ? (
-                          <img src={rev.photo_url || rev.user_photo_url} alt={rev.username} loading="lazy" decoding="async" style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
-                        ) : (
-                          <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'var(--accent-primary)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '0.85rem' }}>
-                            {(rev.username || 'U').charAt(0).toUpperCase()}
-                          </div>
-                        )}
-                        <div>
-                          <span style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--text-primary)' }}>{rev.username || 'User'}</span>
+                  <div
+                    key={rev.id}
+                    style={{
+                      display: 'flex',
+                      gap: '0.75rem',
+                      padding: '0.9rem 0',
+                      borderBottom: idx < guideReviews.length - 1 ? '1px solid var(--border-color)' : 'none',
+                    }}
+                  >
+                    {(rev.photo_url || rev.user_photo_url) ? (
+                      <img
+                        src={rev.photo_url || rev.user_photo_url}
+                        alt={rev.username}
+                        loading="lazy"
+                        decoding="async"
+                        style={{ width: '34px', height: '34px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                      />
+                    ) : (
+                      <div style={{ width: '34px', height: '34px', borderRadius: '50%', background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '0.85rem', flexShrink: 0 }}>
+                        {(rev.username || 'U').charAt(0).toUpperCase()}
+                      </div>
+                    )}
+
+                    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                          <AuthorUsername
+                            username={rev.username}
+                            deletedLabel={language === 'es' ? 'Usuario' : 'User'}
+                            style={{ fontSize: '0.88rem' }}
+                          />
                           {rev.created_at && (
-                            <span style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                               {new Date(rev.created_at).toLocaleDateString(language === 'es' ? 'es-ES' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
                             </span>
                           )}
                         </div>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        {rev.is_spoiler && (
-                          <span style={{
-                            fontSize: '0.72rem',
-                            padding: '2px 6px',
-                            borderRadius: '4px',
-                            background: 'rgba(239, 68, 68, 0.15)',
-                            color: '#ef4444',
-                            border: '1px solid rgba(239, 68, 68, 0.3)',
-                            fontWeight: 600,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '3px'
-                          }}>
-                            <EyeOff size={11} />
-                            Spoiler
-                          </span>
-                        )}
-                        {typeof rev.rating === 'number' && rev.rating > 0 && (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.85rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.12)', padding: '0.2rem 0.55rem', borderRadius: '999px' }}>
-                            <Star size={13} fill="#f59e0b" color="#f59e0b" />
-                            {Number(rev.rating).toFixed(1)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    {rev.content && (
-                      <div style={{ position: 'relative' }}>
-                        <p style={{ margin: 0, fontSize: '0.92rem', lineHeight: 1.55, color: 'var(--text-primary)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word', filter: isSpoilerHidden ? 'blur(6px)' : 'none', userSelect: isSpoilerHidden ? 'none' : 'auto', transition: 'filter 0.2s ease' }}>
-                          {translatedReviews[rev.id]?.show ? translatedReviews[rev.id].text : rev.content}
-                        </p>
-                        {isSpoilerHidden && (
-                          <button
-                            type="button"
-                            onClick={() => setRevealedReviewSpoilers(prev => ({ ...prev, [rev.id]: true }))}
-                            className="btn-secondary"
-                            style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontSize: '0.78rem', padding: '0.3rem 0.8rem' }}
-                          >
-                            {language === 'es' ? 'Mostrar reseña' : 'Show review'}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.2rem' }}>
-                      {(() => {
-                        const isOwnRev = Boolean(currentUser?.id != null && rev.user_id === currentUser.id);
-                        const canVoteRev = Boolean(currentUser && !isOwnRev);
-                        return (
-                          <button
-                            type="button"
-                            disabled={!canVoteRev}
-                            onClick={canVoteRev ? () => handleVoteGuideReview(rev.id) : undefined}
-                            title={isOwnRev ? (language === 'es' ? 'No puedes dar like a tu propia reseña' : 'You cannot like your own review') : undefined}
-                            style={{
-                              background: rev.user_has_voted ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                              border: rev.user_has_voted ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
-                              color: rev.user_has_voted ? '#3b82f6' : 'var(--text-secondary)',
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          {rev.is_spoiler && (
+                            <span style={{
+                              fontSize: '0.7rem',
+                              padding: '2px 6px',
                               borderRadius: '4px',
-                              padding: '0.2rem 0.5rem',
-                              fontSize: '0.78rem',
+                              background: 'rgba(239, 68, 68, 0.15)',
+                              color: '#ef4444',
+                              border: '1px solid rgba(239, 68, 68, 0.3)',
+                              fontWeight: 600,
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: '0.35rem',
-                              cursor: canVoteRev ? 'pointer' : 'default',
-                              transition: 'all 0.2s ease'
-                            }}
-                          >
-                            <ThumbsUp size={12} fill={rev.user_has_voted ? '#3b82f6' : 'none'} />
-                            <span>{rev.votes_count || 0}</span>
-                          </button>
-                        );
-                      })()}
-                      {currentUser && rev.content && !isSpoilerHidden && (translatedReviews[rev.id]?.show || shouldShowTranslateButton(rev.content, language)) && (
-                        <button
-                          type="button"
-                          disabled={translatedReviews[rev.id]?.loading}
-                          onClick={() => handleTranslateReview(rev.id, rev.content)}
-                          style={{
-                            background: 'transparent',
-                            border: '1px solid var(--border-color)',
-                            color: translatedReviews[rev.id]?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                            borderRadius: '4px',
-                            padding: '0.2rem 0.5rem',
-                            fontSize: '0.75rem',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.3rem',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <Languages size={12} />
-                          <span>
-                            {translatedReviews[rev.id]?.loading
-                              ? '...'
-                              : translatedReviews[rev.id]?.show
-                                ? (language === 'es' ? 'Ver original' : 'Show original')
-                                : (language === 'es' ? 'Traducir' : 'Translate')}
-                          </span>
-                        </button>
+                              gap: '3px'
+                            }}>
+                              <EyeOff size={11} />
+                              Spoiler
+                            </span>
+                          )}
+                          {typeof rev.rating === 'number' && rev.rating > 0 && (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.82rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.12)', padding: '0.18rem 0.52rem', borderRadius: '999px' }}>
+                              <Star size={12} fill="#f59e0b" color="#f59e0b" />
+                              {Number(rev.rating).toFixed(1)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {rev.content && (
+                        <p style={{ margin: 0, fontSize: '0.9rem', lineHeight: 1.55, color: 'var(--text-primary)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                          {isSpoilerHidden ? (
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              className="spoiler-text-hidden"
+                              onClick={() => setRevealedReviewSpoilers(prev => ({ ...prev, [rev.id]: true }))}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setRevealedReviewSpoilers(prev => ({ ...prev, [rev.id]: true }));
+                                }
+                              }}
+                              title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                            >
+                              {translatedReviews[rev.id]?.show ? translatedReviews[rev.id].text : rev.content}
+                            </span>
+                          ) : (
+                            translatedReviews[rev.id]?.show ? translatedReviews[rev.id].text : rev.content
+                          )}
+                        </p>
                       )}
-                      {currentUser && currentUser.id !== rev.user_id && Boolean(rev.content && rev.content.trim()) && (
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', marginTop: '0.15rem', flexWrap: 'wrap' }}>
                         <button
                           type="button"
-                          onClick={() => handleReportGuideReview(rev.id)}
-                          title={language === 'es' ? 'Reportar reseña' : 'Report review'}
+                          disabled={!canVoteRev}
+                          onClick={canVoteRev ? () => handleVoteGuideReview(rev.id) : undefined}
+                          title={isOwnRev ? (language === 'es' ? 'No puedes dar like a tu propia reseña' : 'You cannot like your own review') : undefined}
                           style={{
                             background: 'transparent',
                             border: 'none',
-                            color: 'var(--text-muted)',
-                            cursor: 'pointer',
-                            padding: '0.2rem',
+                            color: rev.user_has_voted ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                            padding: 0,
+                            fontSize: '0.78rem',
+                            fontWeight: rev.user_has_voted ? 600 : 500,
                             display: 'inline-flex',
                             alignItems: 'center',
-                            marginLeft: 'auto'
+                            gap: '0.3rem',
+                            cursor: canVoteRev ? 'pointer' : 'default',
+                            transition: 'color 0.15s ease'
                           }}
-                          onMouseEnter={(e) => (e.currentTarget.style.color = '#f59e0b')}
-                          onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
                         >
-                          <Flag size={13} />
+                          <ThumbsUp size={13} fill={rev.user_has_voted ? 'currentColor' : 'none'} />
+                          <span>{rev.votes_count || 0}</span>
                         </button>
-                      )}
+                        {currentUser && rev.content && !isSpoilerHidden && (translatedReviews[rev.id]?.show || shouldShowTranslateButton(rev.content, language)) && (
+                          <button
+                            type="button"
+                            disabled={translatedReviews[rev.id]?.loading}
+                            onClick={() => handleTranslateReview(rev.id, rev.content)}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: translatedReviews[rev.id]?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                              padding: 0,
+                              fontSize: '0.76rem',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.28rem',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <Languages size={13} />
+                            <span>
+                              {translatedReviews[rev.id]?.loading
+                                ? '...'
+                                : translatedReviews[rev.id]?.show
+                                  ? (language === 'es' ? 'Ver original' : 'Show original')
+                                  : (language === 'es' ? 'Traducir' : 'Translate')}
+                            </span>
+                          </button>
+                        )}
+                        {currentUser && currentUser.id !== rev.user_id && Boolean(rev.content && rev.content.trim()) && (
+                          <button
+                            type="button"
+                            onClick={() => handleReportGuideReview(rev.id)}
+                            title={language === 'es' ? 'Reportar reseña' : 'Report review'}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: 'var(--text-muted)',
+                              cursor: 'pointer',
+                              padding: 0,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                            }}
+                            onMouseEnter={(e) => (e.currentTarget.style.color = '#f59e0b')}
+                            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
+                          >
+                            <Flag size={12} />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -4371,7 +4408,7 @@ export const ViewGuide: React.FC = () => {
             {language === 'es' ? 'Aún no hay comentarios en esta guía. ¡Sé el primero en opinar!' : 'No comments on this guide yet. Be the first to comment!'}
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', paddingBottom: '5.5rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', paddingBottom: '5.5rem' }}>
             {(() => {
               const rootNodes = buildCommentTree(comments);
 
@@ -4381,15 +4418,10 @@ export const ViewGuide: React.FC = () => {
                   <form
                     onSubmit={(e) => handlePostReply(e, rootCommentId)}
                     style={{
-                      marginLeft: targetCommentId === rootCommentId ? '1.5rem' : '0.5rem',
-                      padding: '0.75rem 0.9rem',
-                      background: 'var(--bg-secondary)',
-                      borderRadius: '10px',
-                      border: '1px solid var(--border-color)',
+                      marginTop: '0.5rem',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '0.55rem',
-                      marginTop: '0.4rem'
+                      gap: '0.5rem'
                     }}
                   >
                     {replyMedia && (
@@ -4482,178 +4514,139 @@ export const ViewGuide: React.FC = () => {
                       >
                         <Send size={13} />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => { setReplyTarget(null); setReplyText(''); setReplyMedia(null); }}
-                        title={language === 'es' ? 'Cancelar' : 'Cancel'}
-                        style={{
-                          background: 'transparent',
-                          border: 'none',
-                          color: 'var(--text-muted)',
-                          cursor: 'pointer',
-                          padding: '0.3rem',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0
-                        }}
-                      >
-                        <X size={15} />
-                      </button>
                     </div>
                   </form>
                 );
               };
 
-              return (
-                <>
-                  {rootNodes.length > 1 && (
-                    <CommentSortBar
-                      sortMode={commentSortMode}
-                      onChange={setCommentSortMode}
-                      language={language}
-                    />
-                  )}
-                  {rootNodes.map((node) => {
-                const isReplyingRoot = replyTarget?.targetCommentId === node.id;
-                const isCollapsed = collapsedReplies[node.id] !== false;
-                const hasReplies = node.replies && node.replies.length > 0;
-                const replyLimit = visibleRepliesCount[node.id] ?? REPLIES_PAGE_SIZE;
-                const visibleNodeReplies = hasReplies ? node.replies.slice(0, replyLimit) : [];
-                const remainingNodeReplies = hasReplies ? node.replies.length - visibleNodeReplies.length : 0;
+              const renderGuideCommentItem = (
+                item: any,
+                rootCommentId: number,
+                isChild: boolean,
+                collapseOptions?: {
+                  hasReplies: boolean;
+                  isCollapsed: boolean;
+                  repliesCount: number;
+                  onToggle: () => void;
+                }
+              ) => {
+                const isReplyingHere = replyTarget?.targetCommentId === item.id;
+                const isOwnItem = Boolean(currentUser?.id != null && item.user_id === currentUser.id);
+                const canVoteItem = Boolean(currentUser && !isOwnItem);
+                const canDeleteItem = Boolean(!item.is_deleted && currentUser && (currentUser.id === item.user_id || currentUser.is_admin));
+                const canReportItem = Boolean(!item.is_deleted && currentUser && currentUser.id !== item.user_id);
+                const isStickyParent = Boolean(!isChild && collapseOptions?.hasReplies && !collapseOptions.isCollapsed);
+                const avatarSize = isChild ? '28px' : '34px';
 
                 return (
-                  <div key={node.id} style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                    {/* Root Comment Card (Depth 0 - sticky while replies are expanded) */}
-                    <div
-                      className={hasReplies && !isCollapsed ? 'sticky-comment-parent sticky-comment-parent-page' : undefined}
-                      style={{
-                        padding: '1.15rem',
-                        background: 'var(--bg-secondary)',
-                        borderRadius: '8px',
-                        border: '1px solid var(--border-color)',
+                  <div
+                    className={isStickyParent ? 'sticky-comment-parent sticky-comment-parent-page' : undefined}
+                    style={{
+                      display: 'flex',
+                      gap: '0.75rem',
+                      padding: isStickyParent ? '0.65rem 0.85rem' : '0.65rem 0',
+                      ...(isStickyParent ? {
+                        position: 'sticky',
+                        top: 0,
+                        zIndex: 5,
+                        background: 'var(--bg-card-solid, var(--bg-secondary))',
+                        borderRadius: '10px',
+                        boxShadow: '0 4px 14px rgba(0, 0, 0, 0.24)'
+                      } : {})
+                    }}
+                  >
+                    {/* Avatar */}
+                    {item.is_deleted ? (
+                      <div style={{
+                        width: avatarSize,
+                        height: avatarSize,
+                        borderRadius: '50%',
+                        background: 'var(--bg-tertiary, rgba(255,255,255,0.05))',
+                        color: 'var(--text-muted)',
                         display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.6rem',
-                        ...(hasReplies && !isCollapsed ? {
-                          position: 'sticky',
-                          top: 0,
-                          zIndex: 5,
-                          background: 'var(--bg-card-solid, var(--bg-secondary))',
-                          boxShadow: '0 4px 14px rgba(0, 0, 0, 0.24)'
-                        } : {})
-                      }}
-                    >
-                      {/* Header */}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div className="view-guide-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
-                          {node.is_deleted ? (
-                            <div style={{
-                              width: '32px',
-                              height: '32px',
-                              borderRadius: '50%',
-                              background: 'var(--bg-tertiary, rgba(255,255,255,0.05))',
-                              color: 'var(--text-muted)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontSize: '0.82rem',
-                              fontWeight: 700,
-                              flexShrink: 0
-                            }}>
-                              ?
-                            </div>
-                          ) : node.photo_url ? (
-                            <img
-                              src={node.photo_url}
-                              alt={node.creator_username}
-                              style={{
-                                width: '32px',
-                                height: '32px',
-                                borderRadius: '50%',
-                                objectFit: 'cover',
-                                border: '1px solid var(--border-color)',
-                                flexShrink: 0
-                              }}
-                            />
-                          ) : (
-                            <div style={{
-                              width: '32px',
-                              height: '32px',
-                              borderRadius: '50%',
-                              background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))',
-                              color: '#fff',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontSize: '0.82rem',
-                              fontWeight: 700,
-                              flexShrink: 0
-                            }}>
-                              {(node.creator_username || 'U')[0].toUpperCase()}
-                            </div>
-                          )}
-                          <AuthorUsername
-                            username={node.creator_username}
-                            isDeleted={node.is_deleted}
-                            deletedLabel={language === 'es' ? 'Usuario' : 'User'}
-                            style={{ fontSize: '0.9rem' }}
-                          />
-                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>• {formatCommentDate(node.created_at)}</span>
-                        </div>
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: isChild ? '0.75rem' : '0.85rem',
+                        fontWeight: 700,
+                        flexShrink: 0
+                      }}>
+                        ?
+                      </div>
+                    ) : item.photo_url ? (
+                      <img
+                        src={item.photo_url}
+                        alt={item.creator_username}
+                        style={{
+                          width: avatarSize,
+                          height: avatarSize,
+                          borderRadius: '50%',
+                          objectFit: 'cover',
+                          flexShrink: 0
+                        }}
+                      />
+                    ) : (
+                      <div style={{
+                        width: avatarSize,
+                        height: avatarSize,
+                        borderRadius: '50%',
+                        background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))',
+                        color: '#fff',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: isChild ? '0.75rem' : '0.85rem',
+                        fontWeight: 700,
+                        flexShrink: 0
+                      }}>
+                        {(item.creator_username || 'U')[0].toUpperCase()}
+                      </div>
+                    )}
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                          {!node.is_deleted && currentUser && currentUser.id !== node.user_id && (
-                            <button
-                              onClick={() => handleReportComment(node.id)}
-                              title={language === 'es' ? 'Reportar' : 'Report'}
-                              style={{
-                                background: 'transparent',
-                                border: 'none',
-                                color: 'var(--text-muted)',
-                                cursor: 'pointer',
-                                padding: '0.2rem',
-                                display: 'flex',
-                                alignItems: 'center'
-                              }}
-                              onMouseEnter={(e) => (e.currentTarget.style.color = '#f59e0b')}
-                              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
-                            >
-                              <Flag size={13} />
-                            </button>
-                          )}
-                          {!node.is_deleted && currentUser && (currentUser.id === node.user_id || currentUser.is_admin) && (
-                            <button
-                              onClick={() => handleDeleteComment(node.id)}
-                              title={language === 'es' ? 'Eliminar comentario' : 'Delete comment'}
-                              style={{
-                                background: 'transparent',
-                                border: 'none',
-                                color: 'var(--text-muted)',
-                                cursor: 'pointer',
-                                padding: '0.2rem',
-                                display: 'flex',
-                                alignItems: 'center'
-                              }}
-                              onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
-                              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          )}
-                        </div>
+                    {/* Body */}
+                    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                      {/* Header */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                        <AuthorUsername
+                          username={item.creator_username}
+                          isDeleted={item.is_deleted}
+                          deletedLabel={language === 'es' ? 'Usuario' : 'User'}
+                          style={{ fontSize: '0.88rem' }}
+                        />
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                          {formatCommentDate(item.created_at)}
+                        </span>
+                        {canDeleteItem && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteComment(item.id)}
+                            title={language === 'es' ? (isChild ? 'Eliminar respuesta' : 'Eliminar comentario') : (isChild ? 'Delete reply' : 'Delete comment')}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: 'var(--text-muted)',
+                              cursor: 'pointer',
+                              padding: '0.15rem',
+                              display: 'inline-flex',
+                              alignItems: 'center'
+                            }}
+                            onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
+                            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
                       </div>
 
-                      {/* Comment text & media */}
-                      {node.is_deleted ? (
-                        <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                      {/* Content & media */}
+                      {item.is_deleted ? (
+                        <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
                           {language === 'es' ? 'Comentario eliminado.' : 'Comment deleted.'}
                         </p>
                       ) : (() => {
-                        const isSpoilerHidden = Boolean(node.is_spoiler && currentUser?.id !== node.user_id && !revealedCommentSpoilers[node.id]);
+                        const isSpoilerHidden = Boolean(item.is_spoiler && currentUser?.id !== item.user_id && !revealedCommentSpoilers[item.id]);
                         return (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                            {node.is_spoiler && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.32rem' }}>
+                            {item.is_spoiler && (
                               <span style={{
                                 alignSelf: 'flex-start',
                                 fontSize: '0.7rem',
@@ -4671,155 +4664,151 @@ export const ViewGuide: React.FC = () => {
                                 Spoiler
                               </span>
                             )}
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                              {node.content && node.content.trim().length > 0 && (
-                                <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.5' }}>
-                                  {isSpoilerHidden ? (
-                                    <span
-                                      role="button"
-                                      tabIndex={0}
-                                      className="spoiler-text-hidden"
-                                      onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [node.id]: true }))}
-                                      onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                          e.preventDefault();
-                                          setRevealedCommentSpoilers(prev => ({ ...prev, [node.id]: true }));
-                                        }
-                                      }}
-                                      title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
-                                    >
-                                      {renderCommentContent(translatedComments[node.id]?.show ? translatedComments[node.id].text : node.content)}
-                                    </span>
-                                  ) : (
-                                    renderCommentContent(translatedComments[node.id]?.show ? translatedComments[node.id].text : node.content)
-                                  )}
-                                </p>
-                              )}
-                              {node.media_url && (
-                                <div style={{ marginTop: '0.2rem' }}>
-                                  {isSpoilerHidden ? (
-                                    <div
-                                      role="button"
-                                      tabIndex={0}
-                                      className="spoiler-media-hidden"
-                                      onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [node.id]: true }))}
-                                      onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                          e.preventDefault();
-                                          setRevealedCommentSpoilers(prev => ({ ...prev, [node.id]: true }));
-                                        }
-                                      }}
-                                      title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
-                                    >
-                                      <div className="spoiler-media-blur">
-                                        <MediaAttachmentView
-                                          mediaUrl={node.media_url}
-                                          mediaType={node.media_type}
-                                          maxWidth="320px"
-                                          maxHeight="220px"
-                                          allowPausePlay={false}
-                                        />
-                                      </div>
+                            {item.content && item.content.trim().length > 0 && (
+                              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.5', wordBreak: 'break-word' }}>
+                                {isSpoilerHidden ? (
+                                  <span
+                                    role="button"
+                                    tabIndex={0}
+                                    className="spoiler-text-hidden"
+                                    onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [item.id]: true }))}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        setRevealedCommentSpoilers(prev => ({ ...prev, [item.id]: true }));
+                                      }
+                                    }}
+                                    title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                                  >
+                                    {renderCommentContent(translatedComments[item.id]?.show ? translatedComments[item.id].text : item.content)}
+                                  </span>
+                                ) : (
+                                  renderCommentContent(translatedComments[item.id]?.show ? translatedComments[item.id].text : item.content)
+                                )}
+                              </p>
+                            )}
+                            {item.media_url && (
+                              <div style={{ marginTop: '0.15rem' }}>
+                                {isSpoilerHidden ? (
+                                  <div
+                                    role="button"
+                                    tabIndex={0}
+                                    className="spoiler-media-hidden"
+                                    onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [item.id]: true }))}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        setRevealedCommentSpoilers(prev => ({ ...prev, [item.id]: true }));
+                                      }
+                                    }}
+                                    title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                                  >
+                                    <div className="spoiler-media-blur">
+                                      <MediaAttachmentView
+                                        mediaUrl={item.media_url}
+                                        mediaType={item.media_type}
+                                        maxWidth={isChild ? '260px' : '320px'}
+                                        maxHeight={isChild ? '190px' : '220px'}
+                                        allowPausePlay={false}
+                                      />
                                     </div>
-                                  ) : (
-                                    <MediaAttachmentView
-                                      mediaUrl={node.media_url}
-                                      mediaType={node.media_type}
-                                      maxWidth="320px"
-                                      maxHeight="220px"
-                                      allowPausePlay={true}
-                                    />
-                                  )}
-                                </div>
-                              )}
-                            </div>
+                                  </div>
+                                ) : (
+                                  <MediaAttachmentView
+                                    mediaUrl={item.media_url}
+                                    mediaType={item.media_type}
+                                    maxWidth={isChild ? '260px' : '320px'}
+                                    maxHeight={isChild ? '190px' : '220px'}
+                                    allowPausePlay={true}
+                                  />
+                                )}
+                              </div>
+                            )}
                           </div>
                         );
                       })()}
 
                       {/* Actions */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
-                        {!node.is_deleted && (() => {
-                          const isOwnNode = Boolean(currentUser?.id != null && node.user_id === currentUser.id);
-                          const canVoteNode = Boolean(currentUser && !isOwnNode);
-                          return (
-                            <button
-                              type="button"
-                              disabled={!canVoteNode}
-                              onClick={canVoteNode ? () => handleVoteComment(node.id) : undefined}
-                              title={isOwnNode ? (language === 'es' ? 'No puedes dar like a tu propio comentario' : 'You cannot like your own comment') : undefined}
-                              style={{
-                                background: node.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                                border: node.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
-                                color: node.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
-                                borderRadius: '4px',
-                                padding: '0.2rem 0.5rem',
-                                fontSize: '0.78rem',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.35rem',
-                                cursor: canVoteNode ? 'pointer' : 'default',
-                                transition: 'all 0.2s ease'
-                              }}
-                            >
-                              <ThumbsUp size={12} fill={node.is_voted_by_me ? '#3b82f6' : 'none'} />
-                              <span>{node.vote_count}</span>
-                            </button>
-                          );
-                        })()}
-                        {currentUser && !node.is_deleted && node.content && (translatedComments[node.id]?.show || shouldShowTranslateButton(node.content, language)) && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', marginTop: '0.15rem', flexWrap: 'wrap' }}>
+                        {!item.is_deleted && (
                           <button
                             type="button"
-                            disabled={translatedComments[node.id]?.loading}
-                            onClick={() => handleTranslateComment(node.id, node.content || '')}
-                            style={{
-                              background: 'transparent',
-                              border: '1px solid var(--border-color)',
-                              color: translatedComments[node.id]?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                              borderRadius: '4px',
-                              padding: '0.2rem 0.5rem',
-                              fontSize: '0.75rem',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.3rem',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            <Languages size={12} />
-                            <span>
-                              {translatedComments[node.id]?.loading
-                                ? '...'
-                                : translatedComments[node.id]?.show
-                                  ? (language === 'es' ? 'Ver original' : 'Show original')
-                                  : (language === 'es' ? 'Traducir' : 'Translate')}
-                            </span>
-                          </button>
-                        )}
-
-                        {currentUser && (
-                          <button
-                            onClick={() => handleOpenReply(node.id, node.id, node.is_deleted ? (language === 'es' ? 'Usuario' : 'User') : node.creator_username)}
+                            disabled={!canVoteItem}
+                            onClick={canVoteItem ? () => handleVoteComment(item.id) : undefined}
+                            title={isOwnItem ? (language === 'es' ? (isChild ? 'No puedes dar like a tu propia respuesta' : 'No puedes dar like a tu propio comentario') : (isChild ? 'You cannot like your own reply' : 'You cannot like your own comment')) : undefined}
                             style={{
                               background: 'transparent',
                               border: 'none',
-                              color: isReplyingRoot ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                              color: item.is_voted_by_me ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                              padding: 0,
+                              fontSize: '0.78rem',
+                              fontWeight: item.is_voted_by_me ? 600 : 500,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              cursor: canVoteItem ? 'pointer' : 'default',
+                              transition: 'color 0.15s ease'
+                            }}
+                          >
+                            <ThumbsUp size={13} fill={item.is_voted_by_me ? 'currentColor' : 'none'} />
+                            <span>{item.vote_count}</span>
+                          </button>
+                        )}
+
+                        {currentUser && !item.is_deleted && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReply(rootCommentId, item.id, item.creator_username)}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: isReplyingHere ? 'var(--accent-primary)' : 'var(--text-secondary)',
                               fontSize: '0.78rem',
                               fontWeight: 600,
                               cursor: 'pointer',
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '0.3rem',
-                              padding: '0.2rem 0.4rem'
+                              padding: 0
                             }}
                           >
                             <Reply size={13} />
-                            <span>{isReplyingRoot ? (language === 'es' ? 'Cancelar respuesta' : 'Cancel reply') : (language === 'es' ? 'Responder' : 'Reply')}</span>
+                            <span>{isReplyingHere ? (language === 'es' ? 'Cancelar' : 'Cancel') : (language === 'es' ? 'Responder' : 'Reply')}</span>
                           </button>
                         )}
 
-                        {hasReplies && (
+                        {currentUser && !item.is_deleted && item.content && (translatedComments[item.id]?.show || shouldShowTranslateButton(item.content, language)) && (
                           <button
-                            onClick={() => toggleCollapseReplies(node.id)}
+                            type="button"
+                            disabled={translatedComments[item.id]?.loading}
+                            onClick={() => handleTranslateComment(item.id, item.content || '')}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: translatedComments[item.id]?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                              padding: 0,
+                              fontSize: '0.76rem',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.28rem',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <Languages size={13} />
+                            <span>
+                              {translatedComments[item.id]?.loading
+                                ? '...'
+                                : translatedComments[item.id]?.show
+                                  ? (language === 'es' ? 'Ver original' : 'Show original')
+                                  : (language === 'es' ? 'Traducir' : 'Translate')}
+                            </span>
+                          </button>
+                        )}
+
+                        {collapseOptions?.hasReplies && (
+                          <button
+                            type="button"
+                            onClick={collapseOptions.onToggle}
                             style={{
                               background: 'transparent',
                               border: 'none',
@@ -4830,364 +4819,122 @@ export const ViewGuide: React.FC = () => {
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '0.25rem',
-                              padding: '0.2rem 0.4rem'
+                              padding: 0
                             }}
                           >
-                            {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                            {collapseOptions.isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
                             <span>
-                              {isCollapsed
-                                ? (language === 'es' ? `Mostrar ${node.replies.length} ${node.replies.length === 1 ? 'respuesta' : 'respuestas'}` : `Show ${node.replies.length} ${node.replies.length === 1 ? 'reply' : 'replies'}`)
-                                : (language === 'es' ? `Ocultar ${node.replies.length} ${node.replies.length === 1 ? 'respuesta' : 'respuestas'}` : `Hide ${node.replies.length} ${node.replies.length === 1 ? 'reply' : 'replies'}`)
+                              {collapseOptions.isCollapsed
+                                ? (language === 'es' ? `Mostrar ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'respuesta' : 'respuestas'}` : `Show ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'reply' : 'replies'}`)
+                                : (language === 'es' ? `Ocultar ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'respuesta' : 'respuestas'}` : `Hide ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'reply' : 'replies'}`)
                               }
                             </span>
                           </button>
                         )}
-                      </div>
-                    </div>
 
-                    {/* Inline Reply Form under Root comment */}
-                    {renderReplyForm(node.id, node.id, node.creator_username)}
-
-                    {/* Single-Level Replies Container */}
-                    {hasReplies && !isCollapsed && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.6rem',
-                          marginLeft: '1.5rem',
-                          paddingLeft: '1rem',
-                          borderLeft: '2px solid var(--border-color)',
-                          marginTop: '0.25rem'
-                        }}
-                      >
-                        {visibleNodeReplies.map((reply) => {
-                          const isReplyingChild = replyTarget?.targetCommentId === reply.id;
-                          return (
-                            <div key={reply.id} style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                              <div
-                                style={{
-                                  padding: '0.95rem',
-                                  background: 'rgba(255,255,255,0.02)',
-                                  borderRadius: '8px',
-                                  border: '1px solid var(--border-color)',
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  gap: '0.5rem'
-                                }}
-                              >
-                                {/* Reply Header */}
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                    {reply.is_deleted ? (
-                                      <div style={{
-                                        width: '26px',
-                                        height: '26px',
-                                        borderRadius: '50%',
-                                        background: 'var(--bg-tertiary, rgba(255,255,255,0.05))',
-                                        color: 'var(--text-muted)',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        fontSize: '0.72rem',
-                                        fontWeight: 700,
-                                        flexShrink: 0
-                                      }}>
-                                        ?
-                                      </div>
-                                    ) : reply.photo_url ? (
-                                      <img
-                                        src={reply.photo_url}
-                                        alt={reply.creator_username}
-                                        style={{
-                                          width: '26px',
-                                          height: '26px',
-                                          borderRadius: '50%',
-                                          objectFit: 'cover',
-                                          border: '1px solid var(--border-color)',
-                                          flexShrink: 0
-                                        }}
-                                      />
-                                    ) : (
-                                      <div style={{
-                                        width: '26px',
-                                        height: '26px',
-                                        borderRadius: '50%',
-                                        background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))',
-                                        color: '#fff',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        fontSize: '0.72rem',
-                                        fontWeight: 700,
-                                        flexShrink: 0
-                                      }}>
-                                        {(reply.creator_username || 'U')[0].toUpperCase()}
-                                      </div>
-                                    )}
-                                    <AuthorUsername
-                                      username={reply.creator_username}
-                                      isDeleted={reply.is_deleted}
-                                      deletedLabel={language === 'es' ? 'Usuario' : 'User'}
-                                      style={{ fontSize: '0.85rem' }}
-                                    />
-                                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>• {formatCommentDate(reply.created_at)}</span>
-                                  </div>
-
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                                    {!reply.is_deleted && currentUser && currentUser.id !== reply.user_id && (
-                                      <button
-                                        onClick={() => handleReportComment(reply.id)}
-                                        title={language === 'es' ? 'Reportar' : 'Report'}
-                                        style={{
-                                          background: 'transparent',
-                                          border: 'none',
-                                          color: 'var(--text-muted)',
-                                          cursor: 'pointer',
-                                          padding: '0.2rem',
-                                          display: 'flex',
-                                          alignItems: 'center'
-                                        }}
-                                        onMouseEnter={(e) => (e.currentTarget.style.color = '#f59e0b')}
-                                        onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
-                                      >
-                                        <Flag size={12} />
-                                      </button>
-                                    )}
-                                    {!reply.is_deleted && currentUser && (currentUser.id === reply.user_id || currentUser.is_admin) && (
-                                      <button
-                                        onClick={() => handleDeleteComment(reply.id)}
-                                        title={language === 'es' ? 'Eliminar respuesta' : 'Delete reply'}
-                                        style={{
-                                          background: 'transparent',
-                                          border: 'none',
-                                          color: 'var(--text-muted)',
-                                          cursor: 'pointer',
-                                          padding: '0.2rem',
-                                          display: 'flex',
-                                          alignItems: 'center'
-                                        }}
-                                        onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
-                                        onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
-                                      >
-                                        <Trash2 size={13} />
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
-
-                                {/* Reply Text & Media */}
-                                {reply.is_deleted ? (
-                                  <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                                    {language === 'es' ? 'Comentario eliminado.' : 'Comment deleted.'}
-                                  </p>
-                                ) : (() => {
-                                  const isReplySpoilerHidden = Boolean(reply.is_spoiler && currentUser?.id !== reply.user_id && !revealedCommentSpoilers[reply.id]);
-                                  return (
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                                      {reply.is_spoiler && (
-                                        <span style={{
-                                          alignSelf: 'flex-start',
-                                          fontSize: '0.68rem',
-                                          padding: '1px 5px',
-                                          borderRadius: '4px',
-                                          background: 'rgba(239, 68, 68, 0.15)',
-                                          color: '#ef4444',
-                                          border: '1px solid rgba(239, 68, 68, 0.3)',
-                                          fontWeight: 600,
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          gap: '3px'
-                                        }}>
-                                          <EyeOff size={10} />
-                                          Spoiler
-                                        </span>
-                                      )}
-                                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                                        {reply.content && reply.content.trim().length > 0 && (
-                                          <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.45' }}>
-                                            {isReplySpoilerHidden ? (
-                                              <span
-                                                role="button"
-                                                tabIndex={0}
-                                                className="spoiler-text-hidden"
-                                                onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [reply.id]: true }))}
-                                                onKeyDown={(e) => {
-                                                  if (e.key === 'Enter' || e.key === ' ') {
-                                                    e.preventDefault();
-                                                    setRevealedCommentSpoilers(prev => ({ ...prev, [reply.id]: true }));
-                                                  }
-                                                }}
-                                                title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
-                                              >
-                                                {renderCommentContent(translatedComments[reply.id]?.show ? translatedComments[reply.id].text : reply.content)}
-                                              </span>
-                                            ) : (
-                                              renderCommentContent(translatedComments[reply.id]?.show ? translatedComments[reply.id].text : reply.content)
-                                            )}
-                                          </p>
-                                        )}
-                                        {reply.media_url && (
-                                          <div style={{ marginTop: '0.2rem' }}>
-                                            {isReplySpoilerHidden ? (
-                                              <div
-                                                role="button"
-                                                tabIndex={0}
-                                                className="spoiler-media-hidden"
-                                                onClick={() => setRevealedCommentSpoilers(prev => ({ ...prev, [reply.id]: true }))}
-                                                onKeyDown={(e) => {
-                                                  if (e.key === 'Enter' || e.key === ' ') {
-                                                    e.preventDefault();
-                                                    setRevealedCommentSpoilers(prev => ({ ...prev, [reply.id]: true }));
-                                                  }
-                                                }}
-                                                title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
-                                              >
-                                                <div className="spoiler-media-blur">
-                                                  <MediaAttachmentView
-                                                    mediaUrl={reply.media_url}
-                                                    mediaType={reply.media_type}
-                                                    maxWidth="280px"
-                                                    maxHeight="200px"
-                                                    allowPausePlay={false}
-                                                  />
-                                                </div>
-                                              </div>
-                                            ) : (
-                                              <MediaAttachmentView
-                                                mediaUrl={reply.media_url}
-                                                mediaType={reply.media_type}
-                                                maxWidth="280px"
-                                                maxHeight="200px"
-                                                allowPausePlay={true}
-                                              />
-                                            )}
-                                          </div>
-                                        )}
-                                      </div>
-                                    </div>
-                                  );
-                                })()}
-
-                                {/* Reply Actions */}
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.2rem', flexWrap: 'wrap' }}>
-                                  {!reply.is_deleted && (() => {
-                                    const isOwnReply = Boolean(currentUser?.id != null && reply.user_id === currentUser.id);
-                                    const canVoteReply = Boolean(currentUser && !isOwnReply);
-                                    return (
-                                      <button
-                                        type="button"
-                                        disabled={!canVoteReply}
-                                        onClick={canVoteReply ? () => handleVoteComment(reply.id) : undefined}
-                                        title={isOwnReply ? (language === 'es' ? 'No puedes dar like a tu propia respuesta' : 'You cannot like your own reply') : undefined}
-                                        style={{
-                                          background: reply.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                                          border: reply.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
-                                          color: reply.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
-                                          borderRadius: '4px',
-                                          padding: '0.15rem 0.45rem',
-                                          fontSize: '0.75rem',
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          gap: '0.3rem',
-                                          cursor: canVoteReply ? 'pointer' : 'default',
-                                          transition: 'all 0.2s ease'
-                                        }}
-                                      >
-                                        <ThumbsUp size={11} fill={reply.is_voted_by_me ? '#3b82f6' : 'none'} />
-                                        <span>{reply.vote_count}</span>
-                                      </button>
-                                    );
-                                  })()}
-                                  {currentUser && !reply.is_deleted && reply.content && (translatedComments[reply.id]?.show || shouldShowTranslateButton(reply.content, language)) && (
-                                    <button
-                                      type="button"
-                                      disabled={translatedComments[reply.id]?.loading}
-                                      onClick={() => handleTranslateComment(reply.id, reply.content || '')}
-                                      style={{
-                                        background: 'transparent',
-                                        border: '1px solid var(--border-color)',
-                                        color: translatedComments[reply.id]?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                        borderRadius: '4px',
-                                        padding: '0.15rem 0.45rem',
-                                        fontSize: '0.73rem',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '0.25rem',
-                                        cursor: 'pointer'
-                                      }}
-                                    >
-                                      <Languages size={11} />
-                                      <span>
-                                        {translatedComments[reply.id]?.loading
-                                          ? '...'
-                                          : translatedComments[reply.id]?.show
-                                            ? (language === 'es' ? 'Ver original' : 'Show original')
-                                            : (language === 'es' ? 'Traducir' : 'Translate')}
-                                      </span>
-                                    </button>
-                                  )}
-
-                                  {currentUser && (
-                                    <button
-                                      onClick={() => handleOpenReply(node.id, reply.id, reply.creator_username)}
-                                      style={{
-                                        background: 'transparent',
-                                        border: 'none',
-                                        color: isReplyingChild ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                        fontSize: '0.75rem',
-                                        fontWeight: 600,
-                                        cursor: 'pointer',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '0.25rem',
-                                        padding: '0.15rem 0.35rem'
-                                      }}
-                                    >
-                                      <Reply size={12} />
-                                      <span>{isReplyingChild ? (language === 'es' ? 'Cancelar' : 'Cancel') : (language === 'es' ? 'Responder' : 'Reply')}</span>
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* Inline Reply Form under Child Reply */}
-                              {renderReplyForm(node.id, reply.id, reply.creator_username)}
-                            </div>
-                          );
-                        })}
-                        {remainingNodeReplies > 0 && (
+                        {canReportItem && (
                           <button
                             type="button"
-                            onClick={() =>
-                              setVisibleRepliesCount(prev => ({
-                                ...prev,
-                                [node.id]: (prev[node.id] ?? REPLIES_PAGE_SIZE) + REPLIES_PAGE_SIZE
-                              }))
-                            }
+                            onClick={() => handleReportComment(item.id)}
+                            title={language === 'es' ? 'Reportar' : 'Report'}
                             style={{
-                              alignSelf: 'flex-start',
-                              marginTop: '0.25rem',
-                              padding: '0.3rem 0.8rem',
-                              borderRadius: '999px',
-                              background: 'var(--bg-tertiary)',
-                              border: '1px solid var(--border-color)',
-                              color: 'var(--accent-primary)',
-                              fontSize: '0.78rem',
-                              fontWeight: 600,
-                              cursor: 'pointer'
+                              background: 'transparent',
+                              border: 'none',
+                              color: 'var(--text-muted)',
+                              cursor: 'pointer',
+                              padding: 0,
+                              display: 'inline-flex',
+                              alignItems: 'center'
                             }}
+                            onMouseEnter={(e) => (e.currentTarget.style.color = '#f59e0b')}
+                            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
                           >
-                            {language === 'es'
-                              ? `Cargar más respuestas (${remainingNodeReplies})`
-                              : `Load more replies (${remainingNodeReplies})`}
+                            <Flag size={12} />
                           </button>
                         )}
                       </div>
-                    )}
+
+                      {/* Inline Reply Form */}
+                      {renderReplyForm(rootCommentId, item.id, item.creator_username)}
+                    </div>
                   </div>
                 );
-              })}
+              };
+
+              return (
+                <>
+                  {rootNodes.length > 1 && (
+                    <CommentSortBar
+                      sortMode={commentSortMode}
+                      onChange={setCommentSortMode}
+                      language={language}
+                    />
+                  )}
+                  {rootNodes.map((node) => {
+                    const isCollapsed = collapsedReplies[node.id] !== false;
+                    const hasReplies = node.replies && node.replies.length > 0;
+                    const replyLimit = visibleRepliesCount[node.id] ?? REPLIES_PAGE_SIZE;
+                    const visibleNodeReplies = hasReplies ? node.replies.slice(0, replyLimit) : [];
+                    const remainingNodeReplies = hasReplies ? node.replies.length - visibleNodeReplies.length : 0;
+
+                    return (
+                      <div key={node.id} style={{ display: 'flex', flexDirection: 'column' }}>
+                        {renderGuideCommentItem(node, node.id, false, {
+                          hasReplies,
+                          isCollapsed,
+                          repliesCount: node.replies.length,
+                          onToggle: () => toggleCollapseReplies(node.id),
+                        })}
+
+                        {/* Single-Level Replies Container */}
+                        {hasReplies && !isCollapsed && (
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              marginLeft: '1rem',
+                              paddingLeft: '1rem',
+                              borderLeft: '2px solid var(--border-color)',
+                            }}
+                          >
+                            {visibleNodeReplies.map((reply) => (
+                              <div key={reply.id}>
+                                {renderGuideCommentItem(reply, node.id, true)}
+                              </div>
+                            ))}
+                            {remainingNodeReplies > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setVisibleRepliesCount(prev => ({
+                                    ...prev,
+                                    [node.id]: (prev[node.id] ?? REPLIES_PAGE_SIZE) + REPLIES_PAGE_SIZE
+                                  }))
+                                }
+                                style={{
+                                  alignSelf: 'flex-start',
+                                  marginTop: '0.25rem',
+                                  marginBottom: '0.35rem',
+                                  padding: '0.3rem 0.8rem',
+                                  borderRadius: '999px',
+                                  background: 'var(--bg-tertiary)',
+                                  border: '1px solid var(--border-color)',
+                                  color: 'var(--accent-primary)',
+                                  fontSize: '0.78rem',
+                                  fontWeight: 600,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                {language === 'es'
+                                  ? `Cargar más respuestas (${remainingNodeReplies})`
+                                  : `Load more replies (${remainingNodeReplies})`}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </>
               );
             })()}
