@@ -4244,7 +4244,7 @@ export const Profile: React.FC = () => {
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '2px',
+                    gap: '3px',
                     color: '#ec4899',
                     fontSize: '0.78rem',
                     fontWeight: 700,
@@ -4252,7 +4252,7 @@ export const Profile: React.FC = () => {
                     whiteSpace: 'nowrap'
                   }}
                 >
-                  <Plus size={12} strokeWidth={2.5} />
+                  <Users size={12} />
                   {list.saves_count >= 1000 ? `${(list.saves_count / 1000).toFixed(list.saves_count >= 10000 ? 0 : 1)}k` : list.saves_count}
                 </span>
               )}

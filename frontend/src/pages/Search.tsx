@@ -2045,7 +2045,7 @@ export const Search: React.FC = () => {
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
-                                gap: '2px',
+                                gap: '3px',
                                 color: '#ec4899',
                                 fontSize: '0.78rem',
                                 fontWeight: 700,
@@ -2053,7 +2053,7 @@ export const Search: React.FC = () => {
                                 whiteSpace: 'nowrap'
                               }}
                             >
-                              <Plus size={12} strokeWidth={2.5} />
+                              <Users size={12} />
                               {savesCount >= 1000 ? `${(savesCount / 1000).toFixed(savesCount >= 10000 ? 0 : 1)}k` : savesCount}
                             </span>
                           )}

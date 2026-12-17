@@ -19,6 +19,7 @@ import {
   Star,
   Trash2,
   Trophy,
+  Users,
 } from 'lucide-react';
 
 const validGuideTabs = ['followed', 'created', 'popular', 'new'] as const;
@@ -162,11 +163,11 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
           >
             {(guide.saves_count || 0) > 0 && (
               <span
-                title={language === 'es' ? 'Guardados de la guía' : 'Guide saves'}
+                title={language === 'es' ? 'Seguidores de la guía' : 'Guide followers'}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '2px',
+                  gap: '3px',
                   color: '#ec4899',
                   fontSize: '0.78rem',
                   fontWeight: 700,
@@ -174,7 +175,7 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
                   whiteSpace: 'nowrap',
                 }}
               >
-                <Plus size={12} strokeWidth={2.5} />
+                <Users size={12} />
                 {guide.saves_count >= 1000
                   ? `${(guide.saves_count / 1000).toFixed(guide.saves_count >= 10000 ? 0 : 1)}k`
                   : guide.saves_count}
