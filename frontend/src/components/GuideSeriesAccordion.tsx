@@ -766,8 +766,8 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                   )}
 
                   {isSeasonOpen && !isSeasonExcluded && (() => {
-                    const showQuickFilter = episodes.length > EPISODES_PAGE_SIZE;
-                    const rawFilter = (seasonFilterQuery[seasonNumber] || '').trim().toLowerCase();
+                    const showQuickFilter = !isComicVolume && episodes.length > EPISODES_PAGE_SIZE;
+                    const rawFilter = showQuickFilter ? (seasonFilterQuery[seasonNumber] || '').trim().toLowerCase() : '';
                     const filteredEps = rawFilter
                       ? episodes.filter((ep) => {
                           const codeStr = formatEpisodeCode(ep, language).toLowerCase();
