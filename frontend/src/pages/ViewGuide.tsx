@@ -17,6 +17,7 @@ import {
 } from '../utils/guideSeriesEpisodes';
 import { getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 import {
+  ArrowUpDown,
   ChevronDown,
   ChevronRight,
   ArrowLeft,
@@ -174,6 +175,8 @@ export const ViewGuide: React.FC = () => {
 
   // Ratings & Reviews state
   const [guideReviews, setGuideReviews] = useState<any[]>([]);
+  const [reviewStarFilter, setReviewStarFilter] = useState<'all' | 5 | 4 | 3 | 2 | 1>('all');
+  const [reviewSortMode, setReviewSortMode] = useState<'helpful' | 'newest'>('helpful');
   const [extensions, setExtensions] = useState<GuideExtension[]>([]);
   const [loadingExtensions, setLoadingExtensions] = useState(false);
   const [hiddenExtensionIds, setHiddenExtensionIds] = useState<Set<number>>(new Set());
@@ -1176,17 +1179,64 @@ export const ViewGuide: React.FC = () => {
     });
   };
 
-  const computeGuideCounts = (updatedItems: any[]) => {
-    const completedCount = updatedItems.filter((i: any) => i.is_completed).length;
-    const skippedCount = updatedItems.filter((i: any) => i.is_skipped && !i.is_completed).length;
-    const effectiveTotal = updatedItems.length - skippedCount;
+  const computeGuideCounts = (
+    updatedItems: any[],
+    extList: GuideExtension[] = extensions,
+    hiddenIds: Set<number> = hiddenExtensionIds
+  ) => {
+    let totalCount = updatedItems.length;
+    let completedCount = updatedItems.filter((i: any) => i.is_completed).length;
+    let skippedCount = updatedItems.filter((i: any) => i.is_skipped && !i.is_completed).length;
+
+    const seenKeys = new Set<string>();
+    for (const item of updatedItems) {
+      if (item?.external_id) {
+        seenKeys.add(`${String(item.item_type || '').toLowerCase()}::${String(item.external_id)}`);
+      }
+    }
+
+    for (const ext of extList || []) {
+      if (!ext?.is_active_for_me || hiddenIds.has(ext.id)) continue;
+      for (const eit of ext.items || []) {
+        if (eit?.external_id) {
+          const key = `${String(eit.item_type || '').toLowerCase()}::${String(eit.external_id)}`;
+          if (seenKeys.has(key)) continue;
+          seenKeys.add(key);
+        }
+        totalCount += 1;
+        if (eit?.is_completed) {
+          completedCount += 1;
+        } else if (eit?.is_skipped) {
+          skippedCount += 1;
+        }
+      }
+    }
+
+    const effectiveTotal = Math.max(0, totalCount - skippedCount);
     const progressPercentage = effectiveTotal > 0 ? (completedCount / effectiveTotal) * 100 : 0;
     return {
+      total_count: totalCount,
       completed_count: completedCount,
       skipped_count: skippedCount,
       progress_percentage: Math.round(progressPercentage * 100) / 100
     };
   };
+
+  const guideProgressStats = useMemo(() => {
+    if (!guide) {
+      return { total_count: 0, completed_count: 0, skipped_count: 0, progress_percentage: 0 };
+    }
+    // Before extensions finish initial fetch, trust backend totals (which already include active extensions)
+    if (loadingExtensions && extensions.length === 0) {
+      return {
+        total_count: guide.total_count || 0,
+        completed_count: guide.completed_count || 0,
+        skipped_count: guide.skipped_count || 0,
+        progress_percentage: guide.progress_percentage || 0,
+      };
+    }
+    return computeGuideCounts(guide.items || [], extensions, hiddenExtensionIds);
+  }, [guide, extensions, loadingExtensions, hiddenExtensionIds]);
 
   const findFlowItemByExternalId = (extId?: string | null): any => {
     if (!extId || !guide?.section_descriptions) return null;
@@ -2356,11 +2406,11 @@ export const ViewGuide: React.FC = () => {
           <div style={{ minWidth: 0 }}>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Progreso completado:' : 'Completed Progress:'}</span>
             <h4 style={{ margin: '0.25rem 0 0 0', fontSize: '1.35rem', fontWeight: 700 }}>
-              {guide.completed_count} / {Math.max(0, guide.total_count - (guide.skipped_count || 0))} ({guide.progress_percentage}%)
+              {guideProgressStats.completed_count} / {Math.max(0, guideProgressStats.total_count - (guideProgressStats.skipped_count || 0))} ({guideProgressStats.progress_percentage}%)
             </h4>
-            {(guide.skipped_count || 0) > 0 && (
+            {(guideProgressStats.skipped_count || 0) > 0 && (
               <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block', marginTop: '0.2rem' }}>
-                {guide.skipped_count} {guide.skipped_count === 1 ? (language === 'es' ? 'salteado' : 'skipped') : (language === 'es' ? 'salteados' : 'skipped')}
+                {guideProgressStats.skipped_count} {guideProgressStats.skipped_count === 1 ? (language === 'es' ? 'salteado' : 'skipped') : (language === 'es' ? 'salteados' : 'skipped')}
               </span>
             )}
           </div>
@@ -4224,22 +4274,164 @@ export const ViewGuide: React.FC = () => {
             <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.92rem', fontStyle: 'italic' }}>
               {language === 'es' ? 'Aún no hay reseñas en esta guía. ¡Sé el primero en valorarla!' : 'No reviews on this guide yet. Be the first to review it!'}
             </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              {guideReviews.map((rev: any, idx: number) => {
-                const isSpoilerHidden = Boolean(rev.is_spoiler && currentUser?.id !== rev.user_id && !revealedReviewSpoilers[rev.id]);
-                const isOwnRev = Boolean(currentUser?.id != null && rev.user_id === currentUser.id);
-                const canVoteRev = Boolean(currentUser && !isOwnRev);
-                return (
-                  <div
-                    key={rev.id}
-                    style={{
-                      display: 'flex',
-                      gap: '0.75rem',
-                      padding: '0.9rem 0',
-                      borderBottom: idx < guideReviews.length - 1 ? '1px solid var(--border-color)' : 'none',
-                    }}
-                  >
+          ) : (() => {
+            const getReviewStarBand = (rating: number): 5 | 4 | 3 | 2 | 1 | null => {
+              if (typeof rating !== 'number' || rating <= 0) return null;
+              if (rating >= 5) return 5;
+              if (rating >= 4) return 4;
+              if (rating >= 3) return 3;
+              if (rating >= 2) return 2;
+              return 1;
+            };
+
+            const bandCounts: Record<1 | 2 | 3 | 4 | 5, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+            for (const rev of guideReviews) {
+              const b = getReviewStarBand(rev.rating);
+              if (b) bandCounts[b] += 1;
+            }
+
+            const filteredReviews = reviewStarFilter === 'all'
+              ? [...guideReviews]
+              : guideReviews.filter((rev: any) => getReviewStarBand(rev.rating) === reviewStarFilter);
+
+            filteredReviews.sort((a: any, b: any) => {
+              const tA = new Date(a.created_at || 0).getTime();
+              const tB = new Date(b.created_at || 0).getTime();
+              if (reviewSortMode === 'newest') {
+                return tB - tA;
+              }
+              const vDiff = (b.votes_count || 0) - (a.votes_count || 0);
+              if (vDiff !== 0) return vDiff;
+              return tB - tA;
+            });
+
+            const bandTooltips: Record<1 | 2 | 3 | 4 | 5, string> = {
+              5: '5.0 ★',
+              4: '4.0 – 4.5 ★',
+              3: '3.0 – 3.5 ★',
+              2: '2.0 – 2.5 ★',
+              1: '0.5 – 1.5 ★',
+            };
+
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                {/* Star band filter & sort bar */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '0.6rem',
+                    marginBottom: '0.45rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => setReviewStarFilter('all')}
+                      style={{
+                        padding: '0.24rem 0.68rem',
+                        borderRadius: '999px',
+                        fontSize: '0.78rem',
+                        fontWeight: reviewStarFilter === 'all' ? 700 : 500,
+                        cursor: 'pointer',
+                        border: reviewStarFilter === 'all' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                        background: reviewStarFilter === 'all' ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
+                        color: reviewStarFilter === 'all' ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {language === 'es' ? 'Todas' : 'All'} ({guideReviews.length})
+                    </button>
+                    {([5, 4, 3, 2, 1] as const).map((band) => {
+                      const active = reviewStarFilter === band;
+                      const count = bandCounts[band];
+                      return (
+                        <button
+                          key={band}
+                          type="button"
+                          onClick={() => setReviewStarFilter(band)}
+                          title={bandTooltips[band]}
+                          style={{
+                            padding: '0.24rem 0.62rem',
+                            borderRadius: '999px',
+                            fontSize: '0.78rem',
+                            fontWeight: active ? 700 : 500,
+                            cursor: 'pointer',
+                            border: active ? '1px solid #f59e0b' : '1px solid var(--border-color)',
+                            background: active ? 'rgba(245, 158, 11, 0.15)' : 'var(--bg-secondary)',
+                            color: active ? '#f59e0b' : 'var(--text-secondary)',
+                            opacity: count === 0 && !active ? 0.55 : 1,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.25rem',
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          <Star size={11} fill={active ? '#f59e0b' : 'none'} color={active ? '#f59e0b' : 'currentColor'} />
+                          <span>{band}</span>
+                          {count > 0 && <span style={{ opacity: 0.78 }}>({count})</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {guideReviews.length > 1 && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem', color: 'var(--text-muted)', marginRight: '0.1rem' }}>
+                        <ArrowUpDown size={12} />
+                        {language === 'es' ? 'Ordenar:' : 'Sort:'}
+                      </span>
+                      {([
+                        { id: 'helpful' as const, label: language === 'es' ? 'Más útiles' : 'Most helpful' },
+                        { id: 'newest' as const, label: language === 'es' ? 'Más recientes' : 'Newest' },
+                      ]).map((opt) => {
+                        const active = reviewSortMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setReviewSortMode(opt.id)}
+                            style={{
+                              padding: '0.24rem 0.68rem',
+                              borderRadius: '999px',
+                              fontSize: '0.78rem',
+                              fontWeight: active ? 700 : 500,
+                              cursor: 'pointer',
+                              border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                              background: active ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
+                              color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                              transition: 'all 0.15s ease',
+                            }}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {filteredReviews.length === 0 ? (
+                  <div style={{ padding: '1.75rem 1rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem', fontStyle: 'italic' }}>
+                    {language === 'es' ? 'No hay reseñas con esta valoración.' : 'No reviews with this rating.'}
+                  </div>
+                ) : (
+                  filteredReviews.map((rev: any, idx: number) => {
+                    const isSpoilerHidden = Boolean(rev.is_spoiler && currentUser?.id !== rev.user_id && !revealedReviewSpoilers[rev.id]);
+                    const isOwnRev = Boolean(currentUser?.id != null && rev.user_id === currentUser.id);
+                    const canVoteRev = Boolean(currentUser && !isOwnRev);
+                    return (
+                      <div
+                        key={rev.id}
+                        style={{
+                          display: 'flex',
+                          gap: '0.75rem',
+                          padding: '0.9rem 0',
+                          borderBottom: idx < filteredReviews.length - 1 ? '1px solid var(--border-color)' : 'none',
+                        }}
+                      >
                     {(rev.photo_url || rev.user_photo_url) ? (
                       <img
                         src={rev.photo_url || rev.user_photo_url}
@@ -4392,10 +4584,12 @@ export const ViewGuide: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )
+                    );
+                  })
+                )}
+              </div>
+            );
+          })()
         ) : (
         <>
         {/* Comments List */}
@@ -5069,13 +5263,13 @@ export const ViewGuide: React.FC = () => {
                 title: tGuide(guide.title),
                 description: guide.description ? tGuide(guide.description) : null,
                 creatorUsername: guide.creator_username,
-                itemsCount: Math.max(0, (guide.total_count || 0) - (guide.skipped_count || 0)),
+                itemsCount: Math.max(0, (guideProgressStats.total_count || 0) - (guideProgressStats.skipped_count || 0)),
                 averageRating: guide.average_rating,
                 bannerUrl: canShowGuideImages ? guide.section_descriptions?.banner_url : null,
                 coverUrl: guide.items?.find((it: any) => it.image_url)?.image_url || null,
                 accentColor: guide.section_descriptions?.accent_color || null,
-                completedCount: guide.completed_count,
-                progressPercent: guide.progress_percentage,
+                completedCount: guideProgressStats.completed_count,
+                progressPercent: guideProgressStats.progress_percentage,
                 isFollowing: isSaved,
               }
             : null
