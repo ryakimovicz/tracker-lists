@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Search as SearchIcon, Plus, X, Clock } from 'lucide-react';
+import { Search as SearchIcon, Plus, X, Clock, Check, ChevronDown, ChevronUp, Info, ListVideo, BookOpen } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { sortFilterTabs, getCategoryIcon, getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
+import { fetchGuideSeriesEpisodes } from '../utils/guideSeriesEpisodes';
 
 interface SearchPanelProps {
   id: string;
@@ -32,6 +33,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   const [expandedMediaId, setExpandedMediaId] = useState<string | null>(null);
   
   const [expandedSeriesId, setExpandedSeriesId] = useState<string | null>(null);
+  const [expandedKind, setExpandedKind] = useState<'series' | 'comic'>('series');
   const [expandedEpisodes, setExpandedEpisodes] = useState<any[]>([]);
   const [isLoadingEpisodes, setIsLoadingEpisodes] = useState(false);
   const [selectedSeason, setSelectedSeason] = useState<number>(1);
@@ -159,17 +161,42 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   };
 
   const handleLoadSeriesEpisodes = async (seriesId: string) => {
-    if (expandedSeriesId === seriesId) {
+    if (expandedSeriesId === seriesId && expandedKind === 'series') {
       setExpandedSeriesId(null);
       return;
     }
+    setExpandedKind('series');
     setExpandedSeriesId(seriesId);
+    setExpandedEpisodes([]);
     setIsLoadingEpisodes(true);
     try {
       const res = await apiClient.get(`/search/series/${seriesId}/episodes`);
       setExpandedEpisodes(res.data || []);
-      const seasons = Array.from(new Set((res.data || []).map((ep: any) => ep.season_number))).sort((a: any, b: any) => a - b);
+      const seasons = Array.from(new Set((res.data || []).map((ep: any) => ep.season_number))).sort((a: any, b: any) => {
+        if (a === 0) return 1;
+        if (b === 0) return -1;
+        return a - b;
+      });
       if (seasons.length > 0) setSelectedSeason(seasons[0] as number);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsLoadingEpisodes(false);
+    }
+  };
+
+  const handleLoadComicIssues = async (volumeId: string) => {
+    if (expandedSeriesId === volumeId && expandedKind === 'comic') {
+      setExpandedSeriesId(null);
+      return;
+    }
+    setExpandedKind('comic');
+    setExpandedSeriesId(volumeId);
+    setExpandedEpisodes([]);
+    setIsLoadingEpisodes(true);
+    try {
+      const issues = await fetchGuideSeriesEpisodes(volumeId, 'comic_volume');
+      setExpandedEpisodes(issues || []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -447,181 +474,527 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                           {getCategorySingularLabel(media.item_type, language)}
                         </span>
                         
-                        <div style={{ display: 'flex', gap: '1rem', marginTop: '0.25rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
                           <button
                             type="button"
                             onClick={() => setExpandedMediaId(isExpanded ? null : media.external_id)}
-                            style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', fontSize: '0.75rem', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.28rem',
+                              padding: '0.22rem 0.55rem',
+                              borderRadius: '999px',
+                              fontSize: '0.72rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              border: isExpanded ? '1px solid var(--text-secondary)' : '1px solid var(--border-color)',
+                              background: isExpanded ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
+                              color: isExpanded ? 'var(--text-primary)' : 'var(--text-secondary)',
+                              transition: 'all 0.15s ease',
+                            }}
                           >
-                            {isExpanded ? (language === 'es' ? 'Ocultar info' : 'Hide info') : (language === 'es' ? 'Ver info' : 'View info')}
+                            <Info size={12} />
+                            <span>{isExpanded ? (language === 'es' ? 'Ocultar info' : 'Hide info') : (language === 'es' ? 'Ver info' : 'View info')}</span>
                           </button>
-                          
-                          {(media.item_type === 'series' || media.item_type === 'anime') && (
-                            <button
-                              type="button"
-                              onClick={() => handleLoadSeriesEpisodes(media.external_id)}
-                              style={{ background: 'transparent', border: 'none', color: 'var(--accent-primary)', fontSize: '0.75rem', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
-                            >
-                              {expandedSeriesId === media.external_id 
-                                ? (language === 'es' ? 'Ocultar caps' : 'Hide eps') 
-                                : (language === 'es' ? 'Ver caps' : 'View eps')
-                              }
-                            </button>
-                          )}
+
+                          {(media.item_type === 'series' || media.item_type === 'anime') && (() => {
+                            const isEpsOpen = expandedSeriesId === media.external_id && expandedKind === 'series';
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => handleLoadSeriesEpisodes(media.external_id)}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.28rem',
+                                  padding: '0.22rem 0.6rem',
+                                  borderRadius: '999px',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  border: isEpsOpen
+                                    ? '1px solid var(--accent-primary)'
+                                    : '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)',
+                                  background: isEpsOpen
+                                    ? 'color-mix(in srgb, var(--accent-primary) 20%, transparent)'
+                                    : 'color-mix(in srgb, var(--accent-primary) 10%, transparent)',
+                                  color: 'var(--accent-primary)',
+                                  transition: 'all 0.15s ease',
+                                }}
+                              >
+                                <ListVideo size={12} />
+                                <span>
+                                  {isEpsOpen
+                                    ? (language === 'es' ? 'Ocultar episodios' : 'Hide episodes')
+                                    : (language === 'es' ? 'Ver episodios' : 'View episodes')}
+                                </span>
+                                {isEpsOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                              </button>
+                            );
+                          })()}
+
+                          {media.item_type === 'comic' &&
+                            !String(media.external_id || '').startsWith('cv_issue_') &&
+                            !String(media.external_id || '').startsWith('metron_issue_') && (() => {
+                              const isIssuesOpen = expandedSeriesId === media.external_id && expandedKind === 'comic';
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => handleLoadComicIssues(media.external_id)}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.28rem',
+                                    padding: '0.22rem 0.6rem',
+                                    borderRadius: '999px',
+                                    fontSize: '0.72rem',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                    border: isIssuesOpen
+                                      ? '1px solid var(--accent-primary)'
+                                      : '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)',
+                                    background: isIssuesOpen
+                                      ? 'color-mix(in srgb, var(--accent-primary) 20%, transparent)'
+                                      : 'color-mix(in srgb, var(--accent-primary) 10%, transparent)',
+                                    color: 'var(--accent-primary)',
+                                    transition: 'all 0.15s ease',
+                                  }}
+                                >
+                                  <BookOpen size={12} />
+                                  <span>
+                                    {isIssuesOpen
+                                      ? (language === 'es' ? 'Ocultar números' : 'Hide issues')
+                                      : (language === 'es' ? 'Ver números' : 'View issues')}
+                                  </span>
+                                  {isIssuesOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                </button>
+                              );
+                            })()}
                         </div>
                       </div>
-                      
+
                       <button
                         type="button"
                         onClick={() => onSelectItem(media)}
                         className="btn-primary"
                         style={{
-                          padding: '0.3rem 0.6rem',
-                          fontSize: '0.7rem',
-                          borderRadius: '6px',
+                          padding: '0.32rem 0.68rem',
+                          fontSize: '0.74rem',
+                          fontWeight: 600,
+                          borderRadius: '8px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.25rem',
+                          flexShrink: 0,
                           background: isAlreadyAdded ? 'rgba(16, 185, 129, 0.15)' : 'var(--accent-primary)',
-                          color: isAlreadyAdded ? '#10b981' : '#ffffff',
-                          border: isAlreadyAdded ? '1px solid #10b981' : 'none'
+                          color: isAlreadyAdded ? '#10b981' : 'var(--accent-text, #ffffff)',
+                          border: isAlreadyAdded ? '1px solid rgba(16, 185, 129, 0.45)' : 'none',
+                          boxShadow: isAlreadyAdded ? 'none' : undefined,
                         }}
                       >
-                        {isAlreadyAdded ? (language === 'es' ? 'Añadido' : 'Added') : (language === 'es' ? 'Añadir' : 'Add')}
+                        {isAlreadyAdded ? <Check size={13} /> : <Plus size={13} />}
+                        <span>{isAlreadyAdded ? (language === 'es' ? 'Añadido' : 'Added') : (language === 'es' ? 'Añadir' : 'Add')}</span>
                       </button>
                     </div>
-                    
+
                     {isExpanded && media.description && (
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.5rem', padding: '0.5rem', background: 'var(--bg-primary)', borderRadius: '4px', maxHeight: '120px', overflowY: 'auto', borderLeft: '2px solid var(--accent-primary)', lineHeight: 1.4 }}>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.55rem', padding: '0.55rem 0.65rem', background: 'var(--bg-primary)', borderRadius: '8px', maxHeight: '120px', overflowY: 'auto', borderLeft: '2px solid var(--accent-primary)', lineHeight: 1.45 }}>
                         {stripHtml(media.description)}
                       </div>
                     )}
 
-                    {expandedSeriesId === media.external_id && (
-                      <div style={{ marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.4rem', maxHeight: '200px', overflowY: 'auto', background: 'var(--bg-primary)', padding: '0.5rem', borderRadius: '6px' }}>
+                    {expandedSeriesId === media.external_id && expandedKind === 'comic' && (
+                      <div
+                        style={{
+                          marginTop: '0.6rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          background: 'var(--bg-primary)',
+                          border: '1px solid var(--border-color)',
+                          borderRadius: '10px',
+                          overflow: 'hidden',
+                        }}
+                      >
                         {isLoadingEpisodes ? (
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textAlign: 'center' }}>
-                            {language === 'es' ? 'Cargando...' : 'Loading...'}
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textAlign: 'center', padding: '1rem 0.75rem' }}>
+                            {language === 'es' ? 'Cargando números...' : 'Loading issues...'}
                           </div>
                         ) : expandedEpisodes.length === 0 ? (
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textAlign: 'center' }}>
-                            {language === 'es' ? 'No hay capítulos.' : 'No episodes.'}
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textAlign: 'center', padding: '1rem 0.75rem' }}>
+                            {language === 'es' ? 'No hay números disponibles.' : 'No issues available.'}
                           </div>
                         ) : (
                           <>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>{language === 'es' ? 'Temp / Cat:' : 'Season:'}</span>
-                                <select
-                                  value={selectedSeason}
-                                  onChange={(e) => setSelectedSeason(parseInt(e.target.value))}
-                                  style={{ padding: '0.1rem 0.3rem', fontSize: '0.75rem', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', borderRadius: '4px' }}
-                                >
-                                  {Array.from(new Set(expandedEpisodes.map(ep => ep.season_number))).sort((a: any, b: any) => {
-                                    if (a === 0) return 1;
-                                    if (b === 0) return -1;
-                                    return a - b;
-                                  }).map(season => (
-                                    <option key={season as number} value={season as number}>
-                                      {season === 0 ? (language === 'es' ? 'Extras' : 'Extras') : `${language === 'es' ? 'Temporada' : 'Season'} ${season}`}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                              
-                              {(() => {
-                                const seasonEps = expandedEpisodes.filter(ep => ep.season_number === selectedSeason);
-                                const seasonIds = seasonEps.map(ep => `tvm-ep-${ep.id}`);
-                                const seasonExtId = selectedSeason === 0 ? `extras-${media.external_id}` : `season-${media.external_id}-${selectedSeason}`;
-                                const isSeasonAdded = addedIds.includes(seasonExtId) || (seasonIds.length > 0 && seasonIds.every(id => addedIds.includes(id)));
-                                const seasonLabel = selectedSeason === 0 ? (language === 'es' ? 'Extras' : 'Extras') : `${language === 'es' ? 'Temporada' : 'Season'} ${selectedSeason}`;
-                                
-                                return (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      onSelectItem({
-                                        item_type: media.item_type,
-                                        external_id: seasonExtId,
-                                        title: `${media.title} - ${seasonLabel}`,
-                                        image_url: media.image_url,
-                                        description: selectedSeason === 0 ? (language === 'es' ? 'Extras y especiales no canónicos' : 'Extras') : `${language === 'es' ? 'Temporada completa' : 'Full season'}`,
-                                        season_episodes: seasonEps,
-                                        series_title: media.title,
-                                        series_image: media.image_url
-                                      });
-                                    }}
-                                    style={{
-                                      padding: '0.2rem 0.5rem', fontSize: '0.7rem', borderRadius: '4px', display: 'flex', alignItems: 'center', gap: '0.25rem',
-                                      background: isSeasonAdded ? 'rgba(16, 185, 129, 0.15)' : 'var(--accent-primary)',
-                                      color: isSeasonAdded ? '#10b981' : '#ffffff',
-                                      border: isSeasonAdded ? '1px solid #10b981' : 'none'
-                                    }}
-                                  >
-                                    {!isSeasonAdded && <Plus size={12} />} {isSeasonAdded ? (language === 'es' ? 'Añadida' : 'Added') : (selectedSeason === 0 ? (language === 'es' ? 'Añadir Extras' : 'Add Extras') : (language === 'es' ? 'Añadir Temp.' : 'Add Season'))}
-                                  </button>
-                                );
-                              })()}
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                padding: '0.5rem 0.65rem',
+                                borderBottom: '1px solid var(--border-color)',
+                                background: 'var(--bg-secondary)',
+                              }}
+                            >
+                              <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                                {language === 'es'
+                                  ? `Números (${expandedEpisodes.length})`
+                                  : `Issues (${expandedEpisodes.length})`}
+                              </span>
                             </div>
-                            
-                            {expandedEpisodes.filter(ep => ep.season_number === selectedSeason).map((ep) => {
-                              const ep_num = ep.episode_number;
-                              const ep_name = ep.name || "Untitled Episode";
-                              const isSpecial = ep.ep_type === 'significant_special' || ep.is_special;
-                              const isExtra = ep.ep_type === 'insignificant_special' || ep.is_extra || ep.season_number === 0;
-                              const seasonStr = selectedSeason < 10 ? '0' + selectedSeason : selectedSeason;
-                              const epPrefix = isExtra ? `Extra ${ep_num}` : isSpecial ? `[Especial] S${seasonStr}E${ep_num < 10 ? '0' + ep_num : ep_num}` : `S${seasonStr}E${ep_num < 10 ? '0' + ep_num : ep_num}`;
-                              const fullTitle = `${media.title} - ${epPrefix} - ${ep_name}`;
-                              const still = ep.still_path;
-                              const image_url = still ? still : media.image_url;
-                              
-                              const ext_id = `tvm-ep-${ep.id}`;
-                              const isEpAdded = addedIds.includes(ext_id);
-                              
-                              return (
-                                <div key={ep.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.25rem' }}>
-                                  <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', overflow: 'hidden' }}>
-                                      {isSpecial && (
-                                        <span style={{ fontSize: '0.6rem', padding: '0.05rem 0.3rem', borderRadius: '4px', background: 'rgba(234, 179, 8, 0.2)', color: '#eab308', fontWeight: 700 }}>
-                                          {language === 'es' ? 'Especial' : 'Special'}
-                                        </span>
-                                      )}
-                                      {isExtra && (
-                                        <span style={{ fontSize: '0.6rem', padding: '0.05rem 0.3rem', borderRadius: '4px', background: 'rgba(156, 163, 175, 0.2)', color: '#9ca3af', fontWeight: 700 }}>
-                                          Extra
-                                        </span>
-                                      )}
-                                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={ep_name}>
-                                        {ep_num}. {ep_name}
-                                      </span>
-                                    </div>
-                                    {ep.air_date && (
-                                      <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>
-                                        {formatReleaseDate(ep.air_date)}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => onSelectItem({
-                                      item_type: media.item_type,
-                                      external_id: ext_id,
-                                      title: fullTitle,
-                                      image_url: image_url,
-                                      description: ep.overview
-                                    })}
+
+                            <div style={{ maxHeight: '230px', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+                              {expandedEpisodes.map((issue, idx) => {
+                                const issueNumStr =
+                                  issue.issue_number !== null && issue.issue_number !== undefined && String(issue.issue_number).trim() !== ''
+                                    ? String(issue.issue_number).trim()
+                                    : String(issue.episode_number ?? idx + 1);
+                                const rawName = String(issue.name || '').trim();
+                                const hasDistinctTitle =
+                                  rawName &&
+                                  rawName !== `#${issueNumStr}` &&
+                                  rawName.toLowerCase() !== `issue #${issueNumStr}`.toLowerCase() &&
+                                  rawName.toLowerCase() !== `número #${issueNumStr}`.toLowerCase();
+                                const displayIssueTitle = hasDistinctTitle
+                                  ? rawName
+                                  : `${media.title} #${issueNumStr}`;
+                                const fullTitle = hasDistinctTitle
+                                  ? `${media.title} #${issueNumStr} - ${rawName}`
+                                  : `${media.title} #${issueNumStr}`;
+                                const extId = issue.external_id;
+                                const isIssueAdded = addedIds.includes(extId);
+
+                                return (
+                                  <div
+                                    key={extId || issue.id || idx}
                                     style={{
-                                      padding: '0.2rem 0.4rem', fontSize: '0.65rem', borderRadius: '4px',
-                                      background: isEpAdded ? 'rgba(16, 185, 129, 0.15)' : 'var(--accent-primary)',
-                                      color: isEpAdded ? '#10b981' : '#ffffff',
-                                      border: isEpAdded ? '1px solid #10b981' : 'none'
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      gap: '0.55rem',
+                                      padding: '0.45rem 0.65rem',
+                                      borderBottom: idx < expandedEpisodes.length - 1 ? '1px solid var(--border-color)' : 'none',
                                     }}
                                   >
-                                    {isEpAdded ? (language === 'es' ? 'Añadido' : 'Added') : (language === 'es' ? 'Añadir' : 'Add')}
-                                  </button>
-                                </div>
-                              );
-                            })}
+                                    {issue.still_path && (
+                                      <img
+                                        src={issue.still_path}
+                                        alt=""
+                                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                        style={{ width: '24px', height: '36px', objectFit: 'cover', borderRadius: '3px', flexShrink: 0 }}
+                                      />
+                                    )}
+                                    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.12rem' }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0 }}>
+                                        <span
+                                          style={{
+                                            fontSize: '0.68rem',
+                                            fontWeight: 700,
+                                            color: 'var(--accent-primary)',
+                                            background: 'color-mix(in srgb, var(--accent-primary) 12%, transparent)',
+                                            padding: '0.06rem 0.35rem',
+                                            borderRadius: '4px',
+                                            flexShrink: 0,
+                                          }}
+                                        >
+                                          #{issueNumStr}
+                                        </span>
+                                        <span
+                                          style={{
+                                            fontSize: '0.78rem',
+                                            fontWeight: 600,
+                                            color: 'var(--text-primary)',
+                                            overflow: 'hidden',
+                                            textOverflow: 'ellipsis',
+                                            whiteSpace: 'nowrap',
+                                          }}
+                                          title={displayIssueTitle}
+                                        >
+                                          {displayIssueTitle}
+                                        </span>
+                                      </div>
+                                      {issue.air_date && (
+                                        <span style={{ fontSize: '0.67rem', color: 'var(--text-muted)' }}>
+                                          {formatReleaseDate(issue.air_date)}
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => onSelectItem({
+                                        item_type: 'comic',
+                                        external_id: extId,
+                                        title: fullTitle,
+                                        image_url: issue.still_path || media.image_url,
+                                        release_date: issue.air_date || media.release_date,
+                                        creator: media.creator,
+                                      })}
+                                      style={{
+                                        padding: '0.26rem 0.58rem',
+                                        fontSize: '0.71rem',
+                                        fontWeight: 600,
+                                        borderRadius: '7px',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '0.22rem',
+                                        cursor: 'pointer',
+                                        flexShrink: 0,
+                                        background: isIssueAdded
+                                          ? 'rgba(16, 185, 129, 0.15)'
+                                          : 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
+                                        color: isIssueAdded ? '#10b981' : 'var(--accent-primary)',
+                                        border: isIssueAdded
+                                          ? '1px solid rgba(16, 185, 129, 0.45)'
+                                          : '1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent)',
+                                        transition: 'all 0.15s ease',
+                                      }}
+                                    >
+                                      {isIssueAdded ? <Check size={12} /> : <Plus size={12} />}
+                                      <span>{isIssueAdded ? (language === 'es' ? 'Añadido' : 'Added') : (language === 'es' ? 'Añadir' : 'Add')}</span>
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </>
                         )}
+                      </div>
+                    )}
+
+                    {expandedSeriesId === media.external_id && expandedKind === 'series' && (
+                      <div
+                        style={{
+                          marginTop: '0.6rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          background: 'var(--bg-primary)',
+                          border: '1px solid var(--border-color)',
+                          borderRadius: '10px',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        {isLoadingEpisodes ? (
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textAlign: 'center', padding: '1rem 0.75rem' }}>
+                            {language === 'es' ? 'Cargando episodios...' : 'Loading episodes...'}
+                          </div>
+                        ) : expandedEpisodes.length === 0 ? (
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textAlign: 'center', padding: '1rem 0.75rem' }}>
+                            {language === 'es' ? 'No hay episodios disponibles.' : 'No episodes available.'}
+                          </div>
+                        ) : (() => {
+                          const sortedSeasons = Array.from(new Set(expandedEpisodes.map(ep => ep.season_number))).sort((a: any, b: any) => {
+                            if (a === 0) return 1;
+                            if (b === 0) return -1;
+                            return a - b;
+                          }) as number[];
+                          const seasonEps = expandedEpisodes.filter(ep => ep.season_number === selectedSeason);
+                          const seasonIds = seasonEps.map(ep => `tvm-ep-${ep.id}`);
+                          const seasonExtId = selectedSeason === 0 ? `extras-${media.external_id}` : `season-${media.external_id}-${selectedSeason}`;
+                          const isSeasonAdded = addedIds.includes(seasonExtId) || (seasonIds.length > 0 && seasonIds.every(id => addedIds.includes(id)));
+                          const seasonLabel = selectedSeason === 0 ? 'Extras' : `${language === 'es' ? 'Temporada' : 'Season'} ${selectedSeason}`;
+
+                          return (
+                            <>
+                              {/* Fixed Season Header Bar */}
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  gap: '0.5rem',
+                                  padding: '0.55rem 0.65rem',
+                                  borderBottom: '1px solid var(--border-color)',
+                                  background: 'var(--bg-secondary)',
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                <select
+                                  value={selectedSeason}
+                                  onChange={(e) => setSelectedSeason(parseInt(e.target.value, 10))}
+                                  aria-label={language === 'es' ? 'Seleccionar temporada' : 'Select season'}
+                                  style={{
+                                    flex: '1 1 130px',
+                                    minWidth: 0,
+                                    padding: '0.35rem 0.6rem',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 600,
+                                    background: 'var(--bg-primary)',
+                                    border: '1px solid var(--border-color)',
+                                    color: 'var(--text-primary)',
+                                    borderRadius: '8px',
+                                    cursor: 'pointer',
+                                    outline: 'none',
+                                  }}
+                                >
+                                  {sortedSeasons.map((season) => {
+                                    const count = expandedEpisodes.filter(ep => ep.season_number === season).length;
+                                    const label = season === 0
+                                      ? 'Extras'
+                                      : `${language === 'es' ? 'Temporada' : 'Season'} ${season}`;
+                                    return (
+                                      <option key={season} value={season}>
+                                        {label} ({count})
+                                      </option>
+                                    );
+                                  })}
+                                </select>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onSelectItem({
+                                      item_type: media.item_type,
+                                      external_id: seasonExtId,
+                                      title: `${media.title} - ${seasonLabel}`,
+                                      image_url: media.image_url,
+                                      description: selectedSeason === 0 ? (language === 'es' ? 'Extras y especiales no canónicos' : 'Extras') : `${language === 'es' ? 'Temporada completa' : 'Full season'}`,
+                                      season_episodes: seasonEps,
+                                      series_title: media.title,
+                                      series_image: media.image_url
+                                    });
+                                  }}
+                                  style={{
+                                    padding: '0.36rem 0.7rem',
+                                    fontSize: '0.74rem',
+                                    fontWeight: 600,
+                                    borderRadius: '8px',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.28rem',
+                                    cursor: 'pointer',
+                                    flexShrink: 0,
+                                    whiteSpace: 'nowrap',
+                                    background: isSeasonAdded ? 'rgba(16, 185, 129, 0.15)' : 'var(--accent-primary)',
+                                    color: isSeasonAdded ? '#10b981' : 'var(--accent-text, #ffffff)',
+                                    border: isSeasonAdded ? '1px solid rgba(16, 185, 129, 0.45)' : 'none',
+                                    transition: 'all 0.15s ease',
+                                  }}
+                                >
+                                  {isSeasonAdded ? <Check size={13} /> : <Plus size={13} />}
+                                  <span>
+                                    {isSeasonAdded
+                                      ? (language === 'es' ? 'Añadida' : 'Added')
+                                      : (selectedSeason === 0
+                                        ? (language === 'es' ? 'Añadir Extras' : 'Add Extras')
+                                        : (language === 'es' ? 'Añadir temp.' : 'Add season'))}
+                                  </span>
+                                </button>
+                              </div>
+
+                              {/* Scrollable Episodes List */}
+                              <div style={{ maxHeight: '230px', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+                                {seasonEps.map((ep, epIdx) => {
+                                  const ep_num = ep.episode_number;
+                                  const ep_name = ep.name || (language === 'es' ? 'Sin título' : 'Untitled Episode');
+                                  const isSpecial = ep.ep_type === 'significant_special' || ep.is_special;
+                                  const isExtra = ep.ep_type === 'insignificant_special' || ep.is_extra || ep.season_number === 0;
+                                  const seasonStr = selectedSeason < 10 ? '0' + selectedSeason : selectedSeason;
+                                  const epPrefix = isExtra ? `Extra ${ep_num}` : isSpecial ? `[Especial] S${seasonStr}E${ep_num < 10 ? '0' + ep_num : ep_num}` : `S${seasonStr}E${ep_num < 10 ? '0' + ep_num : ep_num}`;
+                                  const fullTitle = `${media.title} - ${epPrefix} - ${ep_name}`;
+                                  const still = ep.still_path;
+                                  const image_url = still ? still : media.image_url;
+
+                                  const ext_id = `tvm-ep-${ep.id}`;
+                                  const isEpAdded = addedIds.includes(ext_id);
+
+                                  return (
+                                    <div
+                                      key={ep.id}
+                                      style={{
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center',
+                                        gap: '0.55rem',
+                                        padding: '0.45rem 0.65rem',
+                                        borderBottom: epIdx < seasonEps.length - 1 ? '1px solid var(--border-color)' : 'none',
+                                        transition: 'background-color 0.12s ease',
+                                      }}
+                                    >
+                                      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.12rem' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0 }}>
+                                          <span
+                                            style={{
+                                              fontSize: '0.68rem',
+                                              fontWeight: 700,
+                                              color: 'var(--accent-primary)',
+                                              background: 'color-mix(in srgb, var(--accent-primary) 12%, transparent)',
+                                              padding: '0.06rem 0.35rem',
+                                              borderRadius: '4px',
+                                              flexShrink: 0,
+                                            }}
+                                          >
+                                            {isExtra ? `#${ep_num}` : `E${ep_num < 10 ? `0${ep_num}` : ep_num}`}
+                                          </span>
+                                          {isSpecial && (
+                                            <span style={{ fontSize: '0.6rem', padding: '0.06rem 0.32rem', borderRadius: '4px', background: 'rgba(234, 179, 8, 0.2)', color: '#eab308', fontWeight: 700, flexShrink: 0 }}>
+                                              {language === 'es' ? 'Especial' : 'Special'}
+                                            </span>
+                                          )}
+                                          {isExtra && (
+                                            <span style={{ fontSize: '0.6rem', padding: '0.06rem 0.32rem', borderRadius: '4px', background: 'rgba(156, 163, 175, 0.18)', color: 'var(--text-secondary)', fontWeight: 700, flexShrink: 0 }}>
+                                              Extra
+                                            </span>
+                                          )}
+                                          <span
+                                            style={{
+                                              fontSize: '0.78rem',
+                                              fontWeight: 600,
+                                              color: 'var(--text-primary)',
+                                              overflow: 'hidden',
+                                              textOverflow: 'ellipsis',
+                                              whiteSpace: 'nowrap',
+                                            }}
+                                            title={ep_name}
+                                          >
+                                            {ep_name}
+                                          </span>
+                                        </div>
+                                        {ep.air_date && (
+                                          <span style={{ fontSize: '0.67rem', color: 'var(--text-muted)' }}>
+                                            {formatReleaseDate(ep.air_date)}
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => onSelectItem({
+                                          item_type: media.item_type,
+                                          external_id: ext_id,
+                                          title: fullTitle,
+                                          image_url: image_url,
+                                          description: ep.overview
+                                        })}
+                                        style={{
+                                          padding: '0.26rem 0.58rem',
+                                          fontSize: '0.71rem',
+                                          fontWeight: 600,
+                                          borderRadius: '7px',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '0.22rem',
+                                          cursor: 'pointer',
+                                          flexShrink: 0,
+                                          background: isEpAdded
+                                            ? 'rgba(16, 185, 129, 0.15)'
+                                            : 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
+                                          color: isEpAdded ? '#10b981' : 'var(--accent-primary)',
+                                          border: isEpAdded
+                                            ? '1px solid rgba(16, 185, 129, 0.45)'
+                                            : '1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent)',
+                                          transition: 'all 0.15s ease',
+                                        }}
+                                      >
+                                        {isEpAdded ? <Check size={12} /> : <Plus size={12} />}
+                                        <span>{isEpAdded ? (language === 'es' ? 'Añadido' : 'Added') : (language === 'es' ? 'Añadir' : 'Add')}</span>
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>

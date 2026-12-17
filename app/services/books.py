@@ -254,7 +254,9 @@ class BookSearchService:
         elif isinstance(img, str):
             if img.startswith("http://") or img.startswith("https://"):
                 return img
-            return f"https://inventaire.io{img}"
+            if img.startswith("/"):
+                return f"https://inventaire.io{img}"
+            return f"https://commons.wikimedia.org/wiki/Special:FilePath/{urllib.parse.quote(img)}?width=600"
         return None
 
     @staticmethod
