@@ -1383,7 +1383,7 @@ def save_list_to_library(
     if not reading_list:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
         
-    if reading_list.visibility == VisibilityEnum.PRIVATE and reading_list.creator_id != current_user.id:
+    if reading_list.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.DRAFT) and reading_list.creator_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cannot save a private list"
@@ -1687,7 +1687,7 @@ def toggle_item_progress(
         
     # Verify list is accessible (not private to someone else)
     reading_list = db.query(ReadingList).filter(ReadingList.id == item.list_id).first()
-    if reading_list.visibility == VisibilityEnum.PRIVATE and reading_list.creator_id != current_user.id:
+    if reading_list.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.DRAFT) and reading_list.creator_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Item belongs to a private list you don't access"
@@ -2284,7 +2284,7 @@ def bulk_skip_items_progress(
     reading_list = db.query(ReadingList).filter(ReadingList.id == list_id).first()
     if not reading_list:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
-    if reading_list.visibility == VisibilityEnum.PRIVATE and reading_list.creator_id != current_user.id:
+    if reading_list.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.DRAFT) and reading_list.creator_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have access to this list")
 
     is_tracker = _is_tracker_list(db, reading_list)
@@ -2362,7 +2362,7 @@ def mark_already_consumed_in_guide(
     if not reading_list:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
 
-    if reading_list.visibility == VisibilityEnum.PRIVATE and reading_list.creator_id != current_user.id:
+    if reading_list.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.DRAFT) and reading_list.creator_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have access to this list"
@@ -2703,7 +2703,7 @@ def toggle_item_skip(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List item not found")
         
     reading_list = db.query(ReadingList).filter(ReadingList.id == item.list_id).first()
-    if reading_list.visibility == VisibilityEnum.PRIVATE and reading_list.creator_id != current_user.id:
+    if reading_list.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.DRAFT) and reading_list.creator_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Item belongs to a private list you don't access"
@@ -2779,7 +2779,7 @@ def bulk_section_action(
     if not reading_list:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
         
-    if reading_list.visibility == VisibilityEnum.PRIVATE and reading_list.creator_id != current_user.id:
+    if reading_list.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.DRAFT) and reading_list.creator_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This is a private list you don't access"

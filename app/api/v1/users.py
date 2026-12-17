@@ -699,10 +699,13 @@ def get_user_up_next(
     client_lang = parts[0].lower() if parts else "es"
     client_country = parts[1].upper() if len(parts) > 1 else ("ES" if client_lang == "es" and "es-es" in accept_lang.lower() else "AR")
 
-    # Fetch all reading lists associated with the user (both created and saved)
+    # Fetch all published reading lists associated with the user (both created and saved, excluding unpublished drafts)
     all_user_lists = db.query(ReadingList).filter(
-        (ReadingList.creator_id == current_user.id) | 
-        ReadingList.id.in_(db.query(SavedList.list_id).filter(SavedList.user_id == current_user.id))
+        ReadingList.visibility != VisibilityEnum.DRAFT,
+        (
+            (ReadingList.creator_id == current_user.id) |
+            ReadingList.id.in_(db.query(SavedList.list_id).filter(SavedList.user_id == current_user.id))
+        )
     ).all()
     
     # Get IDs of lists linked to user library items (personal trackers)

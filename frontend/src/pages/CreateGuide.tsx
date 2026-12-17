@@ -2485,7 +2485,22 @@ export const CreateGuide: React.FC = () => {
             if (clipboardItem.sourceParentId) {
               const block = newFlow.find(el => el.id === clipboardItem.sourceParentId);
               if (block && block.subblocks) {
-                block.subblocks = block.subblocks.filter(s => s.id !== clipboardItem.sourceId);
+                const subIdx = block.subblocks.findIndex(s => s.id === clipboardItem.sourceId);
+                if (subIdx !== -1) {
+                  const removedSub = block.subblocks[subIdx];
+                  const trailing = removedSub?.after_items || [];
+                  block.subblocks.splice(subIdx, 1);
+                  if (trailing.length > 0) {
+                    if (subIdx > 0 && block.subblocks[subIdx - 1]) {
+                      block.subblocks[subIdx - 1].after_items = [
+                        ...(block.subblocks[subIdx - 1].after_items || []),
+                        ...trailing,
+                      ];
+                    } else {
+                      block.items = [...(block.items || []), ...trailing];
+                    }
+                  }
+                }
               }
             } else {
               newFlow = newFlow.filter(el => el.id !== clipboardItem.sourceId);
@@ -2503,6 +2518,9 @@ export const CreateGuide: React.FC = () => {
           return { ...clipboardItem.data };
         } else {
           const pData = regenerateIds(clipboardItem.data);
+          if (clipboard.type === 'subblock') {
+            pData.after_items = [];
+          }
           if (targetType === 'section' && clipboard.type === 'subblock') {
             pData.type = 'block';
           }
@@ -2559,22 +2577,65 @@ export const CreateGuide: React.FC = () => {
           newFlow.splice(insertPos, 0, ...pasteDatas);
         }
       } else if (targetType === 'block' && clipboard.type === 'subblock') {
-        const block = newFlow.find(el => el.id === targetId);
-        if (block) {
-          if (!block.subblocks) block.subblocks = [];
-          let finalInsertIndex = insertIndex;
-          if (insertIndex !== undefined && clipboard.action === 'cut') {
-            const prevBlock = prev.find(el => el.id === targetId);
-            if (prevBlock && prevBlock.subblocks) {
-              const cutIds = new Set(clipboard.items.filter((i: any) => i.sourceParentId === targetId).map((i: any) => i.sourceId));
-              let removedCount = 0;
-              for (let i = 0; i < Math.min(insertIndex, prevBlock.subblocks.length); i++) {
-                if (cutIds.has(prevBlock.subblocks[i].id)) removedCount++;
+        if (targetId && targetId.startsWith('split-items:')) {
+          const actualBlockId = targetId.slice('split-items:'.length);
+          const block = newFlow.find(el => el.id === actualBlockId);
+          if (block) {
+            if (!block.items) block.items = [];
+            if (!block.subblocks) block.subblocks = [];
+            const splitIdx = Math.min(Math.max(0, insertIndex ?? 0), block.items.length);
+            const beforeItems = block.items.slice(0, splitIdx);
+            const trailingItems = block.items.slice(splitIdx);
+            block.items = beforeItems;
+            if (pasteDatas.length > 0 && trailingItems.length > 0) {
+              const lastPasted = pasteDatas[pasteDatas.length - 1];
+              lastPasted.after_items = [...(lastPasted.after_items || []), ...trailingItems];
+            }
+            block.subblocks.splice(0, 0, ...pasteDatas);
+          }
+        } else if (targetId && targetId.startsWith('split-after:')) {
+          const rest = targetId.slice('split-after:'.length);
+          const sepIdx = rest.indexOf(':');
+          const actualBlockId = sepIdx !== -1 ? rest.slice(0, sepIdx) : rest;
+          const anchorSubId = sepIdx !== -1 ? rest.slice(sepIdx + 1) : '';
+          const block = newFlow.find(el => el.id === actualBlockId);
+          if (block) {
+            if (!block.subblocks) block.subblocks = [];
+            const anchorIdx = block.subblocks.findIndex(s => s.id === anchorSubId);
+            if (anchorIdx !== -1) {
+              const anchorSub = block.subblocks[anchorIdx];
+              const existingAfter = anchorSub.after_items || [];
+              const splitIdx = Math.min(Math.max(0, insertIndex ?? 0), existingAfter.length);
+              const beforeAfter = existingAfter.slice(0, splitIdx);
+              const trailingAfter = existingAfter.slice(splitIdx);
+              anchorSub.after_items = beforeAfter;
+              if (pasteDatas.length > 0 && trailingAfter.length > 0) {
+                const lastPasted = pasteDatas[pasteDatas.length - 1];
+                lastPasted.after_items = [...(lastPasted.after_items || []), ...trailingAfter];
               }
-              finalInsertIndex = Math.max(0, insertIndex - removedCount);
+              block.subblocks.splice(anchorIdx + 1, 0, ...pasteDatas);
+            } else {
+              block.subblocks.push(...pasteDatas);
             }
           }
-          insertOrPush(block.subblocks, pasteDatas, finalInsertIndex);
+        } else {
+          const block = newFlow.find(el => el.id === targetId);
+          if (block) {
+            if (!block.subblocks) block.subblocks = [];
+            let finalInsertIndex = insertIndex;
+            if (insertIndex !== undefined && clipboard.action === 'cut') {
+              const prevBlock = prev.find(el => el.id === targetId);
+              if (prevBlock && prevBlock.subblocks) {
+                const cutIds = new Set(clipboard.items.filter((i: any) => i.sourceParentId === targetId).map((i: any) => i.sourceId));
+                let removedCount = 0;
+                for (let i = 0; i < Math.min(insertIndex, prevBlock.subblocks.length); i++) {
+                  if (cutIds.has(prevBlock.subblocks[i].id)) removedCount++;
+                }
+                finalInsertIndex = Math.max(0, insertIndex - removedCount);
+              }
+            }
+            insertOrPush(block.subblocks, pasteDatas, finalInsertIndex);
+          }
         }
       } else if (targetType === 'block' && clipboard.type === 'item') {
         const block = newFlow.find(el => el.id === targetId);
@@ -4216,8 +4277,36 @@ export const CreateGuide: React.FC = () => {
                         <div
                           data-drop-zone-parent-id={element.id}
                           data-drop-zone-index={(element.items || []).length}
-                          style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.5rem',
+                            ...(pointerDrag?.dragType === 'item' && (element.items || []).length === 0 && (element.subblocks || []).length > 0
+                              ? { minHeight: '28px', justifyContent: 'center' }
+                              : {}),
+                          }}
                         >
+                          {pointerDrag?.dragType === 'item' &&
+                            (element.items || []).length === 0 &&
+                            (element.subblocks || []).length > 0 &&
+                            !(dragOverTarget?.parentId === element.id && !dragOverTarget.grandparentId) && (
+                              <div
+                                style={{
+                                  height: '26px',
+                                  borderRadius: '8px',
+                                  border: '1.5px dashed color-mix(in srgb, var(--accent-primary) 42%, transparent)',
+                                  background: 'color-mix(in srgb, var(--accent-primary) 6%, transparent)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  color: 'var(--text-muted)',
+                                  fontSize: '0.75rem',
+                                  fontWeight: 500,
+                                }}
+                              >
+                                {language === 'es' ? 'Soltar obra aquí' : 'Drop item here'}
+                              </div>
+                            )}
                           {(element.items || []).map((item, itemIndex) => {
                             const isDropTargetTop = dragOverTarget?.parentId === element.id && !dragOverTarget.grandparentId && dragOverTarget.index === itemIndex;
                             const isBeingDragged = pointerDrag?.item.id === item.id;
@@ -4232,6 +4321,15 @@ export const CreateGuide: React.FC = () => {
                                   label={language === 'es' ? 'Pegar aquí' : 'Paste Here'} 
                                   canPaste={clipboard?.type === 'item'} 
                                   handlePaste={handlePaste} 
+                                />
+                                <PasteZone
+                                  type="subblock"
+                                  actionTargetType="block"
+                                  targetId={`split-items:${element.id}`}
+                                  index={itemIndex}
+                                  label={language === 'es' ? 'Pegar aquí' : 'Paste Here'}
+                                  canPaste={clipboard?.type === 'subblock'}
+                                  handlePaste={handlePaste}
                                 />
 
                                 {/* Animated Drop Slot before this item */}
@@ -4406,6 +4504,11 @@ export const CreateGuide: React.FC = () => {
                                     {item.metadata_label && (
                                       <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.12rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.metadata_label}>
                                         {item.metadata_label}
+                                      </span>
+                                    )}
+                                    {String(item.external_id || '').startsWith('manual-') && item.custom_notes && (
+                                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.14rem', lineHeight: 1.35, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                        {item.custom_notes}
                                       </span>
                                     )}
                                     <span style={{ fontSize: '0.7rem', color: getCategoryColor(item.item_type), fontWeight: 600, display: 'block', marginTop: '0.15rem' }}>{getCategorySingularLabel(item.item_type, language)}</span>
@@ -4819,6 +4922,11 @@ export const CreateGuide: React.FC = () => {
                                             {item.metadata_label}
                                           </span>
                                         )}
+                                        {String(item.external_id || '').startsWith('manual-') && item.custom_notes && (
+                                          <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.12rem', lineHeight: 1.35, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                            {item.custom_notes}
+                                          </span>
+                                        )}
                                         <span style={{ fontSize: '0.7rem', color: getCategoryColor(item.item_type), fontWeight: 600, display: 'block', marginTop: '0.1rem' }}>{getCategorySingularLabel(item.item_type, language)}</span>
                                       </div>
                                     </div>
@@ -4888,13 +4996,43 @@ export const CreateGuide: React.FC = () => {
                         {(() => {
                           const afterKey = `after:${sub.id}`;
                           const afterItems = sub.after_items || [];
+                          const isDraggingItemIntoEmptyAfter =
+                            pointerDrag?.dragType === 'item' && afterItems.length === 0;
+                          const isHoveredAfterBottom =
+                            pointerDrag?.dragType === 'item' &&
+                            dragOverTarget?.parentId === element.id &&
+                            dragOverTarget.grandparentId === afterKey &&
+                            dragOverTarget.index === afterItems.length;
                           return (
                             <div
                               data-drop-zone-parent-id={element.id}
                               data-drop-zone-grandparent-id={afterKey}
                               data-drop-zone-index={afterItems.length}
-                              style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '0.5rem',
+                                ...(isDraggingItemIntoEmptyAfter ? { minHeight: '28px', justifyContent: 'center' } : {}),
+                              }}
                             >
+                              {isDraggingItemIntoEmptyAfter && !isHoveredAfterBottom && (
+                                <div
+                                  style={{
+                                    height: '26px',
+                                    borderRadius: '8px',
+                                    border: '1.5px dashed color-mix(in srgb, var(--accent-primary) 42%, transparent)',
+                                    background: 'color-mix(in srgb, var(--accent-primary) 6%, transparent)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    color: 'var(--text-muted)',
+                                    fontSize: '0.75rem',
+                                    fontWeight: 500,
+                                  }}
+                                >
+                                  {language === 'es' ? 'Soltar obra aquí' : 'Drop item here'}
+                                </div>
+                              )}
                               {afterItems.map((item, itemIndex) => {
                                 const isDropTargetTop =
                                   pointerDrag?.dragType === 'item' &&
@@ -4912,6 +5050,15 @@ export const CreateGuide: React.FC = () => {
                                       index={itemIndex}
                                       label={language === 'es' ? 'Pegar aquí' : 'Paste Here'}
                                       canPaste={clipboard?.type === 'item'}
+                                      handlePaste={handlePaste}
+                                    />
+                                    <PasteZone
+                                      type="subblock"
+                                      actionTargetType="block"
+                                      targetId={`split-after:${element.id}:${sub.id}`}
+                                      index={itemIndex}
+                                      label={language === 'es' ? 'Pegar aquí' : 'Paste Here'}
+                                      canPaste={clipboard?.type === 'subblock'}
                                       handlePaste={handlePaste}
                                     />
 
@@ -5073,6 +5220,11 @@ export const CreateGuide: React.FC = () => {
                                               {item.metadata_label && (
                                                 <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.12rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.metadata_label}>
                                                   {item.metadata_label}
+                                                </span>
+                                              )}
+                                              {String(item.external_id || '').startsWith('manual-') && item.custom_notes && (
+                                                <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.14rem', lineHeight: 1.35, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                                  {item.custom_notes}
                                                 </span>
                                               )}
                                               <span style={{ fontSize: '0.7rem', color: getCategoryColor(item.item_type), fontWeight: 600, display: 'block', marginTop: '0.15rem' }}>{getCategorySingularLabel(item.item_type, language)}</span>

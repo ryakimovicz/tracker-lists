@@ -3120,6 +3120,11 @@ export const ViewGuide: React.FC = () => {
                                 {item.metadata_label}
                               </span>
                             )}
+                            {String(item.external_id || '').startsWith('manual-') && item.custom_notes && (
+                              <span style={{ fontSize: '0.77rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.14rem', lineHeight: 1.35, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                {tGuide(item.custom_notes)}
+                              </span>
+                            )}
                             {item.item_type && (
                               <span style={{ fontSize: '0.7rem', color: getCategoryColor(item.item_type), fontWeight: 600, display: 'block', marginTop: '0.12rem' }}>
                                 {getCategorySingularLabel(item.item_type, language)}
@@ -3622,6 +3627,11 @@ export const ViewGuide: React.FC = () => {
                                         {item.metadata_label}
                                       </span>
                                     )}
+                                    {String(item.external_id || '').startsWith('manual-') && item.custom_notes && (
+                                      <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.14rem', lineHeight: 1.35, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                        {tGuide(item.custom_notes)}
+                                      </span>
+                                    )}
                                     {item.item_type && (
                                       <span style={{ fontSize: '0.7rem', color: getCategoryColor(item.item_type), fontWeight: 600, display: 'block', marginTop: '0.12rem' }}>
                                         {getCategorySingularLabel(item.item_type, language)}
@@ -3817,6 +3827,11 @@ export const ViewGuide: React.FC = () => {
                                                 {item.metadata_label}
                                               </span>
                                             )}
+                                            {String(item.external_id || '').startsWith('manual-') && item.custom_notes && (
+                                              <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.12rem', lineHeight: 1.35, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                                {tGuide(item.custom_notes)}
+                                              </span>
+                                            )}
                                             {item.item_type && (
                                               <span style={{ fontSize: '0.68rem', color: getCategoryColor(item.item_type), fontWeight: 600, display: 'block', marginTop: '0.1rem' }}>
                                                 {getCategorySingularLabel(item.item_type, language)}
@@ -3924,6 +3939,11 @@ export const ViewGuide: React.FC = () => {
                                           {item.metadata_label && (
                                             <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.12rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.metadata_label}>
                                               {item.metadata_label}
+                                            </span>
+                                          )}
+                                          {String(item.external_id || '').startsWith('manual-') && item.custom_notes && (
+                                            <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.14rem', lineHeight: 1.35, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                              {tGuide(item.custom_notes)}
                                             </span>
                                           )}
                                           {item.item_type && (
