@@ -312,17 +312,45 @@ body {
   left: 0;
   right: 0;
   z-index: 800;
-  background: var(--bg-primary, #0f1523);
-  border-top: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
-  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.18);
-  padding: 0.8rem 1.5rem;
+  pointer-events: none;
+  padding: 0 1.5rem;
   box-sizing: border-box;
+}
+
+.guide-comments-composer-shell {
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 1rem;
+  box-sizing: border-box;
+}
+
+.guide-comments-composer-inner {
+  pointer-events: auto;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg-card-solid, var(--bg-primary, #0f1523));
+  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+  border-bottom: none;
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25);
+  padding: 0.8rem 1.25rem;
 }
 
 @media (max-width: 768px) {
   .guide-comments-composer-bar {
     bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+    padding: 0 1rem;
+  }
+
+  .guide-comments-composer-shell {
+    padding: 0;
+    max-width: 100%;
+  }
+
+  .guide-comments-composer-inner {
     padding: 0.7rem 0.9rem;
+    border-radius: 12px 12px 0 0;
   }
 }
 

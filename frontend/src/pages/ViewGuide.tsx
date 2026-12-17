@@ -5338,7 +5338,8 @@ export const ViewGuide: React.FC = () => {
         typeof document !== 'undefined' &&
         createPortal(
           <div className="guide-comments-composer-bar" style={guideAccentCssVars}>
-            <div className="container" style={{ padding: 0 }}>
+            <div className="guide-comments-composer-shell">
+              <div className="guide-comments-composer-inner">
               {currentUser ? (
                 <form onSubmit={handlePostComment} style={{ margin: 0 }}>
                   {commentMedia && (
@@ -5437,6 +5438,7 @@ export const ViewGuide: React.FC = () => {
                   {language === 'es' ? 'Inicia sesión para comentar.' : 'Log in to comment.'}
                 </div>
               )}
+              </div>
             </div>
           </div>,
           document.body

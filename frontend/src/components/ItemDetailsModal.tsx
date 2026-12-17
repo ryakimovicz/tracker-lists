@@ -5,7 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
-import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, Languages, Loader2, Share2 } from 'lucide-react';
+import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, Languages, Loader2, Share2, Send } from 'lucide-react';
 
 
 
@@ -25,6 +25,7 @@ import { ShareReviewModal } from './ShareReviewModal';
 import { getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 import { MobileProgressPickerModal } from './MobileProgressPickerModal';
 import { sortComicIssues } from '../utils/comicOrder';
+import { AutoResizeCommentInput } from './AutoResizeCommentInput';
 
 
 
@@ -936,64 +937,80 @@ export const RootReviewEditor: React.FC<{
           </div>
         ) : (
           user && isItemTracked && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginTop: '0.15rem' }}>
-              <textarea
-                className="input-field"
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (isSaving || !user || displayedRating === 0 || !text.trim()) return;
+                onSave(displayedRating, text, isSpoiler);
+              }}
+              style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end', marginTop: '0.15rem', width: '100%' }}
+            >
+              <AutoResizeCommentInput
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={setText}
                 maxLength={5000}
+                maxHeight={120}
                 placeholder={
                   reviewPlaceholder ||
                   (language === 'es'
                     ? 'Escribe una reseña sobre esta obra (opcional)...'
                     : 'Write a review about this item (optional)...')
                 }
-                style={{ width: '100%', minHeight: '80px', padding: '0.75rem', background: 'var(--bg-secondary)', resize: 'vertical' }}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '0.55rem 0.95rem',
+                  borderRadius: '20px',
+                  border: '1px solid var(--border-color)',
+                  background: 'var(--bg-secondary, rgba(255,255,255,0.04))',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.88rem',
+                  outline: 'none',
+                }}
               />
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                <label style={{
+              <button
+                type="button"
+                onClick={() => setIsSpoiler((prev) => !prev)}
+                title={
+                  language === 'es'
+                    ? (isSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler')
+                    : (isSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')
+                }
+                aria-pressed={isSpoiler}
+                style={{
+                  background: isSpoiler ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
+                  border: isSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
+                  color: isSpoiler ? '#ef4444' : 'var(--text-muted)',
+                  borderRadius: '999px',
+                  cursor: 'pointer',
+                  padding: '0.38rem 0.5rem',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '0.45rem',
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                  fontSize: '0.84rem',
-                  color: isSpoiler ? '#ef4444' : 'var(--text-secondary)',
-                  fontWeight: isSpoiler ? 600 : 400,
-                  transition: 'color 0.2s ease'
-                }}>
-                  <input
-                    type="checkbox"
-                    checked={isSpoiler}
-                    onChange={(e) => setIsSpoiler(e.target.checked)}
-                    style={{
-                      cursor: 'pointer',
-                      accentColor: '#ef4444',
-                      width: '15px',
-                      height: '15px'
-                    }}
-                  />
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <EyeOff size={13} />
-                    {language === 'es' ? 'Contiene spoilers' : 'Contains spoilers'}
-                  </span>
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => onSave(displayedRating, text, isSpoiler)}
-                  className="btn-primary"
-                  disabled={isSaving || !user || displayedRating === 0 || !text.trim()}
-                  style={{ padding: '0.4rem 1.25rem', fontSize: '0.85rem', fontWeight: 600 }}
-                >
-                  {isSaving
-                    ? (language === 'es' ? 'Publicando...' : 'Publishing...')
-                    : (language === 'es' ? 'Publicar' : 'Publish')
-                  }
-                </button>
-              </div>
-            </div>
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <EyeOff size={18} />
+              </button>
+              <button
+                type="submit"
+                className="btn-primary"
+                disabled={isSaving || !user || displayedRating === 0 || !text.trim()}
+                title={language === 'es' ? 'Publicar reseña' : 'Publish review'}
+                style={{
+                  padding: '0.55rem 0.95rem',
+                  borderRadius: '20px',
+                  fontSize: '0.85rem',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Send size={15} />
+              </button>
+            </form>
           )
         )}
       </div>
