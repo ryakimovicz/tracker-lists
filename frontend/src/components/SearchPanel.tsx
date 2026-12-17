@@ -441,16 +441,33 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                       borderRadius: '8px', textAlign: 'left'
                     }}
                   >
-                    <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                      <img
-                        src={media.image_url}
-                        alt={media.title}
-                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                        onClick={() => setZoomedImage(media.image_url)}
-                        style={{ width: '45px', height: '65px', objectFit: 'cover', borderRadius: '4px', cursor: 'zoom-in' }}
-                      />
+                    <div style={{ display: 'flex', gap: '0.7rem', alignItems: 'center' }}>
+                      {media.image_url && (
+                        <img
+                          src={media.image_url}
+                          alt={media.title}
+                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          onClick={() => setZoomedImage(media.image_url)}
+                          style={{ width: '44px', height: '64px', objectFit: 'cover', borderRadius: '4px', cursor: 'zoom-in', flexShrink: 0 }}
+                        />
+                      )}
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <h5 style={{ margin: 0, fontSize: '0.85rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayTitle}</h5>
+                        <h5
+                          title={displayTitle}
+                          style={{
+                            margin: 0,
+                            fontSize: '0.85rem',
+                            fontWeight: 700,
+                            lineHeight: 1.25,
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                            overflowWrap: 'anywhere',
+                          }}
+                        >
+                          {displayTitle}
+                        </h5>
                         {(() => {
                           const dateStr = media.release_date ? formatReleaseDate(media.release_date) : '';
                           const authorStr = media.creator || '';
