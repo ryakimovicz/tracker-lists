@@ -213,10 +213,16 @@ export const Register: React.FC = () => {
           )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-            <label style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authUsername')}</label>
+            <label htmlFor="register-username" style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authUsername')}</label>
             <div style={{ position: 'relative' }}>
               <input
+                id="register-username"
+                name="username"
                 type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 required
                 className="input-field"
                 placeholder={t('authUsernamePlaceholder')}
@@ -229,10 +235,16 @@ export const Register: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-            <label style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authEmail')}</label>
+            <label htmlFor="register-email" style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authEmail')}</label>
             <div style={{ position: 'relative' }}>
               <input
+                id="register-email"
+                name="email"
                 type="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 required
                 className="input-field"
                 placeholder={t('authEmailPlaceholder')}
@@ -245,10 +257,13 @@ export const Register: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-            <label style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authPassword')}</label>
+            <label htmlFor="register-password" style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authPassword')}</label>
             <div style={{ position: 'relative' }}>
               <input
+                id="register-password"
+                name="new-password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 required
                 className="input-field"
                 placeholder={t('authPasswordPlaceholder')}
@@ -296,10 +311,13 @@ export const Register: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-            <label style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authConfirmPassword')}</label>
+            <label htmlFor="register-confirm-password" style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authConfirmPassword')}</label>
             <div style={{ position: 'relative' }}>
               <input
+                id="register-confirm-password"
+                name="confirm-password"
                 type={showConfirmPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 required
                 className="input-field"
                 placeholder={language === 'es' ? 'repite tu contraseña' : 'confirm your password'}

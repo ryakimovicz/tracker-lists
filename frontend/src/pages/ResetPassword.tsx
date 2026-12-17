@@ -122,10 +122,13 @@ export const ResetPassword: React.FC = () => {
           )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-            <label style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authPassword')}</label>
+            <label htmlFor="reset-password" style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authPassword')}</label>
             <div style={{ position: 'relative' }}>
               <input
+                id="reset-password"
+                name="new-password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 required
                 className="input-field"
                 placeholder={t('authPasswordPlaceholder')}
@@ -173,10 +176,13 @@ export const ResetPassword: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-            <label style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authConfirmPassword')}</label>
+            <label htmlFor="reset-confirm-password" style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authConfirmPassword')}</label>
             <div style={{ position: 'relative' }}>
               <input
+                id="reset-confirm-password"
+                name="confirm-password"
                 type={showConfirmPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 required
                 className="input-field"
                 placeholder={t('authPasswordPlaceholder')}

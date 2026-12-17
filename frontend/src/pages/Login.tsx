@@ -160,7 +160,7 @@ export const Login: React.FC = () => {
 
   return (
     <div className="auth-card">
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      <form method="post" autoComplete="on" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
 
         <div style={{ textAlign: 'center', marginBottom: '0.25rem' }}>
           <Link to="/" title={language === 'es' ? 'Ir al Inicio' : 'Go to Home'} style={{ display: 'inline-block', textDecoration: 'none' }}>
@@ -229,10 +229,16 @@ export const Login: React.FC = () => {
 
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-          <label style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authEmail')} / {t('authUsername')}</label>
+          <label htmlFor="login-username" style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authEmail')} / {t('authUsername')}</label>
           <div style={{ position: 'relative' }}>
             <input
+              id="login-username"
+              name="username"
               type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
               className="input-field"
               placeholder={t('authEmailPlaceholder')}
@@ -246,14 +252,17 @@ export const Login: React.FC = () => {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <label style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authPassword')}</label>
+            <label htmlFor="login-password" style={{ fontSize: '0.9rem', fontWeight: 500 }}>{t('authPassword')}</label>
             <Link to="/forgot-password" style={{ fontSize: '0.8rem', color: 'var(--accent-primary)', textDecoration: 'none' }}>
               {t('authForgotPassword')}
             </Link>
           </div>
           <div style={{ position: 'relative' }}>
             <input
+              id="login-password"
+              name="password"
               type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
               required
               className="input-field"
               placeholder={t('authPasswordPlaceholder')}
