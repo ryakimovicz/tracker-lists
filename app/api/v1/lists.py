@@ -258,6 +258,7 @@ def _compute_guide_ratings_map(db: Session, reading_lists: list) -> dict:
 # 0. Explore Guides: Populares, Mejor Valoradas, Más Guardadas, Nuevas
 @router.get("/explore", response_model=ExploreGuidesResponse)
 def get_explore_guides(
+    period: str = "all",
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db)
 ):
@@ -270,6 +271,37 @@ def get_explore_guides(
         db, current_user.id if current_user else None, lists
     )
     ratings_map = _compute_guide_ratings_map(db, lists)
+
+    period_days = 7 if period == "7d" else (30 if period == "30d" else None)
+    cutoff_utc = (datetime.now(timezone.utc) - timedelta(days=period_days)) if period_days else None
+
+    def _is_recent(dt) -> bool:
+        if not cutoff_utc or dt is None:
+            return False
+        dt_utc = dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+        return dt_utc >= cutoff_utc
+
+    recent_reviews_map = {}
+    if cutoff_utc and lists:
+        from app.models.review import MediaReview
+        ext_ids = [str(rl.id) for rl in lists if rl and rl.id is not None]
+        if ext_ids:
+            cutoff_naive = cutoff_utc.replace(tzinfo=None)
+            recent_rows = db.query(MediaReview.external_id, MediaReview.rating).filter(
+                MediaReview.item_type == "guide",
+                MediaReview.external_id.in_(ext_ids),
+                MediaReview.parent_id.is_(None),
+                MediaReview.rating.isnot(None),
+                MediaReview.is_deleted == False,
+                MediaReview.created_at >= cutoff_naive,
+            ).all()
+            for ext_id, r_val in recent_rows:
+                try:
+                    lid = int(ext_id)
+                except (TypeError, ValueError):
+                    continue
+                if r_val is not None and float(r_val) > 0:
+                    recent_reviews_map.setdefault(lid, []).append(float(r_val))
 
     guide_items = []
     for l in lists:
@@ -296,6 +328,20 @@ def get_explore_guides(
         comments_count = len(comments)
 
         pop_score = (saves_count * 3) + (votes_count * (avg_rating or 0) * 0.6) + (comments_count * 2)
+
+        if cutoff_utc:
+            recent_saves = sum(1 for s in saves if _is_recent(getattr(s, 'saved_at', None)))
+            recent_comments = sum(
+                1 for c in comments
+                if not getattr(c, 'is_deleted', False) and _is_recent(getattr(c, 'created_at', None))
+            )
+            r_ratings = recent_reviews_map.get(l.id, [])
+            recent_votes_count = len(r_ratings)
+            recent_avg = (sum(r_ratings) / recent_votes_count) if recent_votes_count > 0 else 0
+            recent_creation_bonus = 1.0 if _is_recent(l.created_at) else 0.0
+            period_score = (recent_saves * 3) + (recent_votes_count * recent_avg * 0.6) + (recent_comments * 2) + recent_creation_bonus
+        else:
+            period_score = pop_score
 
         creator_name = l.creator.username if l.creator else "Comunidad de Pathd"
         creator_photo = getattr(l.creator, 'photo_url', None) or getattr(l.creator, 'profile_image_url', None) if l.creator else None
@@ -328,13 +374,13 @@ def get_explore_guides(
             user_completed_count=prog_det[1] if prog_det else None,
             user_effective_total=prog_det[2] if prog_det else None
         )
-        guide_items.append((guide_item, pop_score, avg_rating or 0, saves_count, l.created_at))
+        guide_items.append((guide_item, pop_score, avg_rating or 0, saves_count, l.created_at, period_score))
 
-    # 1. Más Populares
+    # 1. Más Populares (supports period='all'|'30d'|'7d', falling back to all-time pop_score as tiebreaker)
     populares = [
         item[0] for item in sorted(
             guide_items,
-            key=lambda x: (x[1], x[2], x[3], x[4]),
+            key=lambda x: (x[5], x[1], x[2], x[3], x[4]),
             reverse=True
         )[:20]
     ]

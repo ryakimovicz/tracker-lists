@@ -11,26 +11,25 @@ import { GuideIcon, CreateGuideIcon } from '../components/CreateGuideIcon';
 import { ProModal } from '../components/ProModal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import {
+  ArrowUpDown,
   Bookmark,
   BookOpen,
-  Rocket,
+  Compass,
   Lock,
   Pencil,
   Plus,
   Star,
   Trash2,
-  Trophy,
   Users,
 } from 'lucide-react';
 
-const validGuideTabs = ['mine', 'popular', 'new'] as const;
+const validGuideTabs = ['mine', 'discover'] as const;
 type GuideHubTab = typeof validGuideTabs[number];
 
 const normalizeGuideTab = (raw: string | null): GuideHubTab | null => {
   if (!raw) return null;
   if (raw === 'seguidas' || raw === 'saved' || raw === 'followed' || raw === 'creadas' || raw === 'mine' || raw === 'created') return 'mine';
-  if (raw === 'populares' || raw === 'popular' || raw === 'explorar' || raw === 'explore' || raw === 'guides') return 'popular';
-  if (raw === 'nuevas' || raw === 'new') return 'new';
+  if (raw === 'descubrir' || raw === 'discover' || raw === 'populares' || raw === 'popular' || raw === 'explorar' || raw === 'explore' || raw === 'guides' || raw === 'nuevas' || raw === 'new') return 'discover';
   return null;
 };
 
@@ -485,9 +484,16 @@ export const Guides: React.FC = () => {
   const navigate = useNavigate();
   const { effectiveSearchParams, searchParams, setSearchParams } = useEffectiveSearchParams('/guides');
 
-  const urlTab = normalizeGuideTab(effectiveSearchParams?.get('tab') || null);
+  const rawUrlTab = effectiveSearchParams?.get('tab') || null;
+  const urlTab = normalizeGuideTab(rawUrlTab);
   const [activeTab, setActiveTab] = useState<GuideHubTab>(urlTab || 'mine');
   const [myGuidesFilter, setMyGuidesFilter] = useState<'all' | 'created' | 'saved'>('all');
+  const [discoverSort, setDiscoverSort] = useState<'popular' | 'new'>(
+    rawUrlTab === 'new' || rawUrlTab === 'nuevas' ? 'new' : 'popular'
+  );
+  const [popularPeriod, setPopularPeriod] = useState<'all' | '30d' | '7d'>('all');
+  const popularPeriodRef = useRef<'all' | '30d' | '7d'>('all');
+  const exploreCacheByPeriodRef = useRef<Partial<Record<'all' | '30d' | '7d', any>>>({});
   const userManuallyPickedTabRef = useRef<boolean>(Boolean(urlTab));
   const autoFallbackAppliedRef = useRef<boolean>(false);
 
@@ -552,11 +558,11 @@ export const Guides: React.FC = () => {
         sessionStorage.setItem('pathd_me_cache', JSON.stringify(res.data));
       } catch (_) {}
 
-      // Default to 'mine', falling back to 'popular' if the user has no created or saved guides yet
+      // Default to 'mine', falling back to 'discover' if the user has no created or saved guides yet
       if (!userManuallyPickedTabRef.current && !autoFallbackAppliedRef.current) {
         autoFallbackAppliedRef.current = true;
         if (nextSaved.length === 0 && nextCreated.length === 0) {
-          setActiveTab('popular');
+          setActiveTab('discover');
         }
       }
     } catch (err) {
@@ -566,19 +572,41 @@ export const Guides: React.FC = () => {
     }
   }, []);
 
-  const fetchExploreGuides = useCallback(async () => {
+  const fetchExploreGuides = useCallback(async (period: 'all' | '30d' | '7d' = popularPeriodRef.current) => {
     try {
-      const res = await apiClient.get('/lists/explore');
-      setExploreGuidesData(res.data);
-      try {
-        sessionStorage.setItem('pathd_guides_explore_cache', JSON.stringify(res.data));
-      } catch (_) {}
+      const url = period === 'all' ? '/lists/explore' : `/lists/explore?period=${period}`;
+      const res = await apiClient.get(url);
+      exploreCacheByPeriodRef.current[period] = res.data;
+      if (popularPeriodRef.current === period) {
+        setExploreGuidesData(res.data);
+      }
+      if (period === 'all') {
+        try {
+          sessionStorage.setItem('pathd_guides_explore_cache', JSON.stringify(res.data));
+        } catch (_) {}
+      }
     } catch (err) {
       console.error('Failed to load explore guides', err);
     } finally {
-      setLoadingExploreGuides(false);
+      if (popularPeriodRef.current === period) {
+        setLoadingExploreGuides(false);
+      }
     }
   }, []);
+
+  const handlePopularPeriodChange = (nextPeriod: 'all' | '30d' | '7d') => {
+    if (popularPeriodRef.current === nextPeriod) return;
+    popularPeriodRef.current = nextPeriod;
+    setPopularPeriod(nextPeriod);
+    const cached = exploreCacheByPeriodRef.current[nextPeriod];
+    if (cached) {
+      setExploreGuidesData(cached);
+      setLoadingExploreGuides(false);
+    } else {
+      setLoadingExploreGuides(true);
+    }
+    fetchExploreGuides(nextPeriod);
+  };
 
   const lastFetchRef = useRef<number>(Date.now());
 
@@ -633,10 +661,8 @@ export const Guides: React.FC = () => {
     return allMyGuides;
   }, [myGuidesFilter, createdGuides, savedOnlyGuides, allMyGuides]);
 
-  // Tab indicator & SwipeViewPager (0: mine, 1: popular, 2: new)
-  const currentStep =
-    activeTab === 'popular' ? 1 :
-    activeTab === 'new' ? 2 : 0;
+  // Tab indicator & SwipeViewPager (0: mine, 1: discover)
+  const currentStep = activeTab === 'discover' ? 1 : 0;
 
   const subtabsContainerRef = useRef<HTMLDivElement>(null);
   const subtabItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -669,7 +695,7 @@ export const Guides: React.FC = () => {
   }, [currentStep, language, allMyGuides.length, moveDesktopIndicator]);
 
   const handleScrollProgress = useCallback((progress: number) => {
-    const clamped = Math.min(2, Math.max(0, progress));
+    const clamped = Math.min(1, Math.max(0, progress));
     if (subtabsContainerRef.current) {
       subtabsContainerRef.current.style.setProperty('--tab-progress', clamped.toFixed(4));
       subtabsContainerRef.current.style.setProperty('--explore-indicator-color', 'var(--accent-primary)');
@@ -687,9 +713,7 @@ export const Guides: React.FC = () => {
   }, [currentStep, handleScrollProgress]);
 
   const goToStep = (step: number) => {
-    const targetTab: GuideHubTab =
-      step === 1 ? 'popular' :
-      step === 2 ? 'new' : 'mine';
+    const targetTab: GuideHubTab = step === 1 ? 'discover' : 'mine';
     userManuallyPickedTabRef.current = true;
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -782,7 +806,7 @@ export const Guides: React.FC = () => {
           paddingTop: '0.25rem',
           position: 'relative',
           '--tab-progress': String(currentStep),
-          '--explore-tab-count': '3',
+          '--explore-tab-count': '2',
           '--explore-indicator-color': 'var(--accent-primary)',
         } as React.CSSProperties}
       >
@@ -819,12 +843,12 @@ export const Guides: React.FC = () => {
         <button
           type="button"
           ref={(el) => { subtabItemRefs.current[1] = el; }}
-          className={`explore-subtab-item ${activeTab === 'popular' ? 'active' : ''}`}
+          className={`explore-subtab-item ${activeTab === 'discover' ? 'active' : ''}`}
           onClick={() => goToStep(1)}
           onMouseEnter={() => moveDesktopIndicator(1)}
           style={{
             fontSize: '1.02rem',
-            fontWeight: activeTab === 'popular' ? 600 : 500,
+            fontWeight: activeTab === 'discover' ? 600 : 500,
             background: 'transparent',
             border: 'none',
             cursor: 'pointer',
@@ -834,43 +858,14 @@ export const Guides: React.FC = () => {
             alignItems: 'center',
             gap: '0.45rem',
             '--tab-color': 'var(--accent-primary)',
-            '--tab-act': activeTab === 'popular' ? '1' : '0',
+            '--tab-act': activeTab === 'discover' ? '1' : '0',
           } as React.CSSProperties}
         >
           <span className="explore-subtab-icon">
-            <Trophy size={17} />
+            <Compass size={17} />
           </span>
           <span className="explore-subtab-label">
-            {language === 'es' ? 'Populares' : 'Popular'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          ref={(el) => { subtabItemRefs.current[2] = el; }}
-          className={`explore-subtab-item ${activeTab === 'new' ? 'active' : ''}`}
-          onClick={() => goToStep(2)}
-          onMouseEnter={() => moveDesktopIndicator(2)}
-          style={{
-            fontSize: '1.02rem',
-            fontWeight: activeTab === 'new' ? 600 : 500,
-            background: 'transparent',
-            border: 'none',
-            cursor: 'pointer',
-            padding: '0.25rem 0',
-            position: 'relative',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.45rem',
-            '--tab-color': 'var(--accent-primary)',
-            '--tab-act': activeTab === 'new' ? '1' : '0',
-          } as React.CSSProperties}
-        >
-          <span className="explore-subtab-icon">
-            <Rocket size={17} />
-          </span>
-          <span className="explore-subtab-label">
-            {language === 'es' ? 'Nuevas' : 'New'}
+            {language === 'es' ? 'Descubrir' : 'Discover'}
           </span>
         </button>
 
@@ -958,8 +953,8 @@ export const Guides: React.FC = () => {
                     gap: '0.45rem',
                   }}
                 >
-                  <Trophy size={16} />
-                  <span>{language === 'es' ? 'Ver populares' : 'View popular'}</span>
+                  <Compass size={16} />
+                  <span>{language === 'es' ? 'Descubrir guías' : 'Discover guides'}</span>
                 </button>
               </div>
             </div>
@@ -1051,8 +1046,8 @@ export const Guides: React.FC = () => {
                           gap: '0.45rem',
                         }}
                       >
-                        <Trophy size={15} />
-                        <span>{language === 'es' ? 'Ver populares' : 'View popular'}</span>
+                        <Compass size={15} />
+                        <span>{language === 'es' ? 'Descubrir guías' : 'Discover guides'}</span>
                       </button>
                     </>
                   )}
@@ -1083,82 +1078,130 @@ export const Guides: React.FC = () => {
           )}
         </div>
 
-        {/* Slide 1: Populares */}
+        {/* Slide 1: Descubrir */}
         <div className="guides-slide-inner" style={{ width: '100%', flex: 1 }}>
-          {loadingExploreGuides ? renderGuidesSkeleton() : popularGuides.length === 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {/* Period filter (left) & Sort bar (right) — matches Social layout */}
             <div
               style={{
-                textAlign: 'center',
-                color: 'var(--text-secondary)',
-                padding: '3rem 1.5rem',
-                background: 'var(--bg-secondary)',
-                border: '1px solid var(--border-color)',
-                borderRadius: '14px',
                 display: 'flex',
-                flexDirection: 'column',
                 alignItems: 'center',
-                gap: '0.85rem',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.6rem',
               }}
             >
-              <Trophy size={38} style={{ opacity: 0.5, color: 'var(--color-guide, #2DD4BF)' }} />
-              <div style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                {language === 'es' ? 'Aún no hay guías públicas disponibles.' : 'No public guides available yet.'}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                {discoverSort === 'popular' && (
+                  <>
+                    {([
+                      { id: 'all' as const, label: language === 'es' ? 'Siempre' : 'All time' },
+                      { id: '30d' as const, label: language === 'es' ? '30 días' : '30 days' },
+                      { id: '7d' as const, label: language === 'es' ? '7 días' : '7 days' },
+                    ]).map((p) => {
+                      const active = popularPeriod === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => handlePopularPeriodChange(p.id)}
+                          style={{
+                            padding: '0.24rem 0.68rem',
+                            borderRadius: '999px',
+                            fontSize: '0.78rem',
+                            fontWeight: active ? 700 : 500,
+                            cursor: 'pointer',
+                            border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                            background: active ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
+                            color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          {p.label}
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
               </div>
-            </div>
-          ) : (
-            <div style={gridStyle}>
-              {popularGuides.map((guide: any) => (
-                <GuideHubCard
-                  key={guide.id}
-                  guide={guide}
-                  language={language}
-                  isLight={isLight}
-                  t={t}
-                  onOpen={handleOpenGuide}
-                  showCreator
-                />
-              ))}
-            </div>
-          )}
-        </div>
 
-        {/* Slide 3: Nuevas */}
-        <div className="guides-slide-inner" style={{ width: '100%', flex: 1 }}>
-          {loadingExploreGuides ? renderGuidesSkeleton() : newGuides.length === 0 ? (
-            <div
-              style={{
-                textAlign: 'center',
-                color: 'var(--text-secondary)',
-                padding: '3rem 1.5rem',
-                background: 'var(--bg-secondary)',
-                border: '1px solid var(--border-color)',
-                borderRadius: '14px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '0.85rem',
-              }}
-            >
-              <Rocket size={38} style={{ opacity: 0.5, color: 'var(--color-guide, #2DD4BF)' }} />
-              <div style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                {language === 'es' ? 'Aún no hay guías públicas disponibles.' : 'No public guides available yet.'}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginLeft: 'auto' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem', color: 'var(--text-muted)', marginRight: '0.1rem' }}>
+                  <ArrowUpDown size={12} />
+                  {language === 'es' ? 'Ordenar:' : 'Sort:'}
+                </span>
+                {([
+                  { id: 'popular' as const, label: language === 'es' ? 'Populares' : 'Popular' },
+                  { id: 'new' as const, label: language === 'es' ? 'Más recientes' : 'Newest' },
+                ]).map((opt) => {
+                  const active = discoverSort === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setDiscoverSort(opt.id)}
+                      style={{
+                        padding: '0.24rem 0.68rem',
+                        borderRadius: '999px',
+                        fontSize: '0.78rem',
+                        fontWeight: active ? 700 : 500,
+                        cursor: 'pointer',
+                        border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                        background: active ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
+                        color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
-          ) : (
-            <div style={gridStyle}>
-              {newGuides.map((guide: any) => (
-                <GuideHubCard
-                  key={guide.id}
-                  guide={guide}
-                  language={language}
-                  isLight={isLight}
-                  t={t}
-                  onOpen={handleOpenGuide}
-                  showCreator
-                />
-              ))}
-            </div>
-          )}
+
+            {(() => {
+              const discoverList = discoverSort === 'new' ? newGuides : popularGuides;
+              if (loadingExploreGuides) return renderGuidesSkeleton();
+              if (discoverList.length === 0) {
+                return (
+                  <div
+                    style={{
+                      textAlign: 'center',
+                      color: 'var(--text-secondary)',
+                      padding: '3rem 1.5rem',
+                      background: 'var(--bg-secondary)',
+                      border: '1px solid var(--border-color)',
+                      borderRadius: '14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: '0.85rem',
+                    }}
+                  >
+                    <Compass size={38} style={{ opacity: 0.5, color: 'var(--color-guide, #2DD4BF)' }} />
+                    <div style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                      {language === 'es' ? 'Aún no hay guías públicas disponibles.' : 'No public guides available yet.'}
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <div style={gridStyle}>
+                  {discoverList.map((guide: any) => (
+                    <GuideHubCard
+                      key={guide.id}
+                      guide={guide}
+                      language={language}
+                      isLight={isLight}
+                      t={t}
+                      onOpen={handleOpenGuide}
+                      showCreator
+                    />
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
         </div>
       </SwipeViewPager>
 

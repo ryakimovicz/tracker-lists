@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Users, Compass, Star, User, RefreshCw } from 'lucide-react';
+import { Users, Compass, Star, User, RefreshCw, ArrowUpDown } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
@@ -12,6 +12,58 @@ import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-do
 import { useEffectiveSearchParams } from '../hooks/useEffectiveSearchParams';
 
 type SocialTab = 'following' | 'discover' | 'reviews' | 'me';
+
+const DISCOVER_SEEN_KEY = 'pathd_social_seen_discover_v1';
+const DISCOVER_SEEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const DISCOVER_SEEN_MAX = 150;
+
+const getSeenDiscoverIds = (): number[] => {
+  try {
+    const raw = localStorage.getItem(DISCOVER_SEEN_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const now = Date.now();
+    const valid = parsed.filter(
+      (entry: any) => entry && typeof entry.id === 'number' && typeof entry.ts === 'number' && now - entry.ts <= DISCOVER_SEEN_TTL_MS
+    );
+    return valid.slice(-DISCOVER_SEEN_MAX).map((e: any) => e.id);
+  } catch (_) {
+    return [];
+  }
+};
+
+const markDiscoverItemsSeen = (items: ActivityCardData[]) => {
+  if (!items || items.length === 0) return;
+  try {
+    const now = Date.now();
+    const raw = localStorage.getItem(DISCOVER_SEEN_KEY);
+    const existing: Array<{ id: number; ts: number }> = raw ? JSON.parse(raw) : [];
+    const map = new Map<number, number>();
+    if (Array.isArray(existing)) {
+      for (const e of existing) {
+        if (e && typeof e.id === 'number' && typeof e.ts === 'number' && now - e.ts <= DISCOVER_SEEN_TTL_MS) {
+          map.set(e.id, e.ts);
+        }
+      }
+    }
+    for (const item of items) {
+      if (typeof item.id === 'number') {
+        map.set(item.id, now);
+      }
+      if (Array.isArray(item.merged_ids)) {
+        for (const mid of item.merged_ids) {
+          if (typeof mid === 'number') map.set(mid, now);
+        }
+      }
+    }
+    const merged = Array.from(map.entries())
+      .map(([id, ts]) => ({ id, ts }))
+      .sort((a, b) => a.ts - b.ts)
+      .slice(-DISCOVER_SEEN_MAX);
+    localStorage.setItem(DISCOVER_SEEN_KEY, JSON.stringify(merged));
+  } catch (_) {}
+};
 
 const getCachedFeed = (tab: SocialTab): ActivityCardData[] => {
   try {
@@ -236,6 +288,55 @@ export const Social: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [selectedItem, setSelectedItem] = useState<any | null>(null);
 
+  const [followingSort, setFollowingSort] = useState<'newest' | 'popular'>('newest');
+  const [discoverSort, setDiscoverSort] = useState<'popular' | 'newest'>('popular');
+  const [reviewsSort, setReviewsSort] = useState<'newest' | 'popular'>('newest');
+  const [reviewsStarFilter, setReviewsStarFilter] = useState<'all' | 5 | 4 | 3 | 2 | 1>('all');
+
+  const followingSortRef = useRef<'newest' | 'popular'>('newest');
+  const discoverSortRef = useRef<'popular' | 'newest'>('popular');
+  const reviewsSortRef = useRef<'newest' | 'popular'>('newest');
+  const reviewsStarFilterRef = useRef<'all' | 5 | 4 | 3 | 2 | 1>('all');
+
+  const discoverSeedRef = useRef<number>(Math.floor(Math.random() * 1_000_000_000));
+  const discoverSeenSnapshotRef = useRef<number[]>(getSeenDiscoverIds());
+
+  const refreshDiscoverSnapshot = () => {
+    discoverSeedRef.current = Math.floor(Math.random() * 1_000_000_000);
+    discoverSeenSnapshotRef.current = getSeenDiscoverIds();
+  };
+
+  const isDefaultTabQuery = (tab: SocialTab) => {
+    if (tab === 'following') return followingSortRef.current === 'newest';
+    if (tab === 'discover') return discoverSortRef.current === 'popular';
+    if (tab === 'reviews') return reviewsSortRef.current === 'newest' && reviewsStarFilterRef.current === 'all';
+    return true;
+  };
+
+  const buildFeedUrl = (tab: SocialTab, skip: number, limit: number) => {
+    const endpoint = getEndpointForTab(tab);
+    const params = new URLSearchParams();
+    params.set('skip', String(skip));
+    params.set('limit', String(limit));
+    if (tab === 'following') {
+      params.set('sort', followingSortRef.current);
+    } else if (tab === 'discover') {
+      params.set('sort', discoverSortRef.current);
+      if (discoverSortRef.current === 'popular') {
+        params.set('seed', String(discoverSeedRef.current));
+        if (discoverSeenSnapshotRef.current.length > 0) {
+          params.set('seen_ids', discoverSeenSnapshotRef.current.join(','));
+        }
+      }
+    } else if (tab === 'reviews') {
+      params.set('sort', reviewsSortRef.current);
+      if (reviewsStarFilterRef.current !== 'all') {
+        params.set('star_band', String(reviewsStarFilterRef.current));
+      }
+    }
+    return `${endpoint}?${params.toString()}`;
+  };
+
   const refreshingRef = useRef(refreshing);
   refreshingRef.current = refreshing;
 
@@ -459,9 +560,9 @@ export const Social: React.FC = () => {
     }
 
     try {
-      const endpoint = getEndpointForTab(tab);
       const limit = PAGE_LIMITS[tab];
-      const res = await apiClient.get(`${endpoint}?skip=0&limit=${limit}`, { signal });
+      const useCache = isDefaultTabQuery(tab);
+      const res = await apiClient.get(buildFeedUrl(tab, 0, limit), { signal });
 
       // Discard stale response if user switched tabs during network request
       if (signal?.aborted || activeTabRef.current !== tab) {
@@ -476,13 +577,19 @@ export const Social: React.FC = () => {
 
         const consolidated = consolidateFeedItems(res.data);
 
-        // Cache both in memory ref and storage
-        feedCacheRef.current[tab] = consolidated;
-        const serialized = JSON.stringify(consolidated);
-        try {
-          sessionStorage.setItem(`pathd_social_feed_${tab}`, serialized);
-          localStorage.setItem(`pathd_social_feed_${tab}`, serialized);
-        } catch (_) {}
+        if (tab === 'discover') {
+          markDiscoverItemsSeen(consolidated);
+        }
+
+        // Cache both in memory ref and storage only for default sort/filter
+        if (useCache) {
+          feedCacheRef.current[tab] = consolidated;
+          const serialized = JSON.stringify(consolidated);
+          try {
+            sessionStorage.setItem(`pathd_social_feed_${tab}`, serialized);
+            localStorage.setItem(`pathd_social_feed_${tab}`, serialized);
+          } catch (_) {}
+        }
 
         setTabFeeds(prev => ({ ...prev, [tab]: consolidated }));
         setTabLoading(prev => ({ ...prev, [tab]: false }));
@@ -512,8 +619,10 @@ export const Social: React.FC = () => {
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    // Immediately show cached items if available; otherwise show loader
-    const cached = feedCacheRef.current[activeSocialTab] || getCachedFeed(activeSocialTab);
+    // Immediately show cached items if available (only for default sort/filter); otherwise show loader
+    const cached = isDefaultTabQuery(activeSocialTab)
+      ? (feedCacheRef.current[activeSocialTab] || getCachedFeed(activeSocialTab))
+      : [];
     if (cached && cached.length > 0) {
       feedCacheRef.current[activeSocialTab] = cached;
       setTabFeeds(prev => ({ ...prev, [activeSocialTab]: cached }));
@@ -657,6 +766,9 @@ export const Social: React.FC = () => {
   const handleApplyUpdates = () => {
     setHasNewUpdates(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (activeSocialTab === 'discover') {
+      refreshDiscoverSnapshot();
+    }
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
@@ -671,11 +783,11 @@ export const Social: React.FC = () => {
     setTabLoadingMore(prev => ({ ...prev, [tab]: true }));
 
     try {
-      const endpoint = getEndpointForTab(tab);
       const limit = customLimit ?? PAGE_LIMITS[tab];
       const currentRaw = tabRawItemsRef.current[tab] || [];
       const skip = currentRaw.length;
-      const res = await apiClient.get(`${endpoint}?skip=${skip}&limit=${limit}`);
+      const useCache = isDefaultTabQuery(tab);
+      const res = await apiClient.get(buildFeedUrl(tab, skip, limit));
 
       if (Array.isArray(res.data)) {
         const hasMore = res.data.length >= limit;
@@ -689,12 +801,17 @@ export const Social: React.FC = () => {
           tabRawItemsRef.current[tab] = mergedRaw;
 
           const consolidated = consolidateFeedItems(mergedRaw);
-          feedCacheRef.current[tab] = consolidated;
-          try {
-            const serialized = JSON.stringify(consolidated);
-            sessionStorage.setItem(`pathd_social_feed_${tab}`, serialized);
-            localStorage.setItem(`pathd_social_feed_${tab}`, serialized);
-          } catch (_) {}
+          if (tab === 'discover') {
+            markDiscoverItemsSeen(consolidated);
+          }
+          if (useCache) {
+            feedCacheRef.current[tab] = consolidated;
+            try {
+              const serialized = JSON.stringify(consolidated);
+              sessionStorage.setItem(`pathd_social_feed_${tab}`, serialized);
+              localStorage.setItem(`pathd_social_feed_${tab}`, serialized);
+            } catch (_) {}
+          }
           setTabFeeds(prev => ({ ...prev, [tab]: consolidated }));
         }
       }
@@ -771,75 +888,247 @@ export const Social: React.FC = () => {
     }
   ];
 
+  const triggerTabRefetch = (tab: SocialTab) => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    tabRawItemsRef.current[tab] = [];
+    tabHasMoreRef.current[tab] = true;
+    setTabHasMore(prev => ({ ...prev, [tab]: true }));
+    setTabFeeds(prev => ({ ...prev, [tab]: [] }));
+    setTabLoading(prev => ({ ...prev, [tab]: true }));
+    lastFeedFetchRef.current = Date.now();
+
+    fetchTabFeed(tab, false, controller.signal);
+  };
+
+  const handleSortChange = (tab: 'following' | 'discover' | 'reviews', nextSort: 'newest' | 'popular') => {
+    if (tab === 'following') {
+      if (followingSortRef.current === nextSort) return;
+      followingSortRef.current = nextSort;
+      setFollowingSort(nextSort);
+    } else if (tab === 'discover') {
+      if (discoverSortRef.current === nextSort) return;
+      discoverSortRef.current = nextSort;
+      setDiscoverSort(nextSort);
+      if (nextSort === 'popular') {
+        refreshDiscoverSnapshot();
+      }
+    } else {
+      if (reviewsSortRef.current === nextSort) return;
+      reviewsSortRef.current = nextSort;
+      setReviewsSort(nextSort);
+    }
+    triggerTabRefetch(tab);
+  };
+
+  const handleReviewsStarFilterChange = (nextBand: 'all' | 5 | 4 | 3 | 2 | 1) => {
+    if (reviewsStarFilterRef.current === nextBand) return;
+    reviewsStarFilterRef.current = nextBand;
+    setReviewsStarFilter(nextBand);
+    triggerTabRefetch('reviews');
+  };
+
+  const renderFeedControls = (tab: SocialTab) => {
+    if (tab === 'me') return null;
+
+    const currentSort = tab === 'following'
+      ? followingSort
+      : tab === 'discover'
+      ? discoverSort
+      : reviewsSort;
+
+    const sortOptions: Array<{ id: 'popular' | 'newest'; label: string }> = [
+      { id: 'popular', label: isEs ? 'Populares' : 'Popular' },
+      { id: 'newest', label: isEs ? 'Más recientes' : 'Newest' },
+    ];
+
+    const bandTooltips: Record<1 | 2 | 3 | 4 | 5, string> = {
+      5: '5.0 ★',
+      4: '4.0 – 4.5 ★',
+      3: '3.0 – 3.5 ★',
+      2: '2.0 – 2.5 ★',
+      1: '0.5 – 1.5 ★',
+    };
+
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: tab === 'reviews' ? 'space-between' : 'flex-end',
+          flexWrap: 'wrap',
+          gap: '0.6rem',
+          marginBottom: '1rem',
+        }}
+      >
+        {tab === 'reviews' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => handleReviewsStarFilterChange('all')}
+              style={{
+                padding: '0.24rem 0.68rem',
+                borderRadius: '999px',
+                fontSize: '0.78rem',
+                fontWeight: reviewsStarFilter === 'all' ? 700 : 500,
+                cursor: 'pointer',
+                border: reviewsStarFilter === 'all' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                background: reviewsStarFilter === 'all' ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
+                color: reviewsStarFilter === 'all' ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              {isEs ? 'Todas' : 'All'}
+            </button>
+            {([5, 4, 3, 2, 1] as const).map((band) => {
+              const active = reviewsStarFilter === band;
+              return (
+                <button
+                  key={band}
+                  type="button"
+                  onClick={() => handleReviewsStarFilterChange(band)}
+                  title={bandTooltips[band]}
+                  style={{
+                    padding: '0.24rem 0.62rem',
+                    borderRadius: '999px',
+                    fontSize: '0.78rem',
+                    fontWeight: active ? 700 : 500,
+                    cursor: 'pointer',
+                    border: active ? '1px solid #f59e0b' : '1px solid var(--border-color)',
+                    background: active ? 'rgba(245, 158, 11, 0.15)' : 'var(--bg-secondary)',
+                    color: active ? '#f59e0b' : 'var(--text-secondary)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.25rem',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <Star size={11} fill={active ? '#f59e0b' : 'none'} color={active ? '#f59e0b' : 'currentColor'} />
+                  <span>{band}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem', color: 'var(--text-muted)', marginRight: '0.1rem' }}>
+            <ArrowUpDown size={12} />
+            {isEs ? 'Ordenar:' : 'Sort:'}
+          </span>
+          {sortOptions.map((opt) => {
+            const active = currentSort === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleSortChange(tab, opt.id)}
+                style={{
+                  padding: '0.24rem 0.68rem',
+                  borderRadius: '999px',
+                  fontSize: '0.78rem',
+                  fontWeight: active ? 700 : 500,
+                  cursor: 'pointer',
+                  border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                  background: active ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
+                  color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   const renderSocialFeed = (tab: SocialTab) => {
     const items = tabFeeds[tab] || [];
     const isLoading = tabLoading[tab] && items.length === 0;
+    const controls = renderFeedControls(tab);
 
     if (isLoading) {
       return (
-        <div style={{ minHeight: '45vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '3rem 1rem' }}>
-          <PathdLoader size="medium" message={isEs ? 'Cargando comunidad...' : 'Loading community...'} />
+        <div>
+          {controls}
+          <div style={{ minHeight: '45vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '3rem 1rem' }}>
+            <PathdLoader size="medium" message={isEs ? 'Cargando comunidad...' : 'Loading community...'} />
+          </div>
         </div>
       );
     }
 
     if (items.length === 0) {
+      const isFilteredReviewsEmpty = tab === 'reviews' && reviewsStarFilter !== 'all';
       return (
-        <div className="glass-card" style={{ padding: '4rem 2rem', textAlign: 'center', borderRadius: '16px' }}>
-          <h3 style={{ fontSize: '1.4rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
-            {tab === 'following'
-              ? (isEs ? 'Tu muro está en silencio' : 'Your feed is quiet')
-              : tab === 'discover'
-              ? (isEs ? 'Todavía no hay actividad en la comunidad' : 'No community activity yet')
-              : tab === 'reviews'
-              ? (isEs ? 'Todavía no hay reseñas' : 'No reviews yet')
-              : (isEs ? 'No hay actividad disponible' : 'No activity available')}
-          </h3>
-          <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.95rem', maxWidth: '460px', margin: '0 auto 1.5rem auto' }}>
-            {tab === 'following'
-              ? (isEs ? 'Los usuarios que sigues no han registrado actividad recientemente. ¡Explora la pestaña Descubrir para conectar con más personas!' : 'Users you follow have not recorded activity recently. Explore Discover to find new people!')
-              : tab === 'discover'
-              ? (isEs ? 'Cuando los usuarios completen obras, publiquen guías o compartan su progreso, los verás aquí.' : 'When users complete works, publish guides, or share their progress, you will see them here.')
-              : tab === 'reviews'
-              ? (isEs ? 'Cuando la comunidad comparta opiniones y calificaciones sobre obras y guías, aparecerán aquí.' : 'When the community shares thoughts and ratings on works and guides, they will appear here.')
-              : (isEs ? 'Todavía no has registrado actividad pública. Completa obras o califícalas para ver tu progreso aquí.' : 'You have not logged public activity yet. Complete items or rate them to see your progress.')}
-          </p>
-          {tab === 'following' && (
-            <button
-              type="button"
-              onClick={() => goToSocialStep(1)}
-              className="btn-primary"
-              style={{
-                padding: '0.6rem 1.35rem',
-                borderRadius: '10px',
-                fontWeight: 600,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-              }}
-            >
-              <Compass size={16} />
-              <span>{isEs ? 'Ir a Descubrir' : 'Go to Discover'}</span>
-            </button>
-          )}
-          {tab === 'me' && (
-            <button
-              type="button"
-              onClick={() => navigate('/search')}
-              className="btn-primary"
-              style={{
-                padding: '0.6rem 1.35rem',
-                borderRadius: '10px',
-                fontWeight: 600,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-              }}
-            >
-              <Compass size={16} />
-              <span>{isEs ? 'Explorar' : 'Explore'}</span>
-            </button>
-          )}
+        <div>
+          {controls}
+          <div className="glass-card" style={{ padding: '4rem 2rem', textAlign: 'center', borderRadius: '16px' }}>
+            <h3 style={{ fontSize: '1.4rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+              {tab === 'following'
+                ? (isEs ? 'Tu muro está en silencio' : 'Your feed is quiet')
+                : tab === 'discover'
+                ? (isEs ? 'Todavía no hay actividad en la comunidad' : 'No community activity yet')
+                : isFilteredReviewsEmpty
+                ? (isEs ? 'No hay reseñas con esta calificación' : 'No reviews with this rating')
+                : tab === 'reviews'
+                ? (isEs ? 'Todavía no hay reseñas' : 'No reviews yet')
+                : (isEs ? 'No hay actividad disponible' : 'No activity available')}
+            </h3>
+            <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.95rem', maxWidth: '460px', margin: '0 auto 1.5rem auto' }}>
+              {tab === 'following'
+                ? (isEs ? 'Los usuarios que sigues no han registrado actividad recientemente. ¡Explora la pestaña Descubrir para conectar con más personas!' : 'Users you follow have not recorded activity recently. Explore Discover to find new people!')
+                : tab === 'discover'
+                ? (isEs ? 'Cuando los usuarios completen obras, publiquen guías o compartan su progreso, los verás aquí.' : 'When users complete works, publish guides, or share their progress, you will see them here.')
+                : isFilteredReviewsEmpty
+                ? (isEs ? 'Prueba con otro filtro de estrellas o vuelve a ver todas las reseñas.' : 'Try another star filter or switch back to all reviews.')
+                : tab === 'reviews'
+                ? (isEs ? 'Cuando la comunidad comparta opiniones y calificaciones sobre obras y guías, aparecerán aquí.' : 'When the community shares thoughts and ratings on works and guides, they will appear here.')
+                : (isEs ? 'Todavía no has registrado actividad pública. Completa obras o califícalas para ver tu progreso aquí.' : 'You have not logged public activity yet. Complete items or rate them to see your progress.')}
+            </p>
+            {tab === 'following' && (
+              <button
+                type="button"
+                onClick={() => goToSocialStep(1)}
+                className="btn-primary"
+                style={{
+                  padding: '0.6rem 1.35rem',
+                  borderRadius: '10px',
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                }}
+              >
+                <Compass size={16} />
+                <span>{isEs ? 'Ir a Descubrir' : 'Go to Discover'}</span>
+              </button>
+            )}
+            {tab === 'me' && (
+              <button
+                type="button"
+                onClick={() => navigate('/search')}
+                className="btn-primary"
+                style={{
+                  padding: '0.6rem 1.35rem',
+                  borderRadius: '10px',
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                }}
+              >
+                <Compass size={16} />
+                <span>{isEs ? 'Explorar' : 'Explore'}</span>
+              </button>
+            )}
+          </div>
         </div>
       );
     }
@@ -850,7 +1139,9 @@ export const Social: React.FC = () => {
       : items;
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+      <div style={{ display: 'flex', flexDirection: 'column' }}>
+        {controls}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
         <div
           ref={el => { gridContainerRefs.current[tab] = el; }}
           className="social-feed-grid"
@@ -898,6 +1189,7 @@ export const Social: React.FC = () => {
             </button>
           </div>
         )}
+        </div>
       </div>
     );
   };

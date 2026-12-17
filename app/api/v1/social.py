@@ -3,7 +3,7 @@ import re
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
 from sqlalchemy.orm import Session
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 from app.core.database import get_db
 from app.api.deps import get_current_user, get_current_user_optional
@@ -898,11 +898,203 @@ def _social_completion_filter():
         func.lower(UserActivityLog.details).in_(_COMPLETED_STATUS_VALUES)
     )
 
+def _extract_activity_rating(r: UserActivityLog) -> Optional[float]:
+    if r.activity_type in ("item_rated", "guide_rated") and r.details:
+        try:
+            val = float(str(r.details).strip())
+            if val > 0:
+                return val
+        except (ValueError, TypeError):
+            pass
+    if r.metadata_json:
+        try:
+            meta = json.loads(r.metadata_json) if isinstance(r.metadata_json, str) else r.metadata_json
+            if isinstance(meta, dict) and meta.get("rating") is not None:
+                val = float(meta["rating"])
+                if val > 0:
+                    return val
+        except (ValueError, TypeError, Exception):
+            pass
+    return None
+
+
+def _get_review_star_band(rating: Optional[float]) -> Optional[int]:
+    if rating is None or rating <= 0:
+        return None
+    if rating >= 5:
+        return 5
+    if rating >= 4:
+        return 4
+    if rating >= 3:
+        return 3
+    if rating >= 2:
+        return 2
+    return 1
+
+
+_POPULAR_WINDOW_DAYS_FEED = 7
+_POPULAR_WINDOW_DAYS_REVIEWS = 14
+_POPULAR_SAFETY_CAP = 2000
+
+
+def _parse_seen_ids(seen_ids: Optional[str]) -> set:
+    if not seen_ids:
+        return set()
+    parsed = set()
+    for part in seen_ids.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            parsed.add(int(part))
+            if len(parsed) >= 150:
+                break
+        except ValueError:
+            continue
+    return parsed
+
+
+def _dedupe_favorite_activities(records: List[UserActivityLog]) -> List[UserActivityLog]:
+    deduped = []
+    seen_favorite_keys = set()
+    for r in records:
+        if r.activity_type in ("item_favorited", "shelf_favorite"):
+            fav_key = (r.user_id, r.activity_type, str(r.external_id or r.item_title or r.id).strip().lower())
+            if fav_key in seen_favorite_keys:
+                continue
+            seen_favorite_keys.add(fav_key)
+        deduped.append(r)
+    return deduped
+
+
+def _rank_activities_by_engagement(
+    activity_records: List[UserActivityLog],
+    db: Session,
+    gravity: float = 1.35,
+    offset_hours: float = 6.0,
+    seed: Optional[int] = None,
+    seen_id_set: Optional[set] = None,
+) -> List[UserActivityLog]:
+    from sqlalchemy import func
+    if not activity_records:
+        return []
+    act_ids = [r.id for r in activity_records]
+    likes_map = dict(
+        db.query(ActivityLike.activity_id, func.count(ActivityLike.id))
+        .filter(ActivityLike.activity_id.in_(act_ids))
+        .group_by(ActivityLike.activity_id)
+        .all()
+    )
+    comments_map = dict(
+        db.query(ActivityComment.activity_id, func.count(ActivityComment.id))
+        .filter(ActivityComment.activity_id.in_(act_ids))
+        .group_by(ActivityComment.activity_id)
+        .all()
+    )
+
+    now_utc = datetime.now(timezone.utc)
+    has_seen = bool(seen_id_set)
+
+    def _sort_key(rec: UserActivityLog):
+        likes = likes_map.get(rec.id, 0)
+        comments = comments_map.get(rec.id, 0)
+        created = rec.created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        age_hours = max(0.0, (now_utc - created).total_seconds() / 3600.0)
+        score = (0.5 + (likes * 2.0) + (comments * 3.0)) / ((age_hours + offset_hours) ** gravity)
+
+        if seed is not None:
+            # Deterministic +-18% jitter per (seed, rec.id) for gentle rotation across refreshes
+            h = ((rec.id * 2654435761) ^ (seed * 2246822519)) & 0xFFFFFFFF
+            jitter = 0.82 + (h / 0xFFFFFFFF) * 0.36
+            score *= jitter
+
+        if has_seen and rec.id in seen_id_set:
+            # Soft demotion: unseen popular items surface first, seen items remain below
+            score *= 0.25
+
+        return (score, created.timestamp())
+
+    return sorted(activity_records, key=_sort_key, reverse=True)
+
+
+def _fetch_popular_windowed(
+    base_query,
+    db: Session,
+    skip: int,
+    limit: int,
+    window_days: int = _POPULAR_WINDOW_DAYS_FEED,
+    gravity: float = 1.35,
+    offset_hours: float = 6.0,
+    seed: Optional[int] = None,
+    seen_id_set: Optional[set] = None,
+    dedupe_favorites: bool = True,
+    record_filter=None,
+) -> List[UserActivityLog]:
+    """
+    Ranks activities from the last `window_days` days by time-decayed engagement
+    (with optional deterministic refresh jitter and soft demotion for already-seen items).
+    Falls back seamlessly to older activities ordered chronologically if the window has
+    fewer items than requested.
+    """
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=window_days)
+
+    recent_pool = (
+        base_query.filter(UserActivityLog.created_at >= cutoff)
+        .order_by(UserActivityLog.created_at.desc())
+        .limit(_POPULAR_SAFETY_CAP)
+        .all()
+    )
+    if record_filter is not None:
+        recent_pool = [r for r in recent_pool if record_filter(r)]
+
+    ranked_recent = _rank_activities_by_engagement(
+        recent_pool,
+        db,
+        gravity=gravity,
+        offset_hours=offset_hours,
+        seed=seed,
+        seen_id_set=seen_id_set,
+    )
+    if dedupe_favorites:
+        ranked_recent = _dedupe_favorite_activities(ranked_recent)
+
+    recent_count = len(ranked_recent)
+    if skip + limit <= recent_count:
+        return ranked_recent[skip : skip + limit]
+
+    selected = ranked_recent[skip:] if skip < recent_count else []
+    needed = limit - len(selected)
+    if needed <= 0:
+        return selected
+
+    older_skip = max(0, skip - recent_count)
+    older_query = (
+        base_query.filter(UserActivityLog.created_at < cutoff)
+        .order_by(UserActivityLog.created_at.desc())
+    )
+    if record_filter is not None:
+        older_pool = older_query.limit(_POPULAR_SAFETY_CAP).all()
+        older_pool = [r for r in older_pool if record_filter(r)]
+        if dedupe_favorites:
+            older_pool = _dedupe_favorite_activities(older_pool)
+        selected.extend(older_pool[older_skip : older_skip + needed])
+    else:
+        older_batch = older_query.offset(older_skip).limit(needed).all()
+        if dedupe_favorites:
+            older_batch = _dedupe_favorite_activities(older_batch)
+        selected.extend(older_batch)
+
+    return selected
+
+
 @router.get("/feed/following", response_model=List[ActivityFeedItemResponse])
 def get_following_feed(
     request: Request,
     skip: int = 0,
     limit: int = 20,
+    sort: str = "newest",
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -912,22 +1104,30 @@ def get_following_feed(
     client_country = parts[1].upper() if len(parts) > 1 else ("ES" if client_lang == "es" and "es-es" in accept_lang.lower() else "AR")
 
     followed_ids_query = db.query(Follow.followed_id).filter(Follow.follower_id == current_user.id)
-    
-    activity_records = db.query(UserActivityLog).filter(
+    base_query = db.query(UserActivityLog).filter(
         UserActivityLog.user_id.in_(followed_ids_query),
         UserActivityLog.is_hidden == False,
         ~UserActivityLog.activity_type.in_(_SOCIAL_BASE_EXCLUDED_TYPES + _SOCIAL_FEED_ONLY_EXCLUDED_TYPES),
         _social_completion_filter()
-    ).order_by(UserActivityLog.created_at.desc()).offset(skip).limit(limit).all()
+    )
+
+    if sort == "popular":
+        activity_records = _fetch_popular_windowed(
+            base_query,
+            db,
+            skip,
+            limit,
+            window_days=_POPULAR_WINDOW_DAYS_FEED,
+            gravity=1.35,
+            offset_hours=6.0,
+            dedupe_favorites=True,
+        )
+    else:
+        raw_records = base_query.order_by(UserActivityLog.created_at.desc()).offset(skip).limit(limit).all()
+        activity_records = _dedupe_favorite_activities(raw_records)
 
     feed = []
-    seen_favorite_keys = set()
     for r in activity_records:
-        if r.activity_type in ("item_favorited", "shelf_favorite"):
-            fav_key = (r.user_id, r.activity_type, str(r.external_id or r.item_title or r.id).strip().lower())
-            if fav_key in seen_favorite_keys:
-                continue
-            seen_favorite_keys.add(fav_key)
         item = _format_activity_item(r, db, current_user.id, client_lang, client_country)
         if item:
             feed.append(item)
@@ -938,11 +1138,12 @@ def get_discover_feed(
     request: Request,
     skip: int = 0,
     limit: int = 25,
+    sort: str = "popular",
+    seed: Optional[int] = None,
+    seen_ids: Optional[str] = None,
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db)
 ):
-    from sqlalchemy import func
-
     accept_lang = request.headers.get("Accept-Language", "es")
     parts = accept_lang.split("-")
     client_lang = parts[0].lower() if parts else "es"
@@ -966,58 +1167,29 @@ def get_discover_feed(
         filters.append(UserActivityLog.user_id != current_user.id)
         filters.append(~UserActivityLog.user_id.in_(followed_ids_query))
 
-    DISCOVER_MAX_POOL = 500
-    if skip >= DISCOVER_MAX_POOL:
-        return []
+    base_query = db.query(UserActivityLog).filter(*filters)
 
-    activity_records = db.query(UserActivityLog).filter(
-        *filters
-    ).order_by(UserActivityLog.created_at.desc()).limit(DISCOVER_MAX_POOL).all()
-
-    if not activity_records:
-        return []
-
-    act_ids = [r.id for r in activity_records]
-    likes_map = dict(
-        db.query(ActivityLike.activity_id, func.count(ActivityLike.id))
-        .filter(ActivityLike.activity_id.in_(act_ids))
-        .group_by(ActivityLike.activity_id)
-        .all()
-    )
-    comments_map = dict(
-        db.query(ActivityComment.activity_id, func.count(ActivityComment.id))
-        .filter(ActivityComment.activity_id.in_(act_ids))
-        .group_by(ActivityComment.activity_id)
-        .all()
-    )
-
-    now_utc = datetime.now(timezone.utc)
-
-    def _discover_score(rec: UserActivityLog) -> float:
-        created = rec.created_at
-        if created.tzinfo is None:
-            created = created.replace(tzinfo=timezone.utc)
-        age_hours = max(0.0, (now_utc - created).total_seconds() / 3600.0)
-        likes = likes_map.get(rec.id, 0)
-        comments = comments_map.get(rec.id, 0)
-        engagement = 1.0 + (likes * 2.0) + (comments * 3.0)
-        return engagement / ((age_hours + 2.0) ** 1.25)
-
-    ranked_records = sorted(activity_records, key=_discover_score, reverse=True)
+    if sort == "newest":
+        raw_records = base_query.order_by(UserActivityLog.created_at.desc()).offset(skip).limit(limit).all()
+        activity_records = _dedupe_favorite_activities(raw_records)
+    else:
+        seen_set = _parse_seen_ids(seen_ids)
+        activity_records = _fetch_popular_windowed(
+            base_query,
+            db,
+            skip,
+            limit,
+            window_days=_POPULAR_WINDOW_DAYS_FEED,
+            gravity=1.35,
+            offset_hours=6.0,
+            seed=seed,
+            seen_id_set=seen_set,
+            dedupe_favorites=True,
+        )
 
     uid = current_user.id if current_user else None
-    deduped_records = []
-    seen_favorite_keys = set()
-    for r in ranked_records:
-        if r.activity_type in ("item_favorited", "shelf_favorite"):
-            fav_key = (r.user_id, r.activity_type, str(r.external_id or r.item_title or r.id).strip().lower())
-            if fav_key in seen_favorite_keys:
-                continue
-            seen_favorite_keys.add(fav_key)
-        deduped_records.append(r)
-
     feed = []
-    for r in deduped_records[skip : skip + limit]:
+    for r in activity_records:
         item = _format_activity_item(r, db, uid, client_lang, client_country)
         if item:
             feed.append(item)
@@ -1028,6 +1200,8 @@ def get_reviews_feed(
     request: Request,
     skip: int = 0,
     limit: int = 20,
+    sort: str = "newest",
+    star_band: Optional[int] = None,
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db)
 ):
@@ -1048,9 +1222,30 @@ def get_reviews_feed(
     if current_user:
         filters.append(UserActivityLog.user_id != current_user.id)
 
-    activity_records = db.query(UserActivityLog).filter(
-        *filters
-    ).order_by(UserActivityLog.created_at.desc()).offset(skip).limit(limit).all()
+    base_query = db.query(UserActivityLog).filter(*filters)
+
+    valid_band = star_band if star_band in (1, 2, 3, 4, 5) else None
+    band_filter = (lambda r: _get_review_star_band(_extract_activity_rating(r)) == valid_band) if valid_band is not None else None
+    is_popular_sort = sort in ("popular", "helpful")
+
+    if is_popular_sort:
+        activity_records = _fetch_popular_windowed(
+            base_query,
+            db,
+            skip,
+            limit,
+            window_days=_POPULAR_WINDOW_DAYS_REVIEWS,
+            gravity=1.0,
+            offset_hours=12.0,
+            dedupe_favorites=False,
+            record_filter=band_filter,
+        )
+    elif band_filter is not None:
+        pool = base_query.order_by(UserActivityLog.created_at.desc()).limit(_POPULAR_SAFETY_CAP).all()
+        filtered = [r for r in pool if band_filter(r)]
+        activity_records = filtered[skip : skip + limit]
+    else:
+        activity_records = base_query.order_by(UserActivityLog.created_at.desc()).offset(skip).limit(limit).all()
 
     uid = current_user.id if current_user else None
     feed = []
