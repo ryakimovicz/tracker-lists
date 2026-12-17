@@ -330,7 +330,7 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
     }
   ) => {
     const isReplyingThis = replyTarget?.id === item.id;
-    const canDelete = user && (user.id === item.user_id || user.is_admin);
+    const canDelete = user && user.id === item.user_id;
 
     return (
       <div

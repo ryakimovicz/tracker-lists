@@ -675,7 +675,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
 
   const renderCommentNode = (extId: number, c: ExtensionComment, isReply = false) => {
     const tr = translatedComments[c.id];
-    const canDelete = currentUser && (currentUser.id === c.user_id || currentUser.is_admin);
+    const canDelete = currentUser && currentUser.id === c.user_id;
     const isReplyingHere = replyTo?.extId === extId && replyTo?.commentId === c.id;
     const flatReplies = isReply ? [] : getAllDescendantReplies(c);
     const hasReplies = flatReplies.length > 0;

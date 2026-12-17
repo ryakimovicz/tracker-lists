@@ -2049,9 +2049,12 @@ export const ViewGuide: React.FC = () => {
     return false;
   })();
 
-  const guideAccentCssVars = (canShowGuideAccentColor && guide?.section_descriptions?.accent_color)
-    ? getProfileTheme(guide.section_descriptions.accent_color, isLight).cssVariables
-    : undefined;
+  const guideAccentCssVars = getProfileTheme(
+    (canShowGuideAccentColor && guide?.section_descriptions?.accent_color)
+      ? guide.section_descriptions.accent_color
+      : null,
+    isLight
+  ).cssVariables;
 
   return (
     <div className="container view-guide-page" style={{ ...(guideAccentCssVars || {}) }}>
@@ -2214,7 +2217,7 @@ export const ViewGuide: React.FC = () => {
 
           {!previewExtension && (
           <div className="view-guide-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
-            {currentUser && guide && (currentUser.id === guide.creator_id || currentUser.is_admin) && (
+            {currentUser && guide && currentUser.id === guide.creator_id && (
               <>
                 <button
                   type="button"
@@ -4727,7 +4730,7 @@ export const ViewGuide: React.FC = () => {
                 const isReplyingHere = replyTarget?.targetCommentId === item.id;
                 const isOwnItem = Boolean(currentUser?.id != null && item.user_id === currentUser.id);
                 const canVoteItem = Boolean(currentUser && !isOwnItem);
-                const canDeleteItem = Boolean(!item.is_deleted && currentUser && (currentUser.id === item.user_id || currentUser.is_admin));
+                const canDeleteItem = Boolean(!item.is_deleted && currentUser && currentUser.id === item.user_id);
                 const canReportItem = Boolean(!item.is_deleted && currentUser && currentUser.id !== item.user_id);
                 const isStickyParent = Boolean(!isChild && collapseOptions?.hasReplies && !collapseOptions.isCollapsed);
                 const avatarSize = isChild ? '28px' : '34px';

@@ -876,10 +876,6 @@ export const RootReviewEditor: React.FC<{
         {hasPublishedText ? (
           <div style={{ position: 'relative', minWidth: 0, width: '100%' }}>
             <div style={{
-              padding: '0.75rem',
-              background: 'var(--bg-secondary)',
-              borderRadius: '8px',
-              border: '1px solid var(--border-color)',
               fontSize: '0.9rem',
               color: 'var(--text-primary)',
               lineHeight: '1.45',
@@ -10971,7 +10967,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                     )}
                                   </span>
                                 )}
-                                {!rootNode.is_deleted && user && (user.id === rootNode.user_id || user.is_admin) && (
+                                {!rootNode.is_deleted && user && user.id === rootNode.user_id && (
                                   <button
                                     onClick={() => openDeleteReviewConfirm(rootNode.id)}
                                     title={language === 'es' ? 'Eliminar comentario' : 'Delete comment'}
@@ -11396,7 +11392,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                               )}
                                             </span>
                                           )}
-                                          {!reply.is_deleted && user && (user.id === reply.user_id || user.is_admin) && (
+                                          {!reply.is_deleted && user && user.id === reply.user_id && (
                                             <button
                                               onClick={() => openDeleteReviewConfirm(reply.id)}
                                               title={language === 'es' ? 'Eliminar respuesta' : 'Delete reply'}

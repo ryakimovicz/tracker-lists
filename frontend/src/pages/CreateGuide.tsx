@@ -2833,9 +2833,10 @@ export const CreateGuide: React.FC = () => {
   }
 
 
-  const activeGuideAccentVars = (accentColor && canCustomizeColor(currentUser))
-    ? getProfileTheme(accentColor, isLight).cssVariables
-    : undefined;
+  const activeGuideAccentVars = getProfileTheme(
+    (accentColor && canCustomizeColor(currentUser)) ? accentColor : null,
+    isLight
+  ).cssVariables;
 
   return (
     <div className="create-guide-page" style={{ ...(activeGuideAccentVars || {}) }}>
