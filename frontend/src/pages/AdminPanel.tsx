@@ -1299,13 +1299,13 @@ export const AdminPanel: React.FC = () => {
 
                     {u.is_vip && (
                       <span style={{ fontSize: '0.7rem', background: 'linear-gradient(135deg, #8b5cf6, #6d28d9)', color: 'white', padding: '0.15rem 0.45rem', borderRadius: 4, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
-                        <Crown size={10} fill="white" /> VIP
+                        <Crown size={12} fill="white" /> VIP
                       </span>
                     )}
 
                     {u.is_pro && (
                       <span style={{ fontSize: '0.7rem', background: u.is_pro_cancelled ? 'rgba(239, 68, 68, 0.15)' : 'linear-gradient(135deg, #f59e0b, #d97706)', color: u.is_pro_cancelled ? '#ef4444' : 'white', border: u.is_pro_cancelled ? '1px solid rgba(239, 68, 68, 0.3)' : 'none', padding: '0.15rem 0.45rem', borderRadius: 4, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
-                        <Star size={10} fill={u.is_pro_cancelled ? '#ef4444' : 'white'} /> {u.is_pro_cancelled ? (isEs ? 'PREMIUM (CANCELADO)' : 'PREMIUM (CANCELLED)') : 'PREMIUM'}
+                        <Crown size={12} /> {u.is_pro_cancelled ? (isEs ? 'PREMIUM (CANCELADO)' : 'PREMIUM (CANCELLED)') : 'PREMIUM'}
                         {u.pro_expires_at && (
                           <span style={{ opacity: 0.9, fontWeight: 500, fontSize: '0.65rem', marginLeft: '0.25rem' }}>
                             • {new Date(u.pro_expires_at).toLocaleDateString()}
@@ -2331,7 +2331,7 @@ export const AdminPanel: React.FC = () => {
                     {selectedUser.is_vip && <span style={{ fontSize: '0.7rem', background: 'linear-gradient(135deg, #8b5cf6, #6d28d9)', color: 'white', padding: '0.1rem 0.4rem', borderRadius: 4 }}>VIP</span>}
                     {selectedUser.is_pro && (
                       <span style={{ fontSize: '0.7rem', background: selectedUser.is_pro_cancelled ? 'rgba(239, 68, 68, 0.15)' : 'linear-gradient(135deg, #f59e0b, #d97706)', color: selectedUser.is_pro_cancelled ? '#ef4444' : 'white', border: selectedUser.is_pro_cancelled ? '1px solid rgba(239, 68, 68, 0.3)' : 'none', padding: '0.15rem 0.45rem', borderRadius: 4, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
-                        <Star size={10} fill={selectedUser.is_pro_cancelled ? '#ef4444' : 'white'} /> {selectedUser.is_pro_cancelled ? (isEs ? 'PREMIUM (CANCELADO)' : 'PREMIUM (CANCELLED)') : 'PREMIUM'}
+                        <Crown size={12} /> {selectedUser.is_pro_cancelled ? (isEs ? 'PREMIUM (CANCELADO)' : 'PREMIUM (CANCELLED)') : 'PREMIUM'}
                       </span>
                     )}
                   </h2>
@@ -2646,7 +2646,7 @@ export const AdminPanel: React.FC = () => {
                 <div style={{ background: selectedUser.is_pro_cancelled ? 'rgba(245, 158, 11, 0.04)' : 'rgba(239, 68, 68, 0.04)', padding: '1rem 1.25rem', borderRadius: 12, border: selectedUser.is_pro_cancelled ? '1px solid rgba(245, 158, 11, 0.25)' : '1px solid rgba(239, 68, 68, 0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem', color: selectedUser.is_pro_cancelled ? '#f59e0b' : '#ef4444' }}>
-                      <Star size={16} fill={selectedUser.is_pro_cancelled ? '#f59e0b' : 'none'} />
+                      <Crown size={16} />
                       {selectedUser.is_pro_cancelled 
                         ? (isEs ? 'Renovación de suscripción cancelada' : 'Subscription Renewal Cancelled')
                         : (isEs ? 'Suscripción Premium activa' : 'Active Premium Subscription')}

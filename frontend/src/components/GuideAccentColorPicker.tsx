@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Palette, Star, Check, X } from 'lucide-react';
+import { Palette, Crown, Check, X } from 'lucide-react';
 import { PROFILE_THEME_COLORS, findProfileThemeColor } from '../utils/profileThemes';
 import { canCustomizeColor } from '../utils/planPermissions';
 import { useTheme } from '../context/ThemeContext';
@@ -47,15 +47,14 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
 
     if (!pushedHistoryRef.current) {
       const nextState = { ...(window.history.state || {}), guideColorPicker: true };
-      window.history.pushState(nextState, '', window.location.href);
+      window.history.pushState(nextState, '');
       pushedHistoryRef.current = true;
     }
 
     const handlePopState = () => {
-      if (!window.history.state?.guideColorPicker) {
-        pushedHistoryRef.current = false;
-        setIsOpen(false);
-      }
+      if (window.history.state?.guideColorPicker) return;
+      pushedHistoryRef.current = false;
+      setIsOpen(false);
     };
 
     window.addEventListener('popstate', handlePopState);
@@ -115,6 +114,10 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
 
   const handlePickColor = (colorId: string | null) => {
     if (!isPro) {
+      if (pushedHistoryRef.current && window.history.state?.guideColorPicker) {
+        const { guideColorPicker: _removed, ...restState } = window.history.state as Record<string, unknown>;
+        window.history.replaceState(restState, '');
+      }
       pushedHistoryRef.current = false;
       setIsOpen(false);
       onRequirePro?.();
@@ -167,14 +170,18 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
           onClick={closePicker}
           style={{
             position: 'fixed',
-            inset: 0,
-            zIndex: 3500,
+            top: 'calc(56px + env(safe-area-inset-top, 0px))',
+            bottom: 'calc(60px + env(safe-area-inset-bottom, 0px))',
+            left: 0,
+            right: 0,
+            zIndex: 960,
             background: 'rgba(0, 0, 0, 0.6)',
             backdropFilter: 'blur(4px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             padding: '1rem',
+            boxSizing: 'border-box',
           }}
         >
           <div
@@ -287,9 +294,8 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
             <Palette size={15} />
           )}
           <span>{language === 'es' ? 'Color' : 'Color'}</span>
-          <span style={{ fontSize: '0.62rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.1rem 0.35rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
-            <Star size={9} fill="#f59e0b" />
-            Premium
+          <span title="Pathd Premium" style={{ fontSize: '0.62rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.12rem 0.32rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
+            <Crown size={12} />
           </span>
         </button>
         {renderPopover()}
@@ -312,7 +318,7 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
               {language === 'es' ? 'Color' : 'Color'}
             </span>
             <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.12rem 0.4rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
-              <Star size={10} fill="#f59e0b" />
+              <Crown size={13} />
               PREMIUM
             </span>
           </div>
@@ -346,7 +352,7 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
       <label style={{ fontSize: '0.9rem', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
         <Palette size={15} /> {language === 'es' ? 'Color' : 'Color'}
         <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-          <Star size={10} fill="#f59e0b" />
+          <Crown size={13} />
           PREMIUM
         </span>
       </label>

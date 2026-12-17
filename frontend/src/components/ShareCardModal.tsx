@@ -7,7 +7,7 @@ import {
   Copy,
   Check,
   User as UserIcon,
-  Star,
+  Heart,
   Square,
   Smartphone,
   Loader2,
@@ -309,7 +309,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
                 color: activeTab === 'favorites' ? 'var(--accent-text, #0f172a)' : 'var(--text-secondary)',
               }}
             >
-              <Star size={14} />
+              <Heart size={14} />
               {isEs ? 'Favoritos' : 'Favorites'}
             </button>
           </div>

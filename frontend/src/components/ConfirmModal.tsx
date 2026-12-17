@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { AlertTriangle, AlertCircle, Info, CheckCircle2, X } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
@@ -46,12 +46,50 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     return getProfileTheme('amber', isLight);
   }, [user?.is_pro, user?.profile_color, isLight]);
 
+  const pushedHistoryRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  const isLoadingRef = useRef(isLoading);
+  onCloseRef.current = onClose;
+  isLoadingRef.current = isLoading;
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      if (pushedHistoryRef.current) {
+        pushedHistoryRef.current = false;
+        window.history.back();
+      }
+      return;
+    }
+
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+
+    if (!pushedHistoryRef.current) {
+      window.history.pushState({ ...(window.history.state || {}), confirmModalOpen: true }, '');
+      pushedHistoryRef.current = true;
+    }
+
+    const handlePopState = () => {
+      if (pushedHistoryRef.current) {
+        pushedHistoryRef.current = false;
+        if (!isLoadingRef.current) {
+          onCloseRef.current();
+        }
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isLoadingRef.current) {
+        onCloseRef.current();
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.style.overflow = originalOverflow;
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
 

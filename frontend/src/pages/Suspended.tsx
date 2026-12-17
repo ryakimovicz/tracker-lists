@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
 import { apiClient } from '../api/client';
-import { Ban, LogOut, Mail, Clock, Trash2, Star, CheckCircle } from 'lucide-react';
+import { Ban, LogOut, Mail, Clock, Trash2, Crown, CheckCircle } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { CopyEmailButton } from '../components/CopyEmailButton';
 
@@ -187,7 +187,7 @@ export const Suspended: React.FC = () => {
                 className="btn-secondary"
                 style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', fontSize: '0.82rem', padding: '0.55rem', color: '#f59e0b', borderColor: 'rgba(245, 158, 11, 0.4)' }}
               >
-                <Star size={14} />
+                <Crown size={14} />
                 {isCancellingSub ? (isEs ? 'Cancelando suscripción...' : 'Cancelling subscription...') : (isEs ? 'Cancelar renovación de suscripción Premium' : 'Cancel Premium subscription renewal')}
               </button>
             )}

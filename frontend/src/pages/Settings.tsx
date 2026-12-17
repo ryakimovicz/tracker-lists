@@ -18,7 +18,6 @@ import {
   Trash2, 
   X, 
   EyeOff, 
-  Star, 
   Globe, 
   Sun, 
   Moon, 
@@ -740,7 +739,7 @@ export const SettingsPage: React.FC = () => {
                   border: '1px solid rgba(245, 158, 11, 0.3)'
                 }}
               >
-                <Star size={10} fill="#f59e0b" />
+                <Crown size={13} />
                 PREMIUM
               </span>
             </div>
@@ -871,7 +870,7 @@ export const SettingsPage: React.FC = () => {
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                 <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0, color: 'var(--text-primary)' }}>
-                  <Star size={20} color="#f59e0b" fill="#f59e0b" />
+                  <Crown size={20} color="#f59e0b" />
                   {(() => {
                     if (!user?.is_pro && !user?.is_admin && !user?.is_vip) {
                       return isEs ? 'Membresía Pathd' : 'Pathd Membership';

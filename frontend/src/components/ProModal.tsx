@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { Star, Check, X, Palette, Lock, Crown, Image as ImageIcon, RotateCcw, EyeOff, Heart, ArrowUpDown, Infinity as InfinityIcon, Sparkles, BarChart3 } from 'lucide-react';
+import { Check, X, Palette, Lock, Crown, Image as ImageIcon, RotateCcw, EyeOff, Heart, ArrowUpDown, Infinity as InfinityIcon, Sparkles, BarChart3 } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { PROFILE_THEME_COLORS, getProfileTheme } from '../utils/profileThemes';
 
@@ -459,7 +459,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap' }}>
                   <div style={{ flex: '1 1 200px' }}>
                     <div style={{ fontWeight: 800, fontSize: '1.12rem', color: planMeta.accent, display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                      {selectedPlan === 'premium' && <Star size={16} fill={premiumAccent} color={premiumAccent} />}
+                      {selectedPlan === 'premium' && <Crown size={16} color={premiumAccent} />}
                       <span>{planMeta.title}</span>
                       {selectedPlan === 'premium' && !user?.is_pro && (
                         <span style={{
@@ -604,7 +604,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                       border: `1px solid ${premiumAccentBorder}`,
                       color: premiumAccent
                     }}>
-                      <Star size={11} fill={premiumAccent} color={premiumAccent} /> PREMIUM
+                      <Crown size={13} color={premiumAccent} /> PREMIUM
                     </span>
                     <button
                       ref={colorTriggerRef}

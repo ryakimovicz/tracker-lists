@@ -9,6 +9,7 @@ import { GuideBannerPicker } from '../components/GuideBannerPicker';
 import { GuideBackgroundPicker } from '../components/GuideBackgroundPicker';
 import { GuideAccentColorPicker } from '../components/GuideAccentColorPicker';
 import { BannerSelectorModal } from '../components/BannerSelectorModal';
+import { BackgroundSelectorModal } from '../components/BackgroundSelectorModal';
 import { RepositionableBanner } from '../components/RepositionableBanner';
 import { ProfileBackgroundRepositionModal } from '../components/ProfileArtworkRepositioner';
 import { resolveResponsivePosition } from '../utils/artworkPosition';
@@ -39,7 +40,6 @@ import {
   Compass,
   Image as ImageIcon,
   Move,
-  Star,
   X,
   ChevronDown,
   ChevronRight,
@@ -635,7 +635,7 @@ export const CreateGuide: React.FC = () => {
   const [isRepositioningBackground, setIsRepositioningBackground] = useState<boolean>(false);
   const [showBgUnsavedPrompt, setShowBgUnsavedPrompt] = useState(false);
   const bgHasUnsavedRef = useRef(false);
-  const bgClosingDeliberatelyRef = useRef(false);
+  const bgPosPushedRef = useRef(false);
 
   useEffect(() => {
     const onResize = () => setIsMobileViewport(window.innerWidth <= 768);
@@ -732,6 +732,61 @@ export const CreateGuide: React.FC = () => {
     previousFlow: DocElement[];
   } | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [visibilityMenuOpen, setVisibilityMenuOpen] = useState(false);
+  const visibilityMenuRef = useRef<HTMLDivElement | null>(null);
+  const visibilityBtnRef = useRef<HTMLButtonElement | null>(null);
+  const visibilityPortalRef = useRef<HTMLDivElement | null>(null);
+  const [visibilityMenuPos, setVisibilityMenuPos] = useState<{ top: number; left: number; minWidth: number } | null>(null);
+  const [visibilityToast, setVisibilityToast] = useState<string | null>(null);
+  const visibilityToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showVisibilityToast = (message: string) => {
+    if (visibilityToastTimerRef.current) clearTimeout(visibilityToastTimerRef.current);
+    setVisibilityToast(message);
+    visibilityToastTimerRef.current = setTimeout(() => {
+      setVisibilityToast(null);
+      visibilityToastTimerRef.current = null;
+    }, 5000);
+  };
+
+  useEffect(() => {
+    if (!visibilityMenuOpen) return;
+    const updatePosition = () => {
+      const rect = visibilityBtnRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const menuWidth = Math.max(170, rect.width);
+      const clampedLeft = Math.min(rect.left, window.innerWidth - menuWidth - 12);
+      setVisibilityMenuPos({
+        top: rect.bottom + 6,
+        left: Math.max(12, clampedLeft),
+        minWidth: menuWidth,
+      });
+    };
+    updatePosition();
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        visibilityMenuRef.current && !visibilityMenuRef.current.contains(target) &&
+        (!visibilityPortalRef.current || !visibilityPortalRef.current.contains(target))
+      ) {
+        setVisibilityMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setVisibilityMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [visibilityMenuOpen]);
 
   const showUndoToast = (message: string, previousFlow: DocElement[]) => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
@@ -861,52 +916,98 @@ export const CreateGuide: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Derive mobileSettingsOpen directly from ?guideOpts=1 (single source of truth, no race conditions)
-  const mobileSettingsOpen = searchParams.get('guideOpts') === '1';
-  const setMobileSettingsOpen = (open: boolean) => {
-    const next = new URLSearchParams(window.location.search);
+  // Mobile settings sheet & background modal managed via history.state (clean URL, Back closes)
+  const [mobileSettingsOpen, setMobileSettingsOpenState] = useState(false);
+  const mobileSettingsPushedRef = useRef(false);
+  const setMobileSettingsOpen = (open: boolean, skipHistoryBack = false) => {
     if (open) {
-      if (next.get('guideOpts') !== '1') {
-        next.set('guideOpts', '1');
-        setSearchParams(next);
+      if (!mobileSettingsOpen) {
+        window.history.pushState({ ...(window.history.state || {}), guideOptsOpen: true }, '');
+        mobileSettingsPushedRef.current = true;
+        setMobileSettingsOpenState(true);
       }
-    } else if (next.get('guideOpts') === '1') {
-      next.delete('guideOpts');
-      setSearchParams(next, { replace: true });
+    } else if (mobileSettingsOpen) {
+      setMobileSettingsOpenState(false);
+      if (mobileSettingsPushedRef.current && !skipHistoryBack) {
+        mobileSettingsPushedRef.current = false;
+        window.history.back();
+      } else {
+        mobileSettingsPushedRef.current = false;
+      }
     }
   };
 
-  const bgPosParam = searchParams.get('bgPos');
   useEffect(() => {
-    if (bgPosParam === '1') {
-      bgClosingDeliberatelyRef.current = false;
-      setIsRepositioningBackground(true);
-    } else if (isRepositioningBackground) {
-      if (bgClosingDeliberatelyRef.current || !bgHasUnsavedRef.current) {
-        bgClosingDeliberatelyRef.current = false;
-        bgHasUnsavedRef.current = false;
-        setShowBgUnsavedPrompt(false);
-        setIsRepositioningBackground(false);
-      } else {
-        const restoreParams = new URLSearchParams(searchParams);
-        restoreParams.set('bgPos', '1');
-        setSearchParams(restoreParams);
-        setShowBgUnsavedPrompt(true);
-      }
+    if (!mobileSettingsOpen) return;
+    const onPopState = () => {
+      if (window.history.state?.guideOptsOpen) return;
+      mobileSettingsPushedRef.current = false;
+      setMobileSettingsOpenState(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [mobileSettingsOpen]);
+
+  const [mobileBgModalOpen, setMobileBgModalOpenState] = useState(false);
+  const mobileBgPushedRef = useRef(false);
+  const openMobileBgModal = () => {
+    if (!mobileBgModalOpen) {
+      window.history.pushState({ ...(window.history.state || {}), guideBgModalOpen: true }, '');
+      mobileBgPushedRef.current = true;
+      setMobileBgModalOpenState(true);
     }
-  }, [bgPosParam]);
+  };
+  const closeMobileBgModal = () => {
+    if (!mobileBgModalOpen) return;
+    setMobileBgModalOpenState(false);
+    if (mobileBgPushedRef.current) {
+      mobileBgPushedRef.current = false;
+      window.history.back();
+    }
+  };
+
+  useEffect(() => {
+    if (!mobileBgModalOpen) return;
+    const onPopState = () => {
+      if (window.history.state?.guideBgModalOpen) return;
+      mobileBgPushedRef.current = false;
+      setMobileBgModalOpenState(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [mobileBgModalOpen]);
+
+  useEffect(() => {
+    if (!isRepositioningBackground) return;
+    const onPopState = () => {
+      if (window.history.state?.guideBgPosOpen) return;
+      if (bgHasUnsavedRef.current) {
+        window.history.pushState({ ...(window.history.state || {}), guideBgPosOpen: true }, '');
+        bgPosPushedRef.current = true;
+        setShowBgUnsavedPrompt(true);
+        return;
+      }
+      bgPosPushedRef.current = false;
+      bgHasUnsavedRef.current = false;
+      setShowBgUnsavedPrompt(false);
+      setIsRepositioningBackground(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [isRepositioningBackground]);
 
   const openBackgroundReposition = () => {
-    const next = new URLSearchParams(searchParams);
-    next.set('bgPos', '1');
-    setSearchParams(next);
+    if (!isRepositioningBackground) {
+      window.history.pushState({ ...(window.history.state || {}), guideBgPosOpen: true }, '');
+      bgPosPushedRef.current = true;
+      setIsRepositioningBackground(true);
+    }
   };
 
-  const closeBackgroundRepositionParam = () => {
-    if (searchParams.get('bgPos') === '1') {
-      const next = new URLSearchParams(searchParams);
-      next.delete('bgPos');
-      setSearchParams(next, { replace: true });
+  const closeBackgroundRepositionHistory = () => {
+    if (bgPosPushedRef.current) {
+      bgPosPushedRef.current = false;
+      window.history.back();
     }
   };
 
@@ -915,61 +1016,34 @@ export const CreateGuide: React.FC = () => {
       setShowBgUnsavedPrompt(true);
       return;
     }
-    bgClosingDeliberatelyRef.current = true;
     setShowBgUnsavedPrompt(false);
     setIsRepositioningBackground(false);
-    closeBackgroundRepositionParam();
+    closeBackgroundRepositionHistory();
   };
 
   const discardBackgroundReposition = () => {
-    bgClosingDeliberatelyRef.current = true;
     bgHasUnsavedRef.current = false;
     setShowBgUnsavedPrompt(false);
     setIsRepositioningBackground(false);
-    closeBackgroundRepositionParam();
+    closeBackgroundRepositionHistory();
   };
 
   const handleSaveGuideBackgroundPosition = (nextPos: string) => {
     setBackgroundPosition(nextPos);
-    bgClosingDeliberatelyRef.current = true;
     bgHasUnsavedRef.current = false;
     setShowBgUnsavedPrompt(false);
     setIsRepositioningBackground(false);
-    closeBackgroundRepositionParam();
+    closeBackgroundRepositionHistory();
   };
 
-  // Sync ?addWork=1 query param with searchTarget so browser Back closes the modal
-  useEffect(() => {
-    const hasAddWork = searchParams.get('addWork') === '1';
-    if (searchTarget && !hasAddWork) {
-      const next = new URLSearchParams(searchParams);
-      next.set('addWork', '1');
-      setSearchParams(next);
-    } else if (!searchTarget && hasAddWork) {
-      const next = new URLSearchParams(searchParams);
-      next.delete('addWork');
-      setSearchParams(next, { replace: true });
-    }
-  }, [searchTarget]);
-
-  useEffect(() => {
-    if (searchParams.get('addWork') !== '1' && searchTarget) {
-      setSearchTarget(null);
-      setSearchPanels(['initial']);
-      setActiveSearchPanelId('initial');
-    }
-  }, [searchParams]);
-
   // Lock background page scroll while Add Work modal, Importance sheet, or Mobile Settings sheet is open
+  // (Only lock document.body, never document.documentElement, so position:sticky on .sidebar and .mobile-header stays intact)
   useEffect(() => {
     if (!searchTarget && !importanceSheet && !mobileSettingsOpen) return;
     const prevBodyOverflow = document.body.style.overflow;
-    const prevHtmlOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
-    document.documentElement.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = prevBodyOverflow;
-      document.documentElement.style.overflow = prevHtmlOverflow;
     };
   }, [searchTarget, importanceSheet, mobileSettingsOpen]);
 
@@ -2926,7 +3000,7 @@ export const CreateGuide: React.FC = () => {
             <label style={{ fontSize: '0.9rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--text-primary)' }}>
               {language === 'es' ? 'Visibilidad' : 'Visibility'}
               <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                <Star size={10} fill="#f59e0b" />
+                <Crown size={13} />
                 PREMIUM
               </span>
             </label>
@@ -2959,28 +3033,6 @@ export const CreateGuide: React.FC = () => {
                 );
               })}
             </div>
-            {!canCreatePrivateGuides(currentUser) && (
-              <button
-                type="button"
-                onClick={() => setShowProModal(true)}
-                style={{
-                  margin: 0,
-                  padding: 0,
-                  background: 'transparent',
-                  border: 'none',
-                  fontSize: '0.8rem',
-                  color: '#f59e0b',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.3rem',
-                  cursor: 'pointer',
-                  textDecoration: 'underline',
-                  alignSelf: 'flex-start'
-                }}
-              >
-                <Lock size={12} /> {language === 'es' ? 'Hazte Pro para guías ocultas.' : 'Go Pro for hidden guides.'}
-              </button>
-            )}
           </div>
 
           <div className="create-guide-form-actions">
@@ -3184,110 +3236,8 @@ export const CreateGuide: React.FC = () => {
                 </div>
               </div>
 
-              {/* Right: Target visibility selector, Guide Appearance, View Guide & Publish action */}
+              {/* Right: View Guide, Delete, Discard & Publish actions */}
               <div className="create-guide-toolbar-actions">
-                <div className="create-guide-toolbar-appearance">
-                  <GuideBackgroundPicker
-                    backgroundUrl={backgroundUrl}
-                    onChange={(url) => {
-                      setBackgroundUrl(url);
-                      setBackgroundPosition('50% 50%');
-                    }}
-                    onReposition={openBackgroundReposition}
-                    currentUser={currentUser}
-                    language={language}
-                    compact
-                  />
-                  <GuideAccentColorPicker
-                    accentColor={accentColor}
-                    onChange={(colorId) => {
-                      hasUserPickedAccentRef.current = true;
-                      setAccentColor(colorId);
-                    }}
-                    currentUser={currentUser}
-                    language={language}
-                    compact
-                    onRequirePro={() => setShowProModal(true)}
-                  />
-                </div>
-
-                {/* Desktop compact visibility select */}
-                <select
-                  className="input-field create-guide-visibility-select"
-                  value={guide?.section_descriptions?.intended_visibility || 'public'}
-                  onChange={(e) => {
-                    const newInt = e.target.value;
-                    setGuide((prev: any) => {
-                      if (!prev) return null;
-                      return {
-                        ...prev,
-                        section_descriptions: {
-                          ...prev.section_descriptions,
-                          intended_visibility: newInt
-                        }
-                      };
-                    });
-                  }}
-                  style={{ width: '125px', fontSize: '0.82rem', padding: '0.25rem 0.5rem', height: '38px', margin: 0 }}
-                >
-                  <option value="public">{language === 'es' ? 'Pública' : 'Public'}</option>
-                  <option value="unlisted" disabled={!canCreatePrivateGuides(currentUser)}>{language === 'es' ? 'No Listada' : 'Unlisted'}</option>
-                  <option
-                    value="private"
-                    disabled={
-                      !canCreatePrivateGuides(currentUser) ||
-                      ((guide.visibility === 'public' || guide.visibility === 'unlisted') && (guide.external_followers_count || 0) > 0)
-                    }
-                  >
-                    {language === 'es'
-                      ? ((guide.visibility === 'public' || guide.visibility === 'unlisted') && (guide.external_followers_count || 0) > 0
-                        ? `Privada (bloqueada: ${guide.external_followers_count} seguidores)`
-                        : 'Privada')
-                      : ((guide.visibility === 'public' || guide.visibility === 'unlisted') && (guide.external_followers_count || 0) > 0
-                        ? `Private (locked: ${guide.external_followers_count} followers)`
-                        : 'Private')}
-                  </option>
-                </select>
-
-                {/* Mobile segmented visibility selector */}
-                <div className="create-guide-toolbar-visibility-mobile" role="radiogroup" aria-label={language === 'es' ? 'Visibilidad' : 'Visibility'}>
-                  {([
-                    { value: 'public', label: language === 'es' ? 'Pública' : 'Public', locked: false },
-                    { value: 'unlisted', label: language === 'es' ? 'No Listada' : 'Unlisted', locked: !canCreatePrivateGuides(currentUser) },
-                    { value: 'private', label: language === 'es' ? 'Privada' : 'Private', locked: !canCreatePrivateGuides(currentUser) },
-                  ] as const).map((opt) => {
-                    const currentVis = guide?.section_descriptions?.intended_visibility || 'public';
-                    const isActive = currentVis === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className={`create-guide-visibility-option ${isActive ? 'active' : ''}`}
-                        onClick={() => {
-                          if (opt.locked) {
-                            setShowProModal(true);
-                            return;
-                          }
-                          setGuide((prev: any) => {
-                            if (!prev) return null;
-                            return {
-                              ...prev,
-                              section_descriptions: {
-                                ...prev.section_descriptions,
-                                intended_visibility: opt.value
-                              }
-                            };
-                          });
-                        }}
-                        style={{ opacity: opt.locked ? 0.65 : 1 }}
-                      >
-                        <span>{opt.label}</span>
-                        {opt.locked && <Lock size={11} style={{ marginLeft: '0.25rem', flexShrink: 0 }} />}
-                      </button>
-                    );
-                  })}
-                </div>
-
                 <div className="create-guide-toolbar-cta-row">
                   {guide && (() => {
                     const isPublished = guide.visibility !== 'draft';
@@ -3404,8 +3354,8 @@ export const CreateGuide: React.FC = () => {
             
             {/* Title Block */}
             <div style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '1.25rem', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              <div style={{ marginBottom: '0.25rem', display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
-                <div>
+              <div style={{ marginBottom: '0.25rem', display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
                   <GuideBannerPicker
                     bannerUrl={bannerUrl}
                     bannerPosition={bannerPosition}
@@ -3423,8 +3373,178 @@ export const CreateGuide: React.FC = () => {
                     }}
                     currentUser={currentUser}
                     language={language}
+                    showLabel
                   />
+                  <div className="home-desktop-only" style={{ display: 'inline-flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <GuideBackgroundPicker
+                      backgroundUrl={backgroundUrl}
+                      onChange={(url) => {
+                        setBackgroundUrl(url);
+                        setBackgroundPosition('50% 50%');
+                      }}
+                      onReposition={openBackgroundReposition}
+                      currentUser={currentUser}
+                      language={language}
+                      compact
+                    />
+                    <GuideAccentColorPicker
+                      accentColor={accentColor}
+                      onChange={(colorId) => {
+                        hasUserPickedAccentRef.current = true;
+                        setAccentColor(colorId);
+                      }}
+                      currentUser={currentUser}
+                      language={language}
+                      compact
+                      onRequirePro={() => setShowProModal(true)}
+                    />
+                  </div>
                 </div>
+
+                {/* Desktop custom visibility dropdown */}
+                {(() => {
+                  const currentVis = (guide?.section_descriptions?.intended_visibility || 'public') as 'public' | 'unlisted' | 'private';
+                  const hasPremiumVis = canCreatePrivateGuides(currentUser);
+                  const followersCount = guide?.external_followers_count || 0;
+                  const isPrivateBlockedByFollowers =
+                    (guide?.visibility === 'public' || guide?.visibility === 'unlisted') && followersCount > 0;
+
+                  const visOptions: Array<{
+                    value: 'public' | 'unlisted' | 'private';
+                    label: string;
+                    needsPremium: boolean;
+                    blockedByFollowers: boolean;
+                  }> = [
+                    { value: 'public', label: language === 'es' ? 'Pública' : 'Public', needsPremium: false, blockedByFollowers: false },
+                    { value: 'unlisted', label: language === 'es' ? 'No Listada' : 'Unlisted', needsPremium: !hasPremiumVis, blockedByFollowers: false },
+                    { value: 'private', label: language === 'es' ? 'Privada' : 'Private', needsPremium: !hasPremiumVis, blockedByFollowers: hasPremiumVis && isPrivateBlockedByFollowers },
+                  ];
+
+                  const activeOption = visOptions.find((o) => o.value === currentVis) || visOptions[0];
+
+                  const handleSelectVis = (opt: typeof visOptions[number]) => {
+                    setVisibilityMenuOpen(false);
+                    if (opt.needsPremium) {
+                      setShowProModal(true);
+                      return;
+                    }
+                    if (opt.blockedByFollowers) {
+                      showVisibilityToast(
+                        language === 'es'
+                          ? `No puedes hacer privada esta guía porque ${followersCount} ${followersCount === 1 ? 'usuario la sigue' : 'usuarios la siguen'} actualmente.`
+                          : `You can't make this guide private because ${followersCount} ${followersCount === 1 ? 'user is' : 'users are'} currently following it.`
+                      );
+                      return;
+                    }
+                    setGuide((prev: any) => {
+                      if (!prev) return null;
+                      return {
+                        ...prev,
+                        section_descriptions: {
+                          ...prev.section_descriptions,
+                          intended_visibility: opt.value
+                        }
+                      };
+                    });
+                  };
+
+                  return (
+                    <div
+                      ref={visibilityMenuRef}
+                      className="create-guide-visibility-select"
+                      style={{ position: 'relative' }}
+                    >
+                      <button
+                        ref={visibilityBtnRef}
+                        type="button"
+                        onClick={() => setVisibilityMenuOpen((prev) => !prev)}
+                        aria-haspopup="listbox"
+                        aria-expanded={visibilityMenuOpen}
+                        style={{
+                          minWidth: '126px',
+                          height: '38px',
+                          padding: '0 0.7rem',
+                          borderRadius: '10px',
+                          border: visibilityMenuOpen ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                          background: 'var(--bg-tertiary)',
+                          color: 'var(--text-primary)',
+                          fontSize: '0.82rem',
+                          fontWeight: 600,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '0.45rem',
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <span>{activeOption.label}</span>
+                        <ChevronDown size={14} style={{ color: 'var(--text-secondary)', transform: visibilityMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
+                      </button>
+
+                      {visibilityMenuOpen && visibilityMenuPos && createPortal(
+                        <div
+                          ref={visibilityPortalRef}
+                          role="listbox"
+                          style={{
+                            ...activeGuideAccentVars,
+                            position: 'fixed',
+                            top: `${visibilityMenuPos.top}px`,
+                            left: `${visibilityMenuPos.left}px`,
+                            minWidth: `${visibilityMenuPos.minWidth}px`,
+                            background: 'var(--bg-card-solid, var(--bg-primary))',
+                            border: '1px solid var(--border-color)',
+                            borderRadius: '11px',
+                            padding: '0.35rem',
+                            boxShadow: '0 12px 32px rgba(0, 0, 0, 0.55)',
+                            zIndex: 2500,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.18rem',
+                          }}
+                        >
+                          {visOptions.map((opt) => {
+                            const isSelected = currentVis === opt.value;
+                            const isRestricted = opt.needsPremium || opt.blockedByFollowers;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                onClick={() => handleSelectVis(opt)}
+                                style={{
+                                  width: '100%',
+                                  padding: '0.5rem 0.65rem',
+                                  borderRadius: '8px',
+                                  border: 'none',
+                                  background: isSelected ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'transparent',
+                                  color: isSelected ? 'var(--accent-primary)' : (isRestricted ? 'var(--text-secondary)' : 'var(--text-primary)'),
+                                  fontSize: '0.82rem',
+                                  fontWeight: isSelected ? 700 : 500,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: '0.5rem',
+                                  cursor: 'pointer',
+                                  textAlign: 'left',
+                                }}
+                              >
+                                <span>{opt.label}</span>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0 }}>
+                                  {isSelected && <Check size={14} />}
+                                  {opt.needsPremium && <Crown size={13} color="#f59e0b" />}
+                                  {opt.blockedByFollowers && <Lock size={12} color="#f59e0b" />}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>,
+                        document.body
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
               {bannerUrl && (
                 <RepositionableBanner
@@ -5294,7 +5414,7 @@ export const CreateGuide: React.FC = () => {
         );
       })()}
       {/* Mobile Guide Settings Bottom Sheet (Fondo, Color, Visibilidad) */}
-      {mobileSettingsOpen && (
+      {mobileSettingsOpen && !isRepositioningBackground && (
         <MobileBottomSheet
           onClose={() => setMobileSettingsOpen(false)}
           zIndex={900}
@@ -5339,17 +5459,9 @@ export const CreateGuide: React.FC = () => {
                   setBackgroundUrl(url);
                   setBackgroundPosition('50% 50%');
                 }}
-                onOpenModal={() => {
-                  const next = new URLSearchParams(window.location.search);
-                  next.delete('guideOpts');
-                  next.set('bg', '1');
-                  setSearchParams(next);
-                }}
+                onOpenModal={openMobileBgModal}
                 onReposition={() => {
-                  const next = new URLSearchParams(window.location.search);
-                  next.delete('guideOpts');
-                  next.set('bgPos', '1');
-                  setSearchParams(next);
+                  openBackgroundReposition();
                 }}
                 currentUser={currentUser}
                 language={language}
@@ -5375,44 +5487,81 @@ export const CreateGuide: React.FC = () => {
               {language === 'es' ? 'Visibilidad' : 'Visibility'}
             </span>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.45rem' }} role="radiogroup">
-              {([
-                { value: 'public', label: language === 'es' ? 'Pública' : 'Public', locked: false },
-                { value: 'unlisted', label: language === 'es' ? 'No Listada' : 'Unlisted', locked: !canCreatePrivateGuides(currentUser) },
-                { value: 'private', label: language === 'es' ? 'Privada' : 'Private', locked: !canCreatePrivateGuides(currentUser) },
-              ] as const).map((opt) => {
-                const currentVis = guide?.section_descriptions?.intended_visibility || 'public';
-                const isActive = currentVis === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    className={`create-guide-visibility-option ${isActive ? 'active' : ''}`}
-                    onClick={() => {
-                      if (opt.locked) {
-                        setShowProModal(true);
-                        return;
-                      }
-                      setGuide((prev: any) => {
-                        if (!prev) return null;
-                        return {
-                          ...prev,
-                          section_descriptions: {
-                            ...prev.section_descriptions,
-                            intended_visibility: opt.value
-                          }
-                        };
-                      });
-                    }}
-                    style={{ opacity: opt.locked ? 0.65 : 1, padding: '0.6rem 0.35rem', fontSize: '0.82rem', justifyContent: 'center' }}
-                  >
-                    <span>{opt.label}</span>
-                    {opt.locked && <Lock size={11} style={{ marginLeft: '0.25rem', flexShrink: 0 }} />}
-                  </button>
-                );
-              })}
+              {(() => {
+                const currentVis = (guide?.section_descriptions?.intended_visibility || 'public') as 'public' | 'unlisted' | 'private';
+                const hasPremiumVis = canCreatePrivateGuides(currentUser);
+                const followersCount = guide?.external_followers_count || 0;
+                const isPrivateBlockedByFollowers =
+                  (guide?.visibility === 'public' || guide?.visibility === 'unlisted') && followersCount > 0;
+                const mobileVisOptions: Array<{
+                  value: 'public' | 'unlisted' | 'private';
+                  label: string;
+                  needsPremium: boolean;
+                  blockedByFollowers: boolean;
+                }> = [
+                  { value: 'public', label: language === 'es' ? 'Pública' : 'Public', needsPremium: false, blockedByFollowers: false },
+                  { value: 'unlisted', label: language === 'es' ? 'No Listada' : 'Unlisted', needsPremium: !hasPremiumVis, blockedByFollowers: false },
+                  { value: 'private', label: language === 'es' ? 'Privada' : 'Private', needsPremium: !hasPremiumVis, blockedByFollowers: hasPremiumVis && isPrivateBlockedByFollowers },
+                ];
+                return mobileVisOptions.map((opt) => {
+                  const isActive = currentVis === opt.value;
+                  const isRestricted = opt.needsPremium || opt.blockedByFollowers;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`create-guide-visibility-option ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        if (opt.needsPremium) {
+                          setShowProModal(true);
+                          return;
+                        }
+                        if (opt.blockedByFollowers) {
+                          showVisibilityToast(
+                            language === 'es'
+                              ? `No puedes hacer privada esta guía porque ${followersCount} ${followersCount === 1 ? 'usuario la sigue' : 'usuarios la siguen'} actualmente.`
+                              : `You can't make this guide private because ${followersCount} ${followersCount === 1 ? 'user is' : 'users are'} currently following it.`
+                          );
+                          return;
+                        }
+                        setGuide((prev: any) => {
+                          if (!prev) return null;
+                          return {
+                            ...prev,
+                            section_descriptions: {
+                              ...prev.section_descriptions,
+                              intended_visibility: opt.value
+                            }
+                          };
+                        });
+                      }}
+                      style={{ opacity: isRestricted ? 0.68 : 1, padding: '0.6rem 0.35rem', fontSize: '0.82rem', justifyContent: 'center' }}
+                    >
+                      <span>{opt.label}</span>
+                      {opt.needsPremium && <Crown size={12} color="#f59e0b" style={{ marginLeft: '0.25rem', flexShrink: 0 }} />}
+                      {opt.blockedByFollowers && <Lock size={12} color="#f59e0b" style={{ marginLeft: '0.25rem', flexShrink: 0 }} />}
+                    </button>
+                  );
+                });
+              })()}
             </div>
           </div>
         </MobileBottomSheet>
+      )}
+
+      {/* Mobile Background Selector Modal (opened from mobile settings sheet) */}
+      {mobileBgModalOpen && createPortal(
+        <BackgroundSelectorModal
+          isOpen={mobileBgModalOpen}
+          onClose={closeMobileBgModal}
+          currentBackgroundUrl={backgroundUrl}
+          onBackgroundUpdated={(newUrl) => {
+            setBackgroundUrl(newUrl);
+            setBackgroundPosition('50% 50%');
+          }}
+          mode="guide"
+        />,
+        document.body
       )}
 
       {/* Mobile Importance Bottom Sheet */}
@@ -5509,6 +5658,40 @@ export const CreateGuide: React.FC = () => {
             })}
           </div>
         </MobileBottomSheet>
+      )}
+
+      {/* Visibility restriction notice toast */}
+      {visibilityToast && createPortal(
+        <div
+          className="create-guide-toast"
+          style={{
+            ...activeGuideAccentVars,
+            position: 'fixed',
+            bottom: '1.5rem',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 2650,
+            background: 'rgba(15, 23, 42, 0.96)',
+            border: '1px solid rgba(245, 158, 11, 0.45)',
+            color: '#f8fafc',
+            padding: '0.6rem 1.05rem',
+            borderRadius: '999px',
+            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.55rem',
+            fontSize: '0.84rem',
+            fontWeight: 500,
+            width: 'max-content',
+            maxWidth: 'calc(100vw - 2rem)',
+            boxSizing: 'border-box',
+          }}
+        >
+          <Lock size={14} color="#f59e0b" style={{ flexShrink: 0 }} />
+          <span>{visibilityToast}</span>
+        </div>,
+        document.body
       )}
 
       {/* Undo Delete Toast */}

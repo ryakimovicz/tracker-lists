@@ -641,7 +641,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                 const isSelected = manualType === typeKey;
                 const catColor = typeKey === 'custom' ? 'var(--color-guide, #2DD4BF)' : getCategoryColor(typeKey);
                 const label = typeKey === 'custom'
-                  ? (language === 'es' ? 'Otro' : 'Other')
+                  ? (language === 'es' ? 'Otro' : 'Custom')
                   : getCategorySingularLabel(typeKey, language);
                 return (
                   <button

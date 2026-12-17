@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import type { Theme } from '../context/ThemeContext';
-import { LogOut, Shield, Globe, Sun, Moon, Monitor, Home, Users, PlusCircle, Compass, User, Star, Settings, Bell } from 'lucide-react';
+import { LogOut, Shield, Globe, Sun, Moon, Monitor, Home, Users, PlusCircle, Compass, User, Crown, Settings, Bell } from 'lucide-react';
 import { prefetchRoute } from '../utils/prefetch';
 import { GuideIcon } from './CreateGuideIcon';
 
@@ -254,7 +254,7 @@ export const Sidebar: React.FC = () => {
                   fontWeight: 600
                 }}
               >
-                <Star size={16} fill="currentColor" />{' '}
+                <Crown size={16} />{' '}
                 {hasLowerPack
                   ? (language === 'es' ? 'Mejorar a Premium' : 'Upgrade to Premium')
                   : (t('navUpgradePro') || (language === 'es' ? 'Hacerse Premium' : 'Get Premium'))}

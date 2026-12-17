@@ -3,7 +3,7 @@ import { useTranslation } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiClient } from '../api/client';
-import { Search, X, Check, Image as ImageIcon, Sparkles, Trash2, Lock } from 'lucide-react';
+import { Search, X, Check, Image as ImageIcon, Sparkles, Trash2, Crown } from 'lucide-react';
 import { getOrderedCategories, getCategoryIcon } from '../utils/categoryOrder';
 import { isCategoryInPlan, hasPremiumBadge } from '../utils/planPermissions';
 import { PathdLoader } from './PathdLoader';
@@ -254,9 +254,13 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
                     padding: '0.15rem 0.45rem',
                     borderRadius: '4px',
                     fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.25rem',
                   }}
                 >
-                  ★
+                  <Crown size={13} />
+                  PREMIUM
                 </span>
               </h2>
               <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
@@ -389,8 +393,12 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
                   padding: '0.1rem 0.35rem',
                   borderRadius: '3px',
                   fontWeight: 700,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.2rem',
                 }}
               >
+                <Crown size={12} />
                 PREMIUM
               </span>
               )}
@@ -651,29 +659,6 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
                     boxShadow: isSelected ? '0 0 15px rgba(245, 158, 11, 0.4)' : 'none',
                   }}
                 >
-                  {!isAllowed && (
-                    <div
-                      style={{
-                        position: 'absolute',
-                        top: '0.5rem',
-                        right: '0.5rem',
-                        zIndex: 5,
-                        background: 'rgba(0, 0, 0, 0.78)',
-                        color: '#f59e0b',
-                        border: '1px solid rgba(245, 158, 11, 0.45)',
-                        borderRadius: '6px',
-                        padding: '0.2rem 0.4rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.25rem',
-                        fontSize: '0.68rem',
-                        fontWeight: 700
-                      }}
-                    >
-                      <Lock size={11} />
-                    </div>
-                  )}
-
                 <div
                   style={{
                     width: '100%',

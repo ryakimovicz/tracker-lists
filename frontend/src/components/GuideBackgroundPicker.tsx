@@ -1,7 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
-import { Monitor, Move, Star, Trash2 } from 'lucide-react';
+import { Monitor, Move, Crown, Trash2 } from 'lucide-react';
 import { BackgroundSelectorModal } from './BackgroundSelectorModal';
 
 interface GuideBackgroundPickerProps {
@@ -24,26 +23,41 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
   compact = false,
   variant = 'default',
 }) => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const isOpen = !onOpenModal && searchParams.get('bg') === '1';
+  const [localOpen, setLocalOpen] = useState(false);
+  const pushedHistoryRef = useRef(false);
+  const isOpen = !onOpenModal && localOpen;
 
   const handleTriggerOpen = () => {
     if (onOpenModal) {
       onOpenModal();
       return;
     }
-    const next = new URLSearchParams(searchParams);
-    next.set('bg', '1');
-    setSearchParams(next);
+    if (!localOpen) {
+      window.history.pushState({ ...(window.history.state || {}), guideBgPickerOpen: true }, '');
+      pushedHistoryRef.current = true;
+      setLocalOpen(true);
+    }
   };
 
   const handleCloseModal = () => {
-    if (searchParams.get('bg') === '1') {
-      const next = new URLSearchParams(searchParams);
-      next.delete('bg');
-      setSearchParams(next, { replace: true });
+    if (!localOpen) return;
+    setLocalOpen(false);
+    if (pushedHistoryRef.current) {
+      pushedHistoryRef.current = false;
+      window.history.back();
     }
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onPopState = () => {
+      if (window.history.state?.guideBgPickerOpen) return;
+      pushedHistoryRef.current = false;
+      setLocalOpen(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [isOpen]);
 
   const modalPortal = onOpenModal
     ? null
@@ -95,8 +109,8 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
         >
           <Monitor size={15} color="#10b981" />
           <span>{language === 'es' ? 'Fondo' : 'Background'}</span>
-          <span style={{ fontSize: '0.62rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.1rem 0.3rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
-            <Star size={9} fill="#f59e0b" />
+          <span title="Pathd Premium" style={{ fontSize: '0.62rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.12rem 0.32rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
+            <Crown size={12} />
           </span>
         </button>
         {backgroundUrl && onReposition && (
@@ -251,14 +265,15 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
               <span style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                 {language === 'es' ? 'Fondo' : 'Background'}
               </span>
-              <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.12rem 0.35rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
-                <Star size={10} fill="#f59e0b" />
+              <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.12rem 0.4rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                <Crown size={13} />
+                PREMIUM
               </span>
             </div>
-            <span style={{ fontSize: '0.8rem', color: backgroundUrl ? '#10b981' : 'var(--text-muted)', fontWeight: backgroundUrl ? 600 : 400 }}>
+            <span style={{ fontSize: '0.78rem', color: backgroundUrl ? '#10b981' : 'var(--text-muted)', fontWeight: backgroundUrl ? 600 : 400, textAlign: 'center' }}>
               {backgroundUrl
                 ? (language === 'es' ? 'Fondo elegido · Cambiar' : 'Selected · Change')
-                : (language === 'es' ? '(Opcional)' : '(Optional)')}
+                : (language === 'es' ? 'Opcional · Puedes cambiarlo en cualquier momento' : 'Optional · You can change it anytime')}
             </span>
           </div>
         </div>
@@ -271,8 +286,9 @@ export const GuideBackgroundPicker: React.FC<GuideBackgroundPickerProps> = ({
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', alignItems: 'flex-start' }}>
       <label style={{ fontSize: '0.9rem', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
         <Monitor size={15} color="#10b981" /> {language === 'es' ? 'Fondo' : 'Background'}
-        <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.15rem 0.35rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
-          <Star size={10} fill="#f59e0b" />
+        <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+          <Crown size={13} />
+          PREMIUM
         </span>
       </label>
 

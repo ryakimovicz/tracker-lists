@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { X, Trophy, Disc, Mic, Headphones, Clock, Music, User as UserIcon, Calendar, ArrowRight, Star, ChevronDown, ChevronUp, Globe, Heart } from 'lucide-react';
+import { X, Trophy, Disc, Mic, Headphones, Clock, Music, User as UserIcon, Calendar, ArrowRight, Crown, ChevronDown, ChevronUp, Globe, Heart } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../api/client';
@@ -1405,7 +1405,7 @@ const MusicDetailsModalInner: React.FC<MusicDetailsModalProps> = ({
                                       lineHeight: 1
                                     }}
                                   >
-                                    <Star size={10} fill="#f59e0b" color="#f59e0b" />
+                                    <Crown size={12} color="#f59e0b" />
                                   </span>
                                 )}
                               </div>
@@ -1512,7 +1512,7 @@ const MusicDetailsModalInner: React.FC<MusicDetailsModalProps> = ({
                                     lineHeight: 1
                                   }}
                                 >
-                                  <Star size={10} fill="#f59e0b" color="#f59e0b" />
+                                  <Crown size={12} color="#f59e0b" />
                                 </span>
                               )}
                             </div>

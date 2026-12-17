@@ -145,6 +145,7 @@ export function getCategoryLabel(type: string, isEs: boolean, plural: boolean = 
       case 'guide': return plural ? 'Guías' : 'Guía';
       case 'user': return plural ? 'Usuarios' : 'Usuario';
       case 'music': return plural ? 'Música' : 'Música';
+      case 'custom': return plural ? 'Otros' : 'Otro';
       default: return type;
     }
   }
@@ -161,6 +162,7 @@ export function getCategoryLabel(type: string, isEs: boolean, plural: boolean = 
     case 'guide': return plural ? 'Guides' : 'Guide';
     case 'user': return plural ? 'Users' : 'User';
     case 'music': return plural ? 'Music' : 'Music';
+    case 'custom': return 'Custom';
     default: return type;
   }
 }
@@ -250,6 +252,7 @@ export function getCategorySingularLabel(category?: string | null, language: str
     case 'manga': return 'Manga';
     case 'game': return isEs ? 'Juego' : 'Game';
     case 'manual': return isEs ? 'Manual' : 'Manual';
+    case 'custom': return isEs ? 'Otro' : 'Custom';
     default: return category ? String(category) : '';
   }
 }

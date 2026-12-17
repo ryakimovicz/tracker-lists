@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '../context/LanguageContext';
 import {
-  Star,
   Compass,
   Layers,
   Users,
@@ -696,7 +695,7 @@ export const Landing: React.FC = () => {
                         alignItems: 'center',
                         gap: '0.22rem'
                       }}>
-                        {tab.star && <Star size={11} fill={active ? premiumAccent : 'currentColor'} color={active ? premiumAccent : 'currentColor'} />}
+                        {tab.star && <Crown size={13} color={active ? premiumAccent : 'currentColor'} />}
                         {tab.label}
                       </span>
                       <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>
@@ -721,7 +720,7 @@ export const Landing: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap' }}>
                   <div style={{ flex: '1 1 200px' }}>
                     <div style={{ fontWeight: 800, fontSize: '1.18rem', color: planMeta.accent, display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                      {selectedLandingPlan === 'premium' && <Star size={16} fill={premiumAccent} color={premiumAccent} />}
+                      {selectedLandingPlan === 'premium' && <Crown size={16} color={premiumAccent} />}
                       <span>{planMeta.title}</span>
                       {selectedLandingPlan === 'premium' && (
                         <span style={{
@@ -855,7 +854,7 @@ export const Landing: React.FC = () => {
                       border: `1px solid ${premiumAccentBorder}`,
                       color: premiumAccent
                     }}>
-                      <Star size={11} fill={premiumAccent} color={premiumAccent} /> PREMIUM
+                      <Crown size={13} color={premiumAccent} /> PREMIUM
                     </span>
                     <button
                       ref={colorTriggerRef}

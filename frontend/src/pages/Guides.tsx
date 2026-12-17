@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
@@ -9,6 +9,7 @@ import { SwipeViewPager } from '../components/SwipeViewPager';
 import { GuideMediaTypeBar } from '../components/GuideMediaTypeBar';
 import { GuideIcon, CreateGuideIcon } from '../components/CreateGuideIcon';
 import { ProModal } from '../components/ProModal';
+import { ConfirmModal } from '../components/ConfirmModal';
 import {
   Bookmark,
   BookOpen,
@@ -22,13 +23,12 @@ import {
   Users,
 } from 'lucide-react';
 
-const validGuideTabs = ['followed', 'created', 'popular', 'new'] as const;
+const validGuideTabs = ['mine', 'popular', 'new'] as const;
 type GuideHubTab = typeof validGuideTabs[number];
 
 const normalizeGuideTab = (raw: string | null): GuideHubTab | null => {
   if (!raw) return null;
-  if (raw === 'seguidas' || raw === 'saved' || raw === 'followed') return 'followed';
-  if (raw === 'creadas' || raw === 'mine' || raw === 'created') return 'created';
+  if (raw === 'seguidas' || raw === 'saved' || raw === 'followed' || raw === 'creadas' || raw === 'mine' || raw === 'created') return 'mine';
   if (raw === 'populares' || raw === 'popular' || raw === 'explorar' || raw === 'explore' || raw === 'guides') return 'popular';
   if (raw === 'nuevas' || raw === 'new') return 'new';
   return null;
@@ -361,7 +361,7 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
         )}
 
         <div
-          className={!showOwnerActions ? 'guide-mobile-badges-row' : undefined}
+          className="guide-mobile-badges-row"
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, flexWrap: 'wrap' }}>
@@ -410,54 +410,70 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
               {progressBadgeText}
             </span>
           </div>
-
-          {showOwnerActions && (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', flexShrink: 0 }}
-            >
-              <button
-                type="button"
-                onClick={() => onEdit?.(guide)}
-                className="btn-secondary"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: '30px',
-                  height: '30px',
-                  padding: 0,
-                  borderRadius: '8px',
-                  color: guide.can_edit === false ? '#f59e0b' : 'var(--text-secondary)',
-                  borderColor: guide.can_edit === false ? 'rgba(245, 158, 11, 0.3)' : 'var(--border-color)',
-                }}
-                title={language === 'es' ? 'Editar' : 'Edit'}
-              >
-                {guide.can_edit === false ? <Lock size={14} /> : <Pencil size={14} />}
-              </button>
-              <button
-                type="button"
-                onClick={() => onDelete?.(guide)}
-                className="btn-secondary"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: '30px',
-                  height: '30px',
-                  padding: 0,
-                  borderRadius: '8px',
-                  color: '#ef4444',
-                  borderColor: 'rgba(239, 68, 68, 0.25)',
-                }}
-                title={language === 'es' ? 'Eliminar' : 'Delete'}
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          )}
         </div>
       </div>
+
+      {showOwnerActions && (
+        <div
+          className="guide-owner-actions-bar"
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            display: 'flex',
+            gap: '0.45rem',
+            alignItems: 'center',
+            width: '100%',
+            padding: '0 0.85rem 0.65rem',
+            boxSizing: 'border-box',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => onEdit?.(guide)}
+            className="btn-secondary"
+            style={{
+              flex: 1,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.35rem',
+              height: '32px',
+              padding: '0 0.6rem',
+              borderRadius: '8px',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              color: guide.can_edit === false ? '#f59e0b' : 'var(--text-secondary)',
+              borderColor: guide.can_edit === false ? 'rgba(245, 158, 11, 0.3)' : 'var(--border-color)',
+            }}
+            title={language === 'es' ? 'Editar' : 'Edit'}
+          >
+            {guide.can_edit === false ? <Lock size={14} /> : <Pencil size={14} />}
+            <span className="home-desktop-only">{language === 'es' ? 'Editar' : 'Edit'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onDelete?.(guide)}
+            className="btn-secondary"
+            style={{
+              flex: 1,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.35rem',
+              height: '32px',
+              padding: '0 0.6rem',
+              borderRadius: '8px',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              color: '#ef4444',
+              borderColor: 'rgba(239, 68, 68, 0.25)',
+            }}
+            title={language === 'es' ? 'Eliminar' : 'Delete'}
+          >
+            <Trash2 size={14} />
+            <span className="home-desktop-only">{language === 'es' ? 'Eliminar' : 'Delete'}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 });
@@ -470,7 +486,8 @@ export const Guides: React.FC = () => {
   const { effectiveSearchParams, searchParams, setSearchParams } = useEffectiveSearchParams('/guides');
 
   const urlTab = normalizeGuideTab(effectiveSearchParams?.get('tab') || null);
-  const [activeTab, setActiveTab] = useState<GuideHubTab>(urlTab || 'followed');
+  const [activeTab, setActiveTab] = useState<GuideHubTab>(urlTab || 'mine');
+  const [myGuidesFilter, setMyGuidesFilter] = useState<'all' | 'created' | 'saved'>('all');
   const userManuallyPickedTabRef = useRef<boolean>(Boolean(urlTab));
   const autoFallbackAppliedRef = useRef<boolean>(false);
 
@@ -535,10 +552,10 @@ export const Guides: React.FC = () => {
         sessionStorage.setItem('pathd_me_cache', JSON.stringify(res.data));
       } catch (_) {}
 
-      // Default to 'followed', falling back to 'popular' if the user follows no guides yet
+      // Default to 'mine', falling back to 'popular' if the user has no created or saved guides yet
       if (!userManuallyPickedTabRef.current && !autoFallbackAppliedRef.current) {
         autoFallbackAppliedRef.current = true;
-        if (nextSaved.length === 0) {
+        if (nextSaved.length === 0 && nextCreated.length === 0) {
           setActiveTab('popular');
         }
       }
@@ -601,11 +618,25 @@ export const Guides: React.FC = () => {
     }
   }, [location.pathname, fetchUserGuides]);
 
-  // Tab indicator & SwipeViewPager (0: followed, 1: created, 2: popular, 3: new)
+  const createdGuideIdSet = useMemo(() => new Set(createdGuides.map((g) => g.id)), [createdGuides]);
+  const savedOnlyGuides = useMemo(
+    () => savedGuides.filter((g) => !createdGuideIdSet.has(g.id)),
+    [savedGuides, createdGuideIdSet]
+  );
+  const allMyGuides = useMemo(
+    () => [...createdGuides, ...savedOnlyGuides],
+    [createdGuides, savedOnlyGuides]
+  );
+  const displayedMyGuides = useMemo(() => {
+    if (myGuidesFilter === 'created') return createdGuides;
+    if (myGuidesFilter === 'saved') return savedOnlyGuides;
+    return allMyGuides;
+  }, [myGuidesFilter, createdGuides, savedOnlyGuides, allMyGuides]);
+
+  // Tab indicator & SwipeViewPager (0: mine, 1: popular, 2: new)
   const currentStep =
-    activeTab === 'created' ? 1 :
-    activeTab === 'popular' ? 2 :
-    activeTab === 'new' ? 3 : 0;
+    activeTab === 'popular' ? 1 :
+    activeTab === 'new' ? 2 : 0;
 
   const subtabsContainerRef = useRef<HTMLDivElement>(null);
   const subtabItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -635,10 +666,10 @@ export const Guides: React.FC = () => {
     const handleResize = () => moveDesktopIndicator(currentStep, true);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, [currentStep, language, savedGuides.length, createdGuides.length, moveDesktopIndicator]);
+  }, [currentStep, language, allMyGuides.length, moveDesktopIndicator]);
 
   const handleScrollProgress = useCallback((progress: number) => {
-    const clamped = Math.min(3, Math.max(0, progress));
+    const clamped = Math.min(2, Math.max(0, progress));
     if (subtabsContainerRef.current) {
       subtabsContainerRef.current.style.setProperty('--tab-progress', clamped.toFixed(4));
       subtabsContainerRef.current.style.setProperty('--explore-indicator-color', 'var(--accent-primary)');
@@ -657,9 +688,8 @@ export const Guides: React.FC = () => {
 
   const goToStep = (step: number) => {
     const targetTab: GuideHubTab =
-      step === 1 ? 'created' :
-      step === 2 ? 'popular' :
-      step === 3 ? 'new' : 'followed';
+      step === 1 ? 'popular' :
+      step === 2 ? 'new' : 'mine';
     userManuallyPickedTabRef.current = true;
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -675,7 +705,7 @@ export const Guides: React.FC = () => {
     });
 
     const newParams = new URLSearchParams(effectiveSearchParams || searchParams);
-    if (targetTab === 'followed') {
+    if (targetTab === 'mine') {
       newParams.delete('tab');
     } else {
       newParams.set('tab', targetTab);
@@ -752,19 +782,19 @@ export const Guides: React.FC = () => {
           paddingTop: '0.25rem',
           position: 'relative',
           '--tab-progress': String(currentStep),
-          '--explore-tab-count': '4',
+          '--explore-tab-count': '3',
           '--explore-indicator-color': 'var(--accent-primary)',
         } as React.CSSProperties}
       >
         <button
           type="button"
           ref={(el) => { subtabItemRefs.current[0] = el; }}
-          className={`explore-subtab-item ${activeTab === 'followed' ? 'active' : ''}`}
+          className={`explore-subtab-item ${activeTab === 'mine' ? 'active' : ''}`}
           onClick={() => goToStep(0)}
           onMouseEnter={() => moveDesktopIndicator(0)}
           style={{
             fontSize: '1.02rem',
-            fontWeight: activeTab === 'followed' ? 600 : 500,
+            fontWeight: activeTab === 'mine' ? 600 : 500,
             background: 'transparent',
             border: 'none',
             cursor: 'pointer',
@@ -774,37 +804,7 @@ export const Guides: React.FC = () => {
             alignItems: 'center',
             gap: '0.45rem',
             '--tab-color': 'var(--accent-primary)',
-            '--tab-act': activeTab === 'followed' ? '1' : '0',
-          } as React.CSSProperties}
-        >
-          <span className="explore-subtab-icon">
-            <Bookmark size={17} />
-          </span>
-          <span className="explore-subtab-label">
-            {language === 'es' ? 'Guardadas' : 'Saved'}
-            {savedGuides.length > 0 ? ` (${savedGuides.length})` : ''}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          ref={(el) => { subtabItemRefs.current[1] = el; }}
-          className={`explore-subtab-item ${activeTab === 'created' ? 'active' : ''}`}
-          onClick={() => goToStep(1)}
-          onMouseEnter={() => moveDesktopIndicator(1)}
-          style={{
-            fontSize: '1.02rem',
-            fontWeight: activeTab === 'created' ? 600 : 500,
-            background: 'transparent',
-            border: 'none',
-            cursor: 'pointer',
-            padding: '0.25rem 0',
-            position: 'relative',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.45rem',
-            '--tab-color': 'var(--accent-primary)',
-            '--tab-act': activeTab === 'created' ? '1' : '0',
+            '--tab-act': activeTab === 'mine' ? '1' : '0',
           } as React.CSSProperties}
         >
           <span className="explore-subtab-icon">
@@ -812,16 +812,16 @@ export const Guides: React.FC = () => {
           </span>
           <span className="explore-subtab-label">
             {language === 'es' ? 'Mis guías' : 'My Guides'}
-            {createdGuides.length > 0 ? ` (${createdGuides.length})` : ''}
+            {allMyGuides.length > 0 ? ` (${allMyGuides.length})` : ''}
           </span>
         </button>
 
         <button
           type="button"
-          ref={(el) => { subtabItemRefs.current[2] = el; }}
+          ref={(el) => { subtabItemRefs.current[1] = el; }}
           className={`explore-subtab-item ${activeTab === 'popular' ? 'active' : ''}`}
-          onClick={() => goToStep(2)}
-          onMouseEnter={() => moveDesktopIndicator(2)}
+          onClick={() => goToStep(1)}
+          onMouseEnter={() => moveDesktopIndicator(1)}
           style={{
             fontSize: '1.02rem',
             fontWeight: activeTab === 'popular' ? 600 : 500,
@@ -847,10 +847,10 @@ export const Guides: React.FC = () => {
 
         <button
           type="button"
-          ref={(el) => { subtabItemRefs.current[3] = el; }}
+          ref={(el) => { subtabItemRefs.current[2] = el; }}
           className={`explore-subtab-item ${activeTab === 'new' ? 'active' : ''}`}
-          onClick={() => goToStep(3)}
-          onMouseEnter={() => moveDesktopIndicator(3)}
+          onClick={() => goToStep(2)}
+          onMouseEnter={() => moveDesktopIndicator(2)}
           style={{
             fontSize: '1.02rem',
             fontWeight: activeTab === 'new' ? 600 : 500,
@@ -899,75 +899,14 @@ export const Guides: React.FC = () => {
       {/* Swipeable Tab Content */}
       <SwipeViewPager
         currentIndex={currentStep}
-        totalSlides={4}
+        totalSlides={3}
         onSlideChange={goToStep}
         onScrollProgress={handleScrollProgress}
         className="guides-swipe-pager"
       >
-        {/* Slide 0: Seguidas */}
+        {/* Slide 0: Mis guías (Creadas + Guardadas) */}
         <div className="guides-slide-inner" style={{ width: '100%', flex: 1 }}>
-          {loadingUserGuides ? renderGuidesSkeleton() : savedGuides.length === 0 ? (
-            <div
-              style={{
-                textAlign: 'center',
-                color: 'var(--text-secondary)',
-                padding: '3rem 1.5rem',
-                background: 'var(--bg-secondary)',
-                border: '1px solid var(--border-color)',
-                borderRadius: '14px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '0.85rem',
-              }}
-            >
-              <Bookmark size={38} style={{ opacity: 0.45, color: 'var(--color-guide, #2DD4BF)' }} />
-              <div style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                {language === 'es' ? 'Todavía no guardaste ninguna guía' : "You haven't saved any guides yet"}
-              </div>
-              <p style={{ margin: 0, maxWidth: '420px', fontSize: '0.9rem' }}>
-                {language === 'es'
-                  ? 'Guarda guías de la comunidad para llevar el seguimiento de tus sagas, universos y listas paso a paso.'
-                  : 'Save community guides to track your sagas, universes, and reading or watch orders step by step.'}
-              </p>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => goToStep(2)}
-                style={{
-                  marginTop: '0.25rem',
-                  padding: '0.55rem 1.1rem',
-                  borderRadius: '10px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                }}
-              >
-                <Trophy size={16} />
-                <span>{language === 'es' ? 'Ver populares' : 'View popular'}</span>
-              </button>
-            </div>
-          ) : (
-            <div style={gridStyle}>
-              {savedGuides.map((guide) => (
-                <GuideHubCard
-                  key={guide.id}
-                  guide={guide}
-                  language={language}
-                  isLight={isLight}
-                  t={t}
-                  onOpen={handleOpenGuide}
-                  showCreator
-                  showVisibility
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Slide 1: Mis guías */}
-        <div className="guides-slide-inner" style={{ width: '100%', flex: 1 }}>
-          {loadingUserGuides ? renderGuidesSkeleton() : createdGuides.length === 0 ? (
+          {loadingUserGuides ? renderGuidesSkeleton() : allMyGuides.length === 0 ? (
             <div
               style={{
                 textAlign: 'center',
@@ -984,52 +923,167 @@ export const Guides: React.FC = () => {
             >
               <GuideIcon size={38} style={{ opacity: 0.45, color: 'var(--accent-primary)' }} />
               <div style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                {language === 'es' ? 'Todavía no creaste ninguna guía' : "You haven't created any guides yet"}
+                {language === 'es' ? 'Todavía no tienes guías aquí' : "You don't have any guides yet"}
               </div>
               <p style={{ margin: 0, maxWidth: '420px', fontSize: '0.9rem' }}>
                 {language === 'es'
-                  ? 'Crea órdenes cronológicos, sagas o listas temáticas combinando películas, series, anime, libros, cómics, mangas y juegos.'
-                  : 'Build chronological orders, sagas, or themed lists combining movies, TV shows, anime, books, comics, manga, and games.'}
+                  ? 'Crea tus propios órdenes cronológicos o guarda guías de la comunidad para llevar el seguimiento paso a paso.'
+                  : 'Create your own watch/reading orders or save community guides to track them step by step.'}
               </p>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => navigate('/create')}
-                style={{
-                  marginTop: '0.25rem',
-                  padding: '0.55rem 1.1rem',
-                  borderRadius: '10px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                }}
-              >
-                <CreateGuideIcon size={17} idSuffix="guides-empty-cta" />
-                <span>{language === 'es' ? 'Crear mi primera guía' : 'Create my first guide'}</span>
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => navigate('/create')}
+                  style={{
+                    padding: '0.55rem 1.1rem',
+                    borderRadius: '10px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                  }}
+                >
+                  <CreateGuideIcon size={17} idSuffix="guides-empty-cta" />
+                  <span>{language === 'es' ? 'Crear guía' : 'Create guide'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => goToStep(1)}
+                  style={{
+                    padding: '0.55rem 1.1rem',
+                    borderRadius: '10px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                  }}
+                >
+                  <Trophy size={16} />
+                  <span>{language === 'es' ? 'Ver populares' : 'View popular'}</span>
+                </button>
+              </div>
             </div>
           ) : (
-            <div style={gridStyle}>
-              {createdGuides.map((guide) => (
-                <GuideHubCard
-                  key={guide.id}
-                  guide={guide}
-                  language={language}
-                  isLight={isLight}
-                  t={t}
-                  onOpen={handleOpenGuide}
-                  showCreator={false}
-                  showVisibility
-                  showOwnerActions
-                  onEdit={handleEditGuide}
-                  onDelete={setGuideToDelete}
-                />
-              ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {/* Filter pills: All / Created / Saved */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                {([
+                  { id: 'all' as const, label: language === 'es' ? 'Todas' : 'All', count: allMyGuides.length },
+                  { id: 'created' as const, label: language === 'es' ? 'Creadas' : 'Created', count: createdGuides.length },
+                  { id: 'saved' as const, label: language === 'es' ? 'Guardadas' : 'Saved', count: savedOnlyGuides.length },
+                ]).map((f) => {
+                  const active = myGuidesFilter === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setMyGuidesFilter(f.id)}
+                      style={{
+                        padding: '0.28rem 0.78rem',
+                        borderRadius: '999px',
+                        fontSize: '0.8rem',
+                        fontWeight: active ? 700 : 500,
+                        cursor: 'pointer',
+                        border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                        background: active ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
+                        color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {f.label} ({f.count})
+                    </button>
+                  );
+                })}
+              </div>
+
+              {displayedMyGuides.length === 0 ? (
+                <div
+                  style={{
+                    textAlign: 'center',
+                    color: 'var(--text-secondary)',
+                    padding: '2.5rem 1.5rem',
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: '14px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '0.75rem',
+                  }}
+                >
+                  {myGuidesFilter === 'created' ? (
+                    <>
+                      <GuideIcon size={34} style={{ opacity: 0.45, color: 'var(--accent-primary)' }} />
+                      <div style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {language === 'es' ? 'Todavía no creaste ninguna guía' : "You haven't created any guides yet"}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={() => navigate('/create')}
+                        style={{
+                          padding: '0.5rem 1rem',
+                          borderRadius: '10px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.45rem',
+                        }}
+                      >
+                        <CreateGuideIcon size={16} idSuffix="guides-empty-created-cta" />
+                        <span>{language === 'es' ? 'Crear mi primera guía' : 'Create my first guide'}</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <Bookmark size={34} style={{ opacity: 0.45, color: 'var(--color-guide, #2DD4BF)' }} />
+                      <div style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {language === 'es' ? 'No tienes guías guardadas de otros usuarios' : "You haven't saved guides from other users yet"}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={() => goToStep(1)}
+                        style={{
+                          padding: '0.5rem 1rem',
+                          borderRadius: '10px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.45rem',
+                        }}
+                      >
+                        <Trophy size={15} />
+                        <span>{language === 'es' ? 'Ver populares' : 'View popular'}</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div style={gridStyle}>
+                  {displayedMyGuides.map((guide) => {
+                    const isOwned = createdGuideIdSet.has(guide.id);
+                    return (
+                      <GuideHubCard
+                        key={guide.id}
+                        guide={guide}
+                        language={language}
+                        isLight={isLight}
+                        t={t}
+                        onOpen={handleOpenGuide}
+                        showCreator={!isOwned}
+                        showVisibility
+                        showOwnerActions={isOwned}
+                        onEdit={isOwned ? handleEditGuide : undefined}
+                        onDelete={isOwned ? setGuideToDelete : undefined}
+                      />
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* Slide 2: Populares */}
+        {/* Slide 1: Populares */}
         <div className="guides-slide-inner" style={{ width: '100%', flex: 1 }}>
           {loadingExploreGuides ? renderGuidesSkeleton() : popularGuides.length === 0 ? (
             <div
@@ -1109,76 +1163,25 @@ export const Guides: React.FC = () => {
       </SwipeViewPager>
 
       {/* Delete confirmation modal */}
-      {guideToDelete && (
-        <div
-          onClick={() => !deletingGuide && setGuideToDelete(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0, 0, 0, 0.65)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 2000,
-            padding: '1rem',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              background: 'var(--bg-card-solid, var(--bg-secondary))',
-              border: '1px solid var(--border-color)',
-              borderRadius: '14px',
-              padding: '1.25rem',
-              maxWidth: '400px',
-              width: '100%',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1rem',
-            }}
-          >
-            <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary)' }}>
-              {language === 'es' ? 'Eliminar guía' : 'Delete guide'}
-            </h3>
-            <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-              {language === 'es'
+      <ConfirmModal
+        isOpen={Boolean(guideToDelete)}
+        title={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
+        message={
+          guideToDelete
+            ? (language === 'es'
                 ? `¿Seguro que quieres eliminar "${guideToDelete.title}"? Esta acción no se puede deshacer.`
-                : `Are you sure you want to delete "${guideToDelete.title}"? This action cannot be undone.`}
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={deletingGuide}
-                onClick={() => setGuideToDelete(null)}
-                style={{ padding: '0.5rem 0.9rem', borderRadius: '8px' }}
-              >
-                {language === 'es' ? 'Cancelar' : 'Cancel'}
-              </button>
-              <button
-                type="button"
-                disabled={deletingGuide}
-                onClick={confirmDeleteGuide}
-                style={{
-                  padding: '0.5rem 0.9rem',
-                  borderRadius: '8px',
-                  border: 'none',
-                  background: '#ef4444',
-                  color: '#ffffff',
-                  fontWeight: 600,
-                  cursor: deletingGuide ? 'not-allowed' : 'pointer',
-                  opacity: deletingGuide ? 0.7 : 1,
-                }}
-              >
-                {deletingGuide
-                  ? (language === 'es' ? 'Eliminando...' : 'Deleting...')
-                  : (language === 'es' ? 'Eliminar' : 'Delete')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                : `Are you sure you want to delete "${guideToDelete.title}"? This action cannot be undone.`)
+            : ''
+        }
+        confirmText={language === 'es' ? 'Eliminar' : 'Delete'}
+        cancelText={language === 'es' ? 'Cancelar' : 'Cancel'}
+        type="danger"
+        isLoading={deletingGuide}
+        onConfirm={confirmDeleteGuide}
+        onClose={() => {
+          if (!deletingGuide) setGuideToDelete(null);
+        }}
+      />
 
       {/* Floating Action Button: Create Guide */}
       <button

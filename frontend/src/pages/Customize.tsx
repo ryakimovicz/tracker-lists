@@ -8,7 +8,6 @@ import { apiClient } from '../api/client';
 import {
   ArrowLeft,
   Calendar,
-  Star,
   Crown,
   User,
   Image as ImageIcon,
@@ -832,7 +831,7 @@ export const CustomizePage: React.FC = () => {
                       userSelect: 'none'
                     }}
                   >
-                    <Star size={11} fill="#f59e0b" />
+                    <Crown size={13} />
                     PREMIUM
                   </span>
                 )}
@@ -1171,7 +1170,8 @@ export const CustomizePage: React.FC = () => {
                         gap: '0.25rem',
                       }}
                     >
-                      <Star size={10} fill="#f59e0b" />
+                      <Crown size={13} />
+                      PREMIUM
                     </span>
                   </div>
                 </div>
@@ -1292,7 +1292,8 @@ export const CustomizePage: React.FC = () => {
                         gap: '0.25rem',
                       }}
                     >
-                      <Star size={10} fill="#f59e0b" />
+                      <Crown size={13} />
+                      PREMIUM
                     </span>
                   </div>
                 </div>
@@ -1351,7 +1352,7 @@ export const CustomizePage: React.FC = () => {
                   gap: '0.25rem',
                 }}
               >
-                <Star size={10} fill="#f59e0b" />
+                <Crown size={13} />
                 PREMIUM
               </span>
             </h3>
@@ -1471,7 +1472,8 @@ export const CustomizePage: React.FC = () => {
                 gap: '0.25rem',
               }}
             >
-              <Star size={10} fill="#f59e0b" />
+              <Crown size={13} />
+              PREMIUM
             </span>
           </div>
 

@@ -5,7 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
-import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, Languages, Loader2, Share2, Send } from 'lucide-react';
+import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, Languages, Loader2, Share2, Send, Crown } from 'lucide-react';
 
 
 
@@ -8903,10 +8903,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           fontSize: '0.68rem',
                           background: 'var(--accent-primary)',
                           color: '#ffffff',
-                          padding: '0.15rem 0.4rem',
+                          padding: '0.15rem 0.45rem',
                           borderRadius: '4px',
-                          fontWeight: 700
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.25rem'
                         }}>
+                          <Crown size={13} />
                           PREMIUM
                         </span>
                       </div>
@@ -10153,10 +10157,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                               fontSize: '0.68rem',
                               background: 'var(--accent-primary)',
                               color: '#ffffff',
-                              padding: '0.15rem 0.4rem',
+                              padding: '0.15rem 0.45rem',
                               borderRadius: '4px',
-                              fontWeight: 700
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.25rem'
                             }}>
+                              <Crown size={13} />
                               PREMIUM
                             </span>
                           </div>

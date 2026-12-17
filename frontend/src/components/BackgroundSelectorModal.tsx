@@ -3,7 +3,7 @@ import { useTranslation } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiClient } from '../api/client';
-import { Search, X, Check, Monitor, Trash2, Sparkles, Lock } from 'lucide-react';
+import { Search, X, Check, Monitor, Trash2, Sparkles, Crown } from 'lucide-react';
 import { getOrderedCategories, getCategoryIcon } from '../utils/categoryOrder';
 import { PathdLoader } from './PathdLoader';
 import { hasPremiumBadge, isCategoryInPlan } from '../utils/planPermissions';
@@ -255,9 +255,13 @@ export const BackgroundSelectorModal: React.FC<BackgroundSelectorModalProps> = (
                     borderRadius: '4px',
                     fontWeight: 700,
                     letterSpacing: '0.04em',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.25rem',
                   }}
                 >
-                  ★
+                  <Crown size={13} />
+                  PREMIUM
                 </span>
               </h2>
               <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
@@ -403,8 +407,8 @@ export const BackgroundSelectorModal: React.FC<BackgroundSelectorModalProps> = (
                   {user?.username || 'Usuario'}
                 </span>
                 {hasPremiumBadge(user) && (
-                  <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.2)', color: '#f59e0b', padding: '0.1rem 0.35rem', borderRadius: '4px', fontWeight: 700 }}>
-                    ★ PREMIUM
+                  <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.2)', color: '#f59e0b', padding: '0.1rem 0.35rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                    <Crown size={12} /> PREMIUM
                   </span>
                 )}
               </div>
@@ -681,27 +685,6 @@ export const BackgroundSelectorModal: React.FC<BackgroundSelectorModalProps> = (
                       }}
                       loading="lazy"
                     />
-                    {!isAllowed && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: '8px',
-                          left: '8px',
-                          background: 'rgba(0, 0, 0, 0.72)',
-                          color: '#f59e0b',
-                          borderRadius: '6px',
-                          padding: '0.25rem 0.4rem',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '0.25rem',
-                          fontSize: '0.7rem',
-                          fontWeight: 700,
-                          backdropFilter: 'blur(4px)',
-                        }}
-                      >
-                        <Lock size={12} />
-                      </div>
-                    )}
                     {isSelected && (
                       <div
                         style={{

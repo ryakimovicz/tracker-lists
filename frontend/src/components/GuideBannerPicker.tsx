@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
-import { Image as ImageIcon, Move, Star, Trash2 } from 'lucide-react';
+import { Image as ImageIcon, Move, Crown, Trash2 } from 'lucide-react';
 import { BannerSelectorModal } from './BannerSelectorModal';
 import { RepositionableBanner } from './RepositionableBanner';
 
@@ -16,6 +15,7 @@ interface GuideBannerPickerProps {
   isRepositioning?: boolean;
   onToggleReposition?: () => void;
   accentColor?: string;
+  showLabel?: boolean;
 }
 
 export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
@@ -28,10 +28,39 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
   isRepositioning = false,
   onToggleReposition,
   accentColor,
+  showLabel = false,
 }) => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [isOpen, setIsOpen] = useState(() => searchParams.get('cover') === '1');
+  const [isOpen, setIsOpen] = useState(false);
   const [localRepositioning, setLocalRepositioning] = useState(false);
+  const pushedHistoryRef = useRef(false);
+
+  const openModal = () => {
+    if (!isOpen) {
+      window.history.pushState({ ...(window.history.state || {}), guideBannerPickerOpen: true }, '');
+      pushedHistoryRef.current = true;
+      setIsOpen(true);
+    }
+  };
+
+  const closeModal = () => {
+    if (!isOpen) return;
+    setIsOpen(false);
+    if (pushedHistoryRef.current) {
+      pushedHistoryRef.current = false;
+      window.history.back();
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onPopState = () => {
+      if (window.history.state?.guideBannerPickerOpen) return;
+      pushedHistoryRef.current = false;
+      setIsOpen(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [isOpen]);
 
   const activeRepositioning = onToggleReposition ? isRepositioning : localRepositioning;
   const toggleReposition = () => {
@@ -49,35 +78,16 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
     }
   };
 
-  useEffect(() => {
-    const hasCoverParam = searchParams.get('cover') === '1';
-    if (isOpen && !hasCoverParam) {
-      const next = new URLSearchParams(searchParams);
-      next.set('cover', '1');
-      setSearchParams(next);
-    } else if (!isOpen && hasCoverParam) {
-      const next = new URLSearchParams(searchParams);
-      next.delete('cover');
-      setSearchParams(next, { replace: true });
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (searchParams.get('cover') !== '1' && isOpen) {
-      setIsOpen(false);
-    }
-  }, [searchParams]);
-
   if (variant === 'cover') {
     return (
       <div style={{ width: '100%' }}>
         {bannerUrl ? (
           <div
             className="create-guide-cover-slot has-image"
-            onClick={() => { if (!activeRepositioning) setIsOpen(true); }}
+            onClick={() => { if (!activeRepositioning) openModal(); }}
             role="button"
             tabIndex={0}
-            onKeyDown={(e) => { if (!activeRepositioning && (e.key === 'Enter' || e.key === ' ')) setIsOpen(true); }}
+            onKeyDown={(e) => { if (!activeRepositioning && (e.key === 'Enter' || e.key === ' ')) openModal(); }}
           >
             <RepositionableBanner
               src={bannerUrl}
@@ -104,7 +114,7 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
               >
                 <button
                   type="button"
-                  onClick={() => setIsOpen(true)}
+                  onClick={() => openModal()}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -177,15 +187,16 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
           <button
             type="button"
             className="create-guide-cover-slot"
-            onClick={() => setIsOpen(true)}
+            onClick={() => openModal()}
           >
             <ImageIcon size={24} style={{ color: '#8b5cf6', opacity: 0.95 }} />
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'center' }}>
               <span style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                 {language === 'es' ? 'Portada' : 'Cover'}
               </span>
-              <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.15rem 0.35rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
-                <Star size={10} fill="#f59e0b" />
+              <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.15rem 0.4rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                <Crown size={13} />
+                PREMIUM
               </span>
             </div>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
@@ -197,7 +208,7 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
         {createPortal(
           <BannerSelectorModal
             isOpen={isOpen}
-            onClose={() => setIsOpen(false)}
+            onClose={() => closeModal()}
             currentBannerUrl={bannerUrl}
             onBannerUpdated={(newUrl) => onChange(newUrl, null)}
             mode="guide"
@@ -224,7 +235,7 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
       >
         <button
           type="button"
-          onClick={() => setIsOpen(true)}
+          onClick={() => openModal()}
           className="guide-bg-picker-btn"
           title={bannerUrl
             ? (language === 'es' ? 'Cambiar portada' : 'Change cover')
@@ -245,9 +256,14 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
             cursor: 'pointer',
           }}
         >
-          <ImageIcon size={17} color="#8b5cf6" />
-          <span style={{ fontSize: '0.62rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.1rem 0.3rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
-            <Star size={9} fill="#f59e0b" />
+          <ImageIcon size={showLabel ? 15 : 17} color="#8b5cf6" />
+          {showLabel && (
+            <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>
+              {language === 'es' ? 'Portada' : 'Cover'}
+            </span>
+          )}
+          <span title="Pathd Premium" style={{ fontSize: '0.62rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.12rem 0.32rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
+            <Crown size={12} />
           </span>
         </button>
         {bannerUrl && onToggleReposition && (
@@ -308,7 +324,7 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
       {createPortal(
         <BannerSelectorModal
           isOpen={isOpen}
-          onClose={() => setIsOpen(false)}
+          onClose={() => closeModal()}
           currentBannerUrl={bannerUrl}
           onBannerUpdated={(newUrl) => onChange(newUrl, null)}
           mode="guide"

@@ -14,7 +14,6 @@ const MEDIA_TYPE_META: Record<string, { color: string; es: string; en: string }>
   comic: { color: 'var(--color-comic)', es: 'Cómics', en: 'Comics' },
   manga: { color: 'var(--color-manga)', es: 'Manga', en: 'Manga' },
   game: { color: 'var(--color-game)', es: 'Juegos', en: 'Games' },
-  custom: { color: 'var(--color-guide, #2DD4BF)', es: 'Personalizados', en: 'Custom' },
 };
 
 export const GuideMediaTypeBar: React.FC<GuideMediaTypeBarProps> = ({
@@ -25,7 +24,7 @@ export const GuideMediaTypeBar: React.FC<GuideMediaTypeBarProps> = ({
   if (!mediaTypeCounts) return null;
 
   const entries = Object.entries(mediaTypeCounts)
-    .filter(([, count]) => typeof count === 'number' && count > 0)
+    .filter(([rawType, count]) => rawType.toLowerCase() in MEDIA_TYPE_META && typeof count === 'number' && count > 0)
     .sort((a, b) => b[1] - a[1]);
 
   if (entries.length === 0) return null;

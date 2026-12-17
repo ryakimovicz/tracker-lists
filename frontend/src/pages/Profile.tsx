@@ -5604,7 +5604,7 @@ export const Profile: React.FC = () => {
                       userSelect: 'none'
                     }}
                   >
-                    <Star size={11} fill="#f59e0b" />
+                    <Crown size={13} />
                     PREMIUM
                   </span>
                 )}
@@ -8167,7 +8167,8 @@ export const Profile: React.FC = () => {
                                     {u.username}
                                   </span>
                                   {u.is_pro && (
-                                    <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.1)', color: '#f59e0b', padding: '0.1rem 0.3rem', borderRadius: '3px', fontWeight: 700 }}>
+                                    <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.1)', color: '#f59e0b', padding: '0.1rem 0.35rem', borderRadius: '3px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                                      <Crown size={12} />
                                       PREMIUM
                                     </span>
 

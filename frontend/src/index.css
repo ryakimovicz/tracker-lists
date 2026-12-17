@@ -278,7 +278,11 @@ body {
   body:has(.sidebar) .music-details-modal-overlay,
   body:has(.sidebar) .activity-modal-overlay,
   body:has(.sidebar) .klipy-modal-overlay,
-  body:has(.sidebar) .create-guide-confirm-modal-overlay {
+  body:has(.sidebar) .create-guide-confirm-modal-overlay,
+  body:has(.sidebar) .pro-modal-overlay,
+  body:has(.sidebar) .customize-selector-modal-overlay,
+  body:has(.sidebar) .confirm-modal-overlay,
+  body:has(.sidebar) .create-guide-search-overlay {
     left: 250px !important;
     right: 0 !important;
     width: auto !important;
@@ -287,11 +291,15 @@ body {
   }
 
   body:has(.sidebar) .activity-modal-overlay,
-  body:has(.sidebar) .create-guide-confirm-modal-overlay {
+  body:has(.sidebar) .create-guide-confirm-modal-overlay,
+  body:has(.sidebar) .confirm-modal-overlay {
     padding-right: calc(1.25rem + var(--main-content-margin-right, 0px)) !important;
   }
 
-  body:has(.sidebar) .klipy-modal-overlay {
+  body:has(.sidebar) .klipy-modal-overlay,
+  body:has(.sidebar) .pro-modal-overlay,
+  body:has(.sidebar) .customize-selector-modal-overlay,
+  body:has(.sidebar) .create-guide-search-overlay {
     padding-right: calc(1rem + var(--main-content-margin-right, 0px)) !important;
   }
 
@@ -2032,6 +2040,15 @@ button.glass-card:hover,
   z-index: 1000;
 }
 
+.create-guide-search-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 950;
+}
+
 .create-guide-search-modal {
   width: 90vw;
   max-width: 1320px;
@@ -2572,13 +2589,20 @@ button.glass-card:hover,
     box-sizing: border-box !important;
   }
 
+  .create-guide-search-overlay {
+    top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
+    z-index: 950 !important;
+  }
+
   .create-guide-search-modal {
     width: 100vw !important;
     max-width: 100vw !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
+    height: 100% !important;
+    max-height: 100% !important;
     border-radius: 0 !important;
     padding: 0.9rem !important;
+    box-sizing: border-box !important;
   }
 
   /* View Guide Mobile Responsive UX */
@@ -3914,6 +3938,13 @@ button.glass-card:hover,
     width: 100% !important;
     height: 4px !important;
     z-index: 2 !important;
+  }
+
+  .guide-explore-card .guide-owner-actions-bar {
+    grid-column: 1 / -1 !important;
+    grid-row: 3 !important;
+    width: 100% !important;
+    padding: 0.35rem 0 0.1rem 0 !important;
   }
 
   .profile-guides-carousel .profile-guide-item-wrapper {
@@ -5432,6 +5463,9 @@ button.glass-card:hover,
 
 @media (max-width: 768px) {
   .confirm-modal-overlay {
+    top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
+    z-index: 950 !important;
     padding: 1.25rem 1.5rem !important;
     display: flex !important;
     align-items: center !important;
@@ -6324,7 +6358,7 @@ button.glass-card:hover,
     font-size: 0.82rem !important;
   }
 
-  /* Add Work modal (&addWork=1) mobile multi-search & full height */
+  /* Add Work modal mobile multi-search & full height */
   .create-guide-search-modal {
     display: flex !important;
     flex-direction: column !important;
