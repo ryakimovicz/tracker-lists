@@ -3183,32 +3183,26 @@ export const CreateGuide: React.FC = () => {
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
-                {guide && (() => {
-                  const isPublished = guide.visibility !== 'draft';
-                  return (
-                    <button
-                      type="button"
-                      onClick={() => isPublished && navigate(`/guide/${guide.id}`)}
-                      disabled={!isPublished}
-                      className="btn-secondary"
-                      title={isPublished ? (language === 'es' ? 'Ver guía' : 'View guide') : (language === 'es' ? 'La guía debe estar publicada para poder verla' : 'The guide must be published to view it')}
-                      aria-label={language === 'es' ? 'Ver guía' : 'View guide'}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        width: '38px',
-                        height: '38px',
-                        padding: 0,
-                        borderRadius: '10px',
-                        opacity: isPublished ? 1 : 0.45,
-                        cursor: isPublished ? 'pointer' : 'not-allowed',
-                      }}
-                    >
-                      <Eye size={17} />
-                    </button>
-                  );
-                })()}
+                {guide && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/guide/${guide.id}`)}
+                    className="btn-secondary"
+                    title={language === 'es' ? 'Ver guía' : 'View guide'}
+                    aria-label={language === 'es' ? 'Ver guía' : 'View guide'}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '38px',
+                      height: '38px',
+                      padding: 0,
+                      borderRadius: '10px',
+                    }}
+                  >
+                    <Eye size={17} />
+                  </button>
+                )}
                 {guide && (
                   <button
                     type="button"
@@ -3301,31 +3295,25 @@ export const CreateGuide: React.FC = () => {
               {/* Right: View Guide, Delete, Discard & Publish actions */}
               <div className="create-guide-toolbar-actions">
                 <div className="create-guide-toolbar-cta-row">
-                  {guide && (() => {
-                    const isPublished = guide.visibility !== 'draft';
-                    return (
-                      <button
-                        type="button"
-                        onClick={() => isPublished && navigate(`/guide/${guide.id}`)}
-                        disabled={!isPublished}
-                        className="btn-secondary create-guide-view-btn"
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '0.45rem',
-                          height: '38px',
-                          padding: '0.5rem 0.9rem',
-                          fontSize: '0.84rem',
-                          opacity: isPublished ? 1 : 0.45,
-                          cursor: isPublished ? 'pointer' : 'not-allowed'
-                        }}
-                        title={isPublished ? (language === 'es' ? 'Ver guía' : 'View guide') : (language === 'es' ? 'La guía debe estar publicada para poder verla' : 'The guide must be published to view it')}
-                      >
-                        <Eye size={16} /> <span>{language === 'es' ? 'Ver guía' : 'View Guide'}</span>
-                      </button>
-                    );
-                  })()}
+                  {guide && (
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/guide/${guide.id}`)}
+                      className="btn-secondary create-guide-view-btn"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.45rem',
+                        height: '38px',
+                        padding: '0.5rem 0.9rem',
+                        fontSize: '0.84rem',
+                      }}
+                      title={language === 'es' ? 'Ver guía' : 'View guide'}
+                    >
+                      <Eye size={16} /> <span>{language === 'es' ? 'Ver guía' : 'View Guide'}</span>
+                    </button>
+                  )}
                   {guide && (
                     <button
                       type="button"

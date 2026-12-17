@@ -1623,7 +1623,7 @@ export const ViewGuide: React.FC = () => {
     size: number,
     title: string
   ) => {
-    if (extComposer || previewExtension || !isSaved) return null;
+    if (extComposer || previewExtension || !isSaved || guide?.visibility === 'draft') return null;
     return (
     <button
       type="button"
@@ -1660,7 +1660,7 @@ export const ViewGuide: React.FC = () => {
     size: number,
     title: string
   ) => {
-    if (extComposer || previewExtension || !isSaved) return null;
+    if (extComposer || previewExtension || !isSaved || guide?.visibility === 'draft') return null;
     return (
     <button
       type="button"
