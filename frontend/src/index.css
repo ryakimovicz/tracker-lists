@@ -1789,6 +1789,29 @@ button.glass-card:hover,
   transform: translateX(-50%) !important;
 }
 
+.social-new-updates-floating {
+  position: fixed;
+  top: 4.75rem;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  z-index: 950;
+  pointer-events: none;
+}
+
+@media (min-width: 769px) {
+  body:has(.sidebar) .social-new-updates-floating {
+    left: 250px;
+  }
+}
+
+@media (max-width: 768px) {
+  .social-new-updates-floating {
+    top: calc(56px + env(safe-area-inset-top, 0px) + 3.25rem);
+  }
+}
+
 .ext-insert-btn {
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
 }

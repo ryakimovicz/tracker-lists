@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Users, Compass, Star, User, RefreshCw, ArrowUpDown } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -690,16 +691,31 @@ export const Social: React.FC = () => {
 
   // Check for updates when user returns to the tab or refocuses (debounced with ref check)
   useEffect(() => {
-    const handleVisibilityOrFocus = () => {
-      if (document.visibilityState === 'visible') {
-        const timePassed = Date.now() - lastFeedFetchRef.current;
-        // If more than 30 seconds passed and not busy, refresh feed
-        if (timePassed > 30000 && !tabLoading[activeTabRef.current] && !refreshingRef.current) {
-          const currentTab = activeTabRef.current;
-          fetchTabFeed(currentTab, true);
-          lastFeedFetchRef.current = Date.now();
+    const isTabOnPopular = (tab: SocialTab) => {
+      if (tab === 'following') return followingSortRef.current === 'popular';
+      if (tab === 'discover') return discoverSortRef.current === 'popular';
+      if (tab === 'reviews') return reviewsSortRef.current === 'popular';
+      return false;
+    };
+
+    const handleVisibilityOrFocus = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const currentTab = activeTabRef.current;
+      if (isTabOnPopular(currentTab)) return;
+
+      const timePassed = Date.now() - lastFeedFetchRef.current;
+      if (timePassed <= 30000 || tabLoading[currentTab] || refreshingRef.current) return;
+
+      lastFeedFetchRef.current = Date.now();
+      try {
+        const res = await apiClient.get(buildFeedUrl(currentTab, 0, 1));
+        if (activeTabRef.current !== currentTab) return;
+        const latest = Array.isArray(res.data) ? res.data[0] : null;
+        const currentFirst = tabRawItemsRef.current[currentTab]?.[0] || tabFeeds[currentTab]?.[0];
+        if (latest && (!currentFirst || latest.id !== currentFirst.id)) {
+          setHasNewUpdates(true);
         }
-      }
+      } catch (_) {}
     };
 
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
@@ -1299,20 +1315,13 @@ export const Social: React.FC = () => {
         <div className="social-tabs-sliding-indicator home-mobile-only" />
       </div>
 
-      {/* Floating Centered Refresh Button */}
-      {hasNewUpdates && (
-        <div style={{
-          display: 'flex',
-          justifyContent: 'center',
-          marginTop: '-1rem',
-          marginBottom: '-0.5rem',
-          position: 'sticky',
-          top: '1rem',
-          zIndex: 30
-        }}>
+      {/* Floating Centered Refresh Button (portaled to body so it never shifts content and stays fixed on screen) */}
+      {hasNewUpdates && createPortal(
+        <div className="social-new-updates-floating">
           <button
             onClick={handleApplyUpdates}
             style={{
+              pointerEvents: 'auto',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '0.45rem',
@@ -1338,9 +1347,10 @@ export const Social: React.FC = () => {
             }}
           >
             <RefreshCw size={14} />
-            <span>{isEs ? 'Actualizar' : 'Update'}</span>
+            <span>{isEs ? 'Ver nuevos' : 'See new'}</span>
           </button>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Edge-to-Edge 1:1 Native Swipe ViewPager across Social Feeds */}

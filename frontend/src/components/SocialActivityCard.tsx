@@ -763,7 +763,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
   );
 
   const isEpisodeActivity = Boolean(
-    !isComicOrManga && (
+    !isComicOrManga && !meta.is_range && (
       parsedEpisode ||
       (activity.item_type || meta.item_type) === 'episode' ||
       (activity.external_id && String(activity.external_id).startsWith('tvm-ep-')) ||
@@ -1134,15 +1134,20 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
               }
 
 
+              const formatUnitLabel = (u?: string) => {
+                if (!u) return '';
+                return isEs ? u : u.replace(/^T(\d+)\s*\|\s*E(\d+)$/i, 'S$1 | E$2');
+              };
+
               return (
                 <>
                   <span style={{ marginRight: '0.35rem' }}>{verb}</span>
                   <span style={{ fontWeight: 600, color: 'var(--text-primary)', marginRight: '0.35rem' }}>
-                    {meta.start_unit}
+                    {formatUnitLabel(meta.start_unit)}
                   </span>
                   <span style={{ marginRight: '0.35rem' }}>{isEs ? 'al' : 'to'}</span>
                   <span style={{ fontWeight: 600, color: 'var(--text-primary)', marginRight: '0.35rem' }}>
-                    {meta.end_unit}
+                    {formatUnitLabel(meta.end_unit)}
                   </span>
                   <span style={{ marginRight: '0.35rem' }}>{isEs ? 'de' : 'of'}</span>
                   {renderTitleWithBadge(workName)}
