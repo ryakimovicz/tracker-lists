@@ -885,6 +885,7 @@ def _format_activity_item(r: UserActivityLog, db: Session, current_user_id: Opti
         list_id=resolved_list_id,
         guide_accent_color=guide_accent_color,
         target_user_color=target_user_color,
+        user_color=(getattr(r.user, "profile_color", None) or None) if hasattr(r, "user") and r.user else None,
         image_url=final_image_url,
         details=r.details,
         metadata_json=r.metadata_json,

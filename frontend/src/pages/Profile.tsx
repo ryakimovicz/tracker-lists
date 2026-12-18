@@ -4117,7 +4117,7 @@ export const Profile: React.FC = () => {
     );
   }
 
-  const profileTheme = getProfileTheme(profile?.profile_color, isLight);
+  const profileTheme = getProfileTheme(profile?.is_pro ? profile?.profile_color : null, isLight);
 
   const renderGuideMediaIcon = (mt: string) => {
     switch (mt) {
@@ -5383,7 +5383,7 @@ export const Profile: React.FC = () => {
         maxWidth: '1200px', 
         margin: '0 auto', 
         padding: '2rem 0',
-        ...(profile?.is_pro && profile?.profile_color ? profileTheme.cssVariables : {})
+        ...profileTheme.cssVariables
       }}
     >
 

@@ -53,6 +53,7 @@ class ActivityFeedItemResponse(BaseModel):
     list_id: Optional[int] = None
     guide_accent_color: Optional[str] = None
     target_user_color: Optional[str] = None
+    user_color: Optional[str] = None
     image_url: Optional[str] = None
     details: Optional[str] = None
     metadata_json: Optional[str] = None

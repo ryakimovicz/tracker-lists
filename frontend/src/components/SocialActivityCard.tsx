@@ -23,6 +23,7 @@ export interface ActivityCardData {
   list_id?: number | null;
   guide_accent_color?: string | null;
   target_user_color?: string | null;
+  user_color?: string | null;
   image_url?: string | null;
   details?: string | null;
   metadata_json?: string | null;
@@ -785,6 +786,8 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
   );
 
   const [isCardHovered, setIsCardHovered] = useState(false);
+  const [isAuthorHovered, setIsAuthorHovered] = useState(false);
+  const isContentHovered = isCardHovered && !isAuthorHovered;
   const [isFooterHovered, setIsFooterHovered] = useState(false);
   const [isLikeHovered, setIsLikeHovered] = useState(false);
 
@@ -809,11 +812,9 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
       ? getProfileTheme(activity.target_user_color || null, isLightTheme).accent
       : null;
 
-    const titleColor = isUserFollowActivity
-      ? (followedUserAccentHex || 'var(--accent-primary)')
-      : isCardHovered
-        ? (guideAccentHex || categoryMeta?.themeColor || 'var(--accent-primary)')
-        : 'var(--text-primary)';
+    const titleColor = isContentHovered
+      ? (followedUserAccentHex || guideAccentHex || categoryMeta?.themeColor || 'var(--accent-primary)')
+      : 'var(--text-primary)';
 
     return (
       <>
@@ -849,7 +850,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
                 color: categoryMeta.themeColor || 'var(--accent-primary)',
                 marginLeft: '0.35rem',
                 verticalAlign: 'middle',
-                filter: isCardHovered ? 'drop-shadow(0 0 6px rgba(255,255,255,0.25))' : 'none',
+                filter: isContentHovered ? 'drop-shadow(0 0 6px rgba(255,255,255,0.25))' : 'none',
                 transition: 'filter 0.2s ease'
               }}
             >
@@ -872,6 +873,12 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
               navigate(`/user/${encodeURIComponent(activity.username)}`);
             });
           }}
+          onMouseEnter={() => setIsAuthorHovered(true)}
+          onMouseLeave={() => setIsAuthorHovered(false)}
+          onMouseDown={() => setIsAuthorHovered(true)}
+          onMouseUp={() => setIsAuthorHovered(false)}
+          onTouchStart={() => setIsAuthorHovered(true)}
+          onTouchEnd={() => setTimeout(() => setIsAuthorHovered(false), 200)}
           style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', cursor: 'pointer', minWidth: 0, flex: 1 }}
         >
             {activity.user_photo_url ? (
@@ -906,7 +913,11 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
                   fontSize: '0.92rem',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap'
+                  whiteSpace: 'nowrap',
+                  color: isAuthorHovered
+                    ? getProfileTheme(activity.user_color || null, document.documentElement.getAttribute('data-theme') === 'light').accent
+                    : undefined,
+                  transition: 'color 0.2s ease'
                 }}
               />
               <span style={{ color: 'var(--text-muted)', fontSize: '0.74rem' }}>
@@ -991,7 +1002,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
                       width: '100%',
                       height: '100%',
                       objectFit: 'cover',
-                      transform: isCardHovered ? 'scale(1.06)' : 'scale(1)',
+                      transform: isContentHovered ? 'scale(1.06)' : 'scale(1)',
                       transition: 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)'
                     }}
                   />
@@ -1024,8 +1035,8 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
                   cursor: shouldBlurCardCover ? 'pointer' : undefined,
                   filter: shouldBlurCardCover ? 'blur(16px)' : 'none',
                   transform: shouldBlurCardCover
-                    ? (isCardHovered ? 'scale(1.12)' : 'scale(1.08)')
-                    : (isCardHovered ? 'scale(1.04)' : 'scale(1)'),
+                    ? (isContentHovered ? 'scale(1.12)' : 'scale(1.08)')
+                    : (isContentHovered ? 'scale(1.04)' : 'scale(1)'),
                   transition: 'filter 0.3s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)'
                 }}
               />
