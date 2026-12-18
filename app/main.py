@@ -380,45 +380,63 @@ def auto_migrate_schema():
                                 "ALTER TABLE media_reviews ALTER COLUMN rating TYPE DOUBLE PRECISION USING rating::double precision;"
                             ))
                             logger.info("Auto-migration: Converted media_reviews.rating from integer to double precision.")
-                            # Backfill any truncated .5 ratings using the exact values preserved in user_activity_logs
-                            act_rows = conn.execute(text(
-                                "SELECT user_id, item_type, external_id, activity_type, details, metadata_json "
-                                "FROM user_activity_logs "
-                                "WHERE activity_type IN ('item_rated', 'item_reviewed') "
-                                "AND external_id IS NOT NULL "
-                                "ORDER BY created_at ASC, id ASC;"
-                            )).fetchall()
-                            latest_half_ratings = {}
-                            for u_id, i_type, ext_id, act_type, details, meta_json in act_rows:
-                                val = None
-                                if act_type == "item_rated" and details:
-                                    try:
-                                        val = float(str(details).strip())
-                                    except (ValueError, TypeError):
-                                        val = None
-                                if val is None and meta_json:
-                                    try:
-                                        import json as _json_mig
-                                        m_obj = _json_mig.loads(meta_json) if isinstance(meta_json, str) else meta_json
-                                        if isinstance(m_obj, dict) and m_obj.get("rating") is not None:
-                                            val = float(m_obj["rating"])
-                                    except Exception:
-                                        val = None
-                                if val is not None and (val % 1) == 0.5 and 0.5 <= val <= 5.0:
-                                    latest_half_ratings[(u_id, str(i_type or "").lower(), str(ext_id))] = val
-                            restored_count = 0
-                            for (u_id, i_type, ext_id), exact_val in latest_half_ratings.items():
-                                res = conn.execute(text(
-                                    "UPDATE media_reviews SET rating = :exact_val "
-                                    "WHERE user_id = :u_id AND LOWER(item_type) = :i_type AND external_id = :ext_id "
-                                    "AND parent_id IS NULL AND is_deleted = FALSE "
-                                    "AND rating IS NOT NULL AND ABS(rating - ROUND(exact_val)) < 0.01;"
-                                ), {"exact_val": exact_val, "u_id": u_id, "i_type": i_type, "ext_id": ext_id})
-                                restored_count += res.rowcount or 0
-                            if restored_count:
-                                logger.info(f"Auto-migration: Restored {restored_count} half-star ratings in media_reviews.")
                 except Exception as e:
                     logger.warning(f"Auto-migration: Failed to convert media_reviews.rating to double precision: {e}")
+
+                # Idempotent backfill: restore any .5 ratings that were previously rounded to an integer in media_reviews
+                # using the exact rating preserved in user_activity_logs.
+                try:
+                    import json as _json_mig
+                    import math as _math_mig
+                    with engine.begin() as conn:
+                        act_rows = conn.execute(text(
+                            "SELECT user_id, CAST(item_type AS TEXT), external_id, activity_type, details, metadata_json "
+                            "FROM user_activity_logs "
+                            "WHERE activity_type IN ('item_rated', 'item_reviewed') "
+                            "AND external_id IS NOT NULL "
+                            "ORDER BY created_at ASC, id ASC;"
+                        )).fetchall()
+                        latest_ratings = {}
+                        for u_id, i_type, ext_id, act_type, details, meta_json in act_rows:
+                            val = None
+                            if act_type == "item_rated" and details:
+                                try:
+                                    val = float(str(details).strip())
+                                except (ValueError, TypeError):
+                                    val = None
+                            if val is None and meta_json:
+                                try:
+                                    m_obj = _json_mig.loads(meta_json) if isinstance(meta_json, str) else meta_json
+                                    if isinstance(m_obj, dict) and m_obj.get("rating") is not None:
+                                        val = float(m_obj["rating"])
+                                except Exception:
+                                    val = None
+                            if val is not None and 0.5 <= val <= 5.0:
+                                latest_ratings[(u_id, str(i_type or "").lower(), str(ext_id))] = val
+                        restored_count = 0
+                        for (u_id, i_type, ext_id), exact_val in latest_ratings.items():
+                            if (exact_val % 1) != 0.5:
+                                continue
+                            low_int = float(_math_mig.floor(exact_val))
+                            high_int = float(_math_mig.ceil(exact_val))
+                            res = conn.execute(text(
+                                "UPDATE media_reviews SET rating = :exact_val "
+                                "WHERE user_id = :u_id AND LOWER(CAST(item_type AS TEXT)) = :i_type AND external_id = :ext_id "
+                                "AND parent_id IS NULL AND COALESCE(is_deleted, FALSE) = FALSE "
+                                "AND rating IS NOT NULL AND (rating = :low_int OR rating = :high_int);"
+                            ), {
+                                "exact_val": exact_val,
+                                "u_id": u_id,
+                                "i_type": i_type,
+                                "ext_id": ext_id,
+                                "low_int": low_int,
+                                "high_int": high_int,
+                            })
+                            restored_count += res.rowcount or 0
+                        if restored_count:
+                            logger.info(f"Auto-migration: Restored {restored_count} half-star ratings in media_reviews.")
+                except Exception as e:
+                    logger.warning(f"Auto-migration: Failed to backfill half-star ratings in media_reviews: {e}")
 
             if engine.dialect.name == "sqlite":
                 try:
