@@ -1688,8 +1688,8 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
       }
     } catch (err) {}
 
-    // Non-blocking background sync
-    apiClient.post(url, {
+    // Non-blocking background sync (with extended timeout & 1 retry on network/timeout error)
+    const payload = {
       episode_id: epIdToSend,
       title: titleToSend,
       image_url: imageToSend,
@@ -1698,7 +1698,18 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
       episode_number: currentEpToMark.episode_number ?? currentEpToMark.issue_number ?? null,
       runtime_minutes: typeof currentEpToMark.runtime === 'number' && currentEpToMark.runtime > 0 ? Math.round(currentEpToMark.runtime) : undefined,
       is_significant_special: isCurrentSpecial
-    }).then(async () => {
+    };
+
+    const sendMarkRequest = (attempt = 0): Promise<any> =>
+      apiClient.post(url, payload, { timeout: 60000 }).catch(err => {
+        const isTimeoutOrNetwork = !err?.response && (err?.code === 'ECONNABORTED' || err?.message?.includes('timeout') || err?.message === 'Network Error');
+        if (isTimeoutOrNetwork && attempt < 1) {
+          return sendMarkRequest(attempt + 1);
+        }
+        throw err;
+      });
+
+    sendMarkRequest().then(async () => {
       // If the series / comic was in plan_to_watch / plan_to_read, move it to in-progress
       if (item.status === 'plan_to_watch' || item.status === 'plan_to_read') {
         const nextSt = isComic ? 'reading' : 'watching';
