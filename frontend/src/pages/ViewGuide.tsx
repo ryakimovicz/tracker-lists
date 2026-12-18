@@ -3124,7 +3124,7 @@ export const ViewGuide: React.FC = () => {
                             />
                           )}
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <h5 style={{ margin: 0, fontSize: '0.95rem' }}>{item.title}</h5>
+                            <h5 style={{ margin: 0, fontSize: '0.95rem' }}>{tGuide(item.title)}</h5>
                             {item.metadata_label && (
                               <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', marginTop: '0.12rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.metadata_label}>
                                 {item.metadata_label}
@@ -3627,7 +3627,7 @@ export const ViewGuide: React.FC = () => {
                                       }
                                       return (
                                         <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.4rem', flexWrap: 'wrap' }}>
-                                          <h5 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 600 }}>{item.title}</h5>
+                                          <h5 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 600 }}>{tGuide(item.title)}</h5>
                                           {itemPriorityLabel && renderImportanceTag(itemImportance, '0.72rem')}
                                         </div>
                                       );
@@ -3827,7 +3827,7 @@ export const ViewGuide: React.FC = () => {
                                               }
                                               return (
                                                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.35rem', flexWrap: 'wrap' }}>
-                                                  <h6 style={{ margin: 0, fontSize: '0.85rem', fontWeight: 600 }}>{item.title}</h6>
+                                                  <h6 style={{ margin: 0, fontSize: '0.85rem', fontWeight: 600 }}>{tGuide(item.title)}</h6>
                                                   {itemPriorityLabel && renderImportanceTag(itemImportance, '0.7rem')}
                                                 </div>
                                               );
@@ -3941,7 +3941,7 @@ export const ViewGuide: React.FC = () => {
                                             }
                                             return (
                                               <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.4rem', flexWrap: 'wrap' }}>
-                                                <h5 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 600 }}>{item.title}</h5>
+                                                <h5 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 600 }}>{tGuide(item.title)}</h5>
                                                 {itemPriorityLabel && renderImportanceTag(itemImportance, '0.72rem')}
                                               </div>
                                             );

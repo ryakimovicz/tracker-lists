@@ -2789,7 +2789,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
   const activeEpisode: GuideEpisode | null =
     seriesTarget && pendingEpisodes.length > 0 ? pendingEpisodes[0] : null;
 
-  let insideTop = g.title;
+  let insideTop = String(g.title || '').replace(/\s*-\s*(Temporada|Season)\s+(\d+)$/i, ` - ${language === 'es' ? 'Temporada' : 'Season'} $2`);
   let bottomText1 = '';
   let bottomText2 = '';
   let coverUrl = g.image_url;
