@@ -727,7 +727,18 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
 
   const parsedEpisode = parseEpisodeInfo(activity.item_title);
   const parsedComicIssue = !parsedEpisode && !meta.is_range ? parseComicIssueInfo(activity.item_title) : null;
-  const categoryMeta = getCategoryMeta(activity.item_type || meta.item_type);
+  const resolvedCategoryType = (() => {
+    const raw = (meta.series_item_type || activity.item_type || meta.item_type || '').toLowerCase();
+    if (
+      raw === 'anime' ||
+      (meta.series_external_id && String(meta.series_external_id).startsWith('anime_')) ||
+      (activity.external_id && String(activity.external_id).startsWith('anime_'))
+    ) {
+      return 'anime';
+    }
+    return raw;
+  })();
+  const categoryMeta = getCategoryMeta(resolvedCategoryType);
 
   // Check if details is a clean review comment (not just "completed" or star number)
   const isReviewComment = activity.activity_type === 'item_reviewed' && activity.details && activity.details.trim().length > 0;

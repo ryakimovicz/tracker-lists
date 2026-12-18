@@ -3198,7 +3198,10 @@ def toggle_series_episode(
         # Record activity log with parent series info and list_id
         parent_ext_id = tracking_lib_item.external_id if tracking_lib_item else None
         parent_title = tracking_lib_item.title if tracking_lib_item else (reading_list.name if reading_list else None)
-        parent_type = tracking_lib_item.item_type if tracking_lib_item else ("anime" if parent_ext_id and str(parent_ext_id).startswith("anime_") else "series")
+        if parent_ext_id and str(parent_ext_id).startswith("anime_"):
+            parent_type = "anime"
+        else:
+            parent_type = tracking_lib_item.item_type if tracking_lib_item else "series"
         parent_img = tracking_lib_item.image_url if tracking_lib_item and tracking_lib_item.image_url else None
 
         # Format clean item title if it's missing SxxExx format for TV series
@@ -3235,7 +3238,7 @@ def toggle_series_episode(
                     s_num = int(m_se.group(1))
                     e_num = int(m_se.group(2))
             if s_num is not None and e_num is not None:
-                unit_label = f"T{int(s_num)} | E{int(e_num)}"
+                unit_label = "Extra" if int(s_num) == 0 else f"T{int(s_num)} | E{int(e_num)}"
 
         # Check if user already logged an episode/issue completion for this same work today
         today_start = now_dt.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -3246,6 +3249,26 @@ def toggle_series_episode(
             UserActivityLog.created_at >= today_start
         ).order_by(UserActivityLog.created_at.desc()).all()
 
+        def _parse_unit_pos(u_str: str):
+            if not u_str:
+                return None
+            if is_comic:
+                m_c = _re_unit.search(r'#\s*(\d+(?:\.\d+)?)', str(u_str))
+                return (0, float(m_c.group(1))) if m_c else None
+            m_s = _re_unit.search(r'T(\d+)\s*\|\s*E(\d+)', str(u_str), _re_unit.IGNORECASE)
+            if m_s:
+                return (int(m_s.group(1)), float(m_s.group(2)))
+            return None
+
+        def _is_consecutive_unit(prev_u: str, next_u: str) -> bool:
+            p1 = _parse_unit_pos(prev_u)
+            p2 = _parse_unit_pos(next_u)
+            if not p1 or not p2:
+                return False
+            if p1[0] != p2[0]:
+                return False
+            return abs((p2[1] - p1[1]) - 1.0) < 1e-6
+
         merged_existing = None
         for cand in same_day_candidates:
             try:
@@ -3255,8 +3278,21 @@ def toggle_series_episode(
             if c_meta.get("finished_work") or c_meta.get("is_season"):
                 continue
             if cand.activity_type == "item_completed" or c_meta.get("is_range") or c_meta.get("is_single_episode"):
-                merged_existing = (cand, c_meta)
-                break
+                # Only merge if the new unit is consecutive to the existing range/unit
+                cand_end = c_meta.get("end_unit")
+                if not cand_end:
+                    if is_comic:
+                        m_old = _re_unit.search(r'#\s*(\d+(?:\.\d+)?)', cand.item_title or '')
+                        cand_end = f"#{m_old.group(1)}" if m_old else (f"#{c_meta['episode_number']}" if c_meta.get("episode_number") is not None else None)
+                    else:
+                        m_old = _re_unit.search(r'S(\d+)E(\d+)', cand.item_title or '', _re_unit.IGNORECASE)
+                        if m_old:
+                            cand_end = f"T{int(m_old.group(1))} | E{int(m_old.group(2))}"
+                        elif c_meta.get("season_number") is not None and c_meta.get("episode_number") is not None:
+                            cand_end = f"T{int(c_meta['season_number'])} | E{int(c_meta['episode_number'])}"
+                if cand_end and unit_label and (cand_end == unit_label or _is_consecutive_unit(cand_end, unit_label)):
+                    merged_existing = (cand, c_meta)
+                    break
 
         if merged_existing and unit_label:
             cand, c_meta = merged_existing

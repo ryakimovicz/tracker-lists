@@ -441,11 +441,20 @@ export const Social: React.FC = () => {
         }
       }
 
-      const isWorkCompletion = (item.activity_type === 'item_completed' || item.activity_type === 'item_status_changed') &&
+      const isUnitOrRangeEvent = Boolean(
+        itemMeta.is_range ||
+        itemMeta.is_single_episode ||
+        itemMeta.is_season ||
+        (item.external_id && (String(item.external_id).startsWith('tvm-ep-') || String(item.external_id).startsWith('cv_issue_') || String(item.external_id).startsWith('metron_issue_'))) ||
+        item.item_type === 'episode'
+      );
+
+      const isWorkCompletion = !isUnitOrRangeEvent &&
+        (item.activity_type === 'item_completed' || item.activity_type === 'item_status_changed') &&
         (itemMeta.status === 'completed' || itemMeta.status === 'read' || (item.details || '').toLowerCase() === 'completed' || (item.details || '').toLowerCase() === 'read');
 
-      const isUnitConsumption = (item.activity_type === 'episode_watched' || item.activity_type === 'issue_read' || item.activity_type === 'item_progress_updated' || item.activity_type === 'item_status_changed') &&
-        ((item.external_id && (String(item.external_id).startsWith('tvm-ep-') || String(item.external_id).startsWith('cv_issue_'))) || item.item_type === 'episode');
+      const isUnitConsumption = isUnitOrRangeEvent &&
+        (item.activity_type === 'episode_watched' || item.activity_type === 'issue_read' || item.activity_type === 'item_progress_updated' || item.activity_type === 'item_status_changed' || item.activity_type === 'item_completed');
 
       const isShelfAdd = item.activity_type === 'shelf_add' || item.activity_type === 'item_added_to_library';
       const isStatusChanged = item.activity_type === 'item_status_changed' || item.activity_type === 'item_completed';
@@ -526,7 +535,15 @@ export const Social: React.FC = () => {
           const target = consolidated[i];
           if (target.user_id !== item.user_id) continue;
           const targetMeta = target.metadata_json ? (typeof target.metadata_json === 'string' ? JSON.parse(target.metadata_json) : target.metadata_json) : {};
-          const targetIsCompletion = (target.activity_type === 'item_completed' || target.activity_type === 'item_status_changed') &&
+          const targetIsUnitOrRange = Boolean(
+            targetMeta.is_range ||
+            targetMeta.is_single_episode ||
+            targetMeta.is_season ||
+            (target.external_id && (String(target.external_id).startsWith('tvm-ep-') || String(target.external_id).startsWith('cv_issue_') || String(target.external_id).startsWith('metron_issue_'))) ||
+            target.item_type === 'episode'
+          );
+          const targetIsCompletion = !targetIsUnitOrRange &&
+            (target.activity_type === 'item_completed' || target.activity_type === 'item_status_changed') &&
             (targetMeta.status === 'completed' || targetMeta.status === 'read' || (target.details || '').toLowerCase() === 'completed' || (target.details || '').toLowerCase() === 'read');
 
           if (targetIsCompletion) {
