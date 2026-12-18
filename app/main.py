@@ -368,6 +368,21 @@ def auto_migrate_schema():
                         logger.info(f"Auto-migration: Added column '{col_name}' to media_reviews table.")
                     except Exception as e:
                         logger.warning(f"Auto-migration: Failed to add column '{col_name}' to media_reviews: {e}")
+            if engine.dialect.name != "sqlite":
+                try:
+                    with engine.begin() as conn:
+                        col_type_row = conn.execute(text(
+                            "SELECT data_type FROM information_schema.columns "
+                            "WHERE table_name = 'media_reviews' AND column_name = 'rating';"
+                        )).fetchone()
+                        if col_type_row and str(col_type_row[0]).lower() in ("integer", "smallint", "bigint"):
+                            conn.execute(text(
+                                "ALTER TABLE media_reviews ALTER COLUMN rating TYPE DOUBLE PRECISION USING rating::double precision;"
+                            ))
+                            logger.info("Auto-migration: Converted media_reviews.rating from integer to double precision.")
+                except Exception as e:
+                    logger.warning(f"Auto-migration: Failed to convert media_reviews.rating to double precision: {e}")
+
             if engine.dialect.name == "sqlite":
                 try:
                     with engine.begin() as conn:

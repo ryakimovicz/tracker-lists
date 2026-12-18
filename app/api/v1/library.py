@@ -831,8 +831,9 @@ def get_user_shelf(
         ).filter(
             MediaReview.user_id == current_user.id,
             MediaReview.parent_id.is_(None),
-            MediaReview.rating.isnot(None)
-        ).all()
+            MediaReview.rating.isnot(None),
+            MediaReview.is_deleted == False
+        ).order_by(MediaReview.created_at.asc()).all()
         for r_eid, r_type, r_val in user_reviews:
             if r_val is not None and r_val > 0:
                 ratings_map[(str(r_type).lower(), str(r_eid))] = float(r_val)
@@ -942,8 +943,9 @@ def get_library(
         ).filter(
             MediaReview.user_id == target_user_id,
             MediaReview.parent_id.is_(None),
-            MediaReview.rating.isnot(None)
-        ).all()
+            MediaReview.rating.isnot(None),
+            MediaReview.is_deleted == False
+        ).order_by(MediaReview.created_at.asc()).all()
 
         needs_commit = False
         for r_id, r_eid, r_type, r_val in user_reviews:
