@@ -1529,6 +1529,67 @@ export const CreateGuide: React.FC = () => {
     });
   };
 
+  const [itemContextMenu, setItemContextMenu] = useState<{
+    x: number;
+    y: number;
+    blockId: string;
+    afterKey?: string;
+    itemIndex: number;
+  } | null>(null);
+  const longPressTimerRef = useRef<any>(null);
+
+  const insertSubblockAroundItem = (
+    blockId: string,
+    afterKey: string | undefined,
+    itemIndex: number,
+    position: 'above' | 'below'
+  ) => {
+    const splitIndex = position === 'above' ? itemIndex : itemIndex + 1;
+    setDocFlow(prev => prev.map(el => {
+      if (el.id !== blockId || el.type !== 'block') return el;
+      const newSub: DocElement = {
+        id: `sub-${Date.now()}`,
+        type: 'subblock',
+        title: '',
+        description: '',
+        importance_rank: el.importance_rank ?? 3,
+        items: []
+      };
+      if (!afterKey) {
+        const currentItems = el.items || [];
+        const beforeItems = currentItems.slice(0, splitIndex);
+        const afterItems = currentItems.slice(splitIndex);
+        return {
+          ...el,
+          items: beforeItems,
+          subblocks: [{ ...newSub, after_items: afterItems }, ...(el.subblocks || [])],
+        };
+      } else {
+        const rawSubId = stripAfterSubblockKey(afterKey);
+        const currentSubs = el.subblocks || [];
+        const subIdx = currentSubs.findIndex(s => s.id === rawSubId);
+        const targetSub = subIdx >= 0 ? currentSubs[subIdx] : null;
+        const list = targetSub?.after_items || [];
+        const beforeItems = list.slice(0, splitIndex);
+        const afterItems = list.slice(splitIndex);
+        const updatedSubs = currentSubs.map((s, idx) =>
+          idx === subIdx ? { ...s, after_items: beforeItems } : s
+        );
+        const insertSubIdx = subIdx >= 0 ? subIdx + 1 : updatedSubs.length;
+        const nextSubs = [
+          ...updatedSubs.slice(0, insertSubIdx),
+          { ...newSub, after_items: afterItems },
+          ...updatedSubs.slice(insertSubIdx)
+        ];
+        return {
+          ...el,
+          subblocks: nextSubs,
+        };
+      }
+    }));
+    setItemContextMenu(null);
+  };
+
   const addSubblock = (blockId: string) => {
     setDocFlow(prev => prev.map(el => {
       if (el.id === blockId && el.type === 'block') {
@@ -4388,6 +4449,33 @@ export const CreateGuide: React.FC = () => {
                                       transform: isBeingDragged ? 'scale(0.98)' : 'none',
                                       transition: 'all 0.15s ease'
                                     }}
+                                    onContextMenu={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setItemContextMenu({ x: e.clientX + window.scrollX, y: e.clientY + window.scrollY, blockId: element.id, afterKey: undefined, itemIndex });
+                                    }}
+                                    onTouchStart={(e) => {
+                                      const touch = e.touches[0];
+                                      if (!touch) return;
+                                      const cx = touch.clientX + window.scrollX;
+                                      const cy = touch.clientY + window.scrollY;
+                                      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                                      longPressTimerRef.current = setTimeout(() => {
+                                        setItemContextMenu({ x: cx, y: cy, blockId: element.id, afterKey: undefined, itemIndex });
+                                      }, 260);
+                                    }}
+                                    onTouchEnd={() => {
+                                      if (longPressTimerRef.current) {
+                                        clearTimeout(longPressTimerRef.current);
+                                        longPressTimerRef.current = null;
+                                      }
+                                    }}
+                                    onTouchMove={() => {
+                                      if (longPressTimerRef.current) {
+                                        clearTimeout(longPressTimerRef.current);
+                                        longPressTimerRef.current = null;
+                                      }
+                                    }}
                                   >
                                     {/* Top row: Action buttons, checkbox, and item importance selector */}
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -5182,7 +5270,36 @@ export const CreateGuide: React.FC = () => {
                                             </div>
                                           </div>
 
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%' }}>
+                                          <div
+                                            onContextMenu={(e) => {
+                                              e.preventDefault();
+                                              e.stopPropagation();
+                                              setItemContextMenu({ x: e.clientX + window.scrollX, y: e.clientY + window.scrollY, blockId: element.id, afterKey, itemIndex });
+                                            }}
+                                            onTouchStart={(e) => {
+                                              const touch = e.touches[0];
+                                              if (!touch) return;
+                                              const cx = touch.clientX + window.scrollX;
+                                              const cy = touch.clientY + window.scrollY;
+                                              if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                                              longPressTimerRef.current = setTimeout(() => {
+                                                setItemContextMenu({ x: cx, y: cy, blockId: element.id, afterKey, itemIndex });
+                                              }, 500);
+                                            }}
+                                            onTouchEnd={() => {
+                                              if (longPressTimerRef.current) {
+                                                clearTimeout(longPressTimerRef.current);
+                                                longPressTimerRef.current = null;
+                                              }
+                                            }}
+                                            onTouchMove={() => {
+                                              if (longPressTimerRef.current) {
+                                                clearTimeout(longPressTimerRef.current);
+                                                longPressTimerRef.current = null;
+                                              }
+                                            }}
+                                            style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%' }}
+                                          >
                                             <div
                                               onPointerDown={(e) => {
                                                 e.preventDefault();
@@ -5456,6 +5573,87 @@ export const CreateGuide: React.FC = () => {
         })()}
         importanceLabels={guide?.section_descriptions?.importance_labels}
       />
+
+      {/* Item Context Menu (insert subblock above/below, anchored to document scroll) */}
+      {itemContextMenu && createPortal(
+        <>
+          <div
+            onPointerDown={() => setItemContextMenu(null)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setItemContextMenu(null);
+            }}
+            style={{ position: 'fixed', inset: 0, zIndex: 2800 }}
+          />
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'absolute',
+              top: itemContextMenu.y,
+              left: Math.min(itemContextMenu.x, (typeof window !== 'undefined' ? window.scrollX + window.innerWidth - 230 : itemContextMenu.x)),
+              background: isLight ? '#ffffff' : '#161822',
+              border: '1px solid var(--border-color)',
+              borderRadius: '10px',
+              padding: '0.35rem',
+              boxShadow: '0 12px 32px rgba(0,0,0,0.55)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.2rem',
+              minWidth: '215px',
+              zIndex: 2801,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => insertSubblockAroundItem(itemContextMenu.blockId, itemContextMenu.afterKey, itemContextMenu.itemIndex, 'above')}
+              onMouseEnter={(e) => { e.currentTarget.style.background = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                padding: '0.55rem 0.75rem',
+                borderRadius: '6px',
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--text-primary)',
+                fontSize: '0.85rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <Plus size={14} />
+              <span>{language === 'es' ? 'Insertar subbloque arriba' : 'Insert subblock above'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => insertSubblockAroundItem(itemContextMenu.blockId, itemContextMenu.afterKey, itemContextMenu.itemIndex, 'below')}
+              onMouseEnter={(e) => { e.currentTarget.style.background = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                padding: '0.55rem 0.75rem',
+                borderRadius: '6px',
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--text-primary)',
+                fontSize: '0.85rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <Plus size={14} />
+              <span>{language === 'es' ? 'Insertar subbloque abajo' : 'Insert subblock below'}</span>
+            </button>
+          </div>
+        </>,
+        document.body
+      )}
 
       {/* Image Zoom Modal */}
       {zoomedImage && (
