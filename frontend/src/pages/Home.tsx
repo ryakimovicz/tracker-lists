@@ -4760,7 +4760,7 @@ export const Home: React.FC = () => {
             };
 
             const describeSubUpdate = (sub: any, listTitle: string) => {
-              const itemTitle = sub.item_title || listTitle;
+              const itemTitle = String(sub.item_title || listTitle || '').replace(/\s*-\s*(Temporada|Season)\s+(\d+)$/i, ` - ${language === 'es' ? 'Temporada' : 'Season'} $2`);
               if (sub.activity_type === 'item_added') {
                 return { icon: '+', color: '#22c55e', text: language === 'es' ? `Agregó ${itemTitle}` : `Added ${itemTitle}`, hash: '' };
               }
@@ -4907,7 +4907,7 @@ export const Home: React.FC = () => {
               let headerAction = language === 'es' ? 'actualizó la guía' : 'updated the guide';
               if (!isMulti && subUpdates.length === 1) {
                 const only = subUpdates[0];
-                const onlyTitle = only.item_title || listTitle;
+                const onlyTitle = String(only.item_title || listTitle || '').replace(/\s*-\s*(Temporada|Season)\s+(\d+)$/i, ` - ${language === 'es' ? 'Temporada' : 'Season'} $2`);
                 if (only.activity_type === 'item_added') headerAction = language === 'es' ? `agregó ${onlyTitle} a` : `added ${onlyTitle} to`;
                 else if (only.activity_type === 'item_removed') headerAction = language === 'es' ? `eliminó ${onlyTitle} de` : `removed ${onlyTitle} from`;
                 else if (only.activity_type === 'item_moved') headerAction = language === 'es' ? `movió ${onlyTitle} en` : `moved ${onlyTitle} in`;
