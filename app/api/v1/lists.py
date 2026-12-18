@@ -3182,6 +3182,8 @@ def toggle_series_episode(
         just_marked = True
         
     if just_marked:
+        if tracking_lib_item:
+            tracking_lib_item.updated_at = now_dt
         auto_add_to_library(db, current_user.id, item)
         if media_item_type != ItemTypeEnum.COMIC:
             background_tasks.add_task(check_series_completion, current_user.id, ext_id)

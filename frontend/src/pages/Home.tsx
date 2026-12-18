@@ -1732,8 +1732,9 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
         onUpdate();
       }
 
-      // Always notify the app that activity was logged and library/progress changed
-      window.dispatchEvent(new Event('library-updated'));
+      // Always notify other pages that activity was logged and library/progress changed,
+      // without triggering a redundant Home dashboard refetch that would reorder in-flight optimistic moves
+      window.dispatchEvent(new CustomEvent('library-updated', { detail: { skipHomeDashboardRefetch: true } }));
       window.dispatchEvent(new Event('progress-updated'));
     }).catch(err => {
       console.error("Failed to mark item in background", err);
@@ -3697,15 +3698,21 @@ export const Home: React.FC = () => {
         setLibraryItems(prev => {
           const matchIdx = prev.findIndex(i => (updatedItem.id && i.id === updatedItem.id) || (updatedItem.external_id && i.external_id === updatedItem.external_id && i.item_type === updatedItem.item_type));
           if (matchIdx >= 0) {
+            const hasUpdatedAtChanged = Boolean(updatedItem.updated_at && updatedItem.updated_at !== prev[matchIdx].updated_at);
             if (
+              !hasUpdatedAtChanged &&
               prev[matchIdx].status === updatedItem.status && 
               prev[matchIdx].completed_at === updatedItem.completed_at &&
               prev[matchIdx].is_favorite === updatedItem.is_favorite
             ) {
               return prev;
             }
+            const merged = { ...prev[matchIdx], ...updatedItem };
+            if (hasUpdatedAtChanged) {
+              return [merged, ...prev.filter((_, idx) => idx !== matchIdx)];
+            }
             const next = [...prev];
-            next[matchIdx] = { ...next[matchIdx], ...updatedItem };
+            next[matchIdx] = merged;
             return next;
           }
           return [updatedItem, ...prev];

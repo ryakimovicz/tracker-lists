@@ -1316,7 +1316,7 @@ export const Social: React.FC = () => {
       </div>
 
       {/* Floating Centered Refresh Button (portaled to body so it never shifts content and stays fixed on screen) */}
-      {hasNewUpdates && createPortal(
+      {hasNewUpdates && location.pathname.startsWith('/social') && createPortal(
         <div className="social-new-updates-floating">
           <button
             onClick={handleApplyUpdates}

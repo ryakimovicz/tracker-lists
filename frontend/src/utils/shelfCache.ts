@@ -193,8 +193,13 @@ export const updateCachedShelfItem = (item: ShelfItemStub): void => {
 
     let updated: ShelfItemStub[];
     if (idx >= 0) {
-      updated = [...currentItems];
-      updated[idx] = { ...updated[idx], ...item };
+      const merged = { ...currentItems[idx], ...item };
+      if (item.updated_at && item.updated_at !== currentItems[idx].updated_at) {
+        updated = [merged, ...currentItems.filter((_, i) => i !== idx)];
+      } else {
+        updated = [...currentItems];
+        updated[idx] = merged;
+      }
     } else {
       updated = [item, ...currentItems];
     }
