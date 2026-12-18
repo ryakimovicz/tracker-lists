@@ -608,7 +608,7 @@ export const ViewGuide: React.FC = () => {
     if (isGuideTranslated && translatedGuideMap[text]) {
       return translatedGuideMap[text];
     }
-    return text;
+    return text.replace(/\s*-\s*(Temporada|Season)\s+(\d+)$/i, ` - ${language === 'es' ? 'Temporada' : 'Season'} $2`);
   };
 
   const handleTranslateExtension = async (ext: GuideExtension, forceShow?: boolean) => {
@@ -3161,7 +3161,7 @@ export const ViewGuide: React.FC = () => {
                           item={item}
                           mode="viewer"
                           language={language}
-                          isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer}
+                          isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer && guide?.visibility !== 'draft'}
                           parentCompleted={Boolean(item.is_completed)}
                           onSyncParentCompleted={(shouldBeCompleted) => {
                             if (Boolean(item.is_completed) !== shouldBeCompleted) {
@@ -3673,7 +3673,7 @@ export const ViewGuide: React.FC = () => {
                                   }}
                                   mode="viewer"
                                   language={language}
-                                  isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer}
+                                  isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer && guide?.visibility !== 'draft'}
                                   parentCompleted={Boolean(item.is_completed)}
                                   onSyncParentCompleted={(shouldBeCompleted) => {
                                     if (Boolean(item.is_completed) !== shouldBeCompleted) {
@@ -3873,7 +3873,7 @@ export const ViewGuide: React.FC = () => {
                                           }}
                                           mode="viewer"
                                           language={language}
-                                          isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer}
+                                          isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer && guide?.visibility !== 'draft'}
                                           parentCompleted={Boolean(item.is_completed)}
                                           onSyncParentCompleted={(shouldBeCompleted) => {
                                             if (Boolean(item.is_completed) !== shouldBeCompleted) {
@@ -3987,7 +3987,7 @@ export const ViewGuide: React.FC = () => {
                                         }}
                                         mode="viewer"
                                         language={language}
-                                        isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer}
+                                        isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer && guide?.visibility !== 'draft'}
                                         parentCompleted={Boolean(item.is_completed)}
                                         onSyncParentCompleted={(shouldBeCompleted) => {
                                           if (Boolean(item.is_completed) !== shouldBeCompleted) {
