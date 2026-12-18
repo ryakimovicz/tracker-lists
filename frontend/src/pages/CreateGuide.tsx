@@ -3608,17 +3608,24 @@ export const CreateGuide: React.FC = () => {
                   style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '12px', marginBottom: '0.5rem', border: '1px solid var(--border-color)' }}
                 />
               )}
-              <input
-                type="text"
+              <AutoResizeTextarea
+                minRows={1}
                 maxLength={120}
                 value={title}
-                onChange={(e) => {
-                  setTitle(e.target.value);
-                  if (guide) {
-                    setGuide({ ...guide, title: e.target.value });
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    (e.currentTarget as HTMLTextAreaElement).blur();
                   }
                 }}
-                className="create-guide-inline-input create-guide-doc-title"
+                onChange={(e) => {
+                  const cleanVal = e.target.value.replace(/[\r\n]+/g, ' ');
+                  setTitle(cleanVal);
+                  if (guide) {
+                    setGuide({ ...guide, title: cleanVal });
+                  }
+                }}
+                className="create-guide-inline-textarea create-guide-doc-title"
                 placeholder={language === 'es' ? 'Título de la guía' : 'Guide Title'}
               />
               <AutoResizeTextarea

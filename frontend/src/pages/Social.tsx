@@ -343,6 +343,13 @@ export const Social: React.FC = () => {
   const handleOpenItem = (item: any) => {
     if (!item) return;
     const targetType = item.item_type || 'movie';
+    if (targetType === 'user') {
+      const targetUser = item.title || item.external_id || item.id;
+      if (targetUser) {
+        navigate(`/user/${encodeURIComponent(String(targetUser))}`);
+      }
+      return;
+    }
     const targetId = item.external_id || item.id;
     if (targetType && targetId) {
       const currentBg = (location.state as any)?.backgroundLocation;

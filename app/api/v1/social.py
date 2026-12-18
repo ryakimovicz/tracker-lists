@@ -851,6 +851,22 @@ def _format_activity_item(r: UserActivityLog, db: Session, current_user_id: Opti
                     if first_li and first_li[0]:
                         final_image_url = first_li[0]
 
+    target_user_color = None
+    if r.activity_type == "user_followed" or (r.item_type and str(r.item_type).lower() == "user"):
+        target_u = None
+        if r.external_id and str(r.external_id).isdigit():
+            target_u = db.query(User).filter(User.id == int(r.external_id)).first()
+        if not target_u and final_title:
+            target_u = db.query(User).filter(User.username == final_title).first()
+        if target_u:
+            from app.api.v1.users import check_user_is_pro
+            if check_user_is_pro(target_u):
+                target_user_color = getattr(target_u, "profile_color", None) or None
+            if target_u.username:
+                final_title = target_u.username
+            if target_u.photo_url and not final_image_url:
+                final_image_url = target_u.photo_url
+
     if final_image_url and "media.trakt.tv/images/movies/" in final_image_url:
         m_trakt = re.search(r"media\.trakt\.tv/images/movies/(\d+)/(\d+)/(\d+)/posters/", final_image_url)
         if m_trakt:
@@ -868,6 +884,7 @@ def _format_activity_item(r: UserActivityLog, db: Session, current_user_id: Opti
         external_id=r.external_id,
         list_id=resolved_list_id,
         guide_accent_color=guide_accent_color,
+        target_user_color=target_user_color,
         image_url=final_image_url,
         details=r.details,
         metadata_json=r.metadata_json,

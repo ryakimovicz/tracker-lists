@@ -1745,9 +1745,18 @@ button.glass-card:hover,
   border-bottom: 1px solid var(--border-color);
   padding-bottom: 1.25rem;
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 1rem;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.view-guide-header-top {
+  display: flow-root;
+  width: 100%;
+}
+
+.view-guide-header-actions {
+  float: right;
+  margin: 0 0 0.4rem 0.85rem;
 }
 
 .view-guide-title {
@@ -2622,10 +2631,14 @@ button.glass-card:hover,
   }
 
   .view-guide-header {
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 0.85rem !important;
+    gap: 0.65rem !important;
     padding-bottom: 1rem !important;
+  }
+
+  .view-guide-header-top {
+    display: flex !important;
+    flex-direction: column-reverse !important;
+    gap: 0.65rem !important;
   }
 
   .view-guide-title {
@@ -2634,6 +2647,8 @@ button.glass-card:hover,
   }
 
   .view-guide-header-actions {
+    float: none !important;
+    margin: 0 !important;
     justify-content: flex-end !important;
   }
 

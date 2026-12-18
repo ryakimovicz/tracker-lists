@@ -22,6 +22,7 @@ export interface ActivityCardData {
   external_id?: string | null;
   list_id?: number | null;
   guide_accent_color?: string | null;
+  target_user_color?: string | null;
   image_url?: string | null;
   details?: string | null;
   metadata_json?: string | null;
@@ -342,12 +343,21 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
 
   const isGuideActivity = activity.item_type === 'guide' || activity.activity_type.startsWith('guide_');
   const resolvedGuideId = activity.list_id || (isGuideActivity && activity.external_id && /^\d+$/.test(String(activity.external_id)) ? Number(activity.external_id) : null);
+  const isUserFollowActivity = activity.activity_type === 'user_followed' || activity.item_type === 'user';
+  const resolvedFollowedUserTarget = isUserFollowActivity
+    ? (activity.item_title || activity.external_id || null)
+    : null;
 
   const handleClickCard = async (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     executeDelayedCardAction(async () => {
       if (isGuideActivity && resolvedGuideId) {
         navigate(`/guide/${resolvedGuideId}`);
+        return;
+      }
+
+      if (isUserFollowActivity && resolvedFollowedUserTarget) {
+        navigate(`/user/${encodeURIComponent(String(resolvedFollowedUserTarget))}`);
         return;
       }
 
@@ -557,6 +567,13 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
           icon: <Mic size={13} />,
           className: 'tag-badge tag-music',
           themeColor: 'var(--color-music, #1DB954)'
+        };
+      case 'user':
+        return {
+          label: isEs ? 'Usuario' : 'User',
+          icon: <User size={13} />,
+          className: 'tag-badge tag-user',
+          themeColor: 'var(--color-user, #F472B6)'
         };
       default:
         return {
@@ -777,10 +794,15 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
     const guideAccentHex = isGuideActivity && activity.guide_accent_color
       ? getProfileTheme(activity.guide_accent_color, isLightTheme).accent
       : null;
+    const followedUserAccentHex = isUserFollowActivity
+      ? getProfileTheme(activity.target_user_color || null, isLightTheme).accent
+      : null;
 
-    const titleColor = isCardHovered
-      ? (guideAccentHex || categoryMeta?.themeColor || 'var(--accent-primary)')
-      : 'var(--text-primary)';
+    const titleColor = isUserFollowActivity
+      ? (followedUserAccentHex || 'var(--accent-primary)')
+      : isCardHovered
+        ? (guideAccentHex || categoryMeta?.themeColor || 'var(--accent-primary)')
+        : 'var(--text-primary)';
 
     return (
       <>
