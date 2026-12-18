@@ -48,7 +48,7 @@
   --color-text-manga: #0F172A;
   --color-game: #C084FC;
   --color-text-game: #0F172A;
-  --color-guide: #2DD4BF;
+  --color-guide: #14B8A6;
   --color-text-guide: #0F172A;
   --color-user: #F472B6;
   --color-text-user: #0F172A;
@@ -138,7 +138,7 @@
   --color-text-manga: #0F172A;
   --color-game: #C084FC;
   --color-text-game: #0F172A;
-  --color-guide: #2DD4BF;
+  --color-guide: #14B8A6;
   --color-text-guide: #0F172A;
   --color-user: #F472B6;
   --color-text-user: #0F172A;
@@ -1749,14 +1749,19 @@ button.glass-card:hover,
   gap: 0.45rem;
 }
 
-.view-guide-header-top {
-  display: flow-root;
+.view-guide-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
   width: 100%;
+  margin-bottom: 0.25rem;
 }
 
-.view-guide-header-actions {
-  float: right;
-  margin: 0 0 0.4rem 0.85rem;
+.view-guide-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
 }
 
 .view-guide-title {
@@ -2635,21 +2640,9 @@ button.glass-card:hover,
     padding-bottom: 1rem !important;
   }
 
-  .view-guide-header-top {
-    display: flex !important;
-    flex-direction: column-reverse !important;
-    gap: 0.65rem !important;
-  }
-
   .view-guide-title {
     font-size: 1.4rem !important;
     line-height: 1.22 !important;
-  }
-
-  .view-guide-header-actions {
-    float: none !important;
-    margin: 0 !important;
-    justify-content: flex-end !important;
   }
 
   .view-guide-stats-grid {

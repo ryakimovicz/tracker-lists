@@ -129,8 +129,23 @@ const AutoResizeTextarea: React.FC<AutoResizeTextareaProps> = ({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    const syncHeight = () => {
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    syncHeight();
+    const rafId = window.requestAnimationFrame(syncHeight);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(syncHeight);
+      ro.observe(el);
+    }
+    window.addEventListener('resize', syncHeight);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      window.removeEventListener('resize', syncHeight);
+    };
   }, [value]);
 
   return (
@@ -2895,7 +2910,7 @@ export const CreateGuide: React.FC = () => {
 
 
   const activeGuideAccentVars = getProfileTheme(
-    (accentColor && canCustomizeColor(currentUser)) ? accentColor : null,
+    (accentColor && canCustomizeColor(currentUser)) ? accentColor : 'turquoise',
     isLight
   ).cssVariables;
 

@@ -64,7 +64,7 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
   }, [isOpen]);
 
   const isPro = canCustomizeColor(currentUser);
-  const effectiveColorId = accentColor || 'amber';
+  const effectiveColorId = accentColor || 'turquoise';
   const selectedTheme = findProfileThemeColor(effectiveColorId);
   const selectedHex = selectedTheme
     ? (isLight ? selectedTheme.light.accent : selectedTheme.dark.accent)
@@ -338,7 +338,7 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
             <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
               {selectedTheme
                 ? (language === 'es' ? selectedTheme.name.es : selectedTheme.name.en)
-                : (language === 'es' ? 'Ámbar Solar' : 'Solar Amber')}
+                : (language === 'es' ? 'Turquesa Caribe' : 'Caribbean Turquoise')}
             </span>
           </div>
         </button>
@@ -385,7 +385,7 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
           )}
           {selectedTheme
             ? (language === 'es' ? selectedTheme.name.es : selectedTheme.name.en)
-            : (language === 'es' ? 'Ámbar Solar' : 'Solar Amber')}
+            : (language === 'es' ? 'Turquesa Caribe' : 'Caribbean Turquoise')}
         </button>
       </div>
 

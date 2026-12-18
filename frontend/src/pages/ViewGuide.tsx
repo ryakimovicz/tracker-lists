@@ -2052,7 +2052,7 @@ export const ViewGuide: React.FC = () => {
   const guideAccentCssVars = getProfileTheme(
     (canShowGuideAccentColor && guide?.section_descriptions?.accent_color)
       ? guide.section_descriptions.accent_color
-      : null,
+      : 'turquoise',
     isLight
   ).cssVariables;
 
@@ -2079,177 +2079,29 @@ export const ViewGuide: React.FC = () => {
       )}
 
       <div className="glass-card view-guide-card" style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', position: 'relative', zIndex: 1, backdropFilter: 'none', WebkitBackdropFilter: 'none', transform: 'none' }}>
-        {canShowGuideImages && guide.section_descriptions?.banner_url && (
-          <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
-            <img src={guide.section_descriptions.banner_url} alt={guide.title} decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: guide.section_descriptions?.banner_position || '50% 50%' }} />
-          </div>
-        )}
-        <div className="view-guide-header">
-          <div className="view-guide-header-top">
-            {!previewExtension && (
-            <div className="view-guide-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
-              {currentUser && guide && currentUser.id === guide.creator_id && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (guide.can_edit) {
-                        navigate(`/create?id=${guide.id}`);
-                      } else {
-                        setShowProModal(true);
-                      }
-                    }}
-                    title={guide.can_edit ? (language === 'es' ? 'Editar guía' : 'Edit guide') : (language === 'es' ? 'Guía en modo solo lectura (Pasa a Premium para editar)' : 'Read-only guide (Upgrade to Premium to edit)')}
-                    style={{
-                      background: guide.can_edit ? 'var(--bg-secondary)' : 'rgba(245, 158, 11, 0.15)',
-                      border: guide.can_edit ? '1px solid var(--border-color)' : '1px solid rgba(245, 158, 11, 0.4)',
-                      color: guide.can_edit ? 'var(--text-secondary)' : '#f59e0b',
-                      borderRadius: '50%',
-                      width: '42px',
-                      height: '42px',
-                      minWidth: '42px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                      transition: 'all 0.2s ease',
-                      flexShrink: 0
-                    }}
-                    onMouseEnter={(e) => {
-                      (e.currentTarget as HTMLElement).style.color = guide.can_edit ? 'var(--accent-primary)' : '#f59e0b';
-                      (e.currentTarget as HTMLElement).style.borderColor = guide.can_edit ? 'var(--accent-primary)' : '#f59e0b';
-                      (e.currentTarget as HTMLElement).style.background = guide.can_edit ? 'rgba(124, 58, 237, 0.1)' : 'rgba(245, 158, 11, 0.25)';
-                    }}
-                    onMouseLeave={(e) => {
-                      (e.currentTarget as HTMLElement).style.color = guide.can_edit ? 'var(--text-secondary)' : '#f59e0b';
-                      (e.currentTarget as HTMLElement).style.borderColor = guide.can_edit ? 'var(--border-color)' : 'rgba(245, 158, 11, 0.4)';
-                      (e.currentTarget as HTMLElement).style.background = guide.can_edit ? 'var(--bg-secondary)' : 'rgba(245, 158, 11, 0.15)';
-                    }}
-                  >
-                    {guide.can_edit ? <Pencil size={18} /> : <Lock size={18} />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowDeleteGuideConfirm(true)}
-                    title={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
-                    aria-label={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
-                    style={{
-                      background: 'var(--bg-secondary)',
-                      border: '1px solid rgba(239, 68, 68, 0.28)',
-                      color: '#ef4444',
-                      borderRadius: '50%',
-                      width: '42px',
-                      height: '42px',
-                      minWidth: '42px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                      transition: 'all 0.2s ease',
-                      flexShrink: 0
-                    }}
-                    onMouseEnter={(e) => {
-                      (e.currentTarget as HTMLElement).style.borderColor = '#ef4444';
-                      (e.currentTarget as HTMLElement).style.background = 'rgba(239, 68, 68, 0.14)';
-                    }}
-                    onMouseLeave={(e) => {
-                      (e.currentTarget as HTMLElement).style.borderColor = 'rgba(239, 68, 68, 0.28)';
-                      (e.currentTarget as HTMLElement).style.background = 'var(--bg-secondary)';
-                    }}
-                  >
-                    <Trash2 size={18} />
-                  </button>
-                </>
-              )}
-
-
-              <button
-                type="button"
-                onClick={() => handleToggleSaveGuide(false)}
-                disabled={isTogglingSave}
-                title={isSaved ? (language === 'es' ? 'Quitar de guardadas' : 'Remove from saved') : (language === 'es' ? 'Guardar guía' : 'Save guide')}
-                aria-label={isSaved ? (language === 'es' ? 'Quitar de guardadas' : 'Remove from saved') : (language === 'es' ? 'Guardar guía' : 'Save guide')}
-                aria-pressed={isSaved}
-                style={{
-                  background: isSaved ? 'var(--accent-primary)' : 'var(--bg-secondary)',
-                  border: isSaved ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
-                  color: isSaved ? 'var(--accent-text, #0f172a)' : 'var(--text-secondary)',
-                  borderRadius: '50%',
-                  width: '42px',
-                  height: '42px',
-                  minWidth: '42px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  boxShadow: isSaved ? '0 0 14px color-mix(in srgb, var(--accent-primary) 45%, transparent)' : 'none',
-                  flexShrink: 0
-                }}
-                onMouseEnter={(e) => {
-                  if (!isSaved) {
-                    (e.currentTarget as HTMLElement).style.color = 'var(--accent-primary)';
-                    (e.currentTarget as HTMLElement).style.borderColor = 'var(--accent-primary)';
-                    (e.currentTarget as HTMLElement).style.background = 'color-mix(in srgb, var(--accent-primary) 12%, transparent)';
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!isSaved) {
-                    (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)';
-                    (e.currentTarget as HTMLElement).style.borderColor = 'var(--border-color)';
-                    (e.currentTarget as HTMLElement).style.background = 'var(--bg-secondary)';
-                  }
-                }}
-              >
-                {isSaved ? <Bookmark size={22} fill="currentColor" /> : <BookmarkPlus size={22} />}
-              </button>
-              <button
-                type="button"
-                onClick={handleShareGuideClick}
-                title={language === 'es' ? 'Compartir guía' : 'Share guide'}
-                aria-label={language === 'es' ? 'Compartir guía' : 'Share guide'}
-                style={{
-                  background: 'var(--bg-secondary)',
-                  border: '1px solid var(--border-color)',
-                  color: 'var(--text-secondary)',
-                  width: '42px',
-                  height: '42px',
-                  minWidth: '42px',
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  flexShrink: 0
-                }}
-                onMouseEnter={(e) => {
-                  (e.currentTarget as HTMLElement).style.color = 'var(--accent-primary)';
-                  (e.currentTarget as HTMLElement).style.borderColor = 'var(--accent-primary)';
-                  (e.currentTarget as HTMLElement).style.background = 'color-mix(in srgb, var(--accent-primary) 12%, transparent)';
-                }}
-                onMouseLeave={(e) => {
-                  (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)';
-                  (e.currentTarget as HTMLElement).style.borderColor = 'var(--border-color)';
-                  (e.currentTarget as HTMLElement).style.background = 'var(--bg-secondary)';
-                }}
-              >
-                <Share2 size={20} />
-              </button>
-              {currentUser && guide && currentUser.id !== guide.creator_id && (
+        {!previewExtension && (
+        <div className="view-guide-actions-bar">
+          <div className="view-guide-actions-group">
+            {currentUser && guide && currentUser.id === guide.creator_id && (
+              <>
                 <button
                   type="button"
-                  onClick={handleReportGuide}
-                  title={language === 'es' ? 'Reportar guía' : 'Report guide'}
-                  aria-label={language === 'es' ? 'Reportar guía' : 'Report guide'}
+                  onClick={() => {
+                    if (guide.can_edit) {
+                      navigate(`/create?id=${guide.id}`);
+                    } else {
+                      setShowProModal(true);
+                    }
+                  }}
+                  title={guide.can_edit ? (language === 'es' ? 'Editar guía' : 'Edit guide') : (language === 'es' ? 'Guía en modo solo lectura (Pasa a Premium para editar)' : 'Read-only guide (Upgrade to Premium to edit)')}
                   style={{
-                    background: 'var(--bg-secondary)',
-                    border: '1px solid var(--border-color)',
-                    color: 'var(--text-secondary)',
-                    width: '42px',
-                    height: '42px',
-                    minWidth: '42px',
+                    background: guide.can_edit ? 'var(--bg-secondary)' : 'rgba(245, 158, 11, 0.15)',
+                    border: guide.can_edit ? '1px solid var(--border-color)' : '1px solid rgba(245, 158, 11, 0.4)',
+                    color: guide.can_edit ? 'var(--text-secondary)' : '#f59e0b',
                     borderRadius: '50%',
+                    width: '40px',
+                    height: '40px',
+                    minWidth: '40px',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -2258,23 +2110,172 @@ export const ViewGuide: React.FC = () => {
                     flexShrink: 0
                   }}
                   onMouseEnter={(e) => {
-                    (e.currentTarget as HTMLElement).style.color = '#f59e0b';
-                    (e.currentTarget as HTMLElement).style.borderColor = '#f59e0b';
-                    (e.currentTarget as HTMLElement).style.background = 'rgba(245, 158, 11, 0.12)';
+                    (e.currentTarget as HTMLElement).style.color = guide.can_edit ? 'var(--accent-primary)' : '#f59e0b';
+                    (e.currentTarget as HTMLElement).style.borderColor = guide.can_edit ? 'var(--accent-primary)' : '#f59e0b';
+                    (e.currentTarget as HTMLElement).style.background = guide.can_edit ? 'rgba(124, 58, 237, 0.1)' : 'rgba(245, 158, 11, 0.25)';
                   }}
                   onMouseLeave={(e) => {
-                    (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)';
-                    (e.currentTarget as HTMLElement).style.borderColor = 'var(--border-color)';
+                    (e.currentTarget as HTMLElement).style.color = guide.can_edit ? 'var(--text-secondary)' : '#f59e0b';
+                    (e.currentTarget as HTMLElement).style.borderColor = guide.can_edit ? 'var(--border-color)' : 'rgba(245, 158, 11, 0.4)';
+                    (e.currentTarget as HTMLElement).style.background = guide.can_edit ? 'var(--bg-secondary)' : 'rgba(245, 158, 11, 0.15)';
+                  }}
+                >
+                  {guide.can_edit ? <Pencil size={17} /> : <Lock size={17} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteGuideConfirm(true)}
+                  title={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
+                  aria-label={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
+                  style={{
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid rgba(239, 68, 68, 0.28)',
+                    color: '#ef4444',
+                    borderRadius: '50%',
+                    width: '40px',
+                    height: '40px',
+                    minWidth: '40px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    flexShrink: 0
+                  }}
+                  onMouseEnter={(e) => {
+                    (e.currentTarget as HTMLElement).style.borderColor = '#ef4444';
+                    (e.currentTarget as HTMLElement).style.background = 'rgba(239, 68, 68, 0.14)';
+                  }}
+                  onMouseLeave={(e) => {
+                    (e.currentTarget as HTMLElement).style.borderColor = 'rgba(239, 68, 68, 0.28)';
                     (e.currentTarget as HTMLElement).style.background = 'var(--bg-secondary)';
                   }}
                 >
-                  <Flag size={18} />
+                  <Trash2 size={17} />
                 </button>
-              )}
-            </div>
+              </>
             )}
+          </div>
 
-            <h1 className="view-guide-title" style={{ margin: 0, fontWeight: 800 }}>
+          <div className="view-guide-actions-group">
+            {currentUser && guide && currentUser.id !== guide.creator_id && (
+              <button
+                type="button"
+                onClick={handleReportGuide}
+                title={language === 'es' ? 'Reportar guía' : 'Report guide'}
+                aria-label={language === 'es' ? 'Reportar guía' : 'Report guide'}
+                style={{
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-color)',
+                  color: 'var(--text-secondary)',
+                  width: '40px',
+                  height: '40px',
+                  minWidth: '40px',
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                  flexShrink: 0
+                }}
+                onMouseEnter={(e) => {
+                  (e.currentTarget as HTMLElement).style.color = '#f59e0b';
+                  (e.currentTarget as HTMLElement).style.borderColor = '#f59e0b';
+                  (e.currentTarget as HTMLElement).style.background = 'rgba(245, 158, 11, 0.12)';
+                }}
+                onMouseLeave={(e) => {
+                  (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)';
+                  (e.currentTarget as HTMLElement).style.borderColor = 'var(--border-color)';
+                  (e.currentTarget as HTMLElement).style.background = 'var(--bg-secondary)';
+                }}
+              >
+                <Flag size={17} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleShareGuideClick}
+              title={language === 'es' ? 'Compartir guía' : 'Share guide'}
+              aria-label={language === 'es' ? 'Compartir guía' : 'Share guide'}
+              style={{
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
+                color: 'var(--text-secondary)',
+                width: '40px',
+                height: '40px',
+                minWidth: '40px',
+                borderRadius: '50%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+                flexShrink: 0
+              }}
+              onMouseEnter={(e) => {
+                (e.currentTarget as HTMLElement).style.color = 'var(--accent-primary)';
+                (e.currentTarget as HTMLElement).style.borderColor = 'var(--accent-primary)';
+                (e.currentTarget as HTMLElement).style.background = 'color-mix(in srgb, var(--accent-primary) 12%, transparent)';
+              }}
+              onMouseLeave={(e) => {
+                (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)';
+                (e.currentTarget as HTMLElement).style.borderColor = 'var(--border-color)';
+                (e.currentTarget as HTMLElement).style.background = 'var(--bg-secondary)';
+              }}
+            >
+              <Share2 size={18} />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggleSaveGuide(false)}
+              disabled={isTogglingSave}
+              title={isSaved ? (language === 'es' ? 'Quitar de guardadas' : 'Remove from saved') : (language === 'es' ? 'Guardar guía' : 'Save guide')}
+              aria-label={isSaved ? (language === 'es' ? 'Quitar de guardadas' : 'Remove from saved') : (language === 'es' ? 'Guardar guía' : 'Save guide')}
+              aria-pressed={isSaved}
+              style={{
+                background: isSaved ? 'var(--accent-primary)' : 'var(--bg-secondary)',
+                border: isSaved ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                color: isSaved ? 'var(--accent-text, #0f172a)' : 'var(--text-secondary)',
+                borderRadius: '50%',
+                width: '40px',
+                height: '40px',
+                minWidth: '40px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+                boxShadow: isSaved ? '0 0 14px color-mix(in srgb, var(--accent-primary) 45%, transparent)' : 'none',
+                flexShrink: 0
+              }}
+              onMouseEnter={(e) => {
+                if (!isSaved) {
+                  (e.currentTarget as HTMLElement).style.color = 'var(--accent-primary)';
+                  (e.currentTarget as HTMLElement).style.borderColor = 'var(--accent-primary)';
+                  (e.currentTarget as HTMLElement).style.background = 'color-mix(in srgb, var(--accent-primary) 12%, transparent)';
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (!isSaved) {
+                  (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)';
+                  (e.currentTarget as HTMLElement).style.borderColor = 'var(--border-color)';
+                  (e.currentTarget as HTMLElement).style.background = 'var(--bg-secondary)';
+                }
+              }}
+            >
+              {isSaved ? <Bookmark size={20} fill="currentColor" /> : <BookmarkPlus size={20} />}
+            </button>
+          </div>
+        </div>
+        )}
+        {canShowGuideImages && guide.section_descriptions?.banner_url && (
+          <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
+            <img src={guide.section_descriptions.banner_url} alt={guide.title} decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: guide.section_descriptions?.banner_position || '50% 50%' }} />
+          </div>
+        )}
+        <div className="view-guide-header">
+          <h1 className="view-guide-title" style={{ margin: 0, fontWeight: 800 }}>
               {tGuide(guide.title)}
               {(() => {
                 const sampleText = [
@@ -2314,7 +2315,6 @@ export const ViewGuide: React.FC = () => {
                 </button>
               )}
             </h1>
-          </div>
 
           {guide.description && (
             <p style={{ color: 'var(--text-secondary)', fontSize: '1.05rem', margin: 0, fontStyle: 'italic', lineHeight: '1.4', width: '100%' }}>
