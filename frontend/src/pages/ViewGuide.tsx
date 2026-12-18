@@ -99,6 +99,15 @@ interface CommentTreeNode extends CommentItem {
   replies: CommentTreeNode[];
 }
 
+const getGuideFlow = (g: any): any[] => {
+  const flow = g?.section_descriptions?.flow;
+  if (Array.isArray(flow) && flow.length > 0) return flow;
+  if (g?.visibility === 'draft' && Array.isArray(g?.section_descriptions?.draft_flow)) {
+    return g.section_descriptions.draft_flow;
+  }
+  return Array.isArray(flow) ? flow : [];
+};
+
 export const ViewGuide: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -681,7 +690,7 @@ export const ViewGuide: React.FC = () => {
     };
     addText(guide.title);
     addText(guide.description);
-    const flow = guide.section_descriptions?.flow || [];
+    const flow = getGuideFlow(guide);
     for (const el of flow) {
       addText(el.title);
       addText(el.description);
@@ -1156,7 +1165,7 @@ export const ViewGuide: React.FC = () => {
   }, [guide?.title, isGuideTranslated, translatedGuideMap]);
 
   useEffect(() => {
-    const currentFlow = guide?.section_descriptions?.flow;
+    const currentFlow = getGuideFlow(guide);
     if (hash && currentFlow && currentFlow.length > 0) {
       setTimeout(() => {
         const elId = hash.replace('#', '');
@@ -1240,9 +1249,7 @@ export const ViewGuide: React.FC = () => {
 
   const findFlowItemByExternalId = (extId?: string | null): any => {
     if (!extId || !guide?.section_descriptions) return null;
-    const flow = Array.isArray(guide.section_descriptions.flow)
-      ? guide.section_descriptions.flow
-      : [];
+    const flow = getGuideFlow(guide);
     for (const el of flow) {
       if (Array.isArray(el?.items)) {
         const hit = el.items.find((fi: any) => fi?.external_id === extId);
@@ -1717,7 +1724,7 @@ export const ViewGuide: React.FC = () => {
   };
 
   const handleOpenItemDetails = (item: any) => {
-    if (!item) return;
+    if (!item || String(item.external_id || '').startsWith('manual-')) return;
     const seriesTarget = parseGuideSeriesTarget(item);
     const isSeasonOrExtrasBundle =
       seriesTarget && (seriesTarget.kind === 'season' || seriesTarget.kind === 'extras');
@@ -1974,7 +1981,7 @@ export const ViewGuide: React.FC = () => {
     }
   };
 
-  const baseFlowList = guide.section_descriptions?.flow || [];
+  const baseFlowList = getGuideFlow(guide);
   const editingExtId = extComposer?.mode === 'edit' ? extComposer.ext.id : null;
   const activeExtensions = extensions.filter((e) => e.is_active_for_me && e.id !== editingExtId);
   const docFlowList = extComposer
@@ -2281,7 +2288,7 @@ export const ViewGuide: React.FC = () => {
                 const sampleText = [
                   guide.title,
                   guide.description,
-                  ...(guide.section_descriptions?.flow || []).flatMap((el: any) => [
+                  ...getGuideFlow(guide).flatMap((el: any) => [
                     el.title,
                     el.description,
                     ...(el.subblocks || []).flatMap((s: any) => [s.title, s.description])
@@ -3103,7 +3110,7 @@ export const ViewGuide: React.FC = () => {
                         key={item.id}
                         data-guide-item-id={item.id}
                         onClick={() => handleOpenItemDetails(item)}
-                        style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
+                        style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
                       >
                         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
                           {item.image_url && (
@@ -3585,7 +3592,7 @@ export const ViewGuide: React.FC = () => {
                               <div
                                 data-guide-item-id={item.id}
                                 onClick={() => handleOpenItemDetails(item)}
-                                style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
+                                style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
                               >
                                 <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
                                   {item.image_url && (
@@ -3785,7 +3792,7 @@ export const ViewGuide: React.FC = () => {
                                       <div
                                         data-guide-item-id={item.id}
                                         onClick={() => handleOpenItemDetails(item)}
-                                        style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.45rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '4px', border: '1px solid var(--border-color)', cursor: 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
+                                        style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.45rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '4px', border: '1px solid var(--border-color)', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
                                       >
                                         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
                                           {item.image_url && (
@@ -3899,7 +3906,7 @@ export const ViewGuide: React.FC = () => {
                                     <div
                                       data-guide-item-id={item.id}
                                       onClick={() => handleOpenItemDetails(item)}
-                                      style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.85rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
+                                      style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.85rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
                                     >
                                       <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
                                         {item.image_url && (

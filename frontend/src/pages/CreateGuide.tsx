@@ -2736,6 +2736,9 @@ export const CreateGuide: React.FC = () => {
         const targetSub = targetBlock.subblocks.find(s => s.id === actualSubId);
         targetImportance = targetSub?.importance_rank ?? targetImportance;
       }
+      if (typeof media.importance_rank === 'number') {
+        targetImportance = media.importance_rank;
+      }
 
       const creatorPart = typeof media.creator === 'string' ? media.creator.trim() : '';
       const rawDate = media.release_date != null ? String(media.release_date).trim() : '';
@@ -5441,6 +5444,17 @@ export const CreateGuide: React.FC = () => {
         onSelectItem={handleSelectMediaItem}
         setZoomedImage={setZoomedImage}
         successMsg={modalSuccessMsg}
+        defaultImportance={(() => {
+          if (!searchTarget) return 3;
+          const blk = docFlow.find(b => b.id === searchTarget.elementId);
+          let imp = blk?.importance_rank ?? 3;
+          if (searchTarget.subblockId && !isAfterSubblockKey(searchTarget.subblockId) && blk?.subblocks) {
+            const sub = blk.subblocks.find(s => s.id === searchTarget.subblockId);
+            if (sub?.importance_rank != null) imp = sub.importance_rank;
+          }
+          return imp;
+        })()}
+        importanceLabels={guide?.section_descriptions?.importance_labels}
       />
 
       {/* Image Zoom Modal */}
