@@ -31,6 +31,7 @@ export interface ShareGuideInfo {
   coverUrl?: string | null;
   accentColor?: string | null;
   completedCount?: number;
+  skippedCount?: number;
   progressPercent?: number;
   isFollowing?: boolean;
 }
@@ -76,6 +77,9 @@ export const ShareGuideModal: React.FC<ShareGuideModalProps> = ({
       pushedHistoryRef.current = true;
     }
 
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const handlePopState = () => {
       if (pushedHistoryRef.current && !window.history.state?.shareGuideModal) {
         pushedHistoryRef.current = false;
@@ -99,6 +103,7 @@ export const ShareGuideModal: React.FC<ShareGuideModalProps> = ({
     return () => {
       window.removeEventListener('popstate', handlePopState);
       window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = prevOverflow;
     };
   }, [isOpen]);
 
@@ -122,6 +127,7 @@ export const ShareGuideModal: React.FC<ShareGuideModalProps> = ({
             coverUrl: guide.coverUrl,
             accentColor: guide.accentColor,
             completedCount: guide.completedCount,
+            skippedCount: guide.skippedCount,
             progressPercent: guide.progressPercent,
             includeProgress: hasProgress,
             progressUsername: user?.username,

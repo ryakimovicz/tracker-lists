@@ -679,7 +679,7 @@ export const CreateGuide: React.FC = () => {
   const [docFlow, setDocFlow] = useState<DocElement[]>([]);
 
   // Real-time search modal states (inside editor)
-  const [searchTarget, setSearchTarget] = useState<{ elementId: string; subblockId?: string } | null>(null);
+  const [searchTarget, setSearchTarget] = useState<{ elementId: string; subblockId?: string; insertIndex?: number } | null>(null);
   const [searchPanels, setSearchPanels] = useState<string[]>(['initial']); // array of panel IDs
   const [activeSearchPanelId, setActiveSearchPanelId] = useState<string>('initial');
 
@@ -2777,8 +2777,8 @@ export const CreateGuide: React.FC = () => {
   };
 
   // Media API search handlers
-  const openSearchModal = (elementId: string, subblockId?: string) => {
-    setSearchTarget({ elementId, subblockId });
+  const openSearchModal = (elementId: string, subblockId?: string, insertIndex?: number) => {
+    setSearchTarget({ elementId, subblockId, insertIndex });
   };
 
   const handleSelectMediaItem = async (media: any) => {
@@ -2823,6 +2823,14 @@ export const CreateGuide: React.FC = () => {
 
       const newItem = { ...response.data, importance_rank: targetImportance, metadata_label: response.data.metadata_label ?? metadataLabel };
 
+      const insertAt = <T,>(arr: T[], val: T, idx?: number): T[] => {
+        if (typeof idx === 'number' && idx >= 0 && idx <= arr.length) {
+          return [...arr.slice(0, idx), val, ...arr.slice(idx)];
+        }
+        return [...arr, val];
+      };
+      const reqInsertIdx = searchTarget.insertIndex;
+
       // Insert item into the correct block/subblock/post-subblock in docFlow state
       setDocFlow(prev => prev.map(el => {
         if (actualSubId) {
@@ -2834,12 +2842,12 @@ export const CreateGuide: React.FC = () => {
                   if (isAfterSub) {
                     return {
                       ...sub,
-                      after_items: [...(sub.after_items || []), newItem]
+                      after_items: insertAt(sub.after_items || [], newItem, reqInsertIdx)
                     };
                   }
                   return {
                     ...sub,
-                    items: [...(sub.items || []), newItem]
+                    items: insertAt(sub.items || [], newItem, reqInsertIdx)
                   };
                 }
                 return sub;
@@ -2851,12 +2859,16 @@ export const CreateGuide: React.FC = () => {
           if (el.id === searchTarget.elementId && el.type === 'block') {
             return {
               ...el,
-              items: [...(el.items || []), newItem]
+              items: insertAt(el.items || [], newItem, reqInsertIdx)
             };
           }
         }
         return el;
       }));
+
+      if (typeof reqInsertIdx === 'number') {
+        setSearchTarget(prev => (prev ? { ...prev, insertIndex: reqInsertIdx + 1 } : prev));
+      }
 
       setModalSuccessMsg(language === 'es' ? `¡${media.title} añadido!` : `${media.title} added!`);
       setTimeout(() => setModalSuccessMsg(''), 3000);
@@ -5604,6 +5616,61 @@ export const CreateGuide: React.FC = () => {
               zIndex: 2801,
             }}
           >
+            <button
+              type="button"
+              onClick={() => {
+                const { blockId, afterKey, itemIndex } = itemContextMenu;
+                setItemContextMenu(null);
+                openSearchModal(blockId, afterKey, itemIndex);
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                padding: '0.55rem 0.75rem',
+                borderRadius: '6px',
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--text-primary)',
+                fontSize: '0.85rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <Plus size={14} />
+              <span>{language === 'es' ? 'Añadir obra arriba' : 'Add item above'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const { blockId, afterKey, itemIndex } = itemContextMenu;
+                setItemContextMenu(null);
+                openSearchModal(blockId, afterKey, itemIndex + 1);
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                padding: '0.55rem 0.75rem',
+                borderRadius: '6px',
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--text-primary)',
+                fontSize: '0.85rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <Plus size={14} />
+              <span>{language === 'es' ? 'Añadir obra abajo' : 'Add item below'}</span>
+            </button>
+            <div style={{ height: '1px', background: 'var(--border-color)', margin: '0.2rem 0.4rem' }} />
             <button
               type="button"
               onClick={() => insertSubblockAroundItem(itemContextMenu.blockId, itemContextMenu.afterKey, itemContextMenu.itemIndex, 'above')}

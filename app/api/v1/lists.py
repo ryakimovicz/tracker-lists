@@ -1059,8 +1059,16 @@ def get_list_details(
                                 new_sb_items.append(sbi)
                                 if sbi.get("id") is not None:
                                     allowed_item_ids.add(sbi.get("id"))
-                        if new_sb_items:
+                        new_sb_after_items = []
+                        for sai in (sb.get("after_items") or []):
+                            eff_rank = sai.get("importance_rank") or block_rank or item_rank_map.get(sai.get("id"), 3)
+                            if _can_keep_rank(eff_rank):
+                                new_sb_after_items.append(sai)
+                                if sai.get("id") is not None:
+                                    allowed_item_ids.add(sai.get("id"))
+                        if new_sb_items or new_sb_after_items:
                             new_sb["items"] = new_sb_items
+                            new_sb["after_items"] = new_sb_after_items
                             new_subblocks.append(new_sb)
                     new_block["subblocks"] = new_subblocks
 
@@ -1604,7 +1612,7 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
             image_url=show_image or item.image_url,
             last_seen_episode=item.title,
             custom_badge="from_guide",
-            status=UserLibraryStatusEnum.COMPLETED,
+            status=UserLibraryStatusEnum.WATCHING,
             updated_at=datetime.now(timezone.utc)
         )
         db.add(lib_item)

@@ -3618,7 +3618,6 @@ export const Profile: React.FC = () => {
   };
 
   const getItemShelfStatus = useCallback((item: LibraryItem): string => {
-    if (item.custom_badge === 'from_guide') return 'from_guide';
     if (item.status === 'dropped') return 'dropped';
 
     const isPlanTo = ['plan_to_watch', 'plan_to_play', 'plan_to_read'].includes(item.status) ||
@@ -3712,6 +3711,9 @@ export const Profile: React.FC = () => {
           return itemsForMedia.filter(i => getItemShelfStatus(i) !== 'from_guide').length;
         }
         return itemsForMedia.length;
+      }
+      if (statusId === 'from_guide') {
+        return itemsForMedia.filter(i => i.custom_badge === 'from_guide' && i.status !== 'completed' && i.status !== 'read').length;
       }
       return itemsForMedia.filter(i => getItemShelfStatus(i) === statusId).length;
     };
@@ -4034,10 +4036,12 @@ export const Profile: React.FC = () => {
 
         if (!matchesMedia || !matchesSearch || (!isSeriesOrRegular && !isLoose)) return false;
 
-        // Episodes/seasons/comic volumes added only from guides ('from_guide') live exclusively
-        // under the "De guías" subcategory pill — never mixed into "Todo" or the main shelf.
+        // Unfinished episodes/seasons/comic volumes added only from guides ('from_guide') live under "De guías";
+        // once completed/read, they belong directly in "Terminada" / "Leído" and the main shelf.
+        const isCompletedOrRead = item.status === 'completed' || item.status === 'read';
         const isGuideOnlyEpisodic =
           item.custom_badge === 'from_guide' &&
+          !isCompletedOrRead &&
           (item.item_type === 'series' || item.item_type === 'anime' || item.item_type === 'episode' || item.item_type === 'season' || item.item_type === 'comic');
         if (isGuideOnlyEpisodic && (mediaFilter === 'all' || shelfStatusFilter !== 'from_guide')) {
           return false;
@@ -4045,8 +4049,12 @@ export const Profile: React.FC = () => {
 
         // Status subcategory filter (active when a specific category is selected)
         if (mediaFilter !== 'all' && shelfStatusFilter !== 'all') {
-          const itemStatus = getItemShelfStatus(item);
-          if (itemStatus !== shelfStatusFilter) return false;
+          if (shelfStatusFilter === 'from_guide') {
+            if (item.custom_badge !== 'from_guide' || item.status === 'completed' || item.status === 'read') return false;
+          } else {
+            const itemStatus = getItemShelfStatus(item);
+            if (itemStatus !== shelfStatusFilter) return false;
+          }
         }
 
         return true;

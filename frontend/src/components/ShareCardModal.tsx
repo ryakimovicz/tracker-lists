@@ -64,6 +64,15 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
 
   // Back-button & Escape key close handling
   useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     if (!isOpen) {
       setCopiedLink(false);
       return;

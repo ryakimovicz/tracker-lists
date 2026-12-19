@@ -52,6 +52,7 @@ export interface GuideShareCardData {
   coverUrl?: string | null;
   accentColor?: string | null;
   completedCount?: number;
+  skippedCount?: number;
   progressPercent?: number;
   includeProgress?: boolean;
   progressUsername?: string | null;
@@ -975,7 +976,7 @@ export async function renderGuideShareCard(
   ctx.stroke();
 
   // Badge top-left inside hero
-  const badgeText = isEs ? 'GUÍA CRONOLÓGICA' : 'CHRONOLOGICAL GUIDE';
+  const badgeText = isEs ? 'GUÍA' : 'GUIDE';
   const badgeFontSize = isStory ? 24 : 20;
   const badgeH = isStory ? 48 : 42;
   ctx.font = `800 ${badgeFontSize}px ${FONT_HEADING}`;
@@ -1080,8 +1081,20 @@ export async function renderGuideShareCard(
     ctx.fillText(
       `${completed} / ${data.itemsCount} ${isEs ? 'completadas' : 'completed'}`,
       w - 108,
-      pctY - (isStory ? 12 : 8)
+      pctY - (isStory ? (data.skippedCount ? 34 : 12) : (data.skippedCount ? 26 : 8))
     );
+    if (data.skippedCount && data.skippedCount > 0) {
+      const skippedLabel = data.skippedCount === 1
+        ? (isEs ? 'omitida' : 'skipped')
+        : (isEs ? 'omitidas' : 'skipped');
+      ctx.font = `600 ${Math.round(countSize * 0.72)}px ${FONT_BODY}`;
+      ctx.fillStyle = palette.textSecondary;
+      ctx.fillText(
+        `${data.skippedCount} ${skippedLabel}`,
+        w - 108,
+        pctY - (isStory ? 6 : 2)
+      );
+    }
     ctx.textAlign = 'left';
 
     const barX = 108;

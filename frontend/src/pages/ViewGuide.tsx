@@ -709,19 +709,27 @@ export const ViewGuide: React.FC = () => {
     setIsTranslatingGuide(true);
     try {
       const nextMap: Record<string, string> = {};
-      await Promise.all([
-        ...uniqueTexts.map(async (txt) => {
-          try {
-            const res = await apiClient.post('/translate/', { text: txt, target_language: language });
-            if (res.data?.translated_text) {
-              nextMap[txt] = res.data.translated_text;
-            }
-          } catch {
-            // keep original on single-item failure
+      const translateOne = async (txt: string, attempt = 0): Promise<void> => {
+        try {
+          const res = await apiClient.post('/translate/', { text: txt, target_language: language });
+          if (res.data?.translated_text) {
+            nextMap[txt] = res.data.translated_text;
           }
-        }),
-        ...extsToAutoTranslate.map((ext) => handleTranslateExtension(ext, true)),
-      ]);
+        } catch {
+          if (attempt < 1) {
+            await new Promise((r) => setTimeout(r, 350));
+            return translateOne(txt, attempt + 1);
+          }
+          // keep original on failure after retry
+        }
+      };
+
+      const BATCH_SIZE = 4;
+      for (let i = 0; i < uniqueTexts.length; i += BATCH_SIZE) {
+        const batch = uniqueTexts.slice(i, i + BATCH_SIZE);
+        await Promise.all(batch.map((txt) => translateOne(txt)));
+      }
+      await Promise.all(extsToAutoTranslate.map((ext) => handleTranslateExtension(ext, true)));
       setTranslatedGuideMap(nextMap);
       setIsGuideTranslated(true);
     } finally {
@@ -5271,6 +5279,40 @@ export const ViewGuide: React.FC = () => {
         <ProModal onClose={() => setShowProModal(false)} />
       )}
 
+      {/* API Data & Image Attribution Footer (always visible, including guests) */}
+      {(() => {
+        const types = new Set((guide.items || []).map((it: any) => String(it?.item_type || '').toLowerCase()));
+        const sd = guide.section_descriptions || {};
+        const hasArtwork = Boolean(sd.banner_url || sd.background_url || sd.bg_url);
+        const sources: string[] = [];
+        if (types.has('movie') || types.has('series')) sources.push('Trakt');
+        if (types.has('series')) sources.push('TVMaze');
+        if (types.has('book')) sources.push('Open Library', 'Inventaire');
+        if (types.has('comic')) sources.push('Metron');
+        if (types.has('anime') || types.has('manga')) sources.push('AniList');
+        if (types.has('game')) sources.push('IGDB');
+        if (hasArtwork || types.has('movie') || types.has('series')) sources.push('Fanart.tv');
+        if (sources.length === 0) return null;
+        return (
+          <footer
+            style={{
+              marginTop: '1.5rem',
+              padding: '0.75rem 0.5rem 0.25rem',
+              borderTop: '1px solid var(--border-color)',
+              textAlign: 'center',
+              fontSize: '0.72rem',
+              color: 'var(--text-muted)',
+              opacity: 0.78,
+              lineHeight: 1.4,
+            }}
+          >
+            {language === 'es'
+              ? `Datos e imágenes provistos por ${sources.join(', ')}.`
+              : `Data & images provided by ${sources.join(', ')}.`}
+          </footer>
+        );
+      })()}
+
       {/* Report Modal */}
       <ReportModal
         isOpen={reportTarget !== null}
@@ -5296,7 +5338,8 @@ export const ViewGuide: React.FC = () => {
                 title: tGuide(guide.title),
                 description: guide.description ? tGuide(guide.description) : null,
                 creatorUsername: guide.creator_username,
-                itemsCount: Math.max(0, (guideProgressStats.total_count || 0) - (guideProgressStats.skipped_count || 0)),
+                itemsCount: guideProgressStats.total_count || 0,
+                skippedCount: guideProgressStats.skipped_count || 0,
                 averageRating: guide.average_rating,
                 bannerUrl: canShowGuideImages ? guide.section_descriptions?.banner_url : null,
                 coverUrl: guide.items?.find((it: any) => it.image_url)?.image_url || null,
