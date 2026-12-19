@@ -1596,17 +1596,19 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
 
                 {/* Primary actions */}
                 <div className="ext-card-primary-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => onPreview(isPreviewing ? null : ext)}
-                    style={{ fontSize: '0.82rem', padding: '0.45rem 0.8rem', borderRadius: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}
-                  >
-                    <Eye size={14} />
-                    {isPreviewing
-                      ? language === 'es' ? 'Cerrar vista' : 'Close preview'
-                      : language === 'es' ? 'Vista previa' : 'Preview'}
-                  </button>
+                  {currentUser && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => onPreview(isPreviewing ? null : ext)}
+                      style={{ fontSize: '0.82rem', padding: '0.45rem 0.8rem', borderRadius: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}
+                    >
+                      <Eye size={14} />
+                      {isPreviewing
+                        ? language === 'es' ? 'Cerrar vista' : 'Close preview'
+                        : language === 'es' ? 'Vista previa' : 'Preview'}
+                    </button>
+                  )}
 
                   {ext.is_adopted ? (
                     <button

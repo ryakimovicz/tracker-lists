@@ -438,6 +438,60 @@ def auto_migrate_schema():
                 except Exception as e:
                     logger.warning(f"Auto-migration: Failed to backfill half-star ratings in media_reviews: {e}")
 
+            # Idempotent cleanup: merge stray season-* / extras-* UserLibraryItem rows into their parent series/anime card
+            if "user_library_items" in inspector.get_table_names():
+                try:
+                    import re as _re_lib_mig
+                    with engine.begin() as conn:
+                        stray_rows = conn.execute(text(
+                            "SELECT id, user_id, item_type, external_id, title, last_seen_episode, updated_at "
+                            "FROM user_library_items "
+                            "WHERE external_id LIKE 'season-%' OR external_id LIKE 'extras-%' "
+                            "ORDER BY updated_at ASC, id ASC;"
+                        )).fetchall()
+                        merged_count = 0
+                        for row_id, u_id, i_type, ext_id, title, last_ep, updated_at in stray_rows:
+                            ext_str = str(ext_id or "").strip()
+                            parent_ext_id = None
+                            parent_title = title
+                            m_season = _re_lib_mig.match(r"^season-(.+)-(\d+)$", ext_str)
+                            m_extras = _re_lib_mig.match(r"^extras-(.+)$", ext_str)
+                            if m_season:
+                                parent_ext_id = m_season.group(1)
+                                parent_title = _re_lib_mig.sub(r"\s*-\s*(Temporada|Season)\s+\d+$", "", title or "", flags=_re_lib_mig.IGNORECASE).strip() or title
+                            elif m_extras:
+                                parent_ext_id = m_extras.group(1)
+                                parent_title = _re_lib_mig.sub(r"\s*-\s*Extras$", "", title or "", flags=_re_lib_mig.IGNORECASE).strip() or title
+                            if not parent_ext_id:
+                                continue
+
+                            existing_parent = conn.execute(text(
+                                "SELECT id FROM user_library_items "
+                                "WHERE user_id = :u_id AND LOWER(CAST(item_type AS TEXT)) IN ('series', 'anime') "
+                                "AND (external_id = :p_ext OR title = :p_title) "
+                                "AND id != :row_id "
+                                "LIMIT 1;"
+                            ), {"u_id": u_id, "p_ext": parent_ext_id, "p_title": parent_title, "row_id": row_id}).fetchone()
+
+                            if existing_parent:
+                                conn.execute(text(
+                                    "UPDATE user_library_items "
+                                    "SET last_seen_episode = :last_ep, updated_at = :upd "
+                                    "WHERE id = :pid;"
+                                ), {"last_ep": last_ep or title, "upd": updated_at, "pid": existing_parent[0]})
+                                conn.execute(text("DELETE FROM user_library_items WHERE id = :row_id;"), {"row_id": row_id})
+                            else:
+                                conn.execute(text(
+                                    "UPDATE user_library_items "
+                                    "SET external_id = :p_ext, title = :p_title, last_seen_episode = :last_ep "
+                                    "WHERE id = :row_id;"
+                                ), {"p_ext": parent_ext_id, "p_title": parent_title, "last_ep": last_ep or title, "row_id": row_id})
+                            merged_count += 1
+                        if merged_count:
+                            logger.info(f"Auto-migration: Merged {merged_count} season/extras library items into parent series cards.")
+                except Exception as e:
+                    logger.warning(f"Auto-migration: Failed to merge season/extras library items: {e}")
+
             if engine.dialect.name == "sqlite":
                 try:
                     with engine.begin() as conn:

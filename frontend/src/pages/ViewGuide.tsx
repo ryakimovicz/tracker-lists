@@ -1235,8 +1235,8 @@ export const ViewGuide: React.FC = () => {
     if (!guide) {
       return { total_count: 0, completed_count: 0, skipped_count: 0, progress_percentage: 0 };
     }
-    // Before extensions finish initial fetch, trust backend totals (which already include active extensions)
-    if (loadingExtensions && extensions.length === 0) {
+    // Guests receive a truncated preview of guide.items from the backend, so always trust backend totals
+    if (!currentUser || (loadingExtensions && extensions.length === 0)) {
       return {
         total_count: guide.total_count || 0,
         completed_count: guide.completed_count || 0,
@@ -1245,7 +1245,7 @@ export const ViewGuide: React.FC = () => {
       };
     }
     return computeGuideCounts(guide.items || [], extensions, hiddenExtensionIds);
-  }, [guide, extensions, loadingExtensions, hiddenExtensionIds]);
+  }, [guide, extensions, loadingExtensions, hiddenExtensionIds, currentUser]);
 
   const findFlowItemByExternalId = (extId?: string | null): any => {
     if (!extId || !guide?.section_descriptions) return null;
@@ -3091,7 +3091,7 @@ export const ViewGuide: React.FC = () => {
             marginTop: '0.5rem',
             ...(!isAuthenticated
               ? {
-                  maxHeight: '920px',
+                  maxHeight: '1800px',
                   overflow: 'hidden',
                   position: 'relative',
                   pointerEvents: 'none',

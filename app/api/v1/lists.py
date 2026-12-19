@@ -1004,11 +1004,11 @@ def get_list_details(
     response_section_descriptions = reading_list.section_descriptions
     response_items = merged_items
 
-    # Server-side guest preview truncation: unauthenticated visitors only receive up to the first 6 items
+    # Server-side guest preview truncation: unauthenticated visitors only receive up to the first 12 items
     # per importance rank (preserving their parent section, block, and subblock) so importance filters
     # work in preview while preventing DevTools/Network bypass of the full guide.
     if current_user is None:
-        GUEST_PREVIEW_PER_RANK = 6
+        GUEST_PREVIEW_PER_RANK = 12
         import copy
         sd_copy = copy.deepcopy(reading_list.section_descriptions) if isinstance(reading_list.section_descriptions, dict) else {}
         sd_copy.pop("draft_flow", None)
@@ -1478,7 +1478,19 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
     show_name = None
     show_image = None
     show_ext_id = None
-    if item.external_id.startswith("tvm-ep-"):
+    is_season_or_extras = False
+    import re as _re_auto
+    season_match = _re_auto.match(r"^season-(.+)-(\d+)$", ext_str)
+    extras_match = _re_auto.match(r"^extras-(.+)$", ext_str)
+    if season_match:
+        is_season_or_extras = True
+        show_ext_id = season_match.group(1)
+        show_name = _re_auto.sub(r"\s*-\s*(Temporada|Season)\s+\d+$", "", item.title or "", flags=_re_auto.IGNORECASE).strip() or item.title
+    elif extras_match:
+        is_season_or_extras = True
+        show_ext_id = extras_match.group(1)
+        show_name = _re_auto.sub(r"\s*-\s*Extras$", "", item.title or "", flags=_re_auto.IGNORECASE).strip() or item.title
+    elif item.external_id.startswith("tvm-ep-"):
         ep_id = item.external_id.replace("tvm-ep-", "")
         import urllib.request, json
         url = f"https://api.tvmaze.com/episodes/{ep_id}?embed=show"
@@ -1581,7 +1593,7 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
             db.commit()
         return
 
-    if item.external_id.startswith("tvm-ep-") and not existing_series:
+    if (item.external_id.startswith("tvm-ep-") or is_season_or_extras) and not existing_series:
         # Add parent series/anime card to library under "from_guide" showing last seen episode
         parent_type = "anime" if target_item_type == "anime" else "series"
         lib_item = UserLibraryItem(
@@ -1599,13 +1611,13 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
         db.commit()
         return
 
-    if existing_series and item.external_id.startswith("tvm-ep-"):
+    if existing_series and (item.external_id.startswith("tvm-ep-") or is_season_or_extras):
         existing_series.last_seen_episode = item.title
         existing_series.updated_at = datetime.now(timezone.utc)
         if existing_series.custom_badge != "from_guide" and existing_series.status in (UserLibraryStatusEnum.PLAN_TO_WATCH, UserLibraryStatusEnum.COMPLETED):
             existing_series.status = UserLibraryStatusEnum.WATCHING
             existing_series.completed_at = None
-        if existing_series.tracking_list_id:
+        if not is_season_or_extras and existing_series.tracking_list_id:
             ep_in_tracker = db.query(ListItem).filter(
                 ListItem.list_id == existing_series.tracking_list_id,
                 ListItem.external_id == item.external_id
