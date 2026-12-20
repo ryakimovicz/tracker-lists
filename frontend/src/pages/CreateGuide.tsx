@@ -1219,6 +1219,7 @@ export const CreateGuide: React.FC = () => {
 
 
   // Debounced auto-save to database draft_flow in background
+  const autoSaveSeqRef = useRef(0);
   useEffect(() => {
     if (!guide) return;
 
@@ -1230,6 +1231,7 @@ export const CreateGuide: React.FC = () => {
 
     setIsAutoSaving(true);
     const delayDebounce = setTimeout(async () => {
+      const seq = ++autoSaveSeqRef.current;
       try {
         const updatedSecDesc = {
           ...guide.section_descriptions,
@@ -1243,15 +1245,29 @@ export const CreateGuide: React.FC = () => {
           background_position: backgroundPosition,
           accent_color: accentColor
         };
-        await apiClient.put(`/lists/${guide.id}`, {
+        const updatePayload: any = {
           section_descriptions: updatedSecDesc
-        });
-        setGuide(prev => prev ? { ...prev, section_descriptions: updatedSecDesc } : null);
+        };
+        if (guide.visibility === 'draft') {
+          if (title.trim()) updatePayload.title = title.trim();
+          updatePayload.description = description.trim();
+        }
+        await apiClient.put(`/lists/${guide.id}`, updatePayload);
+        if (seq !== autoSaveSeqRef.current) return;
+        setGuide(prev => prev ? {
+          ...prev,
+          ...(guide.visibility === 'draft'
+            ? { title: title.trim() || prev.title, description: description.trim() }
+            : {}),
+          section_descriptions: updatedSecDesc
+        } : null);
         setLastSavedTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
       } catch (e) {
         console.error("Auto-save failed", e);
       } finally {
-        setIsAutoSaving(false);
+        if (seq === autoSaveSeqRef.current) {
+          setIsAutoSaving(false);
+        }
       }
     }, 1500);
 

@@ -5281,17 +5281,46 @@ export const ViewGuide: React.FC = () => {
 
       {/* API Data & Image Attribution Footer (always visible, including guests) */}
       {(() => {
-        const types = new Set((guide.items || []).map((it: any) => String(it?.item_type || '').toLowerCase()));
+        const items = guide.items || [];
         const sd = guide.section_descriptions || {};
-        const hasArtwork = Boolean(sd.banner_url || sd.background_url || sd.bg_url);
+        const artUrls = [sd.banner_url, sd.background_url, sd.bg_url]
+          .filter(Boolean)
+          .map((u: any) => String(u).toLowerCase());
+
+        let hasTrakt = false;
+        let hasTvMaze = false;
+        let hasOpenLibrary = false;
+        let hasInventaire = false;
+        let hasMetron = false;
+        let hasAniList = false;
+        let hasIgdb = false;
+        let hasFanart = artUrls.some((u) => u.includes('fanart.tv'));
+
+        for (const it of items) {
+          const ext = String(it?.external_id || '').toLowerCase();
+          const img = String(it?.image_url || '').toLowerCase();
+          const iType = String(it?.item_type || '').toLowerCase();
+          if (ext.startsWith('manual-')) continue;
+
+          if (ext.includes('trakt') || iType === 'movie') hasTrakt = true;
+          if (ext.includes('tvm') || img.includes('tvmaze.com')) hasTvMaze = true;
+          if (ext.startsWith('ol_') || ext.startsWith('ol') || ext.includes('/works/') || img.includes('openlibrary.org')) hasOpenLibrary = true;
+          if (ext.startsWith('inv_') || img.includes('inventaire.io')) hasInventaire = true;
+          if (ext.startsWith('metron_') || img.includes('metron.cloud')) hasMetron = true;
+          if (ext.startsWith('anilist_') || img.includes('anilist.co')) hasAniList = true;
+          if (ext.startsWith('igdb_') || img.includes('igdb.com')) hasIgdb = true;
+          if (img.includes('fanart.tv')) hasFanart = true;
+        }
+
         const sources: string[] = [];
-        if (types.has('movie') || types.has('series')) sources.push('Trakt');
-        if (types.has('series')) sources.push('TVMaze');
-        if (types.has('book')) sources.push('Open Library', 'Inventaire');
-        if (types.has('comic')) sources.push('Metron');
-        if (types.has('anime') || types.has('manga')) sources.push('AniList');
-        if (types.has('game')) sources.push('IGDB');
-        if (hasArtwork || types.has('movie') || types.has('series')) sources.push('Fanart.tv');
+        if (hasTrakt) sources.push('Trakt');
+        if (hasTvMaze) sources.push('TVMaze');
+        if (hasOpenLibrary) sources.push('Open Library');
+        if (hasInventaire) sources.push('Inventaire');
+        if (hasMetron) sources.push('Metron');
+        if (hasAniList) sources.push('AniList');
+        if (hasIgdb) sources.push('IGDB');
+        if (hasFanart) sources.push('Fanart.tv');
         if (sources.length === 0) return null;
         return (
           <footer

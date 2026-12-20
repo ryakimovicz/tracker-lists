@@ -3707,9 +3707,6 @@ export const Profile: React.FC = () => {
     const isGuideSeparatedType = mediaType === 'series' || mediaType === 'anime' || mediaType === 'comic';
     const getCount = (statusId: string) => {
       if (statusId === 'all') {
-        if (isGuideSeparatedType) {
-          return itemsForMedia.filter(i => getItemShelfStatus(i) !== 'from_guide').length;
-        }
         return itemsForMedia.length;
       }
       if (statusId === 'from_guide') {
@@ -4036,17 +4033,6 @@ export const Profile: React.FC = () => {
 
         if (!matchesMedia || !matchesSearch || (!isSeriesOrRegular && !isLoose)) return false;
 
-        // Unfinished episodes/seasons/comic volumes added only from guides ('from_guide') live under "De guías";
-        // once completed/read, they belong directly in "Terminada" / "Leído" and the main shelf.
-        const isCompletedOrRead = item.status === 'completed' || item.status === 'read';
-        const isGuideOnlyEpisodic =
-          item.custom_badge === 'from_guide' &&
-          !isCompletedOrRead &&
-          (item.item_type === 'series' || item.item_type === 'anime' || item.item_type === 'episode' || item.item_type === 'season' || item.item_type === 'comic');
-        if (isGuideOnlyEpisodic && (mediaFilter === 'all' || shelfStatusFilter !== 'from_guide')) {
-          return false;
-        }
-
         // Status subcategory filter (active when a specific category is selected)
         if (mediaFilter !== 'all' && shelfStatusFilter !== 'all') {
           if (shelfStatusFilter === 'from_guide') {
@@ -4078,10 +4064,6 @@ export const Profile: React.FC = () => {
       game: 0
     };
     for (const item of visualLibraryItems) {
-      const isGuideOnlyEpisodic =
-        item.custom_badge === 'from_guide' &&
-        (item.item_type === 'series' || item.item_type === 'anime' || item.item_type === 'episode' || item.item_type === 'season' || item.item_type === 'comic');
-      if (isGuideOnlyEpisodic) continue;
       counts.all++;
       if (item.item_type === 'series' || item.item_type === 'episode' || item.item_type === 'season') {
         counts.series = (counts.series || 0) + 1;
@@ -6700,7 +6682,9 @@ export const Profile: React.FC = () => {
                           }
                         }
                       }
-                      if (isUpToDate) {
+                      if (item.custom_badge === 'from_guide') {
+                        badges.push({ text: language === 'es' ? 'De guía' : 'From guide', color: 'var(--color-guide, #2DD4BF)', bg: 'rgba(45, 212, 191, 0.15)' });
+                      } else if (isUpToDate) {
                         if (isEnded) {
                           badges.push({ text: language === 'es' ? 'Terminada' : 'Completed', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' });
                         } else {
@@ -6756,7 +6740,9 @@ export const Profile: React.FC = () => {
                             isUpToDate = false;
                           }
                         }
-                        if (isUpToDate) {
+                        if (item.custom_badge === 'from_guide') {
+                          badges.push({ text: language === 'es' ? 'De guía' : 'From guide', color: 'var(--color-guide, #2DD4BF)', bg: 'rgba(45, 212, 191, 0.15)' });
+                        } else if (isUpToDate) {
                           badges.push({ text: language === 'es' ? 'Al día' : 'Up to date', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
                         } else {
                           badges.push({ text: language === 'es' ? 'Leyendo' : 'Reading', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
@@ -6766,7 +6752,11 @@ export const Profile: React.FC = () => {
                       if ((hasEverCompleted || item.status === 'completed' || item.status === 'read') && item.status !== 'reading') {
                         badges.push({ text: language === 'es' ? 'Leído' : 'Read', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' });
                       } else if (item.status === 'reading') {
-                        badges.push({ text: language === 'es' ? 'Leyendo' : 'Reading', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
+                        if (item.custom_badge === 'from_guide') {
+                          badges.push({ text: language === 'es' ? 'De guía' : 'From guide', color: 'var(--color-guide, #2DD4BF)', bg: 'rgba(45, 212, 191, 0.15)' });
+                        } else {
+                          badges.push({ text: language === 'es' ? 'Leyendo' : 'Reading', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
+                        }
                       }
                     }
                   }
@@ -7150,14 +7140,22 @@ export const Profile: React.FC = () => {
                       badges.push({ text: language === 'es' ? 'Al día' : 'Up to date', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
                     }
                   } else {
-                    badges.push({ text: language === 'es' ? 'Viendo' : 'Watching', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
+                    if (item.custom_badge === 'from_guide') {
+                      badges.push({ text: language === 'es' ? 'De guía' : 'From guide', color: 'var(--color-guide, #2DD4BF)', bg: 'rgba(45, 212, 191, 0.15)' });
+                    } else {
+                      badges.push({ text: language === 'es' ? 'Viendo' : 'Watching', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
+                    }
                   }
                 }
               } else if (['book', 'comic', 'manga'].includes(item.item_type)) {
                 if ((hasEverCompleted || item.status === 'completed' || item.status === 'read') && item.status !== 'reading') {
                   badges.push({ text: language === 'es' ? 'Leído' : 'Read', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' });
                 } else if (item.status === 'reading') {
-                  badges.push({ text: language === 'es' ? 'Leyendo' : 'Reading', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
+                  if (item.custom_badge === 'from_guide') {
+                    badges.push({ text: language === 'es' ? 'De guía' : 'From guide', color: 'var(--color-guide, #2DD4BF)', bg: 'rgba(45, 212, 191, 0.15)' });
+                  } else {
+                    badges.push({ text: language === 'es' ? 'Leyendo' : 'Reading', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
+                  }
                 }
               }
 

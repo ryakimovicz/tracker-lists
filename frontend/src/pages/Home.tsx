@@ -3408,6 +3408,10 @@ export const Home: React.FC = () => {
             const shouldRefetch = guideQueueNeedsRefetchRef.current;
             guideQueueNeedsRefetchRef.current = false;
             window.dispatchEvent(new CustomEvent('library-updated', { detail: { skipHomeDashboardRefetch: true } }));
+            // Re-broadcast shortly after so Profile picks up background auto_add_to_library updates
+            setTimeout(() => {
+              window.dispatchEvent(new CustomEvent('library-updated', { detail: { skipHomeDashboardRefetch: true } }));
+            }, 1200);
             if (shouldRefetch) {
               fetchDashboard(true);
             }

@@ -1507,6 +1507,10 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
             with urllib.request.urlopen(req, timeout=5) as response:
                 if response.status == 200:
                     data = json.loads(response.read().decode())
+                    if (not target_title or target_title == item.external_id) and data.get("season") is not None and data.get("number") is not None:
+                        ep_name = (data.get("name") or "").strip()
+                        ep_code = f"S{int(data['season']):02d}E{int(data['number']):02d}"
+                        target_title = f"{ep_code} - {ep_name}" if ep_name else ep_code
                     show = data.get("_embedded", {}).get("show", {})
                     if show:
                         show_name = show.get("name")
@@ -1592,9 +1596,9 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
                 external_id=vol_ext_id or item.external_id,
                 title=vol_title or item.title,
                 image_url=vol_image,
-                last_seen_episode=item.title,
+                last_seen_episode=target_title,
                 custom_badge="from_guide",
-                status=UserLibraryStatusEnum.READ,
+                status=UserLibraryStatusEnum.READING,
                 updated_at=datetime.now(timezone.utc)
             )
             db.add(lib_item)
@@ -1610,7 +1614,7 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
             external_id=show_ext_id or item.external_id,
             title=show_name or item.title,
             image_url=show_image or item.image_url,
-            last_seen_episode=item.title,
+            last_seen_episode=target_title,
             custom_badge="from_guide",
             status=UserLibraryStatusEnum.WATCHING,
             updated_at=datetime.now(timezone.utc)
@@ -1620,7 +1624,7 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
         return
 
     if existing_series and (item.external_id.startswith("tvm-ep-") or is_season_or_extras):
-        existing_series.last_seen_episode = item.title
+        existing_series.last_seen_episode = target_title
         existing_series.updated_at = datetime.now(timezone.utc)
         if existing_series.custom_badge != "from_guide" and existing_series.status in (UserLibraryStatusEnum.PLAN_TO_WATCH, UserLibraryStatusEnum.COMPLETED):
             existing_series.status = UserLibraryStatusEnum.WATCHING
@@ -2183,6 +2187,18 @@ def bulk_set_episodes_progress(
             updated += 1
 
     db.commit()
+    if req.completed and cleaned_ids:
+        try:
+            first_ep_id = cleaned_ids[-1]
+            pseudo_item = ListItem(
+                item_type=ItemTypeEnum.ANIME if media_type_str == "anime" else (ItemTypeEnum.COMIC if media_type_str == "comic" else ItemTypeEnum.SERIES),
+                external_id=first_ep_id,
+                title=first_ep_id,
+                image_url=None,
+            )
+            auto_add_to_library(db, current_user.id, pseudo_item)
+        except Exception as _bg_err:
+            logger.debug(f"bulk_set_episodes auto_add_to_library skipped: {_bg_err}")
     return {"updated": updated, "completed": req.completed}
 
 # Bulk toggle progress for items in a list
