@@ -491,9 +491,9 @@ def auto_migrate_schema():
                             logger.info(f"Auto-migration: Merged {merged_count} season/extras library items into parent series cards.")
 
                         # Idempotent fix: downgrade from_guide series/anime/comic cards created prematurely as completed/read
-                        # SQLite stores SQLAlchemy Enum member NAMES (UPPERCASE); PostgreSQL uses the enum values (lowercase).
-                        _watching_val = "WATCHING" if engine.dialect.name == "sqlite" else "watching"
-                        _reading_val = "READING" if engine.dialect.name == "sqlite" else "reading"
+                        # SQLAlchemy Enum stores member NAMES (UPPERCASE) by default in both SQLite and PostgreSQL.
+                        _watching_val = "WATCHING"
+                        _reading_val = "READING"
                         res_series = conn.execute(text(
                             "UPDATE user_library_items "
                             "SET status = :st, completed_at = NULL "
@@ -508,9 +508,9 @@ def auto_migrate_schema():
                             "AND LOWER(CAST(item_type AS TEXT)) = 'comic' "
                             "AND LOWER(CAST(status AS TEXT)) = 'read';"
                         ), {"st": _reading_val})
-                        if engine.dialect.name == "sqlite":
-                            conn.execute(text("UPDATE user_library_items SET status = 'WATCHING' WHERE status = 'watching';"))
-                            conn.execute(text("UPDATE user_library_items SET status = 'READING' WHERE status = 'reading';"))
+                        # Repair any rows that were previously written in lowercase
+                        conn.execute(text("UPDATE user_library_items SET status = 'WATCHING' WHERE LOWER(CAST(status AS TEXT)) = 'watching' AND CAST(status AS TEXT) != 'WATCHING';"))
+                        conn.execute(text("UPDATE user_library_items SET status = 'READING' WHERE LOWER(CAST(status AS TEXT)) = 'reading' AND CAST(status AS TEXT) != 'READING';"))
                         fixed_guide_status = (res_series.rowcount or 0) + (res_comic.rowcount or 0)
                         if fixed_guide_status:
                             logger.info(f"Auto-migration: Updated {fixed_guide_status} from_guide series/anime/comic items to watching/reading.")
