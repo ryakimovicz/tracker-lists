@@ -730,6 +730,37 @@ class IGDBService:
         return items
 
     @classmethod
+    def get_upcoming_games(cls) -> List[SearchResultItem]:
+        from datetime import datetime, timedelta, timezone
+        today_utc = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        tomorrow_dt = today_utc + timedelta(days=1)
+        end_dt = today_utc + timedelta(days=30, hours=23, minutes=59, seconds=59)
+        start_ts = int(tomorrow_dt.timestamp())
+        end_ts = int(end_dt.timestamp())
+        start_str = tomorrow_dt.date().isoformat()
+        end_str = (today_utc.date() + timedelta(days=30)).isoformat()
+
+        body = (
+            f"fields id, name, category, game_type, parent_game, version_parent, cover.image_id, "
+            f"first_release_date, summary, hypes, total_rating_count, total_rating, "
+            f"involved_companies.developer, involved_companies.publisher, involved_companies.company.name; "
+            f"where first_release_date >= {start_ts} & first_release_date <= {end_ts} & cover != null & "
+            f"(game_type = (0, 2, 3, 4, 8, 9, 10) | category = (0, 2, 3, 4, 8, 9, 10)); "
+            f"sort first_release_date asc; limit 500;"
+        )
+        items = cls._execute_query(body, use_cache=True, cache_ttl=1800)
+        filtered = []
+        for it in items:
+            rd = str(it.release_date or "")[:10]
+            if not rd or rd < start_str or rd > end_str:
+                continue
+            it.status = "Upcoming"
+            it.badge = "upcoming"
+            filtered.append(it)
+        filtered.sort(key=lambda x: (str(x.release_date or "9999-99-99"), -float(x.popularity or 0)))
+        return filtered
+
+    @classmethod
     def get_trending_games(cls) -> List[SearchResultItem]:
         client_id = getattr(settings, "TWITCH_CLIENT_ID", None)
         token = cls._get_access_token()

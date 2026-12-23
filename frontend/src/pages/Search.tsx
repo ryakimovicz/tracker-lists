@@ -22,7 +22,7 @@ import { getCachedShelfItems, setCachedShelfItems, updateCachedShelfItem, create
 import { SwipeViewPager } from '../components/SwipeViewPager';
 import { GuideMediaTypeBar } from '../components/GuideMediaTypeBar';
 
-import { Search as SearchIcon, AlertCircle, CheckCircle, Plus, X, Heart, Star, Users, BookOpen, Package, Puzzle, Sparkles, Gamepad2, Trash2, Flame, TrendingUp, Trophy, Bookmark, BookmarkPlus, Film, Tv, Book, MessageSquare, MessageCircle, Rocket, Clock, Tag, RefreshCw, Zap } from 'lucide-react';
+import { Search as SearchIcon, AlertCircle, CheckCircle, Plus, X, Heart, Star, Users, BookOpen, Package, Puzzle, Sparkles, Gamepad2, Trash2, Flame, TrendingUp, Trophy, Bookmark, BookmarkPlus, Film, Tv, Book, MessageSquare, MessageCircle, Rocket, Clock, Tag, RefreshCw, Zap, Calendar } from 'lucide-react';
 
 interface SearchResultItem {
   external_id: string;
@@ -335,8 +335,8 @@ const ExploreSection = React.memo<ExploreSectionProps>(({
             borderRadius={0}
           />
 
-          {/* Game/Media Badge (Colección, DLC, etc.) - exclude comic issue numbers */}
-          {item.item_type !== 'comic' && renderMediaBadge(item.badge, language, 'explore-cover-badge home-desktop-only')}
+          {/* Game/Media Badge (Colección, DLC, etc.) - exclude comic issue numbers and redundant "upcoming" badge inside Próximos tab */}
+          {item.item_type !== 'comic' && !(subTab === 'upcoming' && String(item.badge || '').toLowerCase() === 'upcoming') && renderMediaBadge(item.badge, language, 'explore-cover-badge home-desktop-only')}
 
           {/* Status Badge */}
           {statusLabel && (
@@ -438,9 +438,9 @@ const ExploreSection = React.memo<ExploreSectionProps>(({
           )}
 
           {/* Mobile badges: Move media & status badges from cover to card body */}
-          {((item.item_type !== 'comic' && item.badge) || statusLabel) && (
+          {((item.item_type !== 'comic' && item.badge && !(subTab === 'upcoming' && String(item.badge || '').toLowerCase() === 'upcoming')) || statusLabel) && (
             <div className="explore-card-badges-inline home-mobile-only" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
-              {item.item_type !== 'comic' && renderMediaBadge(item.badge, language, 'explore-card-badge-inline', true)}
+              {item.item_type !== 'comic' && !(subTab === 'upcoming' && String(item.badge || '').toLowerCase() === 'upcoming') && renderMediaBadge(item.badge, language, 'explore-card-badge-inline', true)}
               {statusLabel && (
                 <span
                   className="explore-card-status-badge-inline"
@@ -642,7 +642,7 @@ export const Search: React.FC = () => {
 
   const { effectiveSearchParams, searchParams, setSearchParams } = useEffectiveSearchParams('/search');
 
-  const validExploreTabs = ['new', 'trending'] as const;
+  const validExploreTabs = ['new', 'trending', 'upcoming'] as const;
   type ExploreTab = typeof validExploreTabs[number];
 
   const exploreTabParamRaw = effectiveSearchParams?.get('tab');
@@ -654,10 +654,11 @@ export const Search: React.FC = () => {
     }
   }, [exploreTabParamRaw, navigate]);
 
-  // Backwards compatibility for legacy Spanish params: 'nuevo' -> 'new', 'tendencias' -> 'trending'
+  // Backwards compatibility for legacy Spanish params: 'nuevo' -> 'new', 'tendencias' -> 'trending', 'proximos' -> 'upcoming'
   const normalizedTabParam = 
     exploreTabParamRaw === 'nuevo' ? 'new' :
     exploreTabParamRaw === 'tendencias' ? 'trending' :
+    exploreTabParamRaw === 'proximos' ? 'upcoming' :
     exploreTabParamRaw;
 
   const exploreSubTab: ExploreTab = (normalizedTabParam && validExploreTabs.includes(normalizedTabParam as any))
@@ -671,13 +672,16 @@ export const Search: React.FC = () => {
     setActiveExploreSubTab(exploreSubTab);
   }, [exploreSubTab, effectiveSearchParams]);
 
+  const tabToStep = (tab: ExploreTab) => (tab === 'upcoming' ? 2 : tab === 'trending' ? 1 : 0);
+  const stepToTab = (step: number): ExploreTab => (step === 2 ? 'upcoming' : step === 1 ? 'trending' : 'new');
+
   const handleExploreSubTabChange = (tab: ExploreTab) => {
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
     setActiveExploreSubTab(tab);
 
-    const step = tab === 'trending' ? 1 : 0;
+    const step = tabToStep(tab);
     if (exploreSubtabsContainerRef.current) {
       exploreSubtabsContainerRef.current.style.setProperty('--tab-progress', String(step));
       exploreSubtabsContainerRef.current.style.setProperty('--explore-indicator-color', 'var(--accent-primary)');
@@ -696,13 +700,13 @@ export const Search: React.FC = () => {
     setSearchParams(newParams);
   };
 
-  const currentExploreStep = activeExploreSubTab === 'trending' ? 1 : 0;
+  const currentExploreStep = tabToStep(activeExploreSubTab);
 
   const goToExploreStep = (step: number) => {
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
-    const targetTab = step === 1 ? 'trending' : 'new';
+    const targetTab = stepToTab(step);
     setActiveExploreSubTab(targetTab);
 
     if (exploreSubtabsContainerRef.current) {
@@ -747,7 +751,7 @@ export const Search: React.FC = () => {
   }, [currentExploreStep, submittedQuery, language, moveDesktopExploreIndicator]);
 
   const handleScrollProgress = React.useCallback((progress: number) => {
-    const clamped = Math.min(1, Math.max(0, progress));
+    const clamped = Math.min(2, Math.max(0, progress));
     if (exploreSubtabsContainerRef.current) {
       exploreSubtabsContainerRef.current.style.setProperty('--tab-progress', clamped.toFixed(4));
       exploreSubtabsContainerRef.current.style.setProperty('--explore-indicator-color', 'var(--accent-primary)');
@@ -792,14 +796,12 @@ export const Search: React.FC = () => {
   const exploreNewCategories = React.useMemo(() => {
     const items = exploreData?.nuevo || [];
     const cats = buildCategorizedList(items);
-    const now = new Date();
-    const twoWeeksForward = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
-    const maxFutureDateStr = twoWeeksForward.toISOString().slice(0, 10);
+    const todayStr = new Date().toISOString().slice(0, 10);
 
     cats.forEach(c => {
-      // For movies in Novedades, strictly filter out films scheduled more than 2 weeks after current day
+      // Strictly exclude unreleased future items from Novedades across all categories (upcoming lives in Próximos)
       if (c.type === 'movie') {
-        c.items = c.items.filter(it => !it.release_date || it.release_date <= maxFutureDateStr);
+        c.items = c.items.filter(it => !it.release_date || it.release_date <= todayStr);
       }
 
       c.items.sort((a, b) => {
@@ -836,13 +838,39 @@ export const Search: React.FC = () => {
     return cats;
   }, [exploreData, language, user?.category_order]);
 
+  const exploreUpcomingCategories = React.useMemo(() => {
+    const items = exploreData?.proximos || [];
+    const cats = buildCategorizedList(items);
+    const now = new Date();
+    const tomorrowStr = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const thirtyDaysStr = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+    cats.forEach(c => {
+      c.items = c.items.filter(it => {
+        const rd = String(it.release_date || '').slice(0, 10);
+        return rd && rd >= tomorrowStr && rd <= thirtyDaysStr;
+      });
+      // Sort ascending by release date (soonest first), tie-broken by popularity/importance descending
+      c.items.sort((a, b) => {
+        const aTs = a.release_date ? (Date.parse(a.release_date) || 0) : Number.MAX_SAFE_INTEGER;
+        const bTs = b.release_date ? (Date.parse(b.release_date) || 0) : Number.MAX_SAFE_INTEGER;
+        if (aTs !== bTs) return aTs - bTs;
+        return (Number(b.popularity) || 0) - (Number(a.popularity) || 0);
+      });
+    });
+    return cats.filter(c => c.items.length > 0);
+  }, [exploreData, language, user?.category_order]);
+
   const isExploreShowingAll = activeTab === 'all' || activeTab === 'user' || activeTab === 'guide';
 
   const filteredExploreCategories = React.useMemo(() => {
-    const targetCats = activeExploreSubTab === 'trending' ? exploreTrendingCategories : exploreNewCategories;
+    const targetCats =
+      activeExploreSubTab === 'upcoming' ? exploreUpcomingCategories :
+      activeExploreSubTab === 'trending' ? exploreTrendingCategories :
+      exploreNewCategories;
     if (isExploreShowingAll) return targetCats;
     return targetCats.filter(cat => cat.type === activeTab);
-  }, [activeExploreSubTab, exploreTrendingCategories, exploreNewCategories, activeTab, isExploreShowingAll]);
+  }, [activeExploreSubTab, exploreUpcomingCategories, exploreTrendingCategories, exploreNewCategories, activeTab, isExploreShowingAll]);
 
   const getCategoryLabel = (cat: string) => {
     switch (cat) {
@@ -1014,7 +1042,7 @@ export const Search: React.FC = () => {
         if (cachedRaw) {
           try {
             const cachedParsed = JSON.parse(cachedRaw);
-            if (cachedParsed?.nuevo?.length > 0 || cachedParsed?.tendencias?.length > 0) {
+            if (cachedParsed?.nuevo?.length > 0 || cachedParsed?.tendencias?.length > 0 || cachedParsed?.proximos?.length > 0) {
               setExploreData(cachedParsed);
             }
           } catch (e) {}
@@ -1026,7 +1054,25 @@ export const Search: React.FC = () => {
         try {
           const res = await apiClient.get('/search/explore/tabs');
           setExploreData(res.data);
-          sessionStorage.setItem('pathd_explore_cache', JSON.stringify(res.data));
+          try {
+            // Strip heavy fields (like description) before caching in sessionStorage to avoid QuotaExceededError
+            const compactList = (arr: any[]) =>
+              Array.isArray(arr)
+                ? arr.map(({ description, ...rest }) => rest)
+                : [];
+            const compactPayload = {
+              agregado: compactList(res.data?.agregado),
+              nuevo: compactList(res.data?.nuevo),
+              tendencias: compactList(res.data?.tendencias),
+              proximos: compactList(res.data?.proximos),
+              descubrir: [],
+            };
+            sessionStorage.setItem('pathd_explore_cache', JSON.stringify(compactPayload));
+          } catch {
+            try {
+              sessionStorage.removeItem('pathd_explore_cache');
+            } catch {}
+          }
         } catch (err) {
           console.error("Failed to load recommendations", err);
         } finally {
@@ -1744,7 +1790,7 @@ export const Search: React.FC = () => {
               paddingTop: "0.25rem",
               position: "relative",
               '--tab-progress': String(currentExploreStep),
-              '--explore-tab-count': '2',
+              '--explore-tab-count': '3',
               '--explore-indicator-color': 'var(--accent-primary)'
             } as React.CSSProperties}
           >
@@ -1802,6 +1848,33 @@ export const Search: React.FC = () => {
                 <span className="explore-subtab-label">{t('exploreTrending')}</span>
               </button>
 
+              <button 
+                type="button"
+                ref={el => { subtabItemRefs.current[2] = el; }}
+                className={`explore-subtab-item explore-tab-upcoming ${activeExploreSubTab === 'upcoming' ? 'active' : ''}`}
+                onClick={() => goToExploreStep(2)}
+                onMouseEnter={() => moveDesktopExploreIndicator(2)}
+                title={language === 'es' ? 'Próximos' : 'Upcoming'}
+                style={{
+                  fontSize: "1.05rem", fontWeight: activeExploreSubTab === 'upcoming' ? 600 : 500,
+                  background: "transparent",
+                  border: "none",
+                  cursor: "pointer",
+                  padding: "0.25rem 0",
+                  position: "relative",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  '--tab-color': 'var(--accent-primary)',
+                  '--tab-act': activeExploreSubTab === 'upcoming' ? '1' : '0'
+                } as React.CSSProperties}
+              >
+                <span className="explore-subtab-icon">
+                  <Calendar size={17} />
+                </span>
+                <span className="explore-subtab-label">{language === 'es' ? 'Próximos' : 'Upcoming'}</span>
+              </button>
+
               {/* Sliding Hover & Active Indicator for Desktop Explore Subtabs */}
               <div
                 ref={desktopExploreIndicatorRef}
@@ -1829,7 +1902,7 @@ export const Search: React.FC = () => {
       {submittedQuery === '' ? (
         <SwipeViewPager
           currentIndex={currentExploreStep}
-          totalSlides={2}
+          totalSlides={3}
           onSlideChange={goToExploreStep}
           onScrollProgress={handleScrollProgress}
           className="explore-swipe-pager"
@@ -1859,6 +1932,23 @@ export const Search: React.FC = () => {
                 subTab="trending"
                 loading={loadingExplore}
                 categories={exploreTrendingCategories.filter(cat => isExploreShowingAll || cat.type === activeTab)}
+                language={language}
+                currentUser={currentUser}
+                onOpenItem={handleOpenItemDetails}
+                getTagClass={getTagClass}
+                isFiltered={!isExploreShowingAll}
+                isMobileViewport={isMobileViewport}
+              />
+            ) : null}
+          </div>
+
+          {/* Slide 2: Próximos */}
+          <div style={{ width: "100%", flex: 1, marginTop: '1rem' }}>
+            {(isMobileViewport || currentExploreStep === 2) ? (
+              <ExploreSection
+                subTab="upcoming"
+                loading={loadingExplore}
+                categories={exploreUpcomingCategories.filter(cat => isExploreShowingAll || cat.type === activeTab)}
                 language={language}
                 currentUser={currentUser}
                 onOpenItem={handleOpenItemDetails}

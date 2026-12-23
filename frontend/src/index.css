@@ -3815,7 +3815,8 @@ button.glass-card:hover,
     line-height: 1.25 !important;
   }
 
-  .activity-card .card-mobile-type-badge {
+  .activity-card .card-mobile-type-badge,
+  .activity-card .card-mobile-importance-badge {
     display: inline-flex !important;
     align-items: center !important;
   }

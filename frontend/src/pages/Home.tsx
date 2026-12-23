@@ -862,23 +862,46 @@ const CustomCard = ({
             </span>
           ) : null;
 
+          const mobileImportanceBadge = itemType === 'guide' && importanceBadge ? (
+            <span
+              className="card-mobile-importance-badge"
+              style={{
+                display: "none",
+                padding: "1px 6px",
+                borderRadius: "4px",
+                fontSize: "0.64rem",
+                fontWeight: 700,
+                lineHeight: 1.25,
+                flexShrink: 0,
+                color: importanceBadge.color,
+                background: importanceBadge.bg,
+                border: `1px solid ${importanceBadge.border}`,
+                boxShadow: importanceBadge.glow || "none"
+              }}
+            >
+              {importanceBadge.label}
+            </span>
+          ) : null;
+
           if (subtitle1 || subtitle2) {
             return (
               <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem", paddingRight: preSubtitle ? ((showBoth || showCheckAndSkip) ? "68px" : hasAction ? "36px" : 0) : 0, minHeight: (preSubtitle && hasAction) ? "30px" : undefined, justifyContent: "center" }}>
-                {(subtitle1 || mobileTypeBadge) && (
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                {(subtitle1 || mobileTypeBadge || mobileImportanceBadge) && (
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
                     {subtitle1 && <span style={{ fontSize: "0.9rem", color: "var(--text-primary)", fontWeight: 700 }}>{subtitle1}</span>}
                     {mobileTypeBadge}
+                    {mobileImportanceBadge}
                   </div>
                 )}
                 {subtitle2 && <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", fontWeight: 500, lineHeight: 1.2, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{subtitle2}</div>}
               </div>
             );
           }
-          if (mobileTypeBadge) {
+          if (mobileTypeBadge || mobileImportanceBadge) {
             return (
-              <div style={{ display: "flex", alignItems: "center", marginTop: "0.1rem", minHeight: (preSubtitle && hasAction) ? "28px" : undefined }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap", marginTop: "0.1rem", minHeight: (preSubtitle && hasAction) ? "28px" : undefined }}>
                 {mobileTypeBadge}
+                {mobileImportanceBadge}
               </div>
             );
           }

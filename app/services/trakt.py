@@ -595,10 +595,10 @@ class TraktService:
     def get_new_movies(cls) -> List[SearchResultItem]:
         from datetime import datetime, timedelta
         today = datetime.utcnow()
-        min_date = (today - timedelta(days=14)).strftime("%Y-%m-%d")
-        max_date = (today + timedelta(days=14)).strftime("%Y-%m-%d")
+        min_date = (today - timedelta(days=28)).strftime("%Y-%m-%d")
+        max_date = today.strftime("%Y-%m-%d")
 
-        cache_key = f"_trakt_new_movies_window_v2_{min_date}_{max_date}"
+        cache_key = f"_trakt_new_movies_window_v3_{min_date}_{max_date}"
         now_ts = time.time()
         if cache_key in cls._search_cache:
             ts, data = cls._search_cache[cache_key]
@@ -613,8 +613,8 @@ class TraktService:
         seen_ids = set()
         from app.core.sfw_filter import is_safe_media_item
 
-        # 1. Official theatrical calendar: 14 days back (last week & current week) to 14 days forward (+2 weeks)
-        cal_url = f"https://api.trakt.tv/calendars/all/movies/{min_date}/28?extended=full,images"
+        # 1. Official theatrical calendar: last 28 days up to today (strictly released <= today)
+        cal_url = f"https://api.trakt.tv/calendars/all/movies/{min_date}/29?extended=full,images"
         data = cls._trakt_request(cal_url, timeout=7)
         if data and isinstance(data, list):
             for entry in data:
@@ -676,6 +676,64 @@ class TraktService:
                 if d:
                     item.creator = d
                 fetched += 1
+
+        if results:
+            cls._search_cache[cache_key] = (now_ts, results)
+
+        return results
+
+    @classmethod
+    def get_upcoming_movies(cls) -> List[SearchResultItem]:
+        from datetime import datetime, timedelta
+        today = datetime.utcnow().date()
+        start_date = (today + timedelta(days=1)).isoformat()
+        end_date = (today + timedelta(days=30)).isoformat()
+
+        cache_key = f"_trakt_upcoming_movies_v1_{start_date}_{end_date}"
+        now_ts = time.time()
+        if cache_key in cls._search_cache:
+            ts, data = cls._search_cache[cache_key]
+            if now_ts - ts < cls.CACHE_TTL_EXPLORE:
+                return data
+
+        client_id = cls.get_client_id()
+        if not client_id:
+            return []
+
+        results: List[SearchResultItem] = []
+        seen_ids = set()
+        from app.core.sfw_filter import is_safe_media_item
+
+        cal_url = f"https://api.trakt.tv/calendars/all/movies/{start_date}/30?extended=full,images"
+        data = cls._trakt_request(cal_url, timeout=9)
+        if data and isinstance(data, list):
+            for entry in data:
+                movie_data = entry.get("movie")
+                if not movie_data:
+                    continue
+                rel_date = str(entry.get("released") or movie_data.get("released") or "")[:10]
+                movie_year = movie_data.get("year") or 0
+                if not rel_date or rel_date < start_date or rel_date > end_date:
+                    continue
+                if movie_year and movie_year < today.year - 1:
+                    continue
+                movie_data["released"] = rel_date
+                item = cls._format_movie_item(movie_data)
+                if not item.image_url:
+                    continue
+                item.status = "Upcoming"
+                item.badge = "upcoming"
+                trakt_id = movie_data.get("ids", {}).get("trakt")
+                if trakt_id:
+                    cached_dir = _get_trakt_db_cache(f"director_{trakt_id}")
+                    if cached_dir:
+                        item.creator = cached_dir
+                if item.external_id not in seen_ids and is_safe_media_item(item.title, item.description):
+                    seen_ids.add(item.external_id)
+                    results.append(item)
+
+        # Sort ascending by release date (soonest first), then descending by popularity/importance
+        results.sort(key=lambda x: (str(x.release_date or "9999-99-99"), -float(x.popularity or 0)))
 
         if results:
             cls._search_cache[cache_key] = (now_ts, results)

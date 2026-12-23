@@ -611,6 +611,117 @@ class AnilistService:
             return []
 
     @classmethod
+    def get_upcoming_manga(cls) -> List[SearchResultItem]:
+        today = datetime.date.today()
+        tomorrow = today + datetime.timedelta(days=1)
+        end_date = today + datetime.timedelta(days=30)
+        start_str = tomorrow.isoformat()
+        end_str = end_date.isoformat()
+        gt_int = int(today.strftime("%Y%m%d"))
+        lt_int = int((end_date + datetime.timedelta(days=1)).strftime("%Y%m%d"))
+
+        graphql_query = """
+        query ($page: Int, $gt: FuzzyDateInt, $lt: FuzzyDateInt) {
+          Page(page: $page, perPage: 50) {
+            pageInfo { hasNextPage }
+            media(type: MANGA, startDate_greater: $gt, startDate_lesser: $lt, sort: [START_DATE, POPULARITY_DESC], isAdult: false) {
+              id
+              title { romaji english }
+              staff(perPage: 4) {
+                edges {
+                  role
+                  node { name { full } }
+                }
+              }
+              description
+              coverImage { large }
+              startDate { year month day }
+              averageScore
+              popularity
+              genres
+              isAdult
+            }
+          }
+        }
+        """
+
+        results: List[SearchResultItem] = []
+        seen_ids = set()
+        try:
+            for page_num in range(1, 5):
+                data = cls._graphql_request(
+                    graphql_query,
+                    {"page": page_num, "gt": gt_int, "lt": lt_int},
+                    timeout=7,
+                )
+                if not data or not isinstance(data, dict):
+                    break
+                page_obj = data.get("data", {}).get("Page", {}) or {}
+                media_list = page_obj.get("media", []) or []
+                for item in media_list:
+                    mid = item.get("id")
+                    if not mid or mid in seen_ids:
+                        continue
+                    genres = item.get("genres") or []
+                    if item.get("isAdult") or "Hentai" in genres or "Ecchi" in genres:
+                        continue
+                    s_date = item.get("startDate") or {}
+                    y, m, d = s_date.get("year"), s_date.get("month"), s_date.get("day")
+                    if not (y and m and d):
+                        continue
+                    try:
+                        rel_dt = datetime.date(int(y), int(m), int(d))
+                    except ValueError:
+                        continue
+                    rel_str = rel_dt.isoformat()
+                    if rel_str < start_str or rel_str > end_str:
+                        continue
+
+                    title_obj = item.get("title") or {}
+                    title = title_obj.get("english") or title_obj.get("romaji") or "Untitled Manga"
+                    cover_url = (item.get("coverImage") or {}).get("large")
+                    if not cover_url:
+                        continue
+                    desc = re.sub(r'<[^<]+?>', '', item.get("description") or "")
+                    if not is_safe_media_item(title, desc):
+                        continue
+
+                    creator = None
+                    staff_edges = (item.get("staff") or {}).get("edges") or []
+                    for edge in staff_edges:
+                        role = str(edge.get("role") or "").lower()
+                        name_full = ((edge.get("node") or {}).get("name") or {}).get("full")
+                        if name_full and ("story" in role or "author" in role or "art" in role):
+                            creator = name_full
+                            break
+                    if not creator and staff_edges:
+                        creator = ((staff_edges[0].get("node") or {}).get("name") or {}).get("full")
+
+                    al_pop = item.get("popularity") or 0
+                    pop_score = float(al_pop) if al_pop > 0 else float(item.get("averageScore") or 0)
+
+                    seen_ids.add(mid)
+                    results.append(SearchResultItem(
+                        external_id=f"manga_{mid}",
+                        title=title,
+                        image_url=cover_url,
+                        description=desc,
+                        item_type="manga",
+                        creator=creator,
+                        release_date=rel_str,
+                        popularity=pop_score,
+                        status="Upcoming",
+                        badge="upcoming",
+                    ))
+                if not (page_obj.get("pageInfo") or {}).get("hasNextPage"):
+                    break
+        except Exception as e:
+            logger.warning(f"Error fetching upcoming manga from AniList: {e}")
+
+        results.sort(key=lambda x: (str(x.release_date or "9999-99-99"), -float(x.popularity or 0)))
+        return results
+
+    @classmethod
     def get_trending_anime(cls) -> List[SearchResultItem]:
         graphql_query = """
         query {

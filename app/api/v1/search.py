@@ -939,19 +939,21 @@ class ExploreTabsResponse(BaseModel):
     agregado: List[SearchResultItem] = []
     nuevo: List[SearchResultItem] = []
     tendencias: List[SearchResultItem] = []
+    proximos: List[SearchResultItem] = []
     descubrir: List[SearchResultItem] = []
 
 import threading
 from app.core.database import SessionLocal
 from app.models.explore_cache import ExploreGlobalCache
 
-# Shared in-memory + DB persistent TTL cache for explore new & trending items
+# Shared in-memory + DB persistent TTL cache for explore new, trending & upcoming items
 _EXPLORE_NUEVO_CACHE: Dict[str, Tuple[float, List[SearchResultItem]]] = {}
 _EXPLORE_TENDENCIAS_CACHE: Dict[str, Tuple[float, List[SearchResultItem]]] = {}
+_EXPLORE_PROXIMOS_CACHE: Dict[str, Tuple[float, List[SearchResultItem]]] = {}
 _EXPLORE_CACHE_TTL = 4 * 3600  # 4 hours
 
 _EXPLORE_REFRESH_LOCK = threading.Lock()
-_EXPLORE_REFRESH_IN_PROGRESS = {"nuevo": False, "tendencias": False}
+_EXPLORE_REFRESH_IN_PROGRESS = {"nuevo": False, "tendencias": False, "proximos": False}
 
 def _serialize_explore_items(items: List[SearchResultItem]) -> str:
     data = []
@@ -1040,6 +1042,16 @@ def _backfill_missing_explore_categories(section: str, cache_key: str, current_i
             "book": lambda: execute_with_circuit_breaker("books", lambda: [x for x in BookSearchService.get_new_books() if is_safe_media_item(x.title, x.description)], fallback=[]),
             "comic": lambda: execute_with_circuit_breaker("metron", lambda: [x for x in MetronService.get_new_comics() if is_safe_media_item(x.title, x.description)], fallback=[]),
         }
+    elif section == "proximos":
+        provider_map = {
+            "series": lambda: execute_with_circuit_breaker("tvmaze", lambda: [x for x in TVMazeService.get_upcoming_series() if is_safe_media_item(x.title, x.description)], fallback=[]),
+            "anime": lambda: execute_with_circuit_breaker("tvmaze", lambda: [x for x in TVMazeService.get_upcoming_anime() if is_safe_media_item(x.title, x.description)], fallback=[]),
+            "manga": lambda: execute_with_circuit_breaker("anilist", lambda: [x for x in AnilistService.get_upcoming_manga() if is_safe_media_item(x.title, x.description)], fallback=[]),
+            "game": lambda: execute_with_circuit_breaker("igdb", lambda: [x for x in IGDBService.get_upcoming_games() if is_safe_media_item(x.title, x.description)], fallback=[]),
+            "movie": lambda: execute_with_circuit_breaker("trakt", lambda: [x for x in TraktService.get_upcoming_movies() if is_safe_media_item(x.title, x.description)], fallback=[]),
+            "book": lambda: execute_with_circuit_breaker("books", lambda: [x for x in BookSearchService.get_upcoming_books() if is_safe_media_item(x.title, x.description)], fallback=[]),
+            "comic": lambda: execute_with_circuit_breaker("metron", lambda: [x for x in MetronService.get_upcoming_comics() if is_safe_media_item(x.title, x.description)], fallback=[]),
+        }
     else:
         provider_map = {
             "series": lambda: execute_with_circuit_breaker("tvmaze", lambda: [x for x in TVMazeService.get_trending_series() if is_safe_media_item(x.title, x.description)], fallback=[]),
@@ -1070,13 +1082,27 @@ def _backfill_missing_explore_categories(section: str, cache_key: str, current_i
     return current_items
 
 def _merge_with_previous_categories(new_items: List[SearchResultItem], prev_items: List[SearchResultItem]) -> List[SearchResultItem]:
-    """If an external API temporarily failed and returned 0 items for its item_type, retain previous items of that type."""
+    """If an external API temporarily failed or severely degraded for its item_type, retain previous items of that type."""
     if not prev_items:
         return new_items
-    present_types = {x.item_type for x in new_items}
-    merged = list(new_items)
+    new_counts: Dict[str, int] = {}
+    for x in new_items:
+        new_counts[x.item_type] = new_counts.get(x.item_type, 0) + 1
+    prev_counts: Dict[str, int] = {}
+    for x in prev_items:
+        prev_counts[x.item_type] = prev_counts.get(x.item_type, 0) + 1
+
+    # Retain previous items for any category that returned 0 items, or severely degraded (<3 when previously >=5)
+    degraded_types = {
+        t for t, p_cnt in prev_counts.items()
+        if new_counts.get(t, 0) == 0 or (new_counts.get(t, 0) < 3 and p_cnt >= 5)
+    }
+    if not degraded_types:
+        return new_items
+
+    merged = [x for x in new_items if x.item_type not in degraded_types]
     for item in prev_items:
-        if item.item_type not in present_types:
+        if item.item_type in degraded_types:
             merged.append(item)
     return merged
 
@@ -1153,6 +1179,48 @@ def _refresh_explore_tendencias_sync(cache_key: str) -> List[SearchResultItem]:
         _save_explore_cache_to_db(cache_key, now_ts, final_items)
     return final_items
 
+def _refresh_explore_proximos_sync(cache_key: str) -> List[SearchResultItem]:
+    import time
+    now_ts = time.time()
+    prev_items = _EXPLORE_PROXIMOS_CACHE.get(cache_key, (0, []))[1]
+    fetched_prox: List[SearchResultItem] = []
+
+    def _fetch_tvmaze_upcoming_sequential():
+        tv_items = execute_with_circuit_breaker(
+            "tvmaze",
+            lambda: [x for x in TVMazeService.get_upcoming_series() if is_safe_media_item(x.title, x.description)],
+            fallback=[],
+        )
+        anime_items = execute_with_circuit_breaker(
+            "tvmaze",
+            lambda: [x for x in TVMazeService.get_upcoming_anime() if is_safe_media_item(x.title, x.description)],
+            fallback=[],
+        )
+        return list(tv_items or []) + list(anime_items or [])
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
+        futures_prox = {
+            "tvmaze": executor.submit(_fetch_tvmaze_upcoming_sequential),
+            "manga": executor.submit(lambda: execute_with_circuit_breaker("anilist", lambda: [x for x in AnilistService.get_upcoming_manga() if is_safe_media_item(x.title, x.description)], fallback=[])),
+            "games": executor.submit(lambda: execute_with_circuit_breaker("igdb", lambda: [x for x in IGDBService.get_upcoming_games() if is_safe_media_item(x.title, x.description)], fallback=[])),
+            "movies": executor.submit(lambda: execute_with_circuit_breaker("trakt", lambda: [x for x in TraktService.get_upcoming_movies() if is_safe_media_item(x.title, x.description)], fallback=[])),
+            "books": executor.submit(lambda: execute_with_circuit_breaker("books", lambda: [x for x in BookSearchService.get_upcoming_books() if is_safe_media_item(x.title, x.description)], fallback=[])),
+            "comics": executor.submit(lambda: execute_with_circuit_breaker("metron", lambda: [x for x in MetronService.get_upcoming_comics() if is_safe_media_item(x.title, x.description)], fallback=[])),
+        }
+        for k, fut in futures_prox.items():
+            try:
+                res = fut.result()
+                if res:
+                    fetched_prox.extend(res)
+            except Exception as e:
+                print(f"Error in proximos task {k}: {e}")
+
+    final_items = _merge_with_previous_categories(fetched_prox, prev_items)
+    if final_items:
+        _EXPLORE_PROXIMOS_CACHE[cache_key] = (now_ts, final_items)
+        _save_explore_cache_to_db(cache_key, now_ts, final_items)
+    return final_items
+
 def _trigger_background_explore_refresh(section: str, cache_key: str) -> None:
     with _EXPLORE_REFRESH_LOCK:
         if _EXPLORE_REFRESH_IN_PROGRESS.get(section):
@@ -1165,6 +1233,8 @@ def _trigger_background_explore_refresh(section: str, cache_key: str) -> None:
                 _refresh_explore_nuevo_sync(cache_key)
             elif section == "tendencias":
                 _refresh_explore_tendencias_sync(cache_key)
+            elif section == "proximos":
+                _refresh_explore_proximos_sync(cache_key)
         except Exception as e:
             print(f"Background explore refresh error ({section}): {e}")
         finally:
@@ -1174,7 +1244,9 @@ def _trigger_background_explore_refresh(section: str, cache_key: str) -> None:
     t = threading.Thread(target=_worker, daemon=True)
     t.start()
 
-_EXPLORE_TENDENCIAS_CACHE_KEY = "explore_tendencias_global_v23"
+_EXPLORE_NUEVO_CACHE_KEY = "explore_nuevo_global_v26"
+_EXPLORE_TENDENCIAS_CACHE_KEY = "explore_tendencias_global_v24"
+_EXPLORE_PROXIMOS_CACHE_KEY = "explore_proximos_global_v1"
 
 def get_cached_explore_trending_snapshot() -> Tuple[float, List[SearchResultItem]]:
     """
@@ -1240,24 +1312,32 @@ def get_explore_tabs(
         return True
 
     # 2. Nuevo (Global shared cache: RAM <-> DB -> Stale-While-Revalidate background refresh)
-    cache_key_nuevo = "explore_nuevo_global_v24"
+    cache_key_nuevo = _EXPLORE_NUEVO_CACHE_KEY
     nuevo_entry = _load_explore_cache_from_db(cache_key_nuevo, _EXPLORE_NUEVO_CACHE)
 
     # 3. Tendencias (Global shared cache: RAM <-> DB -> Stale-While-Revalidate background refresh)
-    cache_key_trend = "explore_tendencias_global_v21"
+    cache_key_trend = _EXPLORE_TENDENCIAS_CACHE_KEY
     trend_entry = _load_explore_cache_from_db(cache_key_trend, _EXPLORE_TENDENCIAS_CACHE)
 
+    # 4. Próximos (Next 30 days across all categories, global shared cache: RAM <-> DB)
+    cache_key_prox = _EXPLORE_PROXIMOS_CACHE_KEY
+    prox_entry = _load_explore_cache_from_db(cache_key_prox, _EXPLORE_PROXIMOS_CACHE)
+
     # If completely empty (first ever boot on an empty DB), acquire lock so only 1 request populates it
-    if not nuevo_entry or not trend_entry:
+    if not nuevo_entry or not trend_entry or not prox_entry:
         with _EXPLORE_REFRESH_LOCK:
             nuevo_entry = _EXPLORE_NUEVO_CACHE.get(cache_key_nuevo) or _load_explore_cache_from_db(cache_key_nuevo, _EXPLORE_NUEVO_CACHE)
             trend_entry = _EXPLORE_TENDENCIAS_CACHE.get(cache_key_trend) or _load_explore_cache_from_db(cache_key_trend, _EXPLORE_TENDENCIAS_CACHE)
+            prox_entry = _EXPLORE_PROXIMOS_CACHE.get(cache_key_prox) or _load_explore_cache_from_db(cache_key_prox, _EXPLORE_PROXIMOS_CACHE)
             if not nuevo_entry:
                 items_n = _refresh_explore_nuevo_sync(cache_key_nuevo)
                 nuevo_entry = (time.time(), items_n)
             if not trend_entry:
                 items_t = _refresh_explore_tendencias_sync(cache_key_trend)
                 trend_entry = (time.time(), items_t)
+            if not prox_entry:
+                items_p = _refresh_explore_proximos_sync(cache_key_prox)
+                prox_entry = (time.time(), items_p)
     else:
         # Check if any category is missing from the cached snapshot and backfill only that missing category
         if not _has_all_expected_categories(nuevo_entry[1]):
@@ -1274,14 +1354,18 @@ def get_explore_tabs(
             _trigger_background_explore_refresh("nuevo", cache_key_nuevo)
         if now_ts - trend_entry[0] >= _EXPLORE_CACHE_TTL:
             _trigger_background_explore_refresh("tendencias", cache_key_trend)
+        if now_ts - prox_entry[0] >= _EXPLORE_CACHE_TTL:
+            _trigger_background_explore_refresh("proximos", cache_key_prox)
 
     nuevo = [x for x in (nuevo_entry[1] if nuevo_entry else []) if is_item_allowed(x)]
     tendencias = [x for x in (trend_entry[1] if trend_entry else []) if is_item_allowed(x)]
+    proximos = [x for x in (prox_entry[1] if prox_entry else []) if is_item_allowed(x)]
 
     return ExploreTabsResponse(
         agregado=agregado,
         nuevo=nuevo,
         tendencias=tendencias,
+        proximos=proximos,
         descubrir=[]
     )
 

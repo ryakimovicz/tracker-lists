@@ -1257,6 +1257,121 @@ class MetronService:
         return results
 
     @classmethod
+    def get_upcoming_comics(cls) -> List[SearchResultItem]:
+        today = datetime.date.today()
+        tomorrow_str = (today + datetime.timedelta(days=1)).isoformat()
+        end_str = (today + datetime.timedelta(days=30)).isoformat()
+
+        cache_key = f"metron_upcoming_comics_v1_{tomorrow_str}_{end_str}"
+        now_ts = time.time()
+        if cache_key in _NEW_COMICS_CACHE:
+            ts, data = _NEW_COMICS_CACHE[cache_key]
+            if now_ts - ts < _CACHE_TTL_EXPLORE:
+                return data
+
+        all_issues: List[dict] = []
+        for page_num in range(1, 12):
+            res = _metron_request("issue/", {
+                "store_date_range_after": tomorrow_str,
+                "store_date_range_before": end_str,
+                "page": page_num,
+            })
+            if not res or not res.get("results"):
+                break
+            all_issues.extend(res.get("results", []))
+            if not res.get("next"):
+                break
+
+        _MAJOR_FRANCHISES = (
+            "batman", "spider-man", "spiderman", "superman", "x-men", "avengers",
+            "wonder woman", "wolverine", "deadpool", "justice league", "venom",
+            "flash", "green lantern", "daredevil", "hulk", "thor", "iron man",
+            "captain america", "nightwing", "catwoman", "harley quinn", "joker",
+            "star wars", "transformers", "teenage mutant ninja turtles", "tmnt",
+            "spawn", "invincible", "fantastic four", "punisher", "ghost rider",
+            "sonic", "power rangers", "g.i. joe", "hellboy", "sandman", "conan",
+            "godzilla", "alien", "predator", "robocop", "buffy", "archie",
+        )
+
+        results: List[SearchResultItem] = []
+        seen_ids = set()
+
+        for iss in all_issues:
+            iss_id = iss.get("id")
+            img_url = iss.get("image")
+            if not iss_id or not img_url or iss_id in seen_ids:
+                continue
+            store_date = str(iss.get("store_date") or iss.get("cover_date") or "")[:10]
+            if not store_date or store_date < tomorrow_str or store_date > end_str:
+                continue
+            seen_ids.add(iss_id)
+
+            s_info = iss.get("series") or {}
+            s_name = s_info.get("name") or iss.get("issue", "").split("#")[0].strip()
+            s_year = s_info.get("year_began")
+            clean_title = f"{s_name} ({s_year})" if (s_year and f"({s_year})" not in s_name) else s_name
+            if not clean_title:
+                clean_title = re.sub(r"\s*#\d+\s*$", "", iss.get("issue") or "")
+
+            desc = f"Published: {store_date}."
+            if not is_safe_media_item(clean_title, desc):
+                continue
+
+            cv_id = iss.get("cv_id")
+            ext_id = f"cv_issue_{cv_id}" if cv_id else f"metron_issue_{iss_id}"
+            iss_num = iss.get("number")
+            badge_val = f"#{iss_num}" if iss_num else "Número"
+            s_id = s_info.get("id")
+
+            # Use cached Wikimedia popularity if already known, otherwise fast franchise/issue heuristic
+            c_nm = re.sub(r"\s*\(\d{4}\)\s*$", "", s_name or clean_title).strip().lower()
+            n_key = re.sub(r"[^a-z0-9]+", "_", c_nm).strip("_")
+            pop = 0.0
+            if n_key:
+                cached_pop = _get_persistent_cache(f"comic_wiki_pop_v2_{n_key}", 86400 * 7)
+                if cached_pop is not None:
+                    try:
+                        pop = float(cached_pop)
+                    except (ValueError, TypeError):
+                        pop = 0.0
+            if pop <= 0.0:
+                tl = (s_name or clean_title).lower()
+                heuristic = 0.0
+                if any(k in tl for k in _MAJOR_FRANCHISES):
+                    heuristic += 50.0
+                if str(badge_val).strip() == "#1":
+                    heuristic += 20.0
+                else:
+                    m_num = re.search(r"#(\d+)", str(badge_val))
+                    if m_num:
+                        heuristic += min(float(int(m_num.group(1))) * 0.25, 18.0)
+                if ext_id.startswith("cv_issue_"):
+                    heuristic += 10.0
+                pop = heuristic
+
+            pub_val = _get_persistent_cache(f"series_pub_{s_id}", _CACHE_TTL_SERIES) if s_id else None
+            results.append(SearchResultItem(
+                external_id=ext_id,
+                title=clean_title,
+                image_url=img_url,
+                description=desc,
+                item_type="comic",
+                creator=pub_val,
+                badge=badge_val,
+                release_date=store_date,
+                popularity=pop,
+                status="Upcoming",
+            ))
+
+        # Sort ascending by store_date (soonest first), then descending by popularity/importance
+        results.sort(key=lambda x: (str(x.release_date or "9999-99-99"), -float(x.popularity or 0), (x.title or "").lower()))
+
+        if results:
+            _NEW_COMICS_CACHE[cache_key] = (now_ts, results)
+
+        return results
+
+    @classmethod
     def _get_series_wiki_trend(cls, series_name: str, start_14_str: str, end_str: str) -> float:
         """Compute 7-day Wikimedia readership trend velocity (recent 7d views boosted by week-over-week growth)."""
         clean_name = re.sub(r"\s*\(\d{4}\)\s*$", "", series_name or "").strip()

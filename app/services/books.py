@@ -994,7 +994,7 @@ class BookSearchService:
 
     @classmethod
     def get_new_books(cls) -> List[SearchResultItem]:
-        cache_key = "ol_new_books_releases_v9"
+        cache_key = "ol_new_books_releases_v10"
         now_ts = time.time()
         if cache_key in cls._new_books_cache:
             ts, data = cls._new_books_cache[cache_key]
@@ -1007,6 +1007,13 @@ class BookSearchService:
         seen_keys: Set[str] = set()
         seen_titles: Set[str] = set()
 
+        month_names = [
+            "",
+            ("January", "Jan"), ("February", "Feb"), ("March", "Mar"), ("April", "Apr"),
+            ("May", "May"), ("June", "Jun"), ("July", "Jul"), ("August", "Aug"),
+            ("September", "Sep"), ("October", "Oct"), ("November", "Nov"), ("December", "Dec"),
+        ]
+
         def is_suitable_book_release(t_raw: str) -> bool:
             t = t_raw.lower()
             blocked_terms = [
@@ -1017,9 +1024,9 @@ class BookSearchService:
             ]
             return not any(b in t for b in blocked_terms)
 
-        def _collect_from_year(target_year: int, limit_docs: int, target_count: int, sort_by: str = "want_to_read") -> None:
+        def _collect_from_query(query_str: str, target_year: int, limit_docs: int, target_count: int, sort_by: str = "want_to_read") -> None:
             params = urllib.parse.urlencode({
-                "q": f"first_publish_year:{target_year}",
+                "q": query_str,
                 "sort": sort_by,
                 "fields": "key,title,author_name,first_publish_year,publish_date,cover_i,want_to_read_count,readinglog_count,ratings_count",
                 "limit": limit_docs
@@ -1092,22 +1099,35 @@ class BookSearchService:
                 if len(results) >= target_count:
                     break
 
-        try:
-            # 1. Fetch newest releases first (captures late-month / recent releases that haven't accumulated year-long want_to_read counts yet)
-            _collect_from_year(current_year, limit_docs=100, target_count=50, sort_by="new")
-        except Exception as e:
-            logger.warning(f"Open Library newest books error: {e}")
+        cur_full, cur_abbr = month_names[today.month]
+        prev_month = 12 if today.month == 1 else today.month - 1
+        prev_year = current_year - 1 if today.month == 1 else current_year
+        prev_full, prev_abbr = month_names[prev_month]
 
         try:
-            # 2. Merge with most-anticipated releases of the year so notable titles are always included
-            _collect_from_year(current_year, limit_docs=100, target_count=90, sort_by="want_to_read")
+            # 1. Current month releases explicitly (Open Library sort=new sorts by record creation, not publish date)
+            q_cur_month = f"first_publish_year:{current_year} AND (publish_date:{cur_full} OR publish_date:{cur_abbr})"
+            _collect_from_query(q_cur_month, current_year, limit_docs=60, target_count=35, sort_by="want_to_read")
+        except Exception as e:
+            logger.warning(f"Open Library current month books error: {e}")
+
+        try:
+            # 2. Previous month releases explicitly so recent weeks are always well-populated
+            q_prev_month = f"first_publish_year:{prev_year} AND (publish_date:{prev_full} OR publish_date:{prev_abbr})"
+            _collect_from_query(q_prev_month, prev_year, limit_docs=60, target_count=60, sort_by="want_to_read")
+        except Exception as e:
+            logger.warning(f"Open Library previous month books error: {e}")
+
+        try:
+            # 3. Merge with most-anticipated releases of the year so notable titles are always included
+            _collect_from_query(f"first_publish_year:{current_year}", current_year, limit_docs=100, target_count=100, sort_by="want_to_read")
         except Exception as e:
             logger.warning(f"Open Library new books error: {e}")
 
         # If current year has fewer than 24 items (e.g. early January), backfill with prior year
         if len(results) < 24:
             try:
-                _collect_from_year(current_year - 1, limit_docs=40, target_count=40, sort_by="want_to_read")
+                _collect_from_query(f"first_publish_year:{current_year - 1}", current_year - 1, limit_docs=40, target_count=40, sort_by="want_to_read")
             except Exception as e:
                 logger.warning(f"Open Library new books backfill error: {e}")
 
@@ -1116,6 +1136,182 @@ class BookSearchService:
         if results:
             cls._new_books_cache[cache_key] = (now_ts, results)
 
+        return results
+
+    @classmethod
+    def _parse_ol_date_in_range(
+        cls,
+        raw_dates: Optional[List[str]],
+        fallback_year: int,
+        min_date: datetime.date,
+        max_date: datetime.date,
+    ) -> Optional[str]:
+        if not raw_dates:
+            return None
+        month_map = {
+            "jan": 1, "january": 1, "ene": 1, "enero": 1,
+            "feb": 2, "february": 2, "febrero": 2,
+            "mar": 3, "march": 3, "marzo": 3,
+            "apr": 4, "april": 4, "abr": 4, "abril": 4,
+            "may": 5, "mayo": 5,
+            "jun": 6, "june": 6, "junio": 6,
+            "jul": 7, "july": 7, "julio": 7,
+            "aug": 8, "august": 8, "ago": 8, "agosto": 8,
+            "sep": 9, "sept": 9, "september": 9, "septiembre": 9,
+            "oct": 10, "october": 10, "octubre": 10,
+            "nov": 11, "november": 11, "noviembre": 11,
+            "dec": 12, "december": 12, "dic": 12, "diciembre": 12,
+        }
+        in_range: List[datetime.date] = []
+        for raw in raw_dates:
+            if not raw:
+                continue
+            s = str(raw).strip()
+            dt_found = None
+            m_iso = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})$", s)
+            if m_iso:
+                try:
+                    dt_found = datetime.date(int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3)))
+                except ValueError:
+                    dt_found = None
+            if not dt_found:
+                m_mdy = re.match(r"^([A-Za-zÀ-ÿ]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$", s)
+                if m_mdy:
+                    mo = month_map.get(m_mdy.group(1).lower())
+                    if mo:
+                        try:
+                            dt_found = datetime.date(int(m_mdy.group(3)), mo, int(m_mdy.group(2)))
+                        except ValueError:
+                            dt_found = None
+            if not dt_found:
+                m_dmy = re.match(r"^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-zÀ-ÿ]+)\.?,?\s+(\d{4})$", s)
+                if m_dmy:
+                    mo = month_map.get(m_dmy.group(2).lower())
+                    if mo:
+                        try:
+                            dt_found = datetime.date(int(m_dmy.group(3)), mo, int(m_dmy.group(1)))
+                        except ValueError:
+                            dt_found = None
+            if dt_found and min_date <= dt_found <= max_date:
+                in_range.append(dt_found)
+        if in_range:
+            return min(in_range).isoformat()
+        return None
+
+    @classmethod
+    def get_upcoming_books(cls) -> List[SearchResultItem]:
+        today = datetime.date.today()
+        tomorrow = today + datetime.timedelta(days=1)
+        end_date = today + datetime.timedelta(days=30)
+
+        cache_key = f"ol_upcoming_books_v1_{tomorrow.isoformat()}_{end_date.isoformat()}"
+        now_ts = time.time()
+        if cache_key in cls._new_books_cache:
+            ts, data = cls._new_books_cache[cache_key]
+            if now_ts - ts < 14400:
+                return data
+
+        month_names = [
+            "",
+            ("January", "Jan"), ("February", "Feb"), ("March", "Mar"), ("April", "Apr"),
+            ("May", "May"), ("June", "Jun"), ("July", "Jul"), ("August", "Aug"),
+            ("September", "Sep"), ("October", "Oct"), ("November", "Nov"), ("December", "Dec"),
+        ]
+
+        # Collect distinct (year, month) pairs covered by [tomorrow, end_date]
+        ym_pairs: List[Tuple[int, int]] = []
+        cur = tomorrow
+        while cur <= end_date:
+            pair = (cur.year, cur.month)
+            if pair not in ym_pairs:
+                ym_pairs.append(pair)
+            cur += datetime.timedelta(days=7)
+        if (end_date.year, end_date.month) not in ym_pairs:
+            ym_pairs.append((end_date.year, end_date.month))
+
+        blocked_terms = [
+            "question bank", "class 10", "class 11", "class 12", "class 9",
+            "exam", "ncert", "cbse", "curriculum", "textbook", "sample paper",
+            "test bank", "anthropic test", "study guide for", "hackquire",
+            "workbook", "educart", "oswaal"
+        ]
+
+        results: List[SearchResultItem] = []
+        seen_keys: Set[str] = set()
+        seen_titles: Set[str] = set()
+
+        for yr, mo in ym_pairs:
+            m_full, m_abbr = month_names[mo]
+            q_str = f"first_publish_year:{yr} AND (publish_date:{m_full} OR publish_date:{m_abbr})"
+            params = urllib.parse.urlencode({
+                "q": q_str,
+                "sort": "want_to_read",
+                "fields": "key,title,author_name,first_publish_year,publish_date,cover_i,want_to_read_count,readinglog_count,ratings_count",
+                "limit": 100
+            })
+            url = f"https://openlibrary.org/search.json?{params}"
+            try:
+                data = cls._ol_request(url, timeout=10)
+            except Exception as e:
+                logger.warning(f"Open Library upcoming books error ({yr}-{mo}): {e}")
+                continue
+            if not data or not isinstance(data, dict):
+                continue
+
+            for idx, doc in enumerate(data.get("docs", [])):
+                title = (doc.get("title") or "").strip()
+                cover_i = doc.get("cover_i")
+                if not title or not cover_i:
+                    continue
+                tl = title.lower()
+                if any(b in tl for b in blocked_terms):
+                    continue
+
+                parsed_date = cls._parse_ol_date_in_range(doc.get("publish_date"), yr, tomorrow, end_date)
+                if not parsed_date:
+                    continue
+
+                key_raw = str(doc.get("key", "")).replace("/works/", "").strip()
+                if not key_raw:
+                    continue
+                ext_id = f"openlibrary-{key_raw}"
+                norm = normalize_title(title)
+                if ext_id in seen_keys or (norm and norm in seen_titles):
+                    continue
+
+                authors = doc.get("author_name") or []
+                author_val = str(authors[0]).strip() if authors else None
+                author_str = f"Author: {author_val}." if author_val else ""
+                desc = f"{author_str} Published: {parsed_date}.".strip()
+                if not is_safe_media_item(title, desc):
+                    continue
+
+                seen_keys.add(ext_id)
+                if norm:
+                    seen_titles.add(norm)
+
+                image_url = f"https://covers.openlibrary.org/b/id/{cover_i}-L.jpg"
+                wtr = int(doc.get("want_to_read_count") or 0)
+                rlc = int(doc.get("readinglog_count") or 0)
+                rtc = int(doc.get("ratings_count") or 0)
+                pop_score = float(wtr * 2 + rlc + rtc) if (wtr or rlc or rtc) else float(max(1, 100 - idx))
+
+                results.append(SearchResultItem(
+                    external_id=ext_id,
+                    title=title,
+                    image_url=image_url,
+                    description=desc,
+                    item_type="book",
+                    release_date=parsed_date,
+                    popularity=pop_score,
+                    creator=author_val,
+                    status="Upcoming",
+                    badge="upcoming",
+                ))
+
+        results.sort(key=lambda x: (str(x.release_date or "9999-99-99"), -float(x.popularity or 0)))
+        if results:
+            cls._new_books_cache[cache_key] = (now_ts, results)
         return results
 
     @classmethod
