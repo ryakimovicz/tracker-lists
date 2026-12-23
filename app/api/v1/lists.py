@@ -2573,15 +2573,112 @@ def mark_already_consumed_in_guide(
     marked_item_ids = []
     marked_addition_item_ids = []
 
+    # Deep check for series/anime, seasons, and comic volumes based on actual episode/issue progress (including skipped significant specials)
+    import re as _re_sync
+    user_ep_rows = db.query(
+        ItemProgress.external_id,
+        ItemProgress.is_completed,
+        ItemProgress.is_skipped,
+    ).filter(
+        ItemProgress.user_id == current_user.id,
+        ItemProgress.external_id.isnot(None),
+        or_(ItemProgress.is_completed == True, ItemProgress.is_skipped == True),
+    ).all()
+    user_completed_eps = {r[0] for r in user_ep_rows if r[0] and r[1]}
+    user_skipped_eps = {r[0] for r in user_ep_rows if r[0] and r[2]}
+
+    def _is_guide_item_deeply_consumed(it_obj) -> bool:
+        ext_s = str(getattr(it_obj, "external_id", "") or "").strip()
+        if not ext_s:
+            return False
+        if ext_s in consumed_ext_ids:
+            return True
+        if ext_s in user_completed_eps:
+            return True
+        t_val = getattr(it_obj, "item_type", "")
+        t_str = (t_val.value if hasattr(t_val, "value") else str(t_val)).lower()
+
+        # Season item: season-{series_ext_id}-{season_num}
+        m_season = _re_sync.match(r"^season-(.+)-(\d+)$", ext_s)
+        if m_season:
+            s_ext = m_season.group(1)
+            s_num = int(m_season.group(2))
+            try:
+                from app.services.anilist import AnilistService
+                eps = AnilistService.get_anime_episodes(s_ext) if s_ext.startswith(("anilist_", "anime_")) else TVMazeService.get_all_episodes(s_ext)
+                season_eps = [
+                    e for e in (eps or [])
+                    if int(e.get("season", e.get("season_number", -1)) or -1) == s_num
+                    and _is_episode_required_for_completion(e, now_dt, require_airdate=True)
+                ]
+                if season_eps:
+                    return all(
+                        (f"tvm-ep-{e.get('id')}" in user_completed_eps or str(e.get("external_id") or "") in user_completed_eps)
+                        or (
+                            _is_significant_special_dict(e)
+                            and (f"tvm-ep-{e.get('id')}" in user_skipped_eps or str(e.get("external_id") or "") in user_skipped_eps)
+                        )
+                        for e in season_eps
+                    )
+            except Exception:
+                return False
+            return False
+
+        # Full comic volume
+        if t_str == "comic" and (ext_s.startswith("cv_vol_") or ext_s.startswith("metron_series_")):
+            try:
+                from app.services.metron import MetronService
+                issues = MetronService.get_comic_volume_issues(ext_s) or []
+                if issues:
+                    for iss in issues:
+                        raw_id = str(iss.get("external_id") or iss.get("id") or "").strip()
+                        clean = (
+                            raw_id.replace("cv_issue_metron_issue_", "")
+                                  .replace("cv_issue_cv_issue_", "")
+                                  .replace("metron_issue_", "")
+                                  .replace("cv_issue_", "")
+                        )
+                        variants = {raw_id}
+                        if clean:
+                            variants.update({f"metron_issue_{clean}", f"cv_issue_{clean}", f"cv_issue_metron_issue_{clean}"})
+                        if not (variants & user_completed_eps):
+                            return False
+                    return True
+            except Exception:
+                return False
+            return False
+
+        # Full series or anime
+        if t_str in ("series", "anime") and ext_s.startswith(("tvm_", "tvm-", "anilist_", "anime_")):
+            try:
+                from app.services.anilist import AnilistService
+                eps = AnilistService.get_anime_episodes(ext_s) if ext_s.startswith(("anilist_", "anime_")) else TVMazeService.get_all_episodes(ext_s)
+                req_eps = [e for e in (eps or []) if _is_episode_required_for_completion(e, now_dt, require_airdate=True)]
+                if req_eps:
+                    return all(
+                        (f"tvm-ep-{e.get('id')}" in user_completed_eps or str(e.get("external_id") or "") in user_completed_eps)
+                        or (
+                            _is_significant_special_dict(e)
+                            and (f"tvm-ep-{e.get('id')}" in user_skipped_eps or str(e.get("external_id") or "") in user_skipped_eps)
+                        )
+                        for e in req_eps
+                    )
+            except Exception:
+                return False
+
+        return False
+
     for item in items:
-        if not item.external_id or item.external_id not in consumed_ext_ids:
+        if not item.external_id:
             continue
         prog = existing_progs.get(item.id)
+        if prog and prog.is_completed:
+            continue
+        if not _is_guide_item_deeply_consumed(item):
+            continue
         if prog:
             if prog.external_id:
                 _detach_legacy_guide_progress(db, current_user.id, prog)
-            if prog.is_completed:
-                continue
             prog.is_completed = True
             prog.is_skipped = False
             prog.completed_at = now_dt
@@ -2596,23 +2693,13 @@ def mark_already_consumed_in_guide(
         marked_item_ids.append(item.id)
 
     for eit in ext_items:
-        if not eit.external_id or eit.external_id not in consumed_ext_ids:
+        if not eit.external_id:
             continue
         prog = existing_ext_progs.get(eit.id)
-        if prog:
-            if prog.is_completed:
-                continue
-            prog.is_completed = True
-            prog.is_skipped = False
-            prog.completed_at = now_dt
-        else:
-            db.add(ItemProgress(
-                user_id=current_user.id,
-                addition_item_id=eit.id,
-                is_completed=True,
-                is_skipped=False,
-                completed_at=now_dt
-            ))
+        if prog and prog.is_completed:
+            continue
+        if not _is_guide_item_deeply_consumed(eit):
+            continue
         marked_addition_item_ids.append(eit.id)
 
     db.commit()
