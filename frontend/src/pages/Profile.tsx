@@ -3652,19 +3652,52 @@ export const Profile: React.FC = () => {
       const sStatus = cached?.status || anyItem.series_status;
       const isEnded = sStatus === 'Ended' || sStatus === 'Finished' || sStatus === 'Canceled' || anyItem.is_ended === true || cached?.is_ended === true || (item.external_id ? seriesEndedMap[item.external_id] === true : false);
 
-      if (item.status === 'completed') {
-        return 'completed';
+      if ((hasEverCompleted || item.status === 'completed') && item.status !== 'watching') {
+        return isEnded ? 'completed' : 'up_to_date';
       }
 
       if (item.status === 'watching') {
-        if (isItemMarkedCaughtUp(item.id)) {
-          return 'up_to_date';
+        const cacheKeyAll = `${item.external_id}_all_episodes`;
+        const allEps = item.external_id ? (seriesEpisodesMap[item.external_id] || getCachedSeries(cacheKeyAll)) : null;
+        let isUpToDate = isItemMarkedCaughtUp(item.id);
+        if (!isUpToDate && allEps && Array.isArray(allEps) && allEps.length > 0) {
+          const nowMs = Date.now();
+          const canonicalAired = allEps.filter((e: any) => {
+            const isExtra = e.is_extra || e.ep_type === 'insignificant_special' || (e.season_number === 0 && !e.is_significant_special && e.ep_type !== 'significant_special');
+            if (isExtra) return false;
+            if (e.airstamp) return new Date(e.airstamp).getTime() <= nowMs;
+            if (e.airdate || e.air_date) {
+              const ad = e.airdate || e.air_date;
+              const at = e.airtime || '00:00';
+              return new Date(`${ad}T${at}:00Z`).getTime() <= nowMs;
+            }
+            return true;
+          });
+          const completedCount = item.completed_episodes_count ?? item.pages_read ?? 0;
+          if (canonicalAired.length > 0) {
+            if (completedCount >= canonicalAired.length && completedCount > 0) {
+              isUpToDate = true;
+            } else if (item.last_seen_episode) {
+              const lastAired = canonicalAired[canonicalAired.length - 1];
+              if (lastAired) {
+                const lastAiredS = lastAired.season_number ?? 1;
+                const lastAiredE = lastAired.episode_number;
+                const matchLast = item.last_seen_episode.match(/S(\d+)E(\d+)/i);
+                if (matchLast && lastAiredE != null) {
+                  const seenS = parseInt(matchLast[1], 10);
+                  const seenE = parseInt(matchLast[2], 10);
+                  if (seenS > lastAiredS || (seenS === lastAiredS && seenE >= lastAiredE)) {
+                    isUpToDate = true;
+                  }
+                }
+              }
+            }
+          }
+        }
+        if (isUpToDate) {
+          return isEnded ? 'completed' : 'up_to_date';
         }
         return 'watching';
-      }
-
-      if (hasEverCompleted) {
-        return isEnded ? 'completed' : 'up_to_date';
       }
 
       return 'watching';
