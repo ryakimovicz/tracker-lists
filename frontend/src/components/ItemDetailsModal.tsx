@@ -21,7 +21,6 @@ import { isKlipyFavorite, toggleKlipyFavorite } from '../utils/klipyFavorites';
 import { renderFormattedContentWithMentions, AuthorUsername } from './MentionTag';
 import { ConfirmModal } from './ConfirmModal';
 import { ReportModal } from './ReportModal';
-import { ShareReviewModal } from './ShareReviewModal';
 import { getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 import { MobileProgressPickerModal } from './MobileProgressPickerModal';
 import { sortComicIssues } from '../utils/comicOrder';
@@ -790,6 +789,7 @@ export const RootReviewEditor: React.FC<{
   const [isSpoiler, setIsSpoiler] = useState<boolean>(initialIsSpoiler);
   const [isOwnSpoilerRevealed, setIsOwnSpoilerRevealed] = useState<boolean>(false);
   const [isOwnReviewExpanded, setIsOwnReviewExpanded] = useState<boolean>(false);
+  const [isEditingReview, setIsEditingReview] = useState<boolean>(false);
 
   useEffect(() => {
     setRating(initialRating);
@@ -808,9 +808,9 @@ export const RootReviewEditor: React.FC<{
     return null;
   }
 
-  // If already rated/saved, display fixed rating header (stars + delete button).
+  // If already rated/saved and not currently editing, display fixed rating header (stars + edit & delete buttons).
   // If no review text has been published yet, keep the optional review textarea visible below until published.
-  if (hasExistingReview || rating > 0) {
+  if ((hasExistingReview || rating > 0) && !isEditingReview) {
     const displayedRating = initialRating > 0 ? initialRating : rating;
     const hasPublishedText = Boolean(initialReview && initialReview.trim());
 
@@ -844,33 +844,63 @@ export const RootReviewEditor: React.FC<{
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setRating(0);
-              setText('');
-              setIsSpoiler(false);
-              onDelete();
-            }}
-            disabled={isSaving}
-            title={language === 'es' ? 'Eliminar reseña' : 'Delete review'}
-            aria-label={language === 'es' ? 'Eliminar reseña' : 'Delete review'}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: '#ef4444',
-              cursor: isSaving ? 'wait' : 'pointer',
-              opacity: isSaving ? 0.5 : 1,
-              padding: '0.3rem',
-              borderRadius: '6px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <Trash2 size={15} />
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.15rem', flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => {
+                setRating(initialRating > 0 ? initialRating : rating);
+                setText(initialReview);
+                setIsSpoiler(initialIsSpoiler);
+                setIsEditingReview(true);
+              }}
+              disabled={isSaving}
+              title={language === 'es' ? 'Editar reseña' : 'Edit review'}
+              aria-label={language === 'es' ? 'Editar reseña' : 'Edit review'}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-secondary)',
+                cursor: isSaving ? 'wait' : 'pointer',
+                opacity: isSaving ? 0.5 : 1,
+                padding: '0.3rem',
+                borderRadius: '6px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Edit2 size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRating(0);
+                setText('');
+                setIsSpoiler(false);
+                setIsEditingReview(false);
+                onDelete();
+              }}
+              disabled={isSaving}
+              title={language === 'es' ? 'Eliminar reseña' : 'Delete review'}
+              aria-label={language === 'es' ? 'Eliminar reseña' : 'Delete review'}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#ef4444',
+                cursor: isSaving ? 'wait' : 'pointer',
+                opacity: isSaving ? 0.5 : 1,
+                padding: '0.3rem',
+                borderRadius: '6px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Trash2 size={15} />
+            </button>
+          </div>
         </div>
 
         {hasPublishedText ? (
@@ -1035,7 +1065,9 @@ export const RootReviewEditor: React.FC<{
     const rawVal = ratio * 5;
     const roundedHalf = Math.max(0.5, Math.min(5, Math.ceil(rawVal * 2) / 2));
     setRating(roundedHalf);
-    onSave(roundedHalf, text, isSpoiler);
+    if (!isEditingReview) {
+      onSave(roundedHalf, text, isSpoiler);
+    }
   };
 
   return (
@@ -1093,6 +1125,59 @@ export const RootReviewEditor: React.FC<{
           </span>
         )}
       </div>
+
+      {isEditingReview && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <textarea
+            className="input-field"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={5000}
+            placeholder={reviewPlaceholder || (language === 'es' ? 'Escribe tu reseña (opcional)...' : 'Write your review (optional)...')}
+            style={{ width: '100%', minHeight: '75px', padding: '0.6rem', background: 'rgba(0,0,0,0.15)', resize: 'vertical' }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={isSpoiler}
+                onChange={(e) => setIsSpoiler(e.target.checked)}
+              />
+              <span>{language === 'es' ? 'Contiene spoilers' : 'Contains spoilers'}</span>
+            </label>
+            <div style={{ display: 'inline-flex', gap: '0.45rem' }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={isSaving}
+                onClick={() => {
+                  setRating(initialRating);
+                  setText(initialReview);
+                  setIsSpoiler(initialIsSpoiler);
+                  setIsEditingReview(false);
+                }}
+                style={{ padding: '0.35rem 0.75rem', fontSize: '0.82rem' }}
+              >
+                {language === 'es' ? 'Cancelar' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={isSaving || rating <= 0}
+                onClick={() => {
+                  onSave(rating, text, isSpoiler);
+                  setIsEditingReview(false);
+                }}
+                style={{ padding: '0.35rem 0.85rem', fontSize: '0.82rem' }}
+              >
+                {isSaving
+                  ? (language === 'es' ? 'Guardando...' : 'Saving...')
+                  : (language === 'es' ? 'Guardar' : 'Save')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 });
@@ -1530,6 +1615,30 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const profileTheme = getProfileTheme(effectiveColor, isLight);
 
   
+  const getKeptHistoryKeys = (it: any): string[] => {
+    if (!it) return [];
+    const tKey = String(it.item_type || 'movie').toLowerCase();
+    const keys = new Set<string>();
+    const addRaw = (raw: any) => {
+      const s = String(raw || '').trim();
+      if (!s) return;
+      keys.add(`${tKey}:${s}`);
+      const stripped = s.replace(/^(omdb_|trakt_|tvm_|tvm-|metron_series_|metron_issue_|cv_vol_|cv_issue_|cv_|openlibrary-|anilist_|anime_|igdb_)/, '');
+      if (stripped && stripped !== s) {
+        keys.add(`${tKey}:${stripped}`);
+      }
+    };
+    addRaw(it.external_id);
+    if (it.imdb_id) {
+      const cleanIm = String(it.imdb_id).replace(/^omdb_/, '').trim();
+      if (cleanIm) {
+        keys.add(`${tKey}:${cleanIm}`);
+        keys.add(`${tKey}:omdb_${cleanIm}`);
+      }
+    }
+    return Array.from(keys);
+  };
+
   const resolveItemForCurrentUser = (rawItem: any, fallbackFav?: boolean) => {
     if (!rawItem) return rawItem;
     const isForeignItem = Boolean(rawItem.user_id && (!user || Number(rawItem.user_id) !== Number(user.id)));
@@ -1589,6 +1698,36 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
           };
         }
       } catch (_) {}
+
+      // Restore status preserved when user removed the item keeping history
+      const keptKeys = getKeptHistoryKeys(baseItem);
+      if (keptKeys.length > 0) {
+        try {
+          const rawKept = localStorage.getItem('pathd_kept_history_status_v1');
+          if (rawKept) {
+            const keptMap = JSON.parse(rawKept);
+            let kept: any = null;
+            for (const k of keptKeys) {
+              if (keptMap[k] && keptMap[k].status) {
+                kept = keptMap[k];
+                break;
+              }
+            }
+            if (kept && kept.status) {
+              return {
+                ...baseItem,
+                id: undefined,
+                status: kept.status,
+                completed_at: kept.completed_at ?? baseItem.completed_at,
+                pages_read: kept.pages_read ?? baseItem.pages_read,
+                last_seen_episode: kept.last_seen_episode ?? baseItem.last_seen_episode,
+                rating: kept.rating ?? baseItem.rating,
+                is_favorite: baseFav,
+              };
+            }
+          }
+        } catch (_) {}
+      }
     }
 
     return { ...baseItem, is_favorite: baseFav };
@@ -2318,8 +2457,12 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       // Already in shelf, show menu
       setShowShelfMenu(!showShelfMenu);
     } else {
-      const defaultStatus = getDefaultStatus(selectedItem.item_type);
-      const resId = await ensureTracked(defaultStatus);
+      const preservedStatus =
+        selectedItem.status &&
+        !['plan_to_watch', 'plan_to_play', 'plan_to_read', 'untracked'].includes(selectedItem.status)
+          ? selectedItem.status
+          : getDefaultStatus(selectedItem.item_type);
+      const resId = await ensureTracked(preservedStatus);
       if (resId) {
         onUpdate && onUpdate();
       }
@@ -2854,7 +2997,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     const optimisticCompletedAt = ['completed', 'read'].includes(newStatus) ? (selectedItem.completed_at || new Date().toISOString()) : null;
 
     let extraPayload: Record<string, any> = {};
-    if (selectedItem.item_type === 'manga' && newStatus === 'read') {
+    if (selectedItem.item_type === 'movie' && (newStatus === 'completed' || newStatus === 'plan_to_watch')) {
+      setPagesReadVal(0);
+      setHasInteractedWithTime(false);
+      extraPayload = { pages_read: 0 };
+    } else if (selectedItem.item_type === 'manga' && newStatus === 'read') {
       const rawTotal = typeof totalPagesVal === 'number' && totalPagesVal > 0 ? (totalPagesVal >= 10000 ? totalPagesVal % 10000 : totalPagesVal) : 0;
       const mChaps = Number(selectedItem.chapters) || Number((mangaRelations as any)?.chapters) || rawTotal;
       if (mChaps > 0) {
@@ -3156,10 +3303,17 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
       removeCachedShelfItem(removedId, selectedItem.external_id, selectedItem.item_type);
 
+      const keptKeys = getKeptHistoryKeys(selectedItem);
       if (deleteHistory) {
-        const myRootReview = (itemReviews || []).find((r: any) => r.user_id === user?.id && !r.parent_id && r.rating !== null && r.rating !== undefined);
-        if (myRootReview?.id) {
-          apiClient.delete(`/reviews/${myRootReview.id}`).catch(() => {});
+        if (keptKeys.length > 0) {
+          try {
+            const raw = localStorage.getItem('pathd_kept_history_status_v1');
+            if (raw) {
+              const map = JSON.parse(raw);
+              for (const k of keptKeys) delete map[k];
+              localStorage.setItem('pathd_kept_history_status_v1', JSON.stringify(map));
+            }
+          } catch {}
         }
         setItemReviews(prev => (prev || []).filter((r: any) => !(r.user_id === user?.id && !r.parent_id && r.rating !== null && r.rating !== undefined)));
         if (selectedItem?.item_type && selectedItem?.external_id) {
@@ -3203,8 +3357,25 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         } : {})
       };
 
+      if (!deleteHistory && keptKeys.length > 0 && selectedItem.status) {
+        try {
+          const raw = localStorage.getItem('pathd_kept_history_status_v1');
+          const map = raw ? JSON.parse(raw) : {};
+          const payload = {
+            status: selectedItem.status,
+            completed_at: selectedItem.completed_at || null,
+            pages_read: selectedItem.pages_read || 0,
+            last_seen_episode: selectedItem.last_seen_episode || null,
+            rating: selectedItem.rating ?? null,
+          };
+          for (const k of keptKeys) {
+            map[k] = payload;
+          }
+          localStorage.setItem('pathd_kept_history_status_v1', JSON.stringify(map));
+        } catch {}
+      }
+
       setSelectedItem(updatedModalItem);
-      closeSubModal(false);
 
       window.dispatchEvent(new CustomEvent('progress-updated', {
         detail: {
@@ -3661,6 +3832,13 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
     const currentKey = `${initialItem.external_id || initialItem.id}_${initialItem.item_type}`;
     if (lastInitialKeyRef.current === currentKey) {
+      // If lookup just enriched imdb_id / external_id for an untracked item, check kept-history status
+      if (user && !selectedItem?.id && !selectedItem?.status) {
+        const resolved = resolveItemForCurrentUser(initialItem);
+        if (resolved?.status) {
+          setSelectedItem((prev: any) => prev ? { ...prev, ...resolved } : resolved);
+        }
+      }
       // Avoid resetting all episode progress states when only parent shelf list refreshed
       return;
     }
@@ -4074,16 +4252,45 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                 });
               }
             } else if (isOwnProfile || !profileId || profileId === user?.id) {
-              // If the item is NOT in the user's library (e.g. was deleted or never added),
-              // clear any stale shelf/tracking state that might have been passed in initial props
+              // If the item is NOT in the user's library, clear shelf IDs,
+              // but preserve any status kept when removed with "keep history"
               setSelectedItem((prev: any) => {
                 if (!prev) return null;
                 const next = { ...prev };
                 delete next.id;
-                delete next.status;
                 delete next.tracking_list_id;
-                delete next.completed_at;
                 delete next.is_favorite;
+
+                let kept: any = null;
+                try {
+                  const rawKept = localStorage.getItem('pathd_kept_history_status_v1');
+                  if (rawKept) {
+                    const keptMap = JSON.parse(rawKept);
+                    const keys = new Set([
+                      ...getKeptHistoryKeys(prev),
+                      ...getKeptHistoryKeys(incomingItem),
+                    ]);
+                    for (const k of keys) {
+                      if (keptMap[k] && keptMap[k].status) {
+                        kept = keptMap[k];
+                        break;
+                      }
+                    }
+                  }
+                } catch (_) {}
+
+                if (kept && kept.status) {
+                  next.status = kept.status;
+                  next.completed_at = kept.completed_at ?? next.completed_at;
+                  next.pages_read = kept.pages_read ?? next.pages_read;
+                  next.last_seen_episode = kept.last_seen_episode ?? next.last_seen_episode;
+                  if (kept.rating !== undefined && kept.rating !== null) {
+                    next.rating = kept.rating;
+                  }
+                } else {
+                  delete next.status;
+                  delete next.completed_at;
+                }
                 return next;
               });
               setEpisodes([]);
@@ -5416,7 +5623,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   };
 
   const [reportReviewTarget, setReportReviewTarget] = useState<{ id: number; isReview?: boolean } | null>(null);
-  const [shareReviewTarget, setShareReviewTarget] = useState<any | null>(null);
 
   const handleReportReviewItem = (reviewId: number, isReview = false) => {
     if (!user) return;
@@ -7527,11 +7733,12 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                         type="button"
                         onClick={async () => {
                           if (isExplicitlyAdded) {
-                            const hasProgress = selectedItem.status !== 'plan_to_watch' && 
+                            const hasProgress = (selectedItem.status !== 'plan_to_watch' && 
                                                 selectedItem.status !== 'plan_to_play' && 
                                                 selectedItem.status !== 'plan_to_read' && 
                                                 selectedItem.status !== 'untracked' && 
-                                                Boolean(selectedItem.status || selectedItem.completed_at || selectedItem.last_seen_episode || selectedItem.rating || selectedItem.consumption_count > 0 || selectedItem.total_time_spent > 0 || (episodes && episodes.some((ep: any) => ep.is_completed)) || Object.values(globalProgress).some(Boolean));
+                                                Boolean(selectedItem.status || selectedItem.completed_at || selectedItem.last_seen_episode || selectedItem.rating || selectedItem.consumption_count > 0 || selectedItem.total_time_spent > 0 || (episodes && episodes.some((ep: any) => ep.is_completed)) || Object.values(globalProgress).some(Boolean))) ||
+                                                (consumptionHistory && consumptionHistory.length > 0);
                             if (!hasProgress) {
                               await handleRemoveFromShelf(true);
                             } else {
@@ -8184,7 +8391,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   {/* Clean & Comfortable Hours and Minutes Picker */}
                   {!isCosmeticDlc && selectedItem && ( 
                     (!isEpisode && selectedItem.item_type === 'game' && ['completed', 'playing', 'dropped', 'endless'].includes(selectedItem.status)) || 
-                    (!isEpisode && selectedItem.item_type === 'movie' && (['watching', 'dropped'].includes(selectedItem.status) || (hasInteractedWithTime && selectedItem.status === 'completed'))) ||
+                    (!isEpisode && selectedItem.item_type === 'movie' && ['watching', 'dropped'].includes(selectedItem.status)) ||
                     (isEpisode && !isComicIssue && (['watching', 'dropped'].includes(selectedItem.status) || (hasInteractedWithTime && (selectedItem.status === 'completed' || isEpisodeCompleted))))
                   ) && (() => {
                     const currentTotalMins = typeof pagesReadVal === 'number' ? pagesReadVal : 0;
@@ -11357,29 +11564,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                 );
                               })()}
 
-                              {!rootNode.is_deleted && ((rootNode.rating != null && rootNode.rating > 0) || Boolean(rootNode.content && rootNode.content.trim())) && (
-                                <button
-                                  type="button"
-                                  onClick={() => setShareReviewTarget(rootNode)}
-                                  title={language === 'es' ? 'Compartir tarjeta de reseña' : 'Share review card'}
-                                  style={{
-                                    background: 'transparent',
-                                    border: '1px solid var(--border-color)',
-                                    color: 'var(--text-secondary)',
-                                    borderRadius: '4px',
-                                    padding: '0.2rem 0.5rem',
-                                    fontSize: '0.75rem',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '0.3rem',
-                                    cursor: 'pointer'
-                                  }}
-                                >
-                                  <Share2 size={12} />
-                                  <span>{language === 'es' ? 'Compartir' : 'Share'}</span>
-                                </button>
-                              )}
-
                               {user && !rootNode.is_deleted && rootNode.content && (!rootNode.is_spoiler || user.id === rootNode.user_id || isItemConsumed || revealedReviewSpoilers[rootNode.id]) && (translatedItemReviews[rootNode.id]?.show || shouldShowTranslateButton(rootNode.content, language)) && (
                                 <button
                                   type="button"
@@ -12726,8 +12910,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
                     <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
                       {language === 'es'
-                        ? 'Elige cómo deseas remover esta obra de tu biblioteca:'
-                        : 'Choose how you would like to remove this item from your library:'
+                        ? 'Elige cómo deseas remover esta obra de tu estantería:'
+                        : 'Choose how you would like to remove this item from your shelf:'
                       }
                     </p>
 
@@ -12735,7 +12919,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          closeSubModal(false);
+                          closeSubModal(true);
                           handleRemoveFromShelf(false);
                         }}
                         style={{
@@ -12758,7 +12942,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           <span>{language === 'es' ? 'Quitar conservando historial' : 'Remove keeping history'}</span>
                           <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 400 }}>
                             {language === 'es'
-                              ? 'Se quita de tu biblioteca pero se mantienen tus visualizaciones y estadísticas'
+                              ? 'Se quita de tu estantería pero se mantienen tus visualizaciones y estadísticas'
                               : 'Removes from shelf but preserves your completions and statistics'
                             }
                           </span>
@@ -12768,7 +12952,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          closeSubModal(false);
+                          closeSubModal(true);
                           handleRemoveFromShelf(true);
                         }}
                         style={{
@@ -14146,28 +14330,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   reportReviewTarget?.isReview
                     ? (language === 'es' ? 'reseña' : 'review')
                     : (language === 'es' ? 'comentario' : 'comment')
-                }
-              />
-              <ShareReviewModal
-                isOpen={shareReviewTarget !== null}
-                onClose={() => setShareReviewTarget(null)}
-                review={
-                  shareReviewTarget && selectedItem
-                    ? {
-                        itemTitle: selectedItem.title,
-                        itemType: selectedItem.item_type || 'movie',
-                        categoryLabel: getCategorySingularLabel(selectedItem.item_type || 'movie', language),
-                        categoryColor: getCategoryColor(selectedItem.item_type || 'movie'),
-                        posterUrl: selectedItem.image_url,
-                        rating: shareReviewTarget.rating ?? null,
-                        reviewText: shareReviewTarget.content || null,
-                        username: shareReviewTarget.username || 'Pathd',
-                        userPhotoUrl: shareReviewTarget.photo_url || shareReviewTarget.user_photo_url || null,
-                        shareUrl: selectedItem.external_id
-                          ? `${window.location.origin}/item/${encodeURIComponent(selectedItem.item_type || 'movie')}/${encodeURIComponent(selectedItem.external_id)}`
-                          : undefined,
-                      }
-                    : null
                 }
               />
     </div>

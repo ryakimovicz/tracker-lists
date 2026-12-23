@@ -192,11 +192,25 @@ export const ItemRouteModal: React.FC<ItemRouteModalProps> = ({ onClose, onUpdat
             setRateLimitInfo({ category: limCat, resetAt: rst, reason: rsn });
           }
 
+          const USER_LIB_STATUSES = new Set([
+            'completed', 'read', 'watching', 'reading', 'playing',
+            'dropped', 'endless', 'plan_to_watch', 'plan_to_read', 'plan_to_play'
+          ]);
           const mergeFetchedItem = (prev: any, fetched: any) => {
             const base = prev || {};
             const next = fetched || {};
             const merged: any = { ...base };
             for (const [k, v] of Object.entries(next)) {
+              if (k === 'status') {
+                // Never overwrite user's personal tracking status with API release/airing status (e.g. "Released", "Ended")
+                if (typeof v === 'string' && !USER_LIB_STATUSES.has(v)) {
+                  if (!merged.series_status) merged.series_status = v;
+                  continue;
+                }
+                if (merged.status && USER_LIB_STATUSES.has(merged.status)) {
+                  continue;
+                }
+              }
               if (v !== null && v !== undefined && v !== '') {
                 if (k === 'release_date' && typeof merged[k] === 'string' && typeof v === 'string') {
                   const prevClean = merged[k].trim();
