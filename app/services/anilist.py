@@ -760,9 +760,13 @@ class AnilistService:
                 d = s_date.get("day") or 1
                 formatted_date = f"{y}-{m:02d}-{d:02d}"
 
+            raw_status = str(media.get("status") or "").upper()
             return {
                 "id": f"anime_{media.get('id')}",
                 "name": base_title,
+                "status": "Ended" if raw_status in ("FINISHED", "CANCELLED") else "Running",
+                "raw_status": raw_status,
+                "is_ended": raw_status in ("FINISHED", "CANCELLED"),
                 "number_of_seasons": len(seasons),
                 "seasons": seasons,
                 "overview": desc,

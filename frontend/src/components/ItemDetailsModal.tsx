@@ -5,7 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
-import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, Languages, Loader2, Share2, Send, Crown } from 'lucide-react';
+import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, Languages, Loader2, Share2, Send, Crown, SkipForward } from 'lucide-react';
 
 
 
@@ -1662,6 +1662,91 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const [translatedItemReviews, setTranslatedItemReviews] = useState<Record<number, { text: string; show: boolean; loading?: boolean }>>({});
   const mouseDownOnBackdropRef = useRef(false);
   const [episodes, setEpisodes] = useState<any[]>([]);
+  const [skippedSpecials, setSkippedSpecials] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem('pathd_guide_skipped_eps_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const handleToggleSpecialSkip = async (ep: any, extIdKey: string) => {
+    if (!user || !extIdKey) return;
+    const prevMap = skippedSpecials;
+    const targetSkipped = !Boolean(skippedSpecials[extIdKey]);
+    const nextMap: Record<string, boolean> = { ...skippedSpecials };
+    if (targetSkipped) nextMap[extIdKey] = true;
+    else delete nextMap[extIdKey];
+    setSkippedSpecials(nextMap);
+    try {
+      localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(nextMap));
+    } catch {}
+
+    if (targetSkipped) {
+      setGlobalProgress(prev => ({ ...prev, [extIdKey]: false }));
+    }
+
+    try {
+      await apiClient.post('/lists/progress/bulk-set-episodes', {
+        external_ids: [extIdKey],
+        completed: false,
+        skipped: targetSkipped,
+        item_type: selectedItem?.item_type === 'anime' ? 'anime' : 'series',
+      });
+      window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [extIdKey], item: selectedItem } }));
+      if (onUpdate) {
+        setTimeout(() => onUpdate(), 350);
+      }
+    } catch (err) {
+      console.error('Failed to toggle special episode skip', err);
+      setSkippedSpecials(prevMap);
+      try {
+        localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(prevMap));
+      } catch {}
+    }
+  };
+
+  useEffect(() => {
+    if (!user || !selectedItem?.external_id) return;
+    if (selectedItem.item_type !== 'series' && selectedItem.item_type !== 'anime') return;
+    const cachedAll = getCachedSeries(`${selectedItem.external_id}_all_episodes`);
+    if (!Array.isArray(cachedAll) || cachedAll.length === 0) return;
+    const specialIds = cachedAll
+      .filter((e: any) => (e.is_significant_special || e.ep_type === 'significant_special') && !e.is_extra)
+      .map((e: any) => {
+        const raw = String(e.external_id || e.id || '');
+        return raw.startsWith('tvm-ep-') || raw.startsWith('anilist') ? raw : `tvm-ep-${raw}`;
+      })
+      .filter(Boolean);
+    if (specialIds.length === 0) return;
+    let cancelled = false;
+    apiClient.post('/users/me/progress/bulk-check', { external_ids: specialIds, only_skipped: true })
+      .then((res) => {
+        if (cancelled || !res.data || typeof res.data !== 'object') return;
+        setSkippedSpecials(prev => {
+          const next = { ...prev };
+          let changed = false;
+          for (const [id, isSk] of Object.entries(res.data as Record<string, boolean>)) {
+            if (isSk && !next[id]) {
+              next[id] = true;
+              changed = true;
+            } else if (!isSk && next[id]) {
+              delete next[id];
+              changed = true;
+            }
+          }
+          if (changed) {
+            try {
+              localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(next));
+            } catch {}
+          }
+          return changed ? next : prev;
+        });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user, selectedItem?.external_id, selectedItem?.item_type, episodes.length]);
   const [seasons, setSeasons] = useState<any[]>(() => {
     if (Array.isArray(initialItem?.seasons) && initialItem.seasons.length > 0) {
       return [...initialItem.seasons].sort((a: any, b: any) => {
@@ -8684,7 +8769,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           if (cachedAll && Array.isArray(cachedAll) && cachedAll.length > 0) {
                             const significantSpecials = cachedAll.filter((e: any) => (e.is_significant_special || e.ep_type === 'significant_special') && !e.is_extra);
                             if (significantSpecials.length > 0) {
-                              const specialsAllDone = significantSpecials.every((te: any) => isEpWatched(te.id, te.season_number, te.episode_number ?? te.number));
+                              const specialsAllDone = significantSpecials.every((te: any) => {
+                                const rawSpId = String(te.external_id || te.id || '');
+                                const spKey = rawSpId.startsWith('tvm-ep-') || rawSpId.startsWith('anilist') ? rawSpId : `tvm-ep-${rawSpId}`;
+                                return isEpWatched(te.id, te.season_number, te.episode_number ?? te.number) || Boolean(skippedSpecials[spKey] || skippedSpecials[rawSpId]);
+                              });
                               return { isAllWatched: specialsAllDone, areRegularSeasonsWatched: true };
                             }
                           }
@@ -9602,7 +9691,42 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                         ) : null;
                                       })()}
                                     </div>
-                                    <div style={{ position: 'relative', flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
+                                    <div style={{ position: 'relative', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }} onClick={(e) => e.stopPropagation()}>
+                                      <button
+                                        type="button"
+                                        disabled={!user}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleToggleSpecialSkip(ep, extIdKey);
+                                        }}
+                                        title={
+                                          skippedSpecials[extIdKey]
+                                            ? (language === 'es' ? 'Dejar de saltear especial' : 'Unskip special')
+                                            : (language === 'es' ? 'Saltear especial' : 'Skip special')
+                                        }
+                                        aria-label={
+                                          skippedSpecials[extIdKey]
+                                            ? (language === 'es' ? 'Dejar de saltear especial' : 'Unskip special')
+                                            : (language === 'es' ? 'Saltear especial' : 'Skip special')
+                                        }
+                                        style={{
+                                          background: skippedSpecials[extIdKey] ? 'rgba(148, 163, 184, 0.24)' : 'transparent',
+                                          border: skippedSpecials[extIdKey] ? '1px solid rgba(148, 163, 184, 0.65)' : '1px solid var(--border-color)',
+                                          borderRadius: '50%',
+                                          width: '22px',
+                                          height: '22px',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          cursor: user ? 'pointer' : 'default',
+                                          color: skippedSpecials[extIdKey] ? '#94a3b8' : 'var(--text-muted)',
+                                          opacity: skippedSpecials[extIdKey] ? 1 : 0.65,
+                                          transition: 'all 0.2s ease',
+                                          padding: 0
+                                        }}
+                                      >
+                                        <SkipForward size={11} />
+                                      </button>
                                       <button
                                         type="button"
                                         disabled={!user}
@@ -9620,6 +9744,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                 missingEpisodes: missing
                                               });
                                               return;
+                                            }
+                                            if (skippedSpecials[extIdKey]) {
+                                              setSkippedSpecials(prev => {
+                                                const next = { ...prev };
+                                                delete next[extIdKey];
+                                                try { localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(next)); } catch {}
+                                                return next;
+                                              });
                                             }
                                             setGlobalProgress(prev => ({ ...prev, [extIdKey]: true, ...(isComic ? { [cleanEpId]: true } : {}) }));
                                             handleToggleEpisode(selectedItem.tracking_list_id, ep);
@@ -10067,7 +10199,44 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                       {ep.name || 'Untitled'}
                                                     </span>
                                                   </div>
-                                                  <div style={{ position: 'relative', flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
+                                                  <div style={{ position: 'relative', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }} onClick={(e) => e.stopPropagation()}>
+                                                    {isSpecial && !isExtra && !isComic && (
+                                                      <button
+                                                        type="button"
+                                                        disabled={!user}
+                                                        onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          handleToggleSpecialSkip(ep, extIdKey);
+                                                        }}
+                                                        title={
+                                                          skippedSpecials[extIdKey]
+                                                            ? (language === 'es' ? 'Dejar de saltear especial' : 'Unskip special')
+                                                            : (language === 'es' ? 'Saltear especial' : 'Skip special')
+                                                        }
+                                                        aria-label={
+                                                          skippedSpecials[extIdKey]
+                                                            ? (language === 'es' ? 'Dejar de saltear especial' : 'Unskip special')
+                                                            : (language === 'es' ? 'Saltear especial' : 'Skip special')
+                                                        }
+                                                        style={{
+                                                          background: skippedSpecials[extIdKey] ? 'rgba(148, 163, 184, 0.24)' : 'transparent',
+                                                          border: skippedSpecials[extIdKey] ? '1px solid rgba(148, 163, 184, 0.65)' : '1px solid var(--border-color)',
+                                                          borderRadius: '50%',
+                                                          width: '22px',
+                                                          height: '22px',
+                                                          display: 'inline-flex',
+                                                          alignItems: 'center',
+                                                          justifyContent: 'center',
+                                                          cursor: user ? 'pointer' : 'default',
+                                                          color: skippedSpecials[extIdKey] ? '#94a3b8' : 'var(--text-muted)',
+                                                          opacity: skippedSpecials[extIdKey] ? 1 : 0.65,
+                                                          transition: 'all 0.2s ease',
+                                                          padding: 0
+                                                        }}
+                                                      >
+                                                        <SkipForward size={11} />
+                                                      </button>
+                                                    )}
                                                     <button
                                                       type="button"
                                                       disabled={!user}
@@ -10085,6 +10254,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                               missingEpisodes: missing
                                                             });
                                                             return;
+                                                          }
+                                                          if (skippedSpecials[extIdKey]) {
+                                                            setSkippedSpecials(prev => {
+                                                              const next = { ...prev };
+                                                              delete next[extIdKey];
+                                                              try { localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(next)); } catch {}
+                                                              return next;
+                                                            });
                                                           }
                                                           setGlobalProgress(prev => ({ ...prev, [extIdKey]: true, ...(isComic ? { [cleanEpId]: true } : {}) }));
                                                           handleToggleEpisode(selectedItem.tracking_list_id, ep);

@@ -3704,13 +3704,9 @@ export const Profile: React.FC = () => {
   }, [seriesEndedMap, seriesEpisodesMap]);
 
   const getSubcategoriesForMedia = useCallback((mediaType: string, itemsForMedia: LibraryItem[]) => {
-    const isGuideSeparatedType = mediaType === 'series' || mediaType === 'anime' || mediaType === 'comic';
     const getCount = (statusId: string) => {
       if (statusId === 'all') {
         return itemsForMedia.length;
-      }
-      if (statusId === 'from_guide') {
-        return itemsForMedia.filter(i => i.custom_badge === 'from_guide' && i.status !== 'completed' && i.status !== 'read').length;
       }
       return itemsForMedia.filter(i => getItemShelfStatus(i) === statusId).length;
     };
@@ -3731,7 +3727,6 @@ export const Profile: React.FC = () => {
         { id: 'completed', label: language === 'es' ? 'Terminadas' : 'Completed', count: getCount('completed') },
         { id: 'plan_to', label: language === 'es' ? 'Por ver' : 'Plan to watch', count: getCount('plan_to') },
         { id: 'dropped', label: language === 'es' ? 'Abandonadas' : 'Dropped', count: getCount('dropped') },
-        { id: 'from_guide', label: language === 'es' ? 'De guías' : 'From guides', count: getCount('from_guide') },
       ];
     } else if (mediaType === 'game') {
       return [
@@ -3744,7 +3739,7 @@ export const Profile: React.FC = () => {
       ];
     } else {
       // book, comic, manga
-      const base = [
+      return [
         { id: 'all', label: language === 'es' ? 'Todo' : 'All', count: getCount('all') },
         { id: 'watching', label: language === 'es' ? 'Leyendo' : 'Reading', count: getCount('watching') },
         ...(mediaType === 'comic' ? [{ id: 'up_to_date', label: language === 'es' ? 'Al día' : 'Up to date', count: getCount('up_to_date') }] : []),
@@ -3752,10 +3747,6 @@ export const Profile: React.FC = () => {
         { id: 'plan_to', label: language === 'es' ? 'Por leer' : 'Plan to read', count: getCount('plan_to') },
         { id: 'dropped', label: language === 'es' ? 'Abandonados' : 'Dropped', count: getCount('dropped') },
       ];
-      if (mediaType === 'comic') {
-        base.push({ id: 'from_guide', label: language === 'es' ? 'De guías' : 'From guides', count: getCount('from_guide') });
-      }
-      return base;
     }
   }, [getItemShelfStatus, language]);
 
@@ -4035,12 +4026,8 @@ export const Profile: React.FC = () => {
 
         // Status subcategory filter (active when a specific category is selected)
         if (mediaFilter !== 'all' && shelfStatusFilter !== 'all') {
-          if (shelfStatusFilter === 'from_guide') {
-            if (item.custom_badge !== 'from_guide' || item.status === 'completed' || item.status === 'read') return false;
-          } else {
-            const itemStatus = getItemShelfStatus(item);
-            if (itemStatus !== shelfStatusFilter) return false;
-          }
+          const itemStatus = getItemShelfStatus(item);
+          if (itemStatus !== shelfStatusFilter) return false;
         }
 
         return true;

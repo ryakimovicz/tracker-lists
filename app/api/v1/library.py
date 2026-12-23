@@ -1,6 +1,7 @@
-from typing import List, Optional, Any
+from typing import List, Optional, Any, Dict
+import time
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -859,9 +860,192 @@ def get_user_shelf(
         for it in items
     ]
 
+_LAST_GUIDE_RECONCILE: Dict[int, float] = {}
+
+
+def _reconcile_from_guide_items(user_id: int):
+    """Background task: verify existing 'from_guide' series/anime/comic items and promote completed ones."""
+    from app.core.database import SessionLocal
+    from app.services.anilist import AnilistService
+    db = SessionLocal()
+    try:
+        candidates = db.query(UserLibraryItem).filter(
+            UserLibraryItem.user_id == user_id,
+            UserLibraryItem.custom_badge == "from_guide",
+            UserLibraryItem.item_type.in_(["series", "anime", "comic"]),
+        ).all()
+        if not candidates:
+            return
+
+        now_dt = datetime.now(timezone.utc)
+        today_str = now_dt.strftime("%Y-%m-%d")
+        changed = False
+
+        for lib_item in candidates:
+            ext_id = str(lib_item.external_id or "").strip()
+            itype = lib_item.item_type.value if hasattr(lib_item.item_type, "value") else str(lib_item.item_type).lower()
+            if not ext_id:
+                continue
+
+            if itype == "comic":
+                try:
+                    all_issues = MetronService.get_comic_volume_issues(ext_id) or []
+                    if not all_issues:
+                        continue
+                    issue_variant_groups = []
+                    all_variants = set()
+                    for iss in all_issues:
+                        raw_id = str(iss.get("external_id") or iss.get("id") or "").strip()
+                        if not raw_id:
+                            continue
+                        clean = (
+                            raw_id.replace("cv_issue_metron_issue_", "")
+                                  .replace("cv_issue_cv_issue_", "")
+                                  .replace("metron_issue_", "")
+                                  .replace("cv_issue_", "")
+                        )
+                        variants = {raw_id}
+                        if clean:
+                            variants.update({f"metron_issue_{clean}", f"cv_issue_{clean}", f"cv_issue_metron_issue_{clean}"})
+                        issue_variant_groups.append(variants)
+                        all_variants.update(variants)
+
+                    if not issue_variant_groups:
+                        continue
+
+                    prog_rows = db.query(ItemProgress.external_id, ItemProgress.completed_at).filter(
+                        ItemProgress.user_id == user_id,
+                        ItemProgress.external_id.in_(list(all_variants)),
+                        ItemProgress.is_completed == True,
+                    ).all()
+                    completed_ext_ids = {r[0] for r in prog_rows if r[0]}
+                    completed_count = sum(1 for grp in issue_variant_groups if grp & completed_ext_ids)
+
+                    if completed_count >= len(issue_variant_groups):
+                        vol_detail = MetronService.get_comic_volume_detail(ext_id)
+                        is_vol_ended = bool(
+                            vol_detail and (
+                                vol_detail.get("is_ended") is True
+                                or str(vol_detail.get("status") or "").lower() in ("ended", "completed", "cancelled", "canceled")
+                            )
+                        )
+                        if is_vol_ended:
+                            latest_dt = max((r[1] for r in prog_rows if r[1]), default=None) or now_dt
+                            lib_item.status = UserLibraryStatusEnum.READ
+                            lib_item.custom_badge = None
+                            lib_item.completed_at = lib_item.completed_at or latest_dt
+                            lib_item.updated_at = now_dt
+                            changed = True
+                except Exception:
+                    continue
+
+            elif itype in ("series", "anime"):
+                try:
+                    if ext_id.startswith("anilist_"):
+                        episodes = AnilistService.get_anime_episodes(ext_id) or []
+                    else:
+                        episodes = TVMazeService.get_all_episodes(ext_id) or []
+                    if not episodes:
+                        continue
+
+                    aired_eps = []
+                    for ep in episodes:
+                        s_num = ep.get("season", ep.get("season_number", 1))
+                        ep_type = str(ep.get("type") or ep.get("ep_type") or "").lower()
+                        is_extra = bool(ep.get("is_extra")) or ep_type == "insignificant_special"
+                        is_sig = bool(ep.get("is_significant_special")) or ep_type == "significant_special"
+                        if is_extra:
+                            continue
+                        if s_num == 0 and not is_sig:
+                            continue
+                        astamp = ep.get("airstamp")
+                        if astamp:
+                            try:
+                                ep_dt = datetime.fromisoformat(str(astamp).replace("Z", "+00:00"))
+                                if ep_dt > now_dt:
+                                    continue
+                            except Exception:
+                                pass
+                        airdate = str(ep.get("airdate") or ep.get("air_date") or "").strip()
+                        if airdate and len(airdate) >= 10 and airdate[:10] > today_str:
+                            continue
+                        aired_eps.append(ep)
+
+                    if not aired_eps:
+                        continue
+
+                    ep_variant_groups = []
+                    all_variants = set()
+                    for ep in aired_eps:
+                        variants = set()
+                        raw_ext = str(ep.get("external_id") or "").strip()
+                        raw_id = str(ep.get("id") or "").strip()
+                        if raw_ext:
+                            variants.add(raw_ext)
+                            if raw_ext.startswith("tvm-ep-"):
+                                variants.add(raw_ext.replace("tvm-ep-", ""))
+                        if raw_id:
+                            variants.add(raw_id)
+                            if not raw_id.startswith("tvm-ep-") and not raw_id.startswith("anilist"):
+                                variants.add(f"tvm-ep-{raw_id}")
+                        ep_t = str(ep.get("type") or ep.get("ep_type") or "").lower()
+                        is_sig_sp = bool(ep.get("is_significant_special")) or ep_t == "significant_special"
+                        if variants:
+                            ep_variant_groups.append((variants, is_sig_sp))
+                            all_variants.update(variants)
+
+                    if not ep_variant_groups:
+                        continue
+
+                    from sqlalchemy import or_ as _or_rec
+                    prog_rows = db.query(ItemProgress.external_id, ItemProgress.completed_at, ItemProgress.is_completed, ItemProgress.is_skipped).filter(
+                        ItemProgress.user_id == user_id,
+                        ItemProgress.external_id.in_(list(all_variants)),
+                        _or_rec(ItemProgress.is_completed == True, ItemProgress.is_skipped == True),
+                    ).all()
+                    completed_ext_ids = {r[0] for r in prog_rows if r[0] and r[2]}
+                    skipped_ext_ids = {r[0] for r in prog_rows if r[0] and r[3]}
+                    completed_count = sum(
+                        1 for grp, is_sig_sp in ep_variant_groups
+                        if (grp & completed_ext_ids) or (is_sig_sp and (grp & skipped_ext_ids))
+                    )
+
+                    if completed_count >= len(ep_variant_groups):
+                        if ext_id.startswith("anilist_"):
+                            show_detail = AnilistService.get_anime_detail(ext_id)
+                            is_show_ended = bool(
+                                show_detail and (
+                                    show_detail.get("is_ended") is True
+                                    or str(show_detail.get("status") or "").lower() in ("ended", "finished", "canceled", "cancelled")
+                                )
+                            )
+                        else:
+                            show_detail = TVMazeService.get_series_detail(ext_id)
+                            is_show_ended = bool(
+                                show_detail and str(show_detail.get("status") or "").lower() in ("ended", "finished", "canceled", "cancelled")
+                            )
+                        if is_show_ended:
+                            latest_dt = max((r[1] for r in prog_rows if r[1]), default=None) or now_dt
+                            lib_item.status = UserLibraryStatusEnum.COMPLETED
+                            lib_item.custom_badge = None
+                            lib_item.completed_at = lib_item.completed_at or latest_dt
+                            lib_item.updated_at = now_dt
+                            changed = True
+                except Exception:
+                    continue
+
+        if changed:
+            db.commit()
+    except Exception:
+        db.rollback()
+    finally:
+        db.close()
+
+
 @router.get("/", response_model=List[LibraryItemResponse])
 def get_library(
     request: Request,
+    background_tasks: BackgroundTasks,
     user_id: Optional[int] = Query(None, description="Get library of a specific user"),
     status: Optional[UserLibraryStatusEnum] = Query(None, description="Filter library by status"),
     skip: int = 0,
@@ -1214,6 +1398,38 @@ def get_library(
             "rating": ratings_map.get((it.item_type.value if hasattr(it.item_type, 'value') else str(it.item_type).lower(), str(it.external_id)), ratings_map.get(str(it.external_id)))
         }
         res.append(it_dict)
+
+    # Fast synchronous repair for legacy 'from_guide' items (unit works + already-completed works)
+    has_from_guide_episodic = False
+    now_repair_dt = datetime.now(timezone.utc)
+    for idx, it in enumerate(items):
+        if it.custom_badge == "from_guide":
+            it_t = it.item_type.value if hasattr(it.item_type, "value") else str(it.item_type).lower()
+            if it_t in ("movie", "book", "manga", "game"):
+                it.custom_badge = None
+                if it.status not in (UserLibraryStatusEnum.COMPLETED, UserLibraryStatusEnum.READ, UserLibraryStatusEnum.DROPPED):
+                    it.status = UserLibraryStatusEnum.READ if it_t in ("book", "manga") else UserLibraryStatusEnum.COMPLETED
+                    it.completed_at = it.completed_at or it.updated_at or now_repair_dt
+                if idx < len(res):
+                    res[idx]["custom_badge"] = None
+                    res[idx]["status"] = it.status
+                    res[idx]["completed_at"] = it.completed_at
+                has_repaired = True
+            elif it_t in ("series", "anime", "comic"):
+                if it.status in (UserLibraryStatusEnum.COMPLETED, UserLibraryStatusEnum.READ):
+                    it.custom_badge = None
+                    if idx < len(res):
+                        res[idx]["custom_badge"] = None
+                    has_repaired = True
+                else:
+                    has_from_guide_episodic = True
+
+    if has_from_guide_episodic:
+        now_ts = time.time()
+        last_ts = _LAST_GUIDE_RECONCILE.get(target_user_id, 0.0)
+        if now_ts - last_ts >= 300.0:
+            _LAST_GUIDE_RECONCILE[target_user_id] = now_ts
+            background_tasks.add_task(_reconcile_from_guide_items, target_user_id)
 
     if has_repaired:
         try:

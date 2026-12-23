@@ -2313,6 +2313,10 @@ def bulk_set_episodes_progress(
                 background_tasks.add_task(check_comic_volume_completion, current_user.id, first_ep_id)
         except Exception as _bg_err:
             logger.debug(f"bulk_set_episodes auto_add_to_library skipped: {_bg_err}")
+    elif req.skipped and cleaned_ids:
+        first_ep_id = cleaned_ids[-1]
+        if first_ep_id.startswith("tvm-ep-"):
+            background_tasks.add_task(check_series_completion, current_user.id, first_ep_id)
     return {"updated": updated, "completed": req.completed}
 
 # Bulk toggle progress for items in a list
@@ -3110,11 +3114,27 @@ def check_series_completion(user_id: int, ep_external_id: str):
                 
                 aired_ep_ids = [f"tvm-ep-{ep['id']}" for ep in aired_episodes]
                 
-                completed_count = db.query(ItemProgress).filter(
+                prog_rows = db.query(ItemProgress.external_id, ItemProgress.is_completed, ItemProgress.is_skipped).filter(
                     ItemProgress.user_id == user_id,
                     ItemProgress.external_id.in_(aired_ep_ids),
-                    ItemProgress.is_completed == True
-                ).count()
+                    or_(ItemProgress.is_completed == True, ItemProgress.is_skipped == True)
+                ).all()
+                completed_id_set = {r[0] for r in prog_rows if r[0] and r[1]}
+                skipped_id_set = {r[0] for r in prog_rows if r[0] and r[2]}
+
+                def _is_ep_satisfied(ep_dict):
+                    eid = f"tvm-ep-{ep_dict['id']}"
+                    if eid in completed_id_set:
+                        return True
+                    ep_t = str(ep_dict.get("type") or ep_dict.get("ep_type") or "").lower()
+                    is_sig_sp = (
+                        bool(ep_dict.get("is_significant_special"))
+                        or ep_t == "significant_special"
+                        or (ep_dict.get("season", 1) > 0 and ep_dict.get("number") is None and not ep_dict.get("is_extra") and ep_t != "insignificant_special")
+                    )
+                    return is_sig_sp and (eid in skipped_id_set)
+
+                completed_count = sum(1 for ep in aired_episodes if _is_ep_satisfied(ep))
                 
                 show_status = (show.get("status") or "").lower()
                 is_show_ended = show_status in ("ended", "canceled", "cancelled")
@@ -3126,6 +3146,12 @@ def check_series_completion(user_id: int, ep_external_id: str):
                         UserLibraryItem.user_id == user_id,
                         (UserLibraryItem.external_id == show_ext_id) | (UserLibraryItem.external_id == f"tvm-{show_id}")
                     ).first()
+                    if not existing_series and show_name:
+                        existing_series = db.query(UserLibraryItem).filter(
+                            UserLibraryItem.user_id == user_id,
+                            UserLibraryItem.item_type.in_(["series", "anime"]),
+                            UserLibraryItem.title == show_name
+                        ).first()
                     
                     if existing_series:
                         if existing_series.custom_badge == "from_guide":
@@ -3235,15 +3261,22 @@ def check_comic_volume_completion(user_id: int, issue_external_id: str):
         if completed_issues_count < len(issue_variant_groups):
             return
 
-        now_dt = datetime.now(timezone.utc)
-        vol_filters = [UserLibraryItem.external_id == str(vol_ext_id)]
-        if vol_title:
-            vol_filters.append(UserLibraryItem.title == vol_title)
+        # Only promote to READ / explicitly added (+) if the comic volume has ended
+        vol_detail = MetronService.get_comic_volume_detail(str(vol_ext_id))
+        is_vol_ended = bool(
+            vol_detail and (
+                vol_detail.get("is_ended") is True
+                or str(vol_detail.get("status") or "").lower() in ("ended", "completed", "cancelled", "canceled")
+            )
+        )
+        if not is_vol_ended:
+            return
 
+        now_dt = datetime.now(timezone.utc)
         existing_vol = db.query(UserLibraryItem).filter(
             UserLibraryItem.user_id == user_id,
             UserLibraryItem.item_type == "comic",
-            or_(*vol_filters),
+            UserLibraryItem.external_id == str(vol_ext_id),
         ).first()
 
         if existing_vol:
@@ -3284,6 +3317,60 @@ def check_comic_volume_completion(user_id: int, issue_external_id: str):
         print(f"Error checking comic volume completion: {e}")
     finally:
         db.close()
+
+def _is_comic_volume_ended(vol_ext_id: Optional[str]) -> bool:
+    """Return True only when Metron confirms the comic volume has finished publication."""
+    if not vol_ext_id:
+        return False
+    try:
+        from app.services.metron import MetronService
+        vol_detail = MetronService.get_comic_volume_detail(str(vol_ext_id))
+        return bool(
+            vol_detail and (
+                vol_detail.get("is_ended") is True
+                or str(vol_detail.get("status") or "").lower() in ("ended", "completed", "cancelled", "canceled")
+            )
+        )
+    except Exception:
+        return False
+
+
+def _is_significant_special_dict(ep_dict: dict) -> bool:
+    ep_type = str(ep_dict.get("type") or ep_dict.get("ep_type") or "").lower()
+    if bool(ep_dict.get("is_extra")) or ep_type == "insignificant_special":
+        return False
+    if bool(ep_dict.get("is_significant_special")) or ep_type == "significant_special":
+        return True
+    season_num = ep_dict.get("season", ep_dict.get("season_number", 1))
+    ep_num = ep_dict.get("number", ep_dict.get("episode_number"))
+    return season_num > 0 and (ep_num is None or ep_num == 0)
+
+
+def _is_episode_required_for_completion(ep_dict: dict, now_dt: datetime, require_airdate: bool = True) -> bool:
+    """Unified rule: regular aired episodes + significant specials; excludes extras / insignificant specials."""
+    ep_type = str(ep_dict.get("type") or ep_dict.get("ep_type") or "").lower()
+    is_extra = bool(ep_dict.get("is_extra")) or ep_type == "insignificant_special"
+    if is_extra:
+        return False
+
+    season_num = ep_dict.get("season", ep_dict.get("season_number", 1))
+    is_sig = bool(ep_dict.get("is_significant_special")) or ep_type == "significant_special"
+    if season_num == 0 and not is_sig:
+        return False
+
+    now_date = now_dt.strftime("%Y-%m-%d")
+    astamp = ep_dict.get("airstamp")
+    if astamp:
+        try:
+            ep_dt = datetime.fromisoformat(str(astamp).replace("Z", "+00:00"))
+            return ep_dt <= now_dt
+        except Exception:
+            pass
+    adate = str(ep_dict.get("airdate") or ep_dict.get("air_date") or "").strip()
+    if adate:
+        return adate[:10] <= now_date
+    return not require_airdate
+
 
 @router.post("/{list_id}/toggle-series-episode", status_code=status.HTTP_200_OK)
 def toggle_series_episode(
@@ -3706,10 +3793,43 @@ def toggle_series_episode(
                 lib_item.last_seen_episode = completed_ep_titles[-1]
 
         if is_comic_vol:
-            # Comic volume status logic
+            # Comic volume status logic: only mark READ if all issues are read AND the volume has ended
             if completed_ep_titles:
-                lib_item.status = UserLibraryStatusEnum.READING
-                lib_item.completed_at = None
+                all_issues_read = False
+                if lib_item.external_id:
+                    try:
+                        from app.services.metron import MetronService
+                        cv_issues = MetronService.get_comic_volume_issues(lib_item.external_id) or []
+                        if cv_issues:
+                            watched_ext_ids = {p.external_id for p in completed_progs if p.external_id}
+                            matched = 0
+                            for iss in cv_issues:
+                                raw_id = str(iss.get("external_id") or iss.get("id") or "").strip()
+                                clean = (
+                                    raw_id.replace("cv_issue_metron_issue_", "")
+                                          .replace("cv_issue_cv_issue_", "")
+                                          .replace("metron_issue_", "")
+                                          .replace("cv_issue_", "")
+                                )
+                                variants = {raw_id}
+                                if clean:
+                                    variants.update({f"metron_issue_{clean}", f"cv_issue_{clean}", f"cv_issue_metron_issue_{clean}"})
+                                if variants & watched_ext_ids:
+                                    matched += 1
+                            if matched >= len(cv_issues):
+                                all_issues_read = True
+                    except Exception:
+                        pass
+
+                if all_issues_read and _is_comic_volume_ended(lib_item.external_id):
+                    lib_item.status = UserLibraryStatusEnum.READ
+                    max_ep = max([p.completed_at for p in completed_progs if p.completed_at], default=None)
+                    lib_item.completed_at = max_ep or lib_item.completed_at or datetime.now(timezone.utc)
+                    if lib_item.total_pages:
+                        lib_item.pages_read = lib_item.total_pages
+                else:
+                    lib_item.status = UserLibraryStatusEnum.READING
+                    lib_item.completed_at = None
             else:
                 lib_item.last_seen_episode = None
                 lib_item.status = UserLibraryStatusEnum.PLAN_TO_READ
@@ -3735,13 +3855,23 @@ def toggle_series_episode(
                             adate = ep_dict.get("airdate")
                             return bool(adate and adate <= now_date)
 
-                        aired_eps = [ep for ep in all_episodes if is_ep_aired_check(ep)]
+                        aired_eps = [ep for ep in all_episodes if _is_episode_required_for_completion(ep, now_dt, require_airdate=True)]
                         if aired_eps:
                             aired_ext_ids = {f"tvm-ep-{ep['id']}" for ep in aired_eps}
                             watched_ext_ids = {
                                 p.external_id for p in completed_progs if p.external_id
                             }
-                            if aired_ext_ids.issubset(watched_ext_ids):
+                            skipped_rows = db.query(ItemProgress.external_id).filter(
+                                ItemProgress.user_id == current_user.id,
+                                ItemProgress.external_id.in_(list(aired_ext_ids)),
+                                ItemProgress.is_skipped == True
+                            ).all()
+                            skipped_ext_ids = {r[0] for r in skipped_rows if r[0]}
+                            if all(
+                                (f"tvm-ep-{ep['id']}" in watched_ext_ids)
+                                or (_is_significant_special_dict(ep) and f"tvm-ep-{ep['id']}" in skipped_ext_ids)
+                                for ep in aired_eps
+                            ):
                                 all_aired_completed = True
                     except Exception as e:
                         print(f"Error checking all_aired_completed: {e}")
@@ -4870,7 +5000,7 @@ def bulk_toggle_episodes(
 
                     completed_count = len(completed_progs)
 
-                    if total_vol_issues > 0 and completed_count >= total_vol_issues:
+                    if total_vol_issues > 0 and completed_count >= total_vol_issues and _is_comic_volume_ended(lib_item.external_id):
                         lib_item.status = UserLibraryStatusEnum.READ
                         max_prog = max(
                             [
@@ -4923,17 +5053,23 @@ def bulk_toggle_episodes(
                                 return bool(adate and adate <= now_date)
 
                             aired_eps = [
-                                e for e in all_episodes 
-                                if is_ep_aired_check(e) and not e.get("is_extra") and e.get("season_number", 1) != 0 and e.get("ep_type") != "insignificant_special"
+                                e for e in all_episodes
+                                if _is_episode_required_for_completion(e, now_dt, require_airdate=True)
                             ]
                             if aired_eps:
                                 aired_ext_ids = {f"tvm-ep-{e['id']}" for e in aired_eps}
-                                completed_progs = db.query(ItemProgress.external_id).filter(
+                                prog_rows = db.query(ItemProgress.external_id, ItemProgress.is_completed, ItemProgress.is_skipped).filter(
                                     ItemProgress.user_id == current_user.id,
-                                    ItemProgress.is_completed == True
+                                    ItemProgress.external_id.in_(list(aired_ext_ids)),
+                                    or_(ItemProgress.is_completed == True, ItemProgress.is_skipped == True)
                                 ).all()
-                                watched_ext_ids = {p[0] for p in completed_progs if p[0]}
-                                if aired_ext_ids.issubset(watched_ext_ids):
+                                watched_ext_ids = {p[0] for p in prog_rows if p[0] and p[1]}
+                                skipped_ext_ids = {p[0] for p in prog_rows if p[0] and p[2]}
+                                if all(
+                                    (f"tvm-ep-{e['id']}" in watched_ext_ids)
+                                    or (_is_significant_special_dict(e) and f"tvm-ep-{e['id']}" in skipped_ext_ids)
+                                    for e in aired_eps
+                                ):
                                     all_aired_completed = True
                         except Exception as e:
                             logger.warning(f"Error checking all_aired_completed: {e}")
@@ -4974,17 +5110,23 @@ def bulk_toggle_episodes(
                                     bg_detail = TVMazeService.get_series_detail(ext_id)
                                     bg_ended = (bg_detail.get("status") or "").lower() in ("ended", "canceled", "cancelled")
                                     bg_aired = [
-                                        e for e in bg_eps 
-                                        if (e.get("airstamp") or (e.get("airdate") and e.get("airdate") <= now_date_str)) and not e.get("is_extra") and e.get("season_number", 1) != 0 and e.get("ep_type") != "insignificant_special"
+                                        e for e in bg_eps
+                                        if _is_episode_required_for_completion(e, now_utc, require_airdate=True)
                                     ]
                                     if bg_aired and bg_ended:
                                         bg_aired_ids = {f"tvm-ep-{e['id']}" for e in bg_aired}
-                                        progs = session.query(ItemProgress.external_id).filter(
+                                        progs = session.query(ItemProgress.external_id, ItemProgress.is_completed, ItemProgress.is_skipped).filter(
                                             ItemProgress.user_id == uid,
-                                            ItemProgress.is_completed == True
+                                            ItemProgress.external_id.in_(list(bg_aired_ids)),
+                                            or_(ItemProgress.is_completed == True, ItemProgress.is_skipped == True)
                                         ).all()
-                                        w_ids = {p[0] for p in progs if p[0]}
-                                        if bg_aired_ids.issubset(w_ids):
+                                        w_ids = {p[0] for p in progs if p[0] and p[1]}
+                                        sk_ids = {p[0] for p in progs if p[0] and p[2]}
+                                        if all(
+                                            (f"tvm-ep-{e['id']}" in w_ids)
+                                            or (_is_significant_special_dict(e) and f"tvm-ep-{e['id']}" in sk_ids)
+                                            for e in bg_aired
+                                        ):
                                             item_rec = session.query(UserLibraryItem).filter(UserLibraryItem.id == lib_id).first()
                                             if item_rec:
                                                 item_rec.status = UserLibraryStatusEnum.COMPLETED

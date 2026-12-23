@@ -1101,6 +1101,33 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
     return ep.is_significant_special || ep.ep_type === 'significant_special' || (ep.episode_number == null && !ep.is_extra && ep.season_number > 0);
   };
 
+  const readSkippedSpecialsMap = (): Record<string, boolean> => {
+    try {
+      const raw = localStorage.getItem('pathd_guide_skipped_eps_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  };
+  const skippedSpecialsRef = useRef<Record<string, boolean>>(readSkippedSpecialsMap());
+  const syncedSpecialsKeyRef = useRef<string>('');
+
+  const isEpSkippedSpecial = (ep: any, trackedList?: any[]) => {
+    if (isComic || !isSpecialEpisode(ep)) return false;
+    const rawId = String(ep.external_id || ep.id || '').trim();
+    const cleanId = rawId.replace('tvm-ep-', '');
+    const map = skippedSpecialsRef.current;
+    if (map[rawId] || map[`tvm-ep-${cleanId}`] || map[cleanId]) return true;
+    if (Array.isArray(trackedList)) {
+      const match = trackedList.find((t: any) => {
+        const te = String(t.external_id || '');
+        return te === rawId || te === `tvm-ep-${cleanId}` || te.replace('tvm-ep-', '') === cleanId;
+      });
+      if (match?.is_skipped) return true;
+    }
+    return false;
+  };
+
   const sortEpisodesChronologically = (eps: any[]) => {
     if (isComic) {
       return sortComicIssues(eps);
@@ -1241,7 +1268,11 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
         return idx < lastConfirmedAiredIdx;
       });
       if (aired.length > 0) {
-        const airedCounts = aired.map((ep: any) => {
+        const effectiveAired = isComic ? aired : aired.filter((ep: any) => !isEpSkippedSpecial(ep, trackedList));
+        if (effectiveAired.length === 0) {
+          return { nextEp: null, isCaughtUp: true, initialLoad: false };
+        }
+        const airedCounts = effectiveAired.map((ep: any) => {
           const t = getTracked(ep);
           const listCount = (t?.consumption_count !== undefined) ? t.consumption_count : (t?.is_completed ? 1 : 0);
           if (listCount > 0) return listCount;
@@ -1252,27 +1283,11 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
         if (minSeen === maxSeen && minSeen > 0) {
           return { nextEp: null, isCaughtUp: true, initialLoad: false };
         }
-
-        // For series & anime: if all aired regular episodes are caught up (only old specials remain unmarked),
-        // treat the show as caught up instead of keeping it in "Continuar" for skipped specials.
-        if (!isComic) {
-          const regularAiredIndices = aired
-            .map((ep: any, idx: number) => (!isSpecialEpisode(ep) ? idx : -1))
-            .filter((idx: number) => idx !== -1);
-          if (regularAiredIndices.length > 0) {
-            const regCounts = regularAiredIndices.map((idx: number) => airedCounts[idx]);
-            const minReg = Math.min(...regCounts);
-            const maxReg = Math.max(...regCounts);
-            if (minReg === maxReg && minReg > 0) {
-              return { nextEp: null, isCaughtUp: true, initialLoad: false };
-            }
-          }
-        }
         
-        // Pick the next episode in chronological order starting right after the latest completed one
+        // Pick the next episode in chronological order (including non-skipped significant specials)
         const targetCycle = minSeen + 1;
         let lastWatchedIndex = -1;
-        for (let i = aired.length - 1; i >= 0; i--) {
+        for (let i = effectiveAired.length - 1; i >= 0; i--) {
           if (airedCounts[i] >= targetCycle) {
             lastWatchedIndex = i;
             break;
@@ -1280,15 +1295,11 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
         }
 
         let candidate = null;
-        if (lastWatchedIndex !== -1 && lastWatchedIndex + 1 < aired.length) {
-          // Prefer next regular episode after last watched; only show a special if it aired AFTER last watched
-          candidate = aired.slice(lastWatchedIndex + 1).find((ep: any, idx: number) => !isSpecialEpisode(ep) && airedCounts[lastWatchedIndex + 1 + idx] < targetCycle)
-            || aired.slice(lastWatchedIndex + 1).find((_: any, idx: number) => airedCounts[lastWatchedIndex + 1 + idx] < targetCycle)
-            || null;
+        if (lastWatchedIndex !== -1 && lastWatchedIndex + 1 < effectiveAired.length) {
+          candidate = effectiveAired.slice(lastWatchedIndex + 1).find((_: any, idx: number) => airedCounts[lastWatchedIndex + 1 + idx] < targetCycle) || null;
         }
         if (!candidate) {
-          // Never wrap backwards to old unwatched specials; only wrap back if there is an unwatched regular episode
-          candidate = aired.find((ep: any, idx: number) => (isComic || !isSpecialEpisode(ep)) && airedCounts[idx] < targetCycle) || null;
+          candidate = effectiveAired.find((_: any, idx: number) => airedCounts[idx] < targetCycle) || null;
         }
 
         if (candidate) {
@@ -1355,6 +1366,112 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
   useEffect(() => {
     setIsCoverRevealed(false);
   }, [nextEp?.id, nextEp?.name]);
+
+  // Sync skipped special episodes from backend once episodes are cached for this series/anime
+  useEffect(() => {
+    if (isComic || !item.external_id) return;
+    const allEps = getCachedSeries(`${item.external_id}_all_episodes`);
+    if (!Array.isArray(allEps) || allEps.length === 0) return;
+    const specialIds = allEps
+      .filter((ep: any) => isSpecialEpisode(ep) && (ep.external_id || ep.id != null))
+      .map((ep: any) => {
+        const raw = String(ep.external_id || ep.id);
+        return raw.startsWith('tvm-ep-') || raw.startsWith('anilist') ? raw : `tvm-ep-${raw}`;
+      });
+    if (specialIds.length === 0) return;
+    const syncKey = `${item.external_id}:${specialIds.length}`;
+    if (syncedSpecialsKeyRef.current === syncKey) return;
+    syncedSpecialsKeyRef.current = syncKey;
+
+    let cancelled = false;
+    apiClient.post('/users/me/progress/bulk-check', { external_ids: specialIds, only_skipped: true })
+      .then((res) => {
+        if (cancelled || !res.data || typeof res.data !== 'object') return;
+        const nextMap = { ...readSkippedSpecialsMap() };
+        let changed = false;
+        for (const [id, isSk] of Object.entries(res.data as Record<string, boolean>)) {
+          if (isSk && !nextMap[id]) {
+            nextMap[id] = true;
+            changed = true;
+          } else if (!isSk && nextMap[id]) {
+            delete nextMap[id];
+            changed = true;
+          }
+        }
+        skippedSpecialsRef.current = nextMap;
+        if (changed) {
+          try {
+            localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(nextMap));
+          } catch {}
+          const freshList = item.tracking_list_id ? getCachedSeries(`list_${item.tracking_list_id}`) : trackedEpisodes;
+          const recomputed = computeNextCandidate(Array.isArray(freshList) ? freshList : trackedEpisodes, allEps);
+          if (recomputed.nextEp) {
+            setNextEp(recomputed.nextEp);
+            setIsCaughtUp(false);
+            syncItemCaughtUpFlag(item.id, false);
+            setCachedSeries(`next_candidate_${item.id}`, { nextEp: recomputed.nextEp, isCaughtUp: false });
+          } else if (recomputed.isCaughtUp) {
+            setNextEp(null);
+            setIsCaughtUp(true);
+            syncItemCaughtUpFlag(item.id, true);
+            setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
+          }
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [item.external_id, nextEp?.id]);
+
+  const handleSkipSpecial = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!nextEp || isComic || !isSpecialEpisode(nextEp) || isLoading) return;
+    const rawId = String(nextEp.external_id || nextEp.id || '').trim();
+    if (!rawId) return;
+    const epExtId = rawId.startsWith('tvm-ep-') || rawId.startsWith('anilist') ? rawId : `tvm-ep-${rawId}`;
+
+    const prevMap = { ...skippedSpecialsRef.current };
+    const nextMap = { ...prevMap, [epExtId]: true };
+    skippedSpecialsRef.current = nextMap;
+    try {
+      localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(nextMap));
+    } catch {}
+
+    optimisticLockUntilRef.current = Date.now() + 2500;
+    const cachedAllEps = getCachedSeries(`${item.external_id}_all_episodes`);
+    const freshList = item.tracking_list_id ? getCachedSeries(`list_${item.tracking_list_id}`) : trackedEpisodes;
+    const recomputed = computeNextCandidate(Array.isArray(freshList) ? freshList : trackedEpisodes, Array.isArray(cachedAllEps) ? cachedAllEps : undefined);
+    if (recomputed.nextEp) {
+      setNextEp(recomputed.nextEp);
+      setIsCaughtUp(false);
+      syncItemCaughtUpFlag(item.id, false);
+      setCachedSeries(`next_candidate_${item.id}`, { nextEp: recomputed.nextEp, isCaughtUp: false });
+    } else {
+      setNextEp(null);
+      setIsCaughtUp(true);
+      syncItemCaughtUpFlag(item.id, true);
+      setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
+    }
+
+    try {
+      await apiClient.post('/lists/progress/bulk-set-episodes', {
+        external_ids: [epExtId],
+        completed: false,
+        skipped: true,
+        item_type: item.item_type === 'anime' ? 'anime' : 'series',
+      });
+      window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [epExtId], item } }));
+      if (!recomputed.nextEp) {
+        onUpdate();
+      }
+    } catch (err) {
+      console.error('Failed to skip special episode from Home', err);
+      skippedSpecialsRef.current = prevMap;
+      try {
+        localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(prevMap));
+      } catch {}
+      fetchNextEpisode(true);
+    }
+  };
 
   const optimisticLockUntilRef = useRef<number>(0);
 
@@ -2097,7 +2214,25 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
               </button>
             </div>
           ) : (
-            <div className="card-actions-wrap" style={{ position: "absolute", bottom: "0.5rem", right: "0.5rem", zIndex: 2 }}>
+            <div className="card-actions-wrap" style={{ position: "absolute", bottom: "0.5rem", right: "0.5rem", display: "flex", alignItems: "center", gap: "0.35rem", zIndex: 2 }}>
+              {!isComic && isSpecialEpisode(nextEp) && (
+                <button
+                  onClick={handleSkipSpecial}
+                  title={language === 'es' ? 'Saltear especial' : 'Skip special'}
+                  aria-label={language === 'es' ? 'Saltear especial' : 'Skip special'}
+                  style={{
+                    width: "30px", height: "30px", borderRadius: "50%",
+                    background: "var(--bg-tertiary)",
+                    border: "1px solid var(--border-color)",
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    cursor: "pointer",
+                    color: "var(--text-secondary)",
+                    transition: "background 0.15s ease, color 0.15s ease"
+                  }}
+                >
+                  <SkipForward size={14} />
+                </button>
+              )}
               <button 
                 onClick={handleMarkSeen}
                 className={`btn-check-seen ${isJustChecked ? 'is-checked-active' : ''}`}
@@ -2809,12 +2944,22 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     } else {
       const sPad = String(activeEpisode.season_number).padStart(2, '0');
       const ePad = String(activeEpisode.episode_number).padStart(2, '0');
-      bottomText1 =
-        activeEpisode.season_number === 0
-          ? `Extra ${activeEpisode.episode_number}`
-          : language === 'es'
-          ? `T${sPad} | E${ePad}`
-          : `S${sPad} | E${ePad}`;
+      const isSpecialEp = Boolean(
+        activeEpisode.is_significant_special ||
+        activeEpisode.ep_type === 'significant_special' ||
+        activeEpisode.is_special ||
+        (!activeEpisode.is_extra && activeEpisode.season_number > 0 && (!activeEpisode.episode_number || activeEpisode.episode_number === 0))
+      );
+      if (isSpecialEp) {
+        bottomText1 =
+          activeEpisode.season_number > 0
+            ? (language === 'es' ? `T${sPad} | Especial` : `S${sPad} | Special`)
+            : (language === 'es' ? 'Especial' : 'Special');
+      } else if (activeEpisode.season_number === 0) {
+        bottomText1 = activeEpisode.episode_number ? `Extra ${activeEpisode.episode_number}` : 'Extra';
+      } else {
+        bottomText1 = language === 'es' ? `T${sPad} | E${ePad}` : `S${sPad} | E${ePad}`;
+      }
       bottomText2 = activeEpisode.name || '';
     }
     coverUrl = activeEpisode.still_path || g.image_url;
@@ -2974,15 +3119,24 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       }
       const sPad = String(activeEpisode.season_number).padStart(2, '0');
       const ePad = String(activeEpisode.episode_number).padStart(2, '0');
+      const isSpecialEp = Boolean(
+        activeEpisode.is_significant_special ||
+        activeEpisode.ep_type === 'significant_special' ||
+        activeEpisode.is_special ||
+        (!activeEpisode.is_extra && activeEpisode.season_number > 0 && (!activeEpisode.episode_number || activeEpisode.episode_number === 0))
+      );
       onOpenItem({
         ...g,
         id: undefined,
         item_type: 'episode',
         external_id: activeEpisode.external_id,
-        title: `${insideTop} - S${sPad}E${ePad} - ${activeEpisode.name}`,
+        title: isSpecialEp
+          ? `${insideTop} - ${language === 'es' ? 'Especial' : 'Special'} - ${activeEpisode.name}`
+          : `${insideTop} - S${sPad}E${ePad} - ${activeEpisode.name}`,
         image_url: activeEpisode.still_path || g.image_url,
         season_number: activeEpisode.season_number,
-        episode_number: activeEpisode.episode_number,
+        episode_number: isSpecialEp ? undefined : activeEpisode.episode_number,
+        is_significant_special: isSpecialEp,
         rawEpisodeId: activeEpisode.id,
         parent_series: {
           external_id: seriesTarget?.seriesId || g.external_id,
