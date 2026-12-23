@@ -1452,6 +1452,10 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
       setCachedSeries(`next_candidate_${item.id}`, { nextEp: null, isCaughtUp: true });
     }
 
+    const optimisticMovedItem = { ...item, updated_at: new Date().toISOString() };
+    updateCachedShelfItem(optimisticMovedItem);
+    window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: optimisticMovedItem } }));
+
     try {
       await apiClient.post('/lists/progress/bulk-set-episodes', {
         external_ids: [epExtId],
@@ -1459,7 +1463,7 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
         skipped: true,
         item_type: item.item_type === 'anime' ? 'anime' : 'series',
       });
-      window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [epExtId], item } }));
+      window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [epExtId], item: optimisticMovedItem } }));
       if (!recomputed.nextEp) {
         onUpdate();
       }
@@ -2848,6 +2852,7 @@ interface HomeGuideCardProps {
   onRevealGuide: (key: string | number) => void;
   onCompleteGuideItem: (e: React.MouseEvent, g: any) => void;
   onSkipGuideItem: (e: React.MouseEvent, g: any) => void;
+  onMoveGuideToFront?: (listId: number) => void;
   onOpenItem: (item: any) => void;
   onOpenGuide: (listId: number) => void;
 }
@@ -2862,6 +2867,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
   onRevealGuide,
   onCompleteGuideItem,
   onSkipGuideItem,
+  onMoveGuideToFront,
   onOpenItem,
   onOpenGuide,
 }) => {
@@ -3033,6 +3039,9 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     const isLastPending = pendingEpisodes.length <= 1;
 
     setEpProgress((prev) => ({ ...prev, [epId]: true }));
+    if (!isLastPending) {
+      onMoveGuideToFront?.(g.list_id);
+    }
     try {
       await apiClient.post('/lists/progress/bulk-set-episodes', {
         external_ids: [epId],
@@ -3071,6 +3080,9 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(mapSk));
     } catch {
       // ignore
+    }
+    if (!isLastPending) {
+      onMoveGuideToFront?.(g.list_id);
     }
     try {
       await apiClient.post('/lists/progress/bulk-set-episodes', {
@@ -3991,12 +4003,14 @@ export const Home: React.FC = () => {
       const nextQueue = Array.isArray(item.next_items) ? item.next_items : [];
       if (nextQueue.length > 0) {
         const [nextItem, ...restQueue] = nextQueue;
-        setUpNextGuides(prev => prev.map(g => {
-          if (g.list_id !== item.list_id) return g;
+        setUpNextGuides(prev => {
+          const idx = prev.findIndex(g => g.list_id === item.list_id);
+          if (idx === -1) return prev;
+          const g = prev[idx];
           const nextCompleted = (g.completed_count || 0) + 1;
           const effTotal = Math.max(0, (g.total_count || 0) - (g.skipped_count || 0));
           const nextPct = effTotal > 0 ? Math.min(100, Math.round((nextCompleted / effTotal) * 100)) : 0;
-          return {
+          const updated = {
             ...g,
             ...nextItem,
             list_title: g.list_title,
@@ -4007,7 +4021,9 @@ export const Home: React.FC = () => {
             progress_percentage: nextPct,
             next_items: restQueue
           };
-        }));
+          const rest = prev.filter((_, i) => i !== idx);
+          return [updated, ...rest];
+        });
       } else {
         setUpNextGuides(prev => prev.filter(g => g.item_id !== item.item_id));
       }
@@ -4042,6 +4058,17 @@ export const Home: React.FC = () => {
     }
   };
 
+  const moveGuideToFront = useCallback((listId: number) => {
+    setUpNextGuides(prev => {
+      const idx = prev.findIndex(g => g.list_id === listId);
+      if (idx <= 0) return prev;
+      const next = [...prev];
+      const [target] = next.splice(idx, 1);
+      next.unshift(target);
+      return next;
+    });
+  }, []);
+
   const handleMarkCompleted = async (e: React.MouseEvent, item: any) => {
     e.stopPropagation();
     try {
@@ -4051,12 +4078,14 @@ export const Home: React.FC = () => {
       const nextQueue = Array.isArray(item.next_items) ? item.next_items : [];
       if (nextQueue.length > 0) {
         const [nextItem, ...restQueue] = nextQueue;
-        setUpNextGuides(prev => prev.map(g => {
-          if (g.list_id !== item.list_id) return g;
+        setUpNextGuides(prev => {
+          const idx = prev.findIndex(g => g.list_id === item.list_id);
+          if (idx === -1) return prev;
+          const g = prev[idx];
           const nextCompleted = (g.completed_count || 0) + 1;
           const effTotal = Math.max(0, (g.total_count || 0) - (g.skipped_count || 0));
           const nextPct = effTotal > 0 ? Math.min(100, Math.round((nextCompleted / effTotal) * 100)) : 0;
-          return {
+          const updated = {
             ...g,
             ...nextItem,
             list_title: g.list_title,
@@ -4067,7 +4096,9 @@ export const Home: React.FC = () => {
             progress_percentage: nextPct,
             next_items: restQueue
           };
-        }));
+          const rest = prev.filter((_, i) => i !== idx);
+          return [updated, ...rest];
+        });
       } else {
         setUpNextGuides(prev => prev.filter(g => g.item_id !== item.item_id));
       }
@@ -4108,12 +4139,14 @@ export const Home: React.FC = () => {
     const nextQueue = Array.isArray(item.next_items) ? item.next_items : [];
     if (nextQueue.length > 0) {
       const [nextItem, ...restQueue] = nextQueue;
-      setUpNextGuides(prev => prev.map(g => {
-        if (g.list_id !== item.list_id) return g;
+      setUpNextGuides(prev => {
+        const idx = prev.findIndex(g => g.list_id === item.list_id);
+        if (idx === -1) return prev;
+        const g = prev[idx];
         const nextSkipped = (g.skipped_count || 0) + 1;
         const effTotal = Math.max(0, (g.total_count || 0) - nextSkipped);
         const nextPct = effTotal > 0 ? Math.min(100, Math.round(((g.completed_count || 0) / effTotal) * 100)) : 0;
-        return {
+        const updated = {
           ...g,
           ...nextItem,
           list_title: g.list_title,
@@ -4124,7 +4157,9 @@ export const Home: React.FC = () => {
           progress_percentage: nextPct,
           next_items: restQueue
         };
-      }));
+        const rest = prev.filter((_, i) => i !== idx);
+        return [updated, ...rest];
+      });
     } else {
       setUpNextGuides(prev => prev.filter(g => g.item_id !== item.item_id));
     }
@@ -4917,6 +4952,7 @@ export const Home: React.FC = () => {
                   onRevealGuide={(key) => setRevealedGuides(prev => ({ ...prev, [key]: true }))}
                   onCompleteGuideItem={handleMarkCompleted}
                   onSkipGuideItem={handleSkipGuideItem}
+                  onMoveGuideToFront={moveGuideToFront}
                   onOpenItem={handleOpenItem}
                   onOpenGuide={(listId) => navigate(`/guide/${listId}`)}
                 />
@@ -4946,6 +4982,7 @@ export const Home: React.FC = () => {
                   onRevealGuide={(key) => setRevealedGuides(prev => ({ ...prev, [key]: true }))}
                   onCompleteGuideItem={handleMarkCompleted}
                   onSkipGuideItem={handleSkipGuideItem}
+                  onMoveGuideToFront={moveGuideToFront}
                   onOpenItem={handleOpenItem}
                   onOpenGuide={(listId) => navigate(`/guide/${listId}`)}
                 />
