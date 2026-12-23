@@ -789,22 +789,39 @@ class TVMazeService:
                                     continue
                                 trakt_shows.append((sh, int(entry.get("watchers") or 0)))
 
-                def _resolve_trakt_to_tvmaze(pair):
-                    sh, watchers = pair
+                def _tvmaze_get_patient(url_t: str, timeout_t: int = 5):
+                    """Wait briefly if TVMaze burst limiter is active so trending never truncates to 2 items."""
+                    for _ in range(2):
+                        now_w = time.time()
+                        if cls._blocked_until > now_w:
+                            wait_s = min(cls._blocked_until - now_w + 0.3, 12.0)
+                            if wait_s > 0:
+                                time.sleep(wait_s)
+                        res_t = cls._tvmaze_request(url_t, timeout=timeout_t)
+                        if res_t is not None:
+                            return res_t
+                        if cls._blocked_until <= time.time():
+                            return None
+                    return None
+
+                for sh, watchers in trakt_shows[:26]:
+                    if len(results) >= 20:
+                        break
                     ids = sh.get("ids") or {}
                     imdb_id = ids.get("imdb")
                     tvdb_id = ids.get("tvdb")
                     tvm_show = None
                     if imdb_id:
-                        tvm_show = cls._tvmaze_request(f"https://api.tvmaze.com/lookup/shows?imdb={imdb_id}", timeout=5)
+                        tvm_show = _tvmaze_get_patient(f"https://api.tvmaze.com/lookup/shows?imdb={imdb_id}", timeout_t=5)
                     if not tvm_show and tvdb_id:
-                        tvm_show = cls._tvmaze_request(f"https://api.tvmaze.com/lookup/shows?tvdb={tvdb_id}", timeout=5)
+                        tvm_show = _tvmaze_get_patient(f"https://api.tvmaze.com/lookup/shows?tvdb={tvdb_id}", timeout_t=5)
+                    item = None
                     if tvm_show and isinstance(tvm_show, dict) and tvm_show.get("id"):
                         img = tvm_show.get("image") or {}
                         img_url = img.get("original") or img.get("medium")
                         if img_url:
                             net_name = extract_network_or_platform(tvm_show)
-                            return SearchResultItem(
+                            item = SearchResultItem(
                                 external_id=f"tvm_{tvm_show.get('id')}",
                                 title=tvm_show.get("name") or sh.get("title"),
                                 image_url=img_url,
@@ -814,28 +831,21 @@ class TVMazeService:
                                 release_date=tvm_show.get("premiered") or (f"{sh.get('year')}-01-01" if sh.get("year") else None),
                                 popularity=float(watchers or tvm_show.get("weight") or 0),
                             )
-                    # Fallback to title search
-                    try:
-                        found = TVMazeService.search_shows(sh.get("title"))
-                        if found and found[0].image_url:
-                            found[0].popularity = float(watchers or found[0].popularity or 0)
-                            return found[0]
-                    except Exception:
-                        pass
-                    return None
-
-                if trakt_shows:
-                    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
-                        resolved = list(ex.map(_resolve_trakt_to_tvmaze, trakt_shows[:24]))
-                    for item in resolved:
-                        if item and item.image_url and item.title:
-                            norm = item.title.lower().strip()
-                            if item.external_id not in seen_ids and norm not in seen_titles:
-                                seen_ids.add(item.external_id)
-                                seen_titles.add(norm)
-                                results.append(item)
-                            if len(results) >= 20:
-                                break
+                    if not item:
+                        try:
+                            found = TVMazeService.search_shows(sh.get("title"))
+                            if found and found[0].image_url:
+                                found[0].popularity = float(watchers or found[0].popularity or 0)
+                                item = found[0]
+                        except Exception:
+                            pass
+                    if item and item.image_url and item.title:
+                        norm = item.title.lower().strip()
+                        if item.external_id not in seen_ids and norm not in seen_titles:
+                            seen_ids.add(item.external_id)
+                            seen_titles.add(norm)
+                            results.append(item)
+                    time.sleep(0.18)
         except Exception as e:
             print(f"Error fetching trending series via Trakt/TVMaze: {e}")
 
@@ -987,7 +997,7 @@ class TVMazeService:
             except Exception as e:
                 print(f"Error in TVMaze fallback trending series: {e}")
 
-        if results:
+        if len(results) >= 12:
             TVMazeService._schedule_cache[cache_key] = (now_ts, results)
         return results
 
@@ -1049,7 +1059,7 @@ class TVMazeService:
             except Exception as e:
                 print(f"Error in TVMaze fallback anime: {e}")
 
-        if results:
+        if len(results) >= 12:
             TVMazeService._schedule_cache[cache_key] = (now_ts, results)
         return results
 

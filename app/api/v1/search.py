@@ -1116,10 +1116,23 @@ def _refresh_explore_tendencias_sync(cache_key: str) -> List[SearchResultItem]:
     prev_items = _EXPLORE_TENDENCIAS_CACHE.get(cache_key, (0, []))[1]
     fetched_trend: List[SearchResultItem] = []
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=7) as executor:
+    def _fetch_tvmaze_trending_sequential():
+        # Run TV series and anime sequentially so they don't compete for TVMaze's 20 req/10s burst limit
+        tv_items = execute_with_circuit_breaker(
+            "tvmaze",
+            lambda: [x for x in TVMazeService.get_trending_series() if is_safe_media_item(x.title, x.description)],
+            fallback=[],
+        )
+        anime_items = execute_with_circuit_breaker(
+            "tvmaze",
+            lambda: [x for x in TVMazeService.get_trending_anime() if is_safe_media_item(x.title, x.description)],
+            fallback=[],
+        )
+        return list(tv_items or []) + list(anime_items or [])
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
         futures_trend = {
-            "tv": executor.submit(lambda: execute_with_circuit_breaker("tvmaze", lambda: [x for x in TVMazeService.get_trending_series() if is_safe_media_item(x.title, x.description)], fallback=[])),
-            "anime": executor.submit(lambda: execute_with_circuit_breaker("tvmaze", lambda: [x for x in TVMazeService.get_trending_anime() if is_safe_media_item(x.title, x.description)], fallback=[])),
+            "tvmaze": executor.submit(_fetch_tvmaze_trending_sequential),
             "manga": executor.submit(lambda: execute_with_circuit_breaker("anilist", lambda: [x for x in AnilistService.get_trending_manga() if is_safe_media_item(x.title, x.description)], fallback=[])),
             "games": executor.submit(lambda: execute_with_circuit_breaker("igdb", lambda: [x for x in IGDBService.get_trending_games() if is_safe_media_item(x.title, x.description)], fallback=[])),
             "movies": executor.submit(lambda: execute_with_circuit_breaker("trakt", lambda: [x for x in TraktService.get_trending_movies() if is_safe_media_item(x.title, x.description)], fallback=[])),
@@ -1161,7 +1174,7 @@ def _trigger_background_explore_refresh(section: str, cache_key: str) -> None:
     t = threading.Thread(target=_worker, daemon=True)
     t.start()
 
-_EXPLORE_TENDENCIAS_CACHE_KEY = "explore_tendencias_global_v22"
+_EXPLORE_TENDENCIAS_CACHE_KEY = "explore_tendencias_global_v23"
 
 def get_cached_explore_trending_snapshot() -> Tuple[float, List[SearchResultItem]]:
     """
