@@ -994,7 +994,7 @@ class BookSearchService:
 
     @classmethod
     def get_new_books(cls) -> List[SearchResultItem]:
-        cache_key = "ol_new_books_releases_v8"
+        cache_key = "ol_new_books_releases_v9"
         now_ts = time.time()
         if cache_key in cls._new_books_cache:
             ts, data = cls._new_books_cache[cache_key]
@@ -1017,10 +1017,10 @@ class BookSearchService:
             ]
             return not any(b in t for b in blocked_terms)
 
-        def _collect_from_year(target_year: int, limit_docs: int, target_count: int) -> None:
+        def _collect_from_year(target_year: int, limit_docs: int, target_count: int, sort_by: str = "want_to_read") -> None:
             params = urllib.parse.urlencode({
                 "q": f"first_publish_year:{target_year}",
-                "sort": "want_to_read",
+                "sort": sort_by,
                 "fields": "key,title,author_name,first_publish_year,publish_date,cover_i,want_to_read_count,readinglog_count,ratings_count",
                 "limit": limit_docs
             })
@@ -1093,14 +1093,21 @@ class BookSearchService:
                     break
 
         try:
-            _collect_from_year(current_year, limit_docs=100, target_count=60)
+            # 1. Fetch newest releases first (captures late-month / recent releases that haven't accumulated year-long want_to_read counts yet)
+            _collect_from_year(current_year, limit_docs=100, target_count=50, sort_by="new")
+        except Exception as e:
+            logger.warning(f"Open Library newest books error: {e}")
+
+        try:
+            # 2. Merge with most-anticipated releases of the year so notable titles are always included
+            _collect_from_year(current_year, limit_docs=100, target_count=90, sort_by="want_to_read")
         except Exception as e:
             logger.warning(f"Open Library new books error: {e}")
 
         # If current year has fewer than 24 items (e.g. early January), backfill with prior year
         if len(results) < 24:
             try:
-                _collect_from_year(current_year - 1, limit_docs=40, target_count=40)
+                _collect_from_year(current_year - 1, limit_docs=40, target_count=40, sort_by="want_to_read")
             except Exception as e:
                 logger.warning(f"Open Library new books backfill error: {e}")
 

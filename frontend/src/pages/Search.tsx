@@ -275,6 +275,8 @@ const ExploreSection = React.memo<ExploreSectionProps>(({
           : (language === 'es' ? 'Abandonado' : 'Dropped'))
       : null;
 
+    const itemThemeColor = item?.item_type ? `var(--color-${item.item_type})` : undefined;
+
     return (
       <div 
         key={idx} 
@@ -283,14 +285,17 @@ const ExploreSection = React.memo<ExploreSectionProps>(({
           minWidth: '180px', 
           maxWidth: '180px', 
           background: 'var(--bg-secondary)', 
-          border: `1px solid var(--border-color)`,
+          border: `1px solid ${itemThemeColor || 'var(--border-color)'}`,
           borderRadius: '12px', 
           overflow: 'hidden', 
           cursor: 'pointer', 
           position: 'relative',
           display: 'flex',
-          flexDirection: 'column'
-        }} 
+          flexDirection: 'column',
+          boxShadow: itemThemeColor ? `0 0 10px color-mix(in srgb, ${itemThemeColor} 20%, transparent)` : 'none',
+          '--title-hover-color': itemThemeColor,
+          '--card-hover-glow': itemThemeColor ? `color-mix(in srgb, ${itemThemeColor} 28%, transparent)` : undefined,
+        } as React.CSSProperties} 
         onClick={() => onOpenItem(item)} 
         onMouseEnter={() => prefetchMediaDetails(item)}
       >

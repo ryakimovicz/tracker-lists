@@ -745,7 +745,7 @@ class TVMazeService:
 
     @classmethod
     def get_trending_series(cls) -> List[SearchResultItem]:
-        cache_key = "tvmaze_trending_series_wiki_v5"
+        cache_key = "tvmaze_trending_series_trakt_v6"
         now_ts = time.time()
         if cache_key in TVMazeService._schedule_cache:
             ts, data = TVMazeService._schedule_cache[cache_key]
@@ -754,68 +754,149 @@ class TVMazeService:
 
         import json, urllib.request, re, concurrent.futures
         from datetime import datetime, timedelta
+        from app.core.config import settings
 
         results: List[SearchResultItem] = []
         seen_ids = set()
         seen_titles = set()
 
-        # 1. Fetch top Wikipedia articles in the last 24-72 hours
+        # 0. Primary source: Trakt global trending TV shows resolved to TVMaze IDs
         try:
-            articles = []
-            for days_ago in [1, 2, 3]:
-                dt = datetime.utcnow() - timedelta(days=days_ago)
-                ymd = dt.strftime("%Y/%m/%d")
-                top_url = f"https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/{ymd}"
-                try:
-                    req = urllib.request.Request(top_url, headers={"User-Agent": USER_AGENT})
-                    with urllib.request.urlopen(req, timeout=7) as resp:
-                        if resp.status == 200:
-                            data = json.loads(resp.read().decode())
-                            items = data.get("items", [{}])[0].get("articles", [])
-                            if items:
-                                articles = items
-                                break
-                except Exception:
-                    continue
+            trakt_client_id = getattr(settings, "TRAKT_CLIENT_ID", None)
+            if trakt_client_id:
+                trakt_url = "https://api.trakt.tv/shows/trending?extended=full&limit=28"
+                req = urllib.request.Request(
+                    trakt_url,
+                    headers={
+                        "Content-Type": "application/json",
+                        "trakt-api-version": "2",
+                        "trakt-api-key": trakt_client_id,
+                        "User-Agent": USER_AGENT,
+                    },
+                )
+                trakt_shows = []
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    if resp.status == 200:
+                        raw_list = json.loads(resp.read().decode())
+                        if isinstance(raw_list, list):
+                            for entry in raw_list:
+                                sh = entry.get("show") if isinstance(entry, dict) else None
+                                if not sh or not sh.get("title"):
+                                    continue
+                                genres_lower = {str(g).lower() for g in (sh.get("genres") or [])}
+                                country_lower = str(sh.get("country") or "").lower()
+                                if "anime" in genres_lower or (country_lower == "jp" and "animation" in genres_lower):
+                                    continue
+                                trakt_shows.append((sh, int(entry.get("watchers") or 0)))
 
-            series_titles = []
-            for a in articles:
-                art = a.get("article", "")
-                if (re.search(r'_\((?:\d{4}_)?TV_series\)$', art, re.IGNORECASE) or 
-                    re.search(r'_\([^\)]*television_series[^\)]*\)$', art, re.IGNORECASE) or
-                    re.search(r'_\([^\)]*miniseries[^\)]*\)$', art, re.IGNORECASE) or
-                    re.search(r'_\(season_\d+\)$', art, re.IGNORECASE)):
-                    clean = re.sub(r'_\([^\)]+\)', '', art)
-                    clean = re.sub(r'_season_\d+', '', clean, flags=re.IGNORECASE)
-                    clean = clean.replace('_', ' ').strip()
-                    if clean and clean not in series_titles and not art.startswith("List_of_"):
-                        series_titles.append(clean)
-
-            if series_titles:
-                def fetch_tvm_show(title_query: str):
+                def _resolve_trakt_to_tvmaze(pair):
+                    sh, watchers = pair
+                    ids = sh.get("ids") or {}
+                    imdb_id = ids.get("imdb")
+                    tvdb_id = ids.get("tvdb")
+                    tvm_show = None
+                    if imdb_id:
+                        tvm_show = cls._tvmaze_request(f"https://api.tvmaze.com/lookup/shows?imdb={imdb_id}", timeout=5)
+                    if not tvm_show and tvdb_id:
+                        tvm_show = cls._tvmaze_request(f"https://api.tvmaze.com/lookup/shows?tvdb={tvdb_id}", timeout=5)
+                    if tvm_show and isinstance(tvm_show, dict) and tvm_show.get("id"):
+                        img = tvm_show.get("image") or {}
+                        img_url = img.get("original") or img.get("medium")
+                        if img_url:
+                            net_name = extract_network_or_platform(tvm_show)
+                            return SearchResultItem(
+                                external_id=f"tvm_{tvm_show.get('id')}",
+                                title=tvm_show.get("name") or sh.get("title"),
+                                image_url=img_url,
+                                description=tvm_show.get("summary") or sh.get("overview") or "",
+                                item_type="series",
+                                creator=net_name,
+                                release_date=tvm_show.get("premiered") or (f"{sh.get('year')}-01-01" if sh.get("year") else None),
+                                popularity=float(watchers or tvm_show.get("weight") or 0),
+                            )
+                    # Fallback to title search
                     try:
-                        shows = TVMazeService.search_shows(title_query)
-                        if shows and shows[0].image_url:
-                            return shows[0]
+                        found = TVMazeService.search_shows(sh.get("title"))
+                        if found and found[0].image_url:
+                            found[0].popularity = float(watchers or found[0].popularity or 0)
+                            return found[0]
                     except Exception:
                         pass
                     return None
 
-                # Keep max_workers low (3) to respect TVMaze public rate limit (max 20 req/10s)
-                with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
-                    matched_shows = list(ex.map(fetch_tvm_show, series_titles[:15]))
-
-                for show in matched_shows:
-                    if show and show.image_url and show.title:
-                        norm = show.title.lower().strip()
-                        if show.external_id not in seen_ids and norm not in seen_titles:
-                            seen_ids.add(show.external_id)
-                            seen_titles.add(norm)
-                            results.append(show)
-                        if len(results) >= 20:
-                            break
+                if trakt_shows:
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+                        resolved = list(ex.map(_resolve_trakt_to_tvmaze, trakt_shows[:24]))
+                    for item in resolved:
+                        if item and item.image_url and item.title:
+                            norm = item.title.lower().strip()
+                            if item.external_id not in seen_ids and norm not in seen_titles:
+                                seen_ids.add(item.external_id)
+                                seen_titles.add(norm)
+                                results.append(item)
+                            if len(results) >= 20:
+                                break
         except Exception as e:
-            print(f"Error fetching trending series via Wikipedia/TVMaze: {e}")
+            print(f"Error fetching trending series via Trakt/TVMaze: {e}")
+
+        # 1. Secondary source: Wikipedia top articles if Trakt yielded fewer than 20
+        if len(results) < 20:
+            try:
+                articles = []
+                for days_ago in [1, 2, 3]:
+                    dt = datetime.utcnow() - timedelta(days=days_ago)
+                    ymd = dt.strftime("%Y/%m/%d")
+                    top_url = f"https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/{ymd}"
+                    try:
+                        req = urllib.request.Request(top_url, headers={"User-Agent": USER_AGENT})
+                        with urllib.request.urlopen(req, timeout=7) as resp:
+                            if resp.status == 200:
+                                data = json.loads(resp.read().decode())
+                                items = data.get("items", [{}])[0].get("articles", [])
+                                if items:
+                                    articles = items
+                                    break
+                    except Exception:
+                        continue
+
+                series_titles = []
+                for a in articles:
+                    art = a.get("article", "")
+                    if (re.search(r'_\((?:\d{4}_)?TV_series\)$', art, re.IGNORECASE) or 
+                        re.search(r'_\([^\)]*television_series[^\)]*\)$', art, re.IGNORECASE) or
+                        re.search(r'_\([^\)]*miniseries[^\)]*\)$', art, re.IGNORECASE) or
+                        re.search(r'_\(season_\d+\)$', art, re.IGNORECASE)):
+                        clean = re.sub(r'_\([^\)]+\)', '', art)
+                        clean = re.sub(r'_season_\d+', '', clean, flags=re.IGNORECASE)
+                        clean = clean.replace('_', ' ').strip()
+                        if clean and clean not in series_titles and not art.startswith("List_of_"):
+                            series_titles.append(clean)
+
+                if series_titles:
+                    def fetch_tvm_show(title_query: str):
+                        try:
+                            shows = TVMazeService.search_shows(title_query)
+                            if shows and shows[0].image_url:
+                                return shows[0]
+                        except Exception:
+                            pass
+                        return None
+
+                    # Keep max_workers low (2) to respect TVMaze public rate limit (max 20 req/10s)
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+                        matched_shows = list(ex.map(fetch_tvm_show, series_titles[:15]))
+
+                    for show in matched_shows:
+                        if show and show.image_url and show.title:
+                            norm = show.title.lower().strip()
+                            if show.external_id not in seen_ids and norm not in seen_titles:
+                                seen_ids.add(show.external_id)
+                                seen_titles.add(norm)
+                                results.append(show)
+                            if len(results) >= 20:
+                                break
+            except Exception as e:
+                print(f"Error fetching trending series via Wikipedia/TVMaze: {e}")
 
         # 2. Resilient fallback: if Wikipedia yielded fewer than 20, supplement with active running shows from schedule
         if len(results) < 20:

@@ -939,7 +939,7 @@ class MetronService:
         if not norm_key:
             return 0.0
 
-        cache_key = f"comic_wiki_pop_v1_{norm_key}"
+        cache_key = f"comic_wiki_pop_v2_{norm_key}"
         cached = _get_persistent_cache(cache_key, 86400)  # 24h TTL
         if cached is not None:
             try:
@@ -950,7 +950,7 @@ class MetronService:
         def _norm(s: str) -> str:
             return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
-        # Build candidate queries: exact series first, then parent franchise fallbacks (discounted)
+        # Build candidate queries: exact series first, then parent franchise / prefix-stripped fallbacks (discounted)
         candidates: List[Tuple[str, float]] = [(clean_name, 1.0)]
         seen_q = {_norm(clean_name)}
 
@@ -972,47 +972,79 @@ class MetronService:
             for part in re.split(r"\bvs\.?\b", clean_name, flags=re.I):
                 _add_fallback(part.split(":")[0], 0.35)
 
+        # Strip common comic adjective/imprint prefixes so spin-offs (e.g. "Absolute Flash", "Ultimate Wolverine")
+        # still resolve to their parent franchise/character Wikipedia page
+        stripped_prefix = re.sub(
+            r"^(?:the|absolute|ultimate|all-new|amazing|uncanny|immortal|incredible|invincible|spectacular|sensational|astonishing|extraordinary|mighty|new|dark|dc'?s|marvel'?s)\s+",
+            "",
+            clean_name.split(":")[0].strip(),
+            flags=re.I,
+        ).strip()
+        if stripped_prefix and _norm(stripped_prefix) != _norm(clean_name):
+            _add_fallback(stripped_prefix, 0.25)
+
+        def _fetch_json_with_retry(url: str, timeout: float = 4.0) -> Tuple[Optional[dict], bool]:
+            """Fetch JSON from Wikipedia/Wikimedia with automatic backoff on 429/503."""
+            for attempt in range(3):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                    with urllib.request.urlopen(req, timeout=timeout) as res:
+                        if res.status == 200:
+                            return json.loads(res.read().decode()), False
+                        if res.status in (429, 503):
+                            time.sleep(0.8 * (attempt + 1))
+                            continue
+                        return None, True
+                except urllib.error.HTTPError as he:
+                    if he.code in (429, 503):
+                        time.sleep(0.8 * (attempt + 1))
+                        continue
+                    if he.code == 404:
+                        return None, False
+                    return None, True
+                except Exception:
+                    if attempt < 2:
+                        time.sleep(0.5 * (attempt + 1))
+                        continue
+                    return None, True
+            return None, True
+
         best_score = 0.0
+        had_network_error = False
         for query_name, weight in candidates:
             q = urllib.parse.quote(f'"{query_name}" comics')
             search_url = f"https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={q}&srlimit=3&format=json"
             art = None
-            try:
-                req = urllib.request.Request(search_url, headers={"User-Agent": USER_AGENT})
-                with urllib.request.urlopen(req, timeout=3.5) as res:
-                    if res.status == 200:
-                        data = json.loads(res.read().decode())
-                        hits = data.get("query", {}).get("search", [])
-                        n_query = _norm(query_name)
-                        for h in hits:
-                            ht = h.get("title", "")
-                            ht_clean = re.sub(r"\s*\([^)]*\)\s*$", "", ht).strip()
-                            n_ht = _norm(ht_clean)
-                            if n_ht == n_query or (n_query in n_ht and any(k in ht.lower() for k in ("comic", "marvel", "dc"))):
-                                snip = (h.get("snippet") or "").lower()
-                                if "(" in ht and not any(k in ht.lower() for k in ("comic", "graphic novel", "character", "magazine", "strip")):
-                                    continue
-                                if n_ht == n_query and not any(k in snip for k in ("comic", "dc", "marvel", "image", "issue", "superhero", "magazine", "series", "character", "publisher", "archie")):
-                                    continue
-                                art = ht.replace(" ", "_")
-                                break
-            except Exception:
-                pass
+            data, net_err = _fetch_json_with_retry(search_url, timeout=4.0)
+            if net_err:
+                had_network_error = True
+            if data:
+                hits = data.get("query", {}).get("search", [])
+                n_query = _norm(query_name)
+                for h in hits:
+                    ht = h.get("title", "")
+                    ht_clean = re.sub(r"\s*\([^)]*\)\s*$", "", ht).strip()
+                    n_ht = _norm(ht_clean)
+                    if n_ht == n_query or (n_query in n_ht and any(k in ht.lower() for k in ("comic", "marvel", "dc", "character"))):
+                        snip = (h.get("snippet") or "").lower()
+                        if "(" in ht and not any(k in ht.lower() for k in ("comic", "graphic novel", "character", "magazine", "strip")):
+                            continue
+                        if n_ht == n_query and not any(k in snip for k in ("comic", "dc", "marvel", "image", "issue", "superhero", "magazine", "series", "character", "publisher", "archie", "manga", "graphic novel")):
+                            continue
+                        art = ht.replace(" ", "_")
+                        break
 
             if art:
                 views = 0
-                try:
-                    pv_url = (
-                        f"https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/"
-                        f"en.wikipedia/all-access/all-agents/{urllib.parse.quote(art, safe='')}/daily/{start_str}/{end_str}"
-                    )
-                    req_p = urllib.request.Request(pv_url, headers={"User-Agent": USER_AGENT})
-                    with urllib.request.urlopen(req_p, timeout=3.5) as res_p:
-                        if res_p.status == 200:
-                            pd = json.loads(res_p.read().decode())
-                            views = sum(x.get("views", 0) for x in pd.get("items", []))
-                except Exception:
-                    pass
+                pv_url = (
+                    f"https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/"
+                    f"en.wikipedia/all-access/all-agents/{urllib.parse.quote(art, safe='')}/daily/{start_str}/{end_str}"
+                )
+                pd, pv_err = _fetch_json_with_retry(pv_url, timeout=4.0)
+                if pv_err:
+                    had_network_error = True
+                if pd:
+                    views = sum(x.get("views", 0) for x in pd.get("items", []))
 
                 score = round(views * weight, 2)
                 if score > best_score:
@@ -1021,12 +1053,13 @@ class MetronService:
                 if weight == 1.0 and views > 0:
                     break
 
-        _set_persistent_cache(cache_key, best_score)
+        if best_score > 0 or not had_network_error:
+            _set_persistent_cache(cache_key, best_score)
         return best_score
 
     @classmethod
     def get_new_comics(cls) -> List[SearchResultItem]:
-        cache_key = "metron_new_comics_v5"
+        cache_key = "metron_new_comics_v7"
         now_ts = time.time()
         if cache_key in _NEW_COMICS_CACHE:
             ts, data = _NEW_COMICS_CACHE[cache_key]
@@ -1125,17 +1158,74 @@ class MetronService:
         unique_names = list(dict.fromkeys(e[2] for e in entries))
         pop_map: Dict[str, float] = {}
         if unique_names:
-            with ThreadPoolExecutor(max_workers=10) as ex:
+            with ThreadPoolExecutor(max_workers=2) as ex:
                 scores = list(ex.map(lambda n: cls._get_series_wiki_popularity(n, start_str, end_str), unique_names))
             pop_map = dict(zip(unique_names, scores))
+
+        # Check if any names were not cached (meaning Wikipedia hit rate-limit/error) so we can retry them in background
+        missing_names = []
+        for n in unique_names:
+            c_nm = re.sub(r"\s*\(\d{4}\)\s*$", "", n or "").strip().lower()
+            n_key = re.sub(r"[^a-z0-9]+", "_", c_nm).strip("_")
+            if n_key and _get_persistent_cache(f"comic_wiki_pop_v2_{n_key}", 86400) is None:
+                missing_names.append(n)
+        if missing_names:
+            def _bg_retry_wiki(names_to_retry: List[str], s_str: str, e_str: str, c_key: str):
+                try:
+                    time.sleep(4.0)
+                    for nm in names_to_retry:
+                        cls._get_series_wiki_popularity(nm, s_str, e_str)
+                        time.sleep(0.35)
+                    # Clear cached list so next request uses the newly populated Wikipedia scores
+                    _NEW_COMICS_CACHE.pop(c_key, None)
+                except Exception:
+                    pass
+            import threading as _thr_wiki
+            _thr_wiki.Thread(target=_bg_retry_wiki, args=(missing_names, start_str, end_str, cache_key), daemon=True).start()
+
+        # Heuristic importance tiebreaker for issues whose Wikipedia pageviews returned 0
+        # so the tail of Novedades is still ordered by real comic relevance instead of pure A-Z
+        _MAJOR_FRANCHISES = (
+            "batman", "spider-man", "spiderman", "superman", "x-men", "avengers",
+            "wonder woman", "wolverine", "deadpool", "justice league", "venom",
+            "flash", "green lantern", "daredevil", "hulk", "thor", "iron man",
+            "captain america", "nightwing", "catwoman", "harley quinn", "joker",
+            "star wars", "transformers", "teenage mutant ninja turtles", "tmnt",
+            "spawn", "invincible", "fantastic four", "punisher", "ghost rider",
+            "sonic", "power rangers", "g.i. joe", "hellboy", "sandman", "conan",
+            "godzilla", "alien", "predator", "robocop", "buffy", "archie",
+        )
 
         scored_entries: List[Tuple[SearchResultItem, str, float]] = []
         for item, store_date, raw_series_name in entries:
             pop = float(pop_map.get(raw_series_name, 0.0))
+            if pop <= 0.0:
+                tl = (raw_series_name or item.title or "").lower()
+                heuristic = 0.0
+                if any(k in tl for k in _MAJOR_FRANCHISES):
+                    heuristic += 50.0
+                if str(item.badge or "").strip() == "#1":
+                    heuristic += 20.0
+                else:
+                    # Ongoing/established series with higher issue numbers rank slightly above #2-#3 obscure miniseries
+                    m_num = re.search(r"#(\d+)", str(item.badge or ""))
+                    if m_num:
+                        heuristic += min(float(int(m_num.group(1))) * 0.25, 18.0)
+                if str(item.external_id or "").startswith("cv_issue_"):
+                    heuristic += 10.0
+                # Use cached publisher tier if already known
+                pub_cached = _get_persistent_cache(f"series_pub_{item.metron_id}", _CACHE_TTL_SERIES) if item.metron_id else None
+                if pub_cached:
+                    pl = str(pub_cached).lower()
+                    if "dc" in pl or "marvel" in pl:
+                        heuristic += 15.0
+                    elif any(p in pl for p in ("image", "dark horse", "idw", "boom", "dynamite", "skybound", "oni", "valiant")):
+                        heuristic += 8.0
+                pop = heuristic
             item.popularity = pop
             scored_entries.append((item, store_date, pop))
 
-        # Sort descending by popularity, with title ascending as clean deterministic tiebreaker
+        # Sort descending by popularity, with title ascending as deterministic tiebreaker
         scored_entries.sort(key=lambda x: (-x[2], (x[0].title or "").lower()))
 
         # Resolve publisher using persistent cache (plus max 3 on-demand fetches) — return ALL issues from that day

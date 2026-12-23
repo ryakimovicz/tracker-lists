@@ -1161,7 +1161,7 @@ def _trigger_background_explore_refresh(section: str, cache_key: str) -> None:
     t = threading.Thread(target=_worker, daemon=True)
     t.start()
 
-_EXPLORE_TENDENCIAS_CACHE_KEY = "explore_tendencias_global_v21"
+_EXPLORE_TENDENCIAS_CACHE_KEY = "explore_tendencias_global_v22"
 
 def get_cached_explore_trending_snapshot() -> Tuple[float, List[SearchResultItem]]:
     """
