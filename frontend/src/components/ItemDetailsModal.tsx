@@ -1183,23 +1183,15 @@ export const RootReviewEditor: React.FC<{
 });
 
 const RootCommentEditor: React.FC<{
-  commentText: string;
-  onChangeText: (text: string) => void;
   commentMedia: SelectedKlipyMedia | null;
-  isSpoiler: boolean;
-  onToggleSpoiler: () => void;
   onOpenKlipy: () => void;
   onRemoveMedia: () => void;
-  onSubmit: () => void;
+  onSubmit: (text: string, isSpoiler: boolean) => Promise<boolean> | boolean;
   isSubmitting: boolean;
   user: any;
   language: string;
 }> = React.memo(({
-  commentText,
-  onChangeText,
   commentMedia,
-  isSpoiler,
-  onToggleSpoiler,
   onOpenKlipy,
   onRemoveMedia,
   onSubmit,
@@ -1207,103 +1199,119 @@ const RootCommentEditor: React.FC<{
   user,
   language
 }) => {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', padding: '0.85rem', background: 'var(--bg-secondary)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-      <textarea
-        className="input-field"
-        value={commentText}
-        onChange={(e) => onChangeText(e.target.value)}
-        maxLength={2000}
-        placeholder={language === 'es' ? 'Escribe un comentario sobre esta obra...' : 'Write a comment about this item...'}
-        style={{ width: '100%', minHeight: '65px', padding: '0.65rem', background: 'rgba(0,0,0,0.15)', resize: 'vertical' }}
-      />
+  const [localText, setLocalText] = useState<string>('');
+  const [localIsSpoiler, setLocalIsSpoiler] = useState<boolean>(false);
 
+  const handleLocalSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmitting || !user || (!localText.trim() && !commentMedia)) return;
+    const ok = await onSubmit(localText, localIsSpoiler);
+    if (ok !== false) {
+      setLocalText('');
+      setLocalIsSpoiler(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={handleLocalSubmit}
+      style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+    >
       {/* Attached Media Preview */}
       {commentMedia && (
-        <MediaAttachmentView
-          mediaUrl={commentMedia.url}
-          mediaType={commentMedia.type}
-          maxWidth="220px"
-          maxHeight="160px"
-          borderAccent
-          isRemovable
-          onRemove={onRemoveMedia}
-          removeTitle={language === 'es' ? 'Quitar multimedia' : 'Remove media'}
-          allowPausePlay={true}
-        />
+        <div style={{ marginBottom: '0.15rem' }}>
+          <MediaAttachmentView
+            mediaUrl={commentMedia.url}
+            mediaType={commentMedia.type}
+            maxWidth="220px"
+            maxHeight="160px"
+            borderAccent
+            isRemovable
+            onRemove={onRemoveMedia}
+            removeTitle={language === 'es' ? 'Quitar multimedia' : 'Remove media'}
+            allowPausePlay={true}
+          />
+        </div>
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-        <button
-          type="button"
-          onClick={onToggleSpoiler}
-          aria-pressed={isSpoiler}
-          title={language === 'es' ? (isSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (isSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
+      <div style={{ display: 'flex', gap: '0.55rem', alignItems: 'flex-end' }}>
+        <AutoResizeCommentInput
+          value={localText}
+          onChange={setLocalText}
+          maxHeight={120}
+          maxLength={2000}
+          placeholder={language === 'es' ? 'Escribe un comentario...' : 'Write a comment...'}
           style={{
-            background: isSpoiler ? 'rgba(239, 68, 68, 0.14)' : 'transparent',
-            border: isSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid var(--border-color)',
-            color: isSpoiler ? '#ef4444' : 'var(--text-secondary)',
-            borderRadius: '6px',
-            padding: '0.35rem 0.6rem',
-            fontSize: '0.8rem',
-            fontWeight: isSpoiler ? 600 : 400,
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-            transition: 'all 0.15s ease'
+            flex: 1,
+            minWidth: 0,
+            padding: '0.55rem 0.95rem',
+            borderRadius: '20px',
+            border: '1px solid var(--border-color)',
+            background: 'var(--bg-secondary, rgba(255,255,255,0.04))',
+            color: 'var(--text-primary)',
+            fontSize: '0.88rem',
+            outline: 'none'
           }}
-        >
-          <EyeOff size={14} />
-          <span>Spoiler</span>
-        </button>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-        {/* Attach GIF / Media Button */}
+        />
         <button
           type="button"
-          onClick={onOpenKlipy}
-          title={language === 'es' ? 'Añadir GIF / Multimedia' : 'Add GIF / Media'}
-          aria-label={language === 'es' ? 'Añadir GIF / Multimedia' : 'Add GIF / Media'}
+          onClick={() => setLocalIsSpoiler(prev => !prev)}
+          aria-pressed={localIsSpoiler}
+          title={language === 'es' ? (localIsSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (localIsSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
           style={{
-            background: commentMedia ? 'rgba(236, 72, 153, 0.12)' : 'rgba(255,255,255,0.06)',
-            border: commentMedia ? '1px solid #ec4899' : '1px solid var(--border-color)',
-            color: commentMedia ? '#ec4899' : 'var(--text-secondary)',
-            borderRadius: '6px',
-            padding: '0.4rem 0.55rem',
+            background: localIsSpoiler ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
+            border: localIsSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
+            color: localIsSpoiler ? '#ef4444' : 'var(--text-muted)',
+            borderRadius: '999px',
             cursor: 'pointer',
+            padding: '0.38rem 0.5rem',
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
+            flexShrink: 0,
             transition: 'all 0.15s ease'
           }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = '#ec4899';
-            e.currentTarget.style.color = '#ec4899';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.borderColor = commentMedia ? '#ec4899' : 'var(--border-color)';
-            e.currentTarget.style.color = commentMedia ? '#ec4899' : 'var(--text-secondary)';
-          }}
         >
-          <ImageIcon size={16} />
+          <EyeOff size={18} />
         </button>
-
         <button
           type="button"
-          onClick={onSubmit}
-          className="btn-primary"
-          disabled={isSubmitting || !user || (!commentText.trim() && !commentMedia)}
-          style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}
+          onClick={onOpenKlipy}
+          title="KLIPY (GIFs / Memes / Audio)"
+          aria-label={language === 'es' ? 'Añadir GIF / Multimedia' : 'Add GIF / Media'}
+          style={{
+            background: 'transparent',
+            border: 'none',
+            color: commentMedia ? '#ec4899' : 'var(--accent-primary)',
+            cursor: 'pointer',
+            padding: '0.4rem',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0
+          }}
         >
-          {isSubmitting
-            ? (language === 'es' ? 'Publicando...' : 'Publishing...')
-            : (language === 'es' ? 'Comentar' : 'Comment')
-          }
+          <ImageIcon size={20} />
         </button>
-        </div>
+        <button
+          type="submit"
+          className="btn-primary"
+          disabled={isSubmitting || !user || (!localText.trim() && !commentMedia)}
+          aria-label={language === 'es' ? 'Enviar comentario' : 'Send comment'}
+          style={{
+            padding: '0.55rem 0.95rem',
+            borderRadius: '20px',
+            fontSize: '0.85rem',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0
+          }}
+        >
+          <Send size={15} />
+        </button>
       </div>
-    </div>
+    </form>
   );
 });
 
@@ -1759,6 +1767,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const [editingCommentText, setEditingCommentText] = useState<string>('');
   const [editingCommentMedia, setEditingCommentMedia] = useState<SelectedKlipyMedia | null>(null);
   const [pagesReadVal, setPagesReadVal] = useState<number | ''>(0);
+  const [gameTimeFormat, setGameTimeFormat] = useState<'hm' | 'decimal'>(() => {
+    try {
+      return localStorage.getItem('pathd_game_time_format_v1') === 'decimal' ? 'decimal' : 'hm';
+    } catch {
+      return 'hm';
+    }
+  });
+  const [decimalHoursDraft, setDecimalHoursDraft] = useState<string | null>(null);
   const [totalPagesVal, setTotalPagesVal] = useState<number | ''>('');
   const [hasInteractedWithTime, setHasInteractedWithTime] = useState<boolean>(false);
   const [isSavingReview, setIsSavingReview] = useState(false);
@@ -5498,10 +5514,12 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
   };
 
-  const handlePostCommunityComment = async () => {
-    const hasText = Boolean(newCommentText.trim());
+  const handlePostCommunityComment = async (submittedText?: string, submittedSpoiler?: boolean): Promise<boolean> => {
+    const effectiveText = submittedText !== undefined ? submittedText : newCommentText;
+    const effectiveSpoiler = submittedSpoiler !== undefined ? submittedSpoiler : newCommentIsSpoiler;
+    const hasText = Boolean(effectiveText.trim());
     const hasMedia = Boolean(newCommentMedia?.url);
-    if (!selectedItem || !selectedItem.external_id || (!hasText && !hasMedia) || isPostingComment) return;
+    if (!selectedItem || !selectedItem.external_id || (!hasText && !hasMedia) || isPostingComment) return false;
     setIsPostingComment(true);
     try {
       let resolvedItemTitle: string | null = null;
@@ -5537,11 +5555,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       }
 
       const res = await apiClient.post(`/reviews/${selectedItem.item_type}/${selectedItem.external_id}`, {
-        content: hasText ? newCommentText.trim() : null,
+        content: hasText ? effectiveText.trim() : null,
         media_url: newCommentMedia?.url || null,
         media_type: newCommentMedia?.type || null,
         is_comment: true,
-        is_spoiler: newCommentIsSpoiler,
+        is_spoiler: effectiveSpoiler,
         item_title: resolvedItemTitle,
         image_url: resolvedImageUrl,
         metadata_json: reviewMeta ? JSON.stringify(reviewMeta) : null
@@ -5554,8 +5572,10 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       setNewCommentText('');
       setNewCommentMedia(null);
       setNewCommentIsSpoiler(false);
+      return true;
     } catch (err) {
       console.error("Failed to post comment", err);
+      return false;
     } finally {
       setIsPostingComment(false);
     }
@@ -7057,12 +7077,15 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   };
 
   const handleOpenRelatedGame = (related: any) => {
-    setHistoryStack(prev => [...prev, selectedItem]);
-    const target = {
+    const target: any = {
       external_id: String(related.external_id || related.id),
       title: related.title,
       image_url: related.image_url,
-      item_type: related.item_type || 'game'
+      item_type: related.item_type || 'game',
+      ...(related.badge ? { badge: related.badge } : {}),
+      ...(related.is_dlc ? { is_dlc: true } : {}),
+      ...(related.parent_game ? { parent_game: related.parent_game } : {}),
+      _hideBackButton: true,
     };
     if (onOpenItem) {
       onOpenItem(target);
@@ -7072,12 +7095,12 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   };
 
   const handleOpenRelatedManga = (related: any) => {
-    setHistoryStack(prev => [...prev, selectedItem]);
     const target = {
       external_id: String(related.external_id || related.id),
       title: related.title,
       image_url: related.image_url,
-      item_type: 'manga'
+      item_type: 'manga',
+      _hideBackButton: true,
     };
     if (onOpenItem) {
       onOpenItem(target);
@@ -7544,7 +7567,15 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
               {/* Modal Header */}
               <div className="item-details-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--border-color)', paddingBottom: '1rem' }}>
                 <div style={{ display: 'flex', gap: '0.85rem', alignItems: 'center' }}>
-                  {!isEpisode && (onBack || historyStack.length > 0) && (
+                  {!isEpisode &&
+                    !(
+                      initialItem?.item_type === 'episode' ||
+                      String(initialItem?.external_id || '').startsWith('tvm-ep-') ||
+                      String(initialItem?.external_id || '').startsWith('cv_issue_') ||
+                      String(initialItem?.external_id || '').startsWith('metron_issue_') ||
+                      initialItem?.issue_number != null
+                    ) &&
+                    (onBack || historyStack.length > 0) && (
                     <button
                       type="button"
                       onClick={handleBackToParent}
@@ -7631,6 +7662,34 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     </div>
                   ) : (
                     <div>
+                      {(() => {
+                        const badgeLower = String(selectedItem?.badge || selectedItem?.custom_badge || '').toLowerCase();
+                        const isDlcGame =
+                          selectedItem?.item_type === 'game' &&
+                          (['dlc', 'expansion', 'standalone_expansion'].includes(badgeLower) || Boolean((selectedItem as any)?.is_dlc));
+                        const dlcParent = isDlcGame ? (gameRelations?.parent_game || (selectedItem as any)?.parent_game) : null;
+                        if (!dlcParent || !dlcParent.title) return null;
+                        return (
+                          <div
+                            onClick={() => handleOpenRelatedGame(dlcParent)}
+                            style={{
+                              fontSize: '0.9rem',
+                              fontWeight: 600,
+                              color: 'var(--accent-primary)',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              width: 'fit-content',
+                              marginBottom: '0.25rem',
+                            }}
+                            title={language === 'es' ? 'Ver juego principal' : 'View main game'}
+                          >
+                            <ChevronLeft size={15} style={{ flexShrink: 0 }} />
+                            <span>{dlcParent.title}</span>
+                          </div>
+                        );
+                      })()}
                       <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700 }}>{selectedItem.title}</h2>
                       <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap', marginTop: '0.3rem' }}>
                         {selectedItem?.item_type !== 'episode' && (
@@ -8426,15 +8485,135 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                         flexDirection: 'column',
                         gap: '0.5rem'
                       }}>
-                        {/* Main row: Label + [ HH ] h : [ MM ] min + Total Duration */}
+                        {/* Main row: Label + [ HH ] h : [ MM ] min (or decimal hours for games) + Total Duration */}
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-                          <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                            <Clock size={15} color="var(--accent-primary)" />
-                            {(selectedItem.item_type === 'movie' || isEpisode) 
-                              ? (language === 'es' ? 'Tiempo visto:' : 'Time watched:')
-                              : (language === 'es' ? 'Horas jugadas:' : 'Hours played:')}
-                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                              <Clock size={15} color="var(--accent-primary)" />
+                              {(selectedItem.item_type === 'movie' || isEpisode) 
+                                ? (language === 'es' ? 'Tiempo visto:' : 'Time watched:')
+                                : (language === 'es' ? 'Horas jugadas:' : 'Hours played:')}
+                            </span>
+                            {!isEpisode && selectedItem.item_type === 'game' && (
+                              <div
+                                role="group"
+                                aria-label={language === 'es' ? 'Formato de tiempo' : 'Time format'}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  background: 'var(--bg-secondary)',
+                                  border: '1px solid var(--border-color)',
+                                  borderRadius: '6px',
+                                  padding: '1px',
+                                  fontSize: '0.7rem',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setGameTimeFormat('hm');
+                                    setDecimalHoursDraft(null);
+                                    try { localStorage.setItem('pathd_game_time_format_v1', 'hm'); } catch {}
+                                  }}
+                                  style={{
+                                    border: 'none',
+                                    borderRadius: '5px',
+                                    padding: '0.15rem 0.4rem',
+                                    cursor: 'pointer',
+                                    fontSize: '0.7rem',
+                                    fontWeight: 700,
+                                    background: gameTimeFormat === 'hm' ? 'var(--color-game, var(--accent-primary))' : 'transparent',
+                                    color: gameTimeFormat === 'hm' ? 'var(--color-text-game, #ffffff)' : 'var(--text-muted)',
+                                    transition: 'all 0.15s ease',
+                                  }}
+                                >
+                                  h:m
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setGameTimeFormat('decimal');
+                                    setDecimalHoursDraft(null);
+                                    try { localStorage.setItem('pathd_game_time_format_v1', 'decimal'); } catch {}
+                                  }}
+                                  title={language === 'es' ? 'Solo horas con decimales (ej. 105.3h como en Steam)' : 'Decimal hours (e.g. 105.3h like Steam)'}
+                                  style={{
+                                    border: 'none',
+                                    borderRadius: '5px',
+                                    padding: '0.15rem 0.4rem',
+                                    cursor: 'pointer',
+                                    fontSize: '0.7rem',
+                                    fontWeight: 700,
+                                    background: gameTimeFormat === 'decimal' ? 'var(--color-game, var(--accent-primary))' : 'transparent',
+                                    color: gameTimeFormat === 'decimal' ? 'var(--color-text-game, #ffffff)' : 'var(--text-muted)',
+                                    transition: 'all 0.15s ease',
+                                  }}
+                                >
+                                  0.0h
+                                </button>
+                              </div>
+                            )}
+                          </div>
 
+                          {!isEpisode && selectedItem.item_type === 'game' && gameTimeFormat === 'decimal' ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                              <div style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                background: 'var(--bg-secondary)',
+                                border: '1px solid var(--border-color)',
+                                borderRadius: '6px',
+                                padding: '0.25rem 0.55rem',
+                                gap: '0.3rem'
+                              }}>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  disabled={!user}
+                                  value={
+                                    decimalHoursDraft !== null
+                                      ? decimalHoursDraft
+                                      : Number((currentTotalMins / 60).toFixed(1)).toString()
+                                  }
+                                  onChange={(e) => {
+                                    const raw = e.target.value.replace(',', '.');
+                                    if (!/^\d*\.?\d{0,2}$/.test(raw)) return;
+                                    setDecimalHoursDraft(raw);
+                                    const parsed = parseFloat(raw);
+                                    if (!isNaN(parsed) && parsed >= 0) {
+                                      updateDuration(Math.round(parsed * 60));
+                                    } else if (raw === '') {
+                                      updateDuration(0);
+                                    }
+                                  }}
+                                  onBlur={() => setDecimalHoursDraft(null)}
+                                  onWheel={(e) => {
+                                    if (user) {
+                                      setDecimalHoursDraft(null);
+                                      const nextMins = Math.max(0, currentTotalMins + (e.deltaY < 0 ? 6 : -6));
+                                      updateDuration(nextMins);
+                                    }
+                                  }}
+                                  placeholder="0.0"
+                                  style={{
+                                    width: '68px',
+                                    textAlign: 'center',
+                                    background: 'transparent',
+                                    border: 'none',
+                                    color: 'var(--text-primary)',
+                                    fontWeight: 700,
+                                    fontSize: '0.9rem',
+                                    outline: 'none',
+                                    padding: 0,
+                                  }}
+                                />
+                                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>h</span>
+                              </div>
+                            </div>
+                          ) : (
                           <div
                             onClick={() => {
                               if (typeof window !== 'undefined' && window.innerWidth <= 768) {
@@ -8546,29 +8725,29 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                               </span>
                             )}
                           </div>
+                          )}
                         </div>
-
-                        {/* Subtle Progress Slider for Movies */}
-                        {user && maxDurationMins > 0 && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.1rem' }}>
-                            <input
-                              type="range"
-                              min={0}
-                              max={maxDurationMins}
-                              value={currentTotalMins}
-                              onChange={(e) => updateDuration(parseInt(e.target.value) || 0)}
-                              style={{
-                                width: '100%',
-                                accentColor: 'var(--accent-primary)',
-                                cursor: 'pointer',
-                                height: '5px'
-                              }}
-                            />
-                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', minWidth: '35px', textAlign: 'right' }}>
-                              {Math.min(100, Math.round((currentTotalMins / maxDurationMins) * 100))}%
-                            </span>
-                          </div>
-                        )}
+                        {!isEpisode && selectedItem.item_type === 'game' && currentTotalMins >= 1440 && (() => {
+                          const d = Math.floor(currentTotalMins / 1440);
+                          const remAfterDays = currentTotalMins % 1440;
+                          const h = Math.floor(remAfterDays / 60);
+                          const m = remAfterDays % 60;
+                          const isEs = language === 'es';
+                          const parts: string[] = [];
+                          parts.push(isEs ? `${d} ${d === 1 ? 'día' : 'días'}` : `${d} ${d === 1 ? 'day' : 'days'}`);
+                          if (h > 0) parts.push(isEs ? `${h} ${h === 1 ? 'hora' : 'horas'}` : `${h} ${h === 1 ? 'hour' : 'hours'}`);
+                          if (m > 0) parts.push(isEs ? `${m} ${m === 1 ? 'minuto' : 'minutos'}` : `${m} ${m === 1 ? 'minute' : 'minutes'}`);
+                          const conj = isEs ? ' y ' : ' and ';
+                          const formatted =
+                            parts.length === 1
+                              ? parts[0]
+                              : `${parts.slice(0, -1).join(', ')}${conj}${parts[parts.length - 1]}`;
+                          return (
+                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textAlign: 'right' }}>
+                              ≈ {formatted}
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })()}
@@ -9478,7 +9657,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                         }
                                       }}
                                       onClick={() => {
-                                        setHistoryStack(prev => [...prev, selectedItem]);
                                         const issueTitle = (ep.name && (ep.name.includes('#') || ep.name.toLowerCase().includes(selectedItem.title.toLowerCase())))
                                           ? ep.name
                                           : `${selectedItem.title} #${ep.issue_number || ep.episode_number || 1}${ep.name ? ` - ${ep.name}` : ''}`;
@@ -9836,7 +10014,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                     key={`standalone-${ep.id}`}
                                     className="episode-item-row"
                                     onClick={() => {
-                                      setHistoryStack(prev => [...prev, selectedItem]);
                                       const specTitle = isComic
                                         ? ((ep.name && (ep.name.includes('#') || ep.name.toLowerCase().includes(selectedItem.title.toLowerCase())))
                                             ? ep.name
@@ -10341,7 +10518,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                     }
                                                   }}
                                                   onClick={() => {
-                                                    setHistoryStack(prev => [...prev, selectedItem]);
                                                     const seasonEpTitle = isComic
                                                       ? ((ep.name && (ep.name.includes('#') || ep.name.toLowerCase().includes(selectedItem.title.toLowerCase())))
                                                           ? ep.name
@@ -10850,7 +11026,19 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                             key={g.id || g.external_id}
                             role="button"
                             tabIndex={0}
-                            onClick={() => handleOpenRelatedGame(g)}
+                            onClick={() =>
+                              handleOpenRelatedGame({
+                                ...g,
+                                is_dlc: true,
+                                badge: g.badge || 'dlc',
+                                parent_game: {
+                                  external_id: selectedItem.external_id,
+                                  title: selectedItem.title,
+                                  image_url: selectedItem.image_url,
+                                  item_type: 'game',
+                                },
+                              })
+                            }
                             className="glass-card"
                             style={{
                               minWidth: '120px',
@@ -11177,11 +11365,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                 {/* New Comment Composer (Only under Comentarios Tab) */}
                 {activeBottomTab === 'comments' && user && (
                   <RootCommentEditor
-                    commentText={newCommentText}
-                    onChangeText={setNewCommentText}
                     commentMedia={newCommentMedia}
-                    isSpoiler={newCommentIsSpoiler}
-                    onToggleSpoiler={() => setNewCommentIsSpoiler(prev => !prev)}
                     onOpenKlipy={() => setKlipyPickerTarget('comment')}
                     onRemoveMedia={() => setNewCommentMedia(null)}
                     onSubmit={handlePostCommunityComment}

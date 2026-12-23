@@ -485,27 +485,82 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         </span>
       )}
 
-      {/* h-a-t: Classic top hat sitting on top of the logo */}
+      {/* h-a-t: Santa hat during Christmas season (Dec 8 – Jan 6), classic top hat otherwise */}
       {showHat && (
-        <svg
-          className="easter-hat-svg"
-          width="34"
-          height="26"
-          viewBox="0 0 44 34"
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            top: '-20px',
-            left: '32%',
-            pointerEvents: 'none',
-            zIndex: 5,
-            filter: 'drop-shadow(0 3px 5px rgba(0,0,0,0.45))',
-          }}
-        >
-          <ellipse cx="22" cy="28" rx="20" ry="4.5" fill="#1e293b" stroke="#f59e0b" strokeWidth="1.2" />
-          <path d="M11 26 L13 6 C13 4 31 4 31 6 L33 26 Z" fill="#0f172a" stroke="#334155" strokeWidth="1.2" />
-          <rect x="12" y="21" width="20" height="4.2" rx="1.5" fill="#f59e0b" />
-        </svg>
+        isChristmas ? (
+          <svg
+            className="easter-hat-svg"
+            width="38"
+            height="28"
+            viewBox="0 0 48 36"
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              top: '-22px',
+              left: '30%',
+              pointerEvents: 'none',
+              zIndex: 5,
+              filter: 'drop-shadow(0 3px 5px rgba(0,0,0,0.45))',
+            }}
+          >
+            {/* Red Santa hat body curving to the right */}
+            <path
+              d="M 8 27 C 10 11 22 4 36 10 C 39 11.5 41 14 40 16 C 35 13 30 14 27 19 C 30 21 32 24 33 27 Z"
+              fill="#dc2626"
+              stroke="#991b1b"
+              strokeWidth="1.1"
+              strokeLinejoin="round"
+            />
+            {/* Subtle highlight on the red fabric */}
+            <path
+              d="M 13 24 C 15 13 23 8 33 11"
+              fill="none"
+              stroke="rgba(255,255,255,0.28)"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+            {/* Fluffy white brim */}
+            <rect
+              x="5"
+              y="24.5"
+              width="31"
+              height="6.5"
+              rx="3.25"
+              fill="#f8fafc"
+              stroke="#cbd5e1"
+              strokeWidth="1"
+            />
+            {/* White pom-pom */}
+            <circle
+              cx="41.5"
+              cy="15.5"
+              r="4.2"
+              fill="#ffffff"
+              stroke="#cbd5e1"
+              strokeWidth="1"
+            />
+          </svg>
+        ) : (
+          <svg
+            className="easter-hat-svg"
+            width="34"
+            height="26"
+            viewBox="0 0 44 34"
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              top: '-20px',
+              left: '32%',
+              pointerEvents: 'none',
+              zIndex: 5,
+              filter: 'drop-shadow(0 3px 5px rgba(0,0,0,0.45))',
+            }}
+          >
+            <ellipse cx="22" cy="28" rx="20" ry="4.5" fill="#1e293b" stroke="#f59e0b" strokeWidth="1.2" />
+            <path d="M11 26 L13 6 C13 4 31 4 31 6 L33 26 Z" fill="#0f172a" stroke="#334155" strokeWidth="1.2" />
+            <rect x="12" y="21" width="20" height="4.2" rx="1.5" fill="#f59e0b" />
+          </svg>
+        )
       )}
 
       {/* p-a-t: Cute patting hand SVG above the title */}
