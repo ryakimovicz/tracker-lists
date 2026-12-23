@@ -1066,7 +1066,7 @@ export const InlineExtensionPatchEditor: React.FC<PatchEditorProps> = ({
                 pointerDrag.containerKey === containerKey &&
                 dragOverIndex === subIdx && (
                   <div style={{ height: 42, borderRadius: 8, border: '2px dashed var(--accent-primary)', background: 'rgba(129,140,248,0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-primary)', fontSize: '0.82rem', fontWeight: 600 }}>
-                    {isEs ? '⬇ Soltar subbloque aquí' : '⬇ Drop subblock here'}
+                    {isEs ? '⬇ Soltar segmento aquí' : '⬇ Drop segment here'}
                   </div>
                 )}
 
@@ -1124,12 +1124,12 @@ export const InlineExtensionPatchEditor: React.FC<PatchEditorProps> = ({
                           containerKey,
                           sourceBlockId: blockId,
                           sourceIndex: subIdx,
-                          title: sub.title || (isEs ? 'Subbloque' : 'Subblock'),
+                          title: sub.title || (isEs ? 'Segmento' : 'Segment'),
                           currentX: e.clientX,
                           currentY: e.clientY,
                         });
                       }}
-                      title={isEs ? 'Arrastrar para reordenar subbloque' : 'Drag to reorder subblock'}
+                      title={isEs ? 'Arrastrar para reordenar segmento' : 'Drag to reorder segment'}
                       style={{ cursor: 'grab', color: 'var(--text-secondary)', opacity: 0.7, display: 'flex', alignItems: 'center', padding: '0.2rem', touchAction: 'none', flexShrink: 0 }}
                     >
                       <Menu size={16} />
@@ -1139,14 +1139,14 @@ export const InlineExtensionPatchEditor: React.FC<PatchEditorProps> = ({
                       className="create-guide-inline-input"
                       value={sub.title || ''}
                       onCommit={(val) => updateSubs((subs) => subs.map((s) => (s.id === sub.id ? { ...s, title: val } : s)))}
-                      placeholder={isEs ? 'Título del subbloque' : 'Subblock title'}
+                      placeholder={isEs ? 'Título del segmento' : 'Segment title'}
                       style={{ color: 'var(--text-primary)', fontSize: '0.96rem', fontWeight: 700, flex: 1, minWidth: 0 }}
                     />
                   </div>
                   {renderImportanceControl(
                     sub.importance_rank ?? null,
                     true,
-                    sub.title || (isEs ? 'Importancia del subbloque' : 'Subblock importance'),
+                    sub.title || (isEs ? 'Importancia del segmento' : 'Segment importance'),
                     (nextRank) => updateSubs((subs) => subs.map((s) => (s.id === sub.id ? { ...s, importance_rank: nextRank } : s)))
                   )}
                 </div>
@@ -1177,7 +1177,7 @@ export const InlineExtensionPatchEditor: React.FC<PatchEditorProps> = ({
             onClick={() => updateSubs((subs) => [...subs, { id: genExtId('sub'), title: '', importance_rank: parentBlockImportance ?? 3, items: [] }])}
             style={{ fontSize: '0.75rem', fontWeight: 600, padding: '0.24rem 0.65rem', borderRadius: 99, border: '1px dashed var(--accent-primary)', background: 'transparent', color: 'var(--accent-primary)', cursor: 'pointer' }}
           >
-            {isEs ? '+ Subbloque' : '+ Subblock'}
+            {isEs ? '+ Segmento' : '+ Segment'}
           </button>
           {clipboard && clipboard.kind === 'subblock' && (
             <button
@@ -1208,7 +1208,7 @@ export const InlineExtensionPatchEditor: React.FC<PatchEditorProps> = ({
               className="btn-primary"
               style={{ padding: '0.25rem 0.6rem', display: 'inline-flex', alignItems: 'center', gap: '0.28rem', fontSize: '0.76rem', borderRadius: 8 }}
             >
-              <ClipboardPaste size={12} /> {isEs ? 'Pegar subbloque' : 'Paste subblock'}
+              <ClipboardPaste size={12} /> {isEs ? 'Pegar segmento' : 'Paste segment'}
             </button>
           )}
         </div>
@@ -1334,7 +1334,7 @@ export const InlineExtensionPatchEditor: React.FC<PatchEditorProps> = ({
               className="create-guide-inline-input create-guide-block-title"
               placeholder={
                 el.type === 'subblock'
-                  ? isEs ? 'Título del subbloque' : 'Subblock title'
+                  ? isEs ? 'Título del segmento' : 'Segment title'
                   : isEs ? 'Título del bloque' : 'Block title'
               }
               style={{ color: 'var(--text-primary)', flex: 1, minWidth: 0 }}
@@ -1342,7 +1342,7 @@ export const InlineExtensionPatchEditor: React.FC<PatchEditorProps> = ({
             {renderImportanceControl(
               el.importance_rank ?? null,
               true,
-              el.title || (el.type === 'subblock' ? (isEs ? 'Importancia del subbloque' : 'Subblock importance') : isEs ? 'Importancia del bloque' : 'Block importance'),
+              el.title || (el.type === 'subblock' ? (isEs ? 'Importancia del segmento' : 'Segment importance') : isEs ? 'Importancia del bloque' : 'Block importance'),
               (nextRank) => updateEl((cur) => ({ ...cur, importance_rank: nextRank }))
             )}
           </div>

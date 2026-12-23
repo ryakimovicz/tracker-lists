@@ -4789,7 +4789,7 @@ export const Home: React.FC = () => {
                     const elType = typeMatch[1];
                     if (typeMatch[2]) hash = `#${typeMatch[2]}`;
                     const elTitle = typeMatch[3];
-                    const typeNameEs = elType === 'section' ? 'la sección' : elType === 'subblock' ? 'el subbloque' : 'el bloque';
+                    const typeNameEs = elType === 'section' ? 'la sección' : elType === 'subblock' ? 'el segmento' : 'el bloque';
                     const typeNameEn = elType === 'section' ? 'section' : elType === 'subblock' ? 'subblock' : 'block';
                     text = elTitle
                       ? (language === 'es' ? `Editó ${typeNameEs} "${elTitle}"` : `Edited ${typeNameEn} "${elTitle}"`)

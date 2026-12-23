@@ -5,6 +5,7 @@ import { useTranslation } from '../context/LanguageContext';
 import { apiClient } from '../api/client';
 import { SearchPanel } from '../components/SearchPanel';
 import { GuideWorkSearchModal } from '../components/GuideWorkSearchModal';
+import { GuideScrollFab } from '../components/GuideScrollFab';
 import { GuideBannerPicker } from '../components/GuideBannerPicker';
 import { GuideBackgroundPicker } from '../components/GuideBackgroundPicker';
 import { GuideAccentColorPicker } from '../components/GuideAccentColorPicker';
@@ -621,7 +622,7 @@ const SubblockInsertZone = ({
             transition: 'all 0.15s ease'
           }}
         >
-          <Plus size={15} /> {language === 'es' ? 'Subbloque' : 'Subblock'}
+          <Plus size={15} /> {language === 'es' ? 'Segmento' : 'Segment'}
         </button>
       )}
     </div>
@@ -1545,6 +1546,122 @@ export const CreateGuide: React.FC = () => {
     });
   };
 
+  const [cascadeImpPrompt, setCascadeImpPrompt] = useState<{
+    blockId: string;
+    subblockId?: string;
+    nextRank: number | null;
+    hasSubblocks: boolean;
+  } | null>(null);
+  const cascadeImpPushedRef = useRef(false);
+
+  const closeCascadeImpPrompt = (fromPopState = false) => {
+    setCascadeImpPrompt(null);
+    if (!fromPopState && cascadeImpPushedRef.current && window.history.state?.cascadeImpPrompt) {
+      cascadeImpPushedRef.current = false;
+      window.history.back();
+    } else {
+      cascadeImpPushedRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (!cascadeImpPrompt) return;
+    if (!cascadeImpPushedRef.current) {
+      window.history.pushState(
+        { ...(window.history.state || {}), cascadeImpPrompt: true },
+        ''
+      );
+      cascadeImpPushedRef.current = true;
+    }
+    const onPopState = () => {
+      if (cascadeImpPushedRef.current && !window.history.state?.cascadeImpPrompt) {
+        closeCascadeImpPrompt(true);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeCascadeImpPrompt(false);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [Boolean(cascadeImpPrompt)]);
+
+  const handleRequestContainerImportanceChange = (
+    blockId: string,
+    nextRank: number | null,
+    subblockId?: string
+  ) => {
+    const blk = docFlow.find((el) => el.id === blockId && el.type === 'block');
+    if (!blk) {
+      updateDocElement(blockId, { importance_rank: nextRank }, subblockId);
+      return;
+    }
+    if (subblockId) {
+      const sub = (blk.subblocks || []).find((s) => s.id === subblockId);
+      const hasItems = Boolean(sub && (sub.items || []).length > 0);
+      if (!hasItems) {
+        updateDocElement(blockId, { importance_rank: nextRank }, subblockId);
+        return;
+      }
+      setCascadeImpPrompt({ blockId, subblockId, nextRank, hasSubblocks: false });
+    } else {
+      const hasSubblocks = (blk.subblocks || []).length > 0;
+      const hasAnyItems =
+        (blk.items || []).length > 0 ||
+        (blk.subblocks || []).some((s) => (s.items || []).length > 0 || (s.after_items || []).length > 0);
+      if (!hasSubblocks && !hasAnyItems) {
+        updateDocElement(blockId, { importance_rank: nextRank });
+        return;
+      }
+      setCascadeImpPrompt({ blockId, nextRank, hasSubblocks });
+    }
+  };
+
+  const applyContainerImportance = (applyToChildren: boolean) => {
+    if (!cascadeImpPrompt) return;
+    const { blockId, subblockId, nextRank } = cascadeImpPrompt;
+    closeCascadeImpPrompt(false);
+    if (!applyToChildren) {
+      updateDocElement(blockId, { importance_rank: nextRank }, subblockId);
+      return;
+    }
+    setDocFlow((prev) =>
+      prev.map((el) => {
+        if (el.id !== blockId || el.type !== 'block') return el;
+        if (subblockId) {
+          return {
+            ...el,
+            subblocks: (el.subblocks || []).map((sub) => {
+              if (sub.id !== subblockId) return sub;
+              return {
+                ...sub,
+                importance_rank: nextRank,
+                items: (sub.items || []).map((it) => ({ ...it, importance_rank: nextRank })),
+              };
+            }),
+          };
+        }
+        return {
+          ...el,
+          importance_rank: nextRank,
+          items: (el.items || []).map((it) => ({ ...it, importance_rank: nextRank })),
+          subblocks: (el.subblocks || []).map((sub) => ({
+            ...sub,
+            importance_rank: nextRank,
+            items: (sub.items || []).map((it) => ({ ...it, importance_rank: nextRank })),
+            after_items: (sub.after_items || []).map((it) => ({ ...it, importance_rank: nextRank })),
+          })),
+        };
+      })
+    );
+  };
+
   const [itemContextMenu, setItemContextMenu] = useState<{
     x: number;
     y: number;
@@ -1742,7 +1859,7 @@ export const CreateGuide: React.FC = () => {
     const snapshot = docFlow;
     const targetEl = docFlow.find(el => el.id === id);
     const defaultLabel = subblockId
-      ? (language === 'es' ? 'Subbloque eliminado' : 'Subblock deleted')
+      ? (language === 'es' ? 'Segmento eliminado' : 'Segment deleted')
       : targetEl?.type === 'section'
         ? (language === 'es' ? 'Sección eliminada' : 'Section deleted')
         : (language === 'es' ? 'Bloque eliminado' : 'Block deleted');
@@ -1793,11 +1910,11 @@ export const CreateGuide: React.FC = () => {
       const sub = (targetEl.subblocks || []).find(s => s.id === subblockId);
       const itemsCount = (sub?.items || []).length;
       if (itemsCount > 0) {
-        const subName = sub?.title?.trim() || (language === 'es' ? 'este subbloque' : 'this subblock');
+        const subName = sub?.title?.trim() || (language === 'es' ? 'este segmento' : 'this segment');
         setPendingDelete({
           title: language === 'es' ? `¿Eliminar "${subName}"?` : `Delete "${subName}"?`,
           description: language === 'es'
-            ? `Este subbloque contiene ${itemsCount} ${itemsCount === 1 ? 'obra' : 'obras'}.`
+            ? `Este segmento contiene ${itemsCount} ${itemsCount === 1 ? 'obra' : 'obras'}.`
             : `This subblock contains ${itemsCount} ${itemsCount === 1 ? 'item' : 'items'}.`,
           onConfirm: () => {
             executeRemoveDocElement(id, subblockId);
@@ -1820,7 +1937,7 @@ export const CreateGuide: React.FC = () => {
         setPendingDelete({
           title: language === 'es' ? `¿Eliminar "${blockName}"?` : `Delete "${blockName}"?`,
           description: language === 'es'
-            ? `Este bloque contiene ${totalWorks} ${totalWorks === 1 ? 'obra' : 'obras'}${subCount > 0 ? ` y ${subCount} ${subCount === 1 ? 'subbloque' : 'subbloques'}` : ''}.`
+            ? `Este bloque contiene ${totalWorks} ${totalWorks === 1 ? 'obra' : 'obras'}${subCount > 0 ? ` y ${subCount} ${subCount === 1 ? 'segmento' : 'segmentos'}` : ''}.`
             : `This block contains ${totalWorks} ${totalWorks === 1 ? 'item' : 'items'}${subCount > 0 ? ` and ${subCount} ${subCount === 1 ? 'subblock' : 'subblocks'}` : ''}.`,
           onConfirm: () => {
             executeRemoveDocElement(id);
@@ -3893,6 +4010,7 @@ export const CreateGuide: React.FC = () => {
                           data-root-element-id={element.id}
                           data-root-index={index}
                           data-section-element-id={element.id}
+                          data-guide-section="true"
                           className="document-section-block create-guide-section" 
                           style={{ 
                             background: isSectionCut ? 'rgba(245, 158, 11, 0.08)' : 'rgba(124,58,237,0.03)', 
@@ -4341,7 +4459,7 @@ export const CreateGuide: React.FC = () => {
                             <select
                               className="create-guide-importance-select"
                               value={element.importance_rank || ''}
-                              onChange={(e) => updateDocElement(element.id, { importance_rank: e.target.value ? parseInt(e.target.value) : null })}
+                              onChange={(e) => handleRequestContainerImportanceChange(element.id, e.target.value ? parseInt(e.target.value) : null)}
                               style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem', borderRadius: '6px', ...getImportanceControlStyle(element.importance_rank) }}
                             >
                               {renderImportanceOptions(true)}
@@ -4354,7 +4472,7 @@ export const CreateGuide: React.FC = () => {
                                 title: element.title || (language === 'es' ? 'Importancia del bloque' : 'Block importance'),
                                 value: element.importance_rank ?? null,
                                 allowNone: true,
-                                onSelect: (val) => updateDocElement(element.id, { importance_rank: val }),
+                                onSelect: (val) => handleRequestContainerImportanceChange(element.id, val),
                               })}
                             >
                               <span className="create-guide-importance-dot" style={{ background: getImportanceDotColor(element.importance_rank) }} />
@@ -4730,7 +4848,7 @@ export const CreateGuide: React.FC = () => {
                               marginLeft: '2rem',
                               transition: 'all 0.15s ease'
                             }}>
-                              <span>{language === 'es' ? '⬇ Soltar subbloque aquí' : '⬇ Drop subblock here'}</span>
+                              <span>{language === 'es' ? '⬇ Soltar segmento aquí' : '⬇ Drop segment here'}</span>
                             </div>
                           )}
 
@@ -4768,10 +4886,10 @@ export const CreateGuide: React.FC = () => {
                                       onCopy={() => handleCopy('subblock', sub)}
                                       onCut={() => handleCut('subblock', sub, sub.id, element.id)}
                                       onDelete={() => removeDocElement(element.id, sub.id)}
-                                      selectTitle={language === 'es' ? 'Seleccionar subbloque' : 'Select subblock'}
-                                      copyTitle={language === 'es' ? 'Copiar subbloque' : 'Copy subblock'}
-                                      cutTitle={language === 'es' ? 'Cortar subbloque' : 'Cut subblock'}
-                                      deleteTitle={language === 'es' ? 'Eliminar subbloque' : 'Delete subblock'}
+                                      selectTitle={language === 'es' ? 'Seleccionar segmento' : 'Select segment'}
+                                      copyTitle={language === 'es' ? 'Copiar segmento' : 'Copy segment'}
+                                      cutTitle={language === 'es' ? 'Cortar segmento' : 'Cut segment'}
+                                      deleteTitle={language === 'es' ? 'Eliminar segmento' : 'Delete segment'}
                                     />
                                     {clipboard && clipboard.type === 'item' && (
                                       <button onClick={() => handlePaste('subblock', sub.id)} className="btn-primary" style={{ padding: '0.2rem 0.55rem', display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.8rem', height: '30px', borderRadius: '8px' }}>
@@ -4784,7 +4902,7 @@ export const CreateGuide: React.FC = () => {
                                     {isSubblockCut && (
                                       <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.15)', padding: '0.15rem 0.5rem', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
                                         <Scissors size={12} />
-                                        {language === 'es' ? 'Subbloque cortado' : 'Subblock cut'}
+                                        {language === 'es' ? 'Segmento cortado' : 'Segment cut'}
                                       </span>
                                     )}
                                     {isSubCollapsed && subItemsCount > 0 && (
@@ -4796,8 +4914,8 @@ export const CreateGuide: React.FC = () => {
                                       type="button"
                                       onClick={() => toggleCollapse(sub.id)}
                                       className="create-guide-collapse-btn"
-                                      title={isSubCollapsed ? (language === 'es' ? 'Expandir subbloque' : 'Expand subblock') : (language === 'es' ? 'Contraer subbloque' : 'Collapse subblock')}
-                                      aria-label={isSubCollapsed ? (language === 'es' ? 'Expandir subbloque' : 'Expand subblock') : (language === 'es' ? 'Contraer subbloque' : 'Collapse subblock')}
+                                      title={isSubCollapsed ? (language === 'es' ? 'Expandir segmento' : 'Expand segment') : (language === 'es' ? 'Contraer segmento' : 'Collapse segment')}
+                                      aria-label={isSubCollapsed ? (language === 'es' ? 'Expandir segmento' : 'Expand segment') : (language === 'es' ? 'Contraer segmento' : 'Collapse segment')}
                                     >
                                       {isSubCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
                                     </button>
@@ -4812,7 +4930,7 @@ export const CreateGuide: React.FC = () => {
                                 onChange={(e) => updateDocElement(element.id, { title: e.target.value }, sub.id)}
                                 className="create-guide-inline-input create-guide-subblock-title"
                                 style={{ color: 'var(--text-primary)', flex: 1, minWidth: 0 }}
-                                placeholder={language === 'es' ? 'Nuevo subbloque' : 'New subblock'}
+                                placeholder={language === 'es' ? 'Nuevo segmento' : 'New segment'}
                               />
 
                               <div className="create-guide-importance-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
@@ -4820,7 +4938,7 @@ export const CreateGuide: React.FC = () => {
                                 <select
                                   className="create-guide-importance-select"
                                   value={sub.importance_rank || ''}
-                                  onChange={(e) => updateDocElement(element.id, { importance_rank: e.target.value ? parseInt(e.target.value) : null }, sub.id)}
+                                  onChange={(e) => handleRequestContainerImportanceChange(element.id, e.target.value ? parseInt(e.target.value) : null, sub.id)}
                                   style={{ padding: '0.2rem 0.45rem', fontSize: '0.75rem', borderRadius: '6px', ...getImportanceControlStyle(sub.importance_rank) }}
                                 >
                                   {renderImportanceOptions(true, '--')}
@@ -4830,10 +4948,10 @@ export const CreateGuide: React.FC = () => {
                                   className="create-guide-importance-mobile-btn"
                                   style={getImportanceControlStyle(sub.importance_rank)}
                                   onClick={() => setImportanceSheet({
-                                    title: sub.title || (language === 'es' ? 'Importancia del subbloque' : 'Subblock importance'),
+                                    title: sub.title || (language === 'es' ? 'Importancia del segmento' : 'Segment importance'),
                                     value: sub.importance_rank ?? null,
                                     allowNone: true,
-                                    onSelect: (val) => updateDocElement(element.id, { importance_rank: val }, sub.id),
+                                    onSelect: (val) => handleRequestContainerImportanceChange(element.id, val, sub.id),
                                   })}
                                 >
                                   <span className="create-guide-importance-dot" style={{ background: getImportanceDotColor(sub.importance_rank) }} />
@@ -4851,7 +4969,7 @@ export const CreateGuide: React.FC = () => {
                               onChange={(e) => updateDocElement(element.id, { description: e.target.value }, sub.id)}
                               className="create-guide-inline-textarea"
                               style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}
-                              placeholder={language === 'es' ? 'Escribe la descripción de este subbloque...' : 'Write description for this subblock...'}
+                              placeholder={language === 'es' ? 'Escribe la descripción de este segmento...' : 'Write description for this segment...'}
                             />
 
                             {/* Subblock Items list */}
@@ -4980,7 +5098,36 @@ export const CreateGuide: React.FC = () => {
                                     </div>
 
                                     {/* Main row: Drag handle (left), Thumbnail, and Info */}
-                                    <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', width: '100%' }}>
+                                    <div
+                                      onContextMenu={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setItemContextMenu({ x: e.clientX + window.scrollX, y: e.clientY + window.scrollY, blockId: element.id, afterKey: sub.id, itemIndex });
+                                      }}
+                                      onTouchStart={(e) => {
+                                        const touch = e.touches[0];
+                                        if (!touch) return;
+                                        const cx = touch.clientX + window.scrollX;
+                                        const cy = touch.clientY + window.scrollY;
+                                        if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                                        longPressTimerRef.current = setTimeout(() => {
+                                          setItemContextMenu({ x: cx, y: cy, blockId: element.id, afterKey: sub.id, itemIndex });
+                                        }, 260);
+                                      }}
+                                      onTouchEnd={() => {
+                                        if (longPressTimerRef.current) {
+                                          clearTimeout(longPressTimerRef.current);
+                                          longPressTimerRef.current = null;
+                                        }
+                                      }}
+                                      onTouchMove={() => {
+                                        if (longPressTimerRef.current) {
+                                          clearTimeout(longPressTimerRef.current);
+                                          longPressTimerRef.current = null;
+                                        }
+                                      }}
+                                      style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', width: '100%' }}
+                                    >
                                       <div 
                                         onPointerDown={(e) => {
                                           if (e.button !== 0) return;
@@ -5686,57 +5833,140 @@ export const CreateGuide: React.FC = () => {
               <Plus size={14} />
               <span>{language === 'es' ? 'Añadir obra abajo' : 'Add item below'}</span>
             </button>
-            <div style={{ height: '1px', background: 'var(--border-color)', margin: '0.2rem 0.4rem' }} />
-            <button
-              type="button"
-              onClick={() => insertSubblockAroundItem(itemContextMenu.blockId, itemContextMenu.afterKey, itemContextMenu.itemIndex, 'above')}
-              onMouseEnter={(e) => { e.currentTarget.style.background = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.55rem 0.75rem',
-                borderRadius: '6px',
-                border: 'none',
-                background: 'transparent',
-                color: 'var(--text-primary)',
-                fontSize: '0.85rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                textAlign: 'left',
-              }}
-            >
-              <Plus size={14} />
-              <span>{language === 'es' ? 'Insertar subbloque arriba' : 'Insert subblock above'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => insertSubblockAroundItem(itemContextMenu.blockId, itemContextMenu.afterKey, itemContextMenu.itemIndex, 'below')}
-              onMouseEnter={(e) => { e.currentTarget.style.background = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.55rem 0.75rem',
-                borderRadius: '6px',
-                border: 'none',
-                background: 'transparent',
-                color: 'var(--text-primary)',
-                fontSize: '0.85rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                textAlign: 'left',
-              }}
-            >
-              <Plus size={14} />
-              <span>{language === 'es' ? 'Insertar subbloque abajo' : 'Insert subblock below'}</span>
-            </button>
+            {(!itemContextMenu.afterKey || isAfterSubblockKey(itemContextMenu.afterKey)) && (
+              <>
+                <div style={{ height: '1px', background: 'var(--border-color)', margin: '0.2rem 0.4rem' }} />
+                <button
+                  type="button"
+                  onClick={() => insertSubblockAroundItem(itemContextMenu.blockId, itemContextMenu.afterKey, itemContextMenu.itemIndex, 'above')}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    padding: '0.55rem 0.75rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.85rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <Plus size={14} />
+                  <span>{language === 'es' ? 'Insertar segmento arriba' : 'Insert segment above'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => insertSubblockAroundItem(itemContextMenu.blockId, itemContextMenu.afterKey, itemContextMenu.itemIndex, 'below')}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    padding: '0.55rem 0.75rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.85rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <Plus size={14} />
+                  <span>{language === 'es' ? 'Insertar segmento abajo' : 'Insert segment below'}</span>
+                </button>
+              </>
+            )}
           </div>
         </>,
         document.body
       )}
+
+      {/* Cascade Importance Confirmation Modal (respects sidebar/header/navbar & history.state) */}
+      {cascadeImpPrompt && createPortal(
+        <div
+          className="modal-overlay"
+          onClick={() => closeCascadeImpPrompt(false)}
+          style={{
+            position: 'fixed',
+            top: (typeof window !== 'undefined' && window.innerWidth <= 768) ? 'calc(56px + env(safe-area-inset-top, 0px))' : 0,
+            bottom: (typeof window !== 'undefined' && window.innerWidth <= 768) ? 'calc(56px + env(safe-area-inset-bottom, 0px))' : 0,
+            left: (typeof window !== 'undefined' && window.innerWidth <= 768) ? 0 : '250px',
+            right: 0,
+            background: 'rgba(0, 0, 0, 0.55)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+            zIndex: 1200,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '400px',
+              background: isLight ? '#ffffff' : '#161822',
+              border: '1px solid var(--border-color)',
+              borderRadius: '14px',
+              padding: '1.25rem',
+              boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.85rem',
+            }}
+          >
+            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              {language === 'es' ? 'Cambiar importancia' : 'Change importance'}
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+              {cascadeImpPrompt.subblockId
+                ? (language === 'es'
+                    ? '¿Querés cambiar también la importancia de todas las obras de este segmento?'
+                    : 'Do you also want to change the importance of all items in this subblock?')
+                : cascadeImpPrompt.hasSubblocks
+                  ? (language === 'es'
+                      ? '¿Querés cambiar también la importancia de todos los segmentos y obras de este bloque?'
+                      : 'Do you also want to change the importance of all subblocks and items in this block?')
+                  : (language === 'es'
+                      ? '¿Querés cambiar también la importancia de todas las obras de este bloque?'
+                      : 'Do you also want to change the importance of all items in this block?')}
+            </p>
+            <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end', flexWrap: 'wrap', marginTop: '0.25rem' }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => applyContainerImportance(false)}
+                style={{ padding: '0.5rem 0.9rem', fontSize: '0.85rem', borderRadius: '8px' }}
+              >
+                {cascadeImpPrompt.subblockId
+                  ? (language === 'es' ? 'Solo segmento' : 'Segment only')
+                  : (language === 'es' ? 'Solo bloque' : 'Block only')}
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => applyContainerImportance(true)}
+                style={{ padding: '0.5rem 0.95rem', fontSize: '0.85rem', borderRadius: '8px', fontWeight: 700 }}
+              >
+                {language === 'es' ? 'Cambiar todo' : 'Change all'}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Floating Scroll Navigation FAB */}
+      <GuideScrollFab language={language} />
 
       {/* Image Zoom Modal */}
       {zoomedImage && (
@@ -5827,10 +6057,10 @@ export const CreateGuide: React.FC = () => {
               </div>
               <div style={{ overflow: 'hidden', flex: 1 }}>
                 <p style={{ margin: 0, fontSize: '0.85rem', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {pointerDrag.item.title || (language === 'es' ? 'Subbloque' : 'Subblock')}
+                  {pointerDrag.item.title || (language === 'es' ? 'Segmento' : 'Segment')}
                 </p>
                 <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', textTransform: 'capitalize', display: 'block' }}>
-                  {language === 'es' ? 'Subbloque' : 'Subblock'} ({(pointerDrag.item.items || []).length} items)
+                  {language === 'es' ? 'Segmento' : 'Segment'} ({(pointerDrag.item.items || []).length} items)
                 </span>
               </div>
             </>

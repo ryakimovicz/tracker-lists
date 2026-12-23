@@ -1102,7 +1102,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
           </h3>
           <p style={{ margin: '0.3rem 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
             {language === 'es'
-              ? 'Agrega secciones, bloques o subbloques extra a tu seguimiento sin alterar la guía original.'
+              ? 'Agrega secciones, bloques o segmentos extra a tu seguimiento sin alterar la guía original.'
               : 'Add extra sections, blocks, or subblocks to your tracking without altering the original guide.'}
           </p>
         </div>
@@ -1237,7 +1237,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
           </p>
           <p style={{ margin: '0.35rem 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
             {language === 'es'
-              ? 'Seguí la guía para crear la primera extensión pública con secciones, bloques o subbloques adicionales.'
+              ? 'Seguí la guía para crear la primera extensión pública con secciones, bloques o segmentos adicionales.'
               : 'Follow the guide to create the first public extension with extra sections, blocks, or subblocks.'}
           </p>
         </div>

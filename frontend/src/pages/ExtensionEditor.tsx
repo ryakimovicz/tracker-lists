@@ -177,7 +177,7 @@ export const ExtensionEditor: React.FC = () => {
       elementType === 'section'
         ? language === 'es' ? 'Nueva sección' : 'New section'
         : elementType === 'subblock'
-        ? language === 'es' ? 'Nuevo subbloque' : 'New subblock'
+        ? language === 'es' ? 'Nuevo segmento' : 'New segment'
         : language === 'es' ? 'Nuevo bloque' : 'New block';
 
     const newPatch: ExtensionFlowPatch = {
@@ -215,7 +215,7 @@ export const ExtensionEditor: React.FC = () => {
         ...(el.subblocks || []),
         {
           id: genId('sub'),
-          title: language === 'es' ? 'Nuevo subbloque' : 'New subblock',
+          title: language === 'es' ? 'Nuevo segmento' : 'New segment',
           description: '',
           importance_rank: 3,
           items: [],
@@ -346,7 +346,7 @@ export const ExtensionEditor: React.FC = () => {
     if (patches.length === 0) {
       showToast(
         language === 'es'
-          ? 'Agregá al menos una sección, bloque o subbloque antes de guardar.'
+          ? 'Agregá al menos una sección, bloque o segmento antes de guardar.'
           : 'Add at least one section, block, or subblock before saving.',
         'error'
       );
@@ -575,7 +575,7 @@ export const ExtensionEditor: React.FC = () => {
             {isSection
               ? language === 'es' ? 'Sección (Extensión)' : 'Section (Extension)'
               : isSubblock
-              ? language === 'es' ? 'Subbloque (Extensión)' : 'Subblock (Extension)'
+              ? language === 'es' ? 'Segmento (Extensión)' : 'Segment (Extension)'
               : language === 'es' ? 'Bloque (Extensión)' : 'Block (Extension)'}
           </span>
           <input
@@ -613,7 +613,7 @@ export const ExtensionEditor: React.FC = () => {
               <div key={sub.id} style={{ padding: '0.6rem', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', marginBottom: '0.5rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
                   <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
-                    {language === 'es' ? 'Subbloque' : 'Subblock'}
+                    {language === 'es' ? 'Segmento' : 'Segment'}
                   </span>
                   <input
                     type="text"
@@ -636,7 +636,7 @@ export const ExtensionEditor: React.FC = () => {
               style={{ fontSize: '0.76rem', padding: '0.25rem 0.6rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
             >
               <Plus size={13} />
-              {language === 'es' ? 'Agregar subbloque' : 'Add subblock'}
+              {language === 'es' ? 'Agregar segmento' : 'Add segment'}
             </button>
           </div>
         )}
@@ -885,7 +885,7 @@ export const ExtensionEditor: React.FC = () => {
         </h3>
         <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
           {language === 'es'
-            ? 'Elegí dónde insertar tus secciones, bloques o subbloques dentro de la guía original.'
+            ? 'Elegí dónde insertar tus secciones, bloques o segmentos dentro de la guía original.'
             : 'Choose where to insert your sections, blocks, or subblocks inside the original guide.'}
         </p>
       </div>
@@ -954,7 +954,7 @@ export const ExtensionEditor: React.FC = () => {
                         fontWeight: 600,
                       }}
                     >
-                      {language === 'es' ? '+ Subbloque dentro' : '+ Subblock inside'}
+                      {language === 'es' ? '+ Segmento dentro' : '+ Segment inside'}
                     </button>
                   )}
                 </div>

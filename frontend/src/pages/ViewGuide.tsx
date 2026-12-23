@@ -10,6 +10,7 @@ import { getProfileTheme } from '../utils/profileThemes';
 import { getGuideImportanceStyle } from '../utils/guideImportance';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
 import { GuideSeriesAccordion } from '../components/GuideSeriesAccordion';
+import { GuideScrollFab } from '../components/GuideScrollFab';
 import {
   parseGuideSeriesTarget,
   fetchGuideSeriesEpisodes,
@@ -3343,7 +3344,7 @@ export const ViewGuide: React.FC = () => {
                       }}
                     >
                       {elType === 'subblock'
-                        ? language === 'es' ? 'Mover subbloque aquí' : 'Move subblock here'
+                        ? language === 'es' ? 'Mover segmento aquí' : 'Move segment here'
                         : language === 'es' ? 'Mover obras aquí' : 'Move items here'}
                     </button>
                   </div>
@@ -3401,7 +3402,7 @@ export const ViewGuide: React.FC = () => {
                         opacity: 0.92,
                       }}
                     >
-                      {language === 'es' ? '+ Subbloque' : '+ Subblock'}
+                      {language === 'es' ? '+ Segmento' : '+ Segment'}
                     </button>
                   )}
                 </div>
@@ -3755,7 +3756,7 @@ export const ViewGuide: React.FC = () => {
                                 </button>
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                    <h5 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700 }}>{tGuide(sub.title) || (language === 'es' ? 'Subbloque sin título' : 'Untitled Subblock')}</h5>
+                                    <h5 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700 }}>{tGuide(sub.title) || (language === 'es' ? 'Segmento sin título' : 'Untitled Segment')}</h5>
                                     {sub.__isExtensionNode && !inExtWrapper && (
                                       <span style={{ fontSize: '0.66rem', fontWeight: 700, padding: '0.08rem 0.42rem', borderRadius: 99, background: 'rgba(var(--accent-rgb, 99, 102, 241), 0.16)', color: 'var(--accent-primary)' }}>
                                         {sub.__isPreview
@@ -3773,13 +3774,13 @@ export const ViewGuide: React.FC = () => {
                                       isSubblockSkipped,
                                       () => handleBulkSkip(allSubblockIds, !isSubblockSkipped),
                                       22,
-                                      isSubblockSkipped ? (language === 'es' ? 'Dejar de saltear subbloque' : 'Unskip subblock') : (language === 'es' ? 'Saltear subbloque' : 'Skip subblock')
+                                      isSubblockSkipped ? (language === 'es' ? 'Dejar de saltear segmento' : 'Unskip segment') : (language === 'es' ? 'Saltear segmento' : 'Skip segment')
                                     )}
                                     {renderTickButton(
                                       isSubblockCompleted,
                                       () => handleBulkToggle(allSubblockIds, !isSubblockCompleted),
                                       22,
-                                      isSubblockCompleted ? (language === 'es' ? 'Desmarcar subbloque' : 'Unmark subblock') : (language === 'es' ? 'Completar subbloque' : 'Complete subblock')
+                                      isSubblockCompleted ? (language === 'es' ? 'Desmarcar segmento' : 'Unmark segment') : (language === 'es' ? 'Completar segmento' : 'Complete segment')
                                     )}
                                   </div>
                                 )}
@@ -4162,6 +4163,7 @@ export const ViewGuide: React.FC = () => {
                     return (
                       <section
                         key={`sec_bucket_${bucket.sectionEl.id}_${bucketIdx}`}
+                        data-guide-section="true"
                         className="view-guide-section-card"
                         style={{
                           display: 'flex',
@@ -5395,8 +5397,12 @@ export const ViewGuide: React.FC = () => {
         onConfirm={handleConfirmDeleteGuide}
         onClose={() => closeDeleteGuideConfirm(true)}
       />
-      {/* Floating Create Extension FAB on Guide view (icon-only with + badge, only while following guide) */}
-      {communityTab === 'guide' && !extComposer && !previewExtension && isAuthenticated && guide && isSaved &&
+      {/* Floating Scroll Navigation FAB (next section on tap, bottom on hold, top when at bottom) */}
+      {communityTab === 'guide' && !extComposer && (
+        <GuideScrollFab language={language} />
+      )}
+      {/* Floating Create Extension FAB on Extensions tab (icon-only with + badge, only while following guide) */}
+      {communityTab === 'extensions' && !extComposer && !previewExtension && isAuthenticated && guide && isSaved &&
         createPortal(
           <button
             type="button"
