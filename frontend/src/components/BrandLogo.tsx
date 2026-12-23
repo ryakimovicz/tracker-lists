@@ -46,6 +46,13 @@ interface BrandLogoProps {
   enableEasterEggs?: boolean;
 }
 
+// Active every year from Dec 8 00:00 through Jan 6 23:59:59 (local device time)
+function isChristmasSeason(now: Date = new Date()): boolean {
+  const month = now.getMonth(); // 0 = Jan, 11 = Dec
+  const day = now.getDate();
+  return (month === 11 && day >= 8) || (month === 0 && day <= 6);
+}
+
 export const BrandLogo: React.FC<BrandLogoProps> = ({
   fontSize = '2.15rem',
   disableLink = false,
@@ -358,6 +365,15 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   const laughWords = isEs ? ['JA!', 'JAJA', 'JEJE', 'JAJA!', 'JIJI'] : ['HA!', 'HAHA', 'HEHE', 'HAHA!', 'LOL'];
 
+  const [isChristmas, setIsChristmas] = useState<boolean>(() => isChristmasSeason());
+
+  useEffect(() => {
+    const syncChristmas = () => setIsChristmas(isChristmasSeason());
+    syncChristmas();
+    const timer = window.setInterval(syncChristmas, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const lettersContent = LETTERS.map((letter, idx) => {
     const isDynamicActive = activeLetter === idx;
     const isIdleD = activeLetter === -1 && idx === 4;
@@ -556,6 +572,108 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       )}
 
       {logoElement}
+
+      {/* Seasonal Christmas decoration (Dec 8 – Jan 6 inclusive, local time): string lights + sparkles/snowflakes */}
+      {isChristmas && (
+        <span
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            fontSize,
+            pointerEvents: 'none',
+            userSelect: 'none',
+            zIndex: 4,
+            overflow: 'visible',
+          }}
+        >
+          {/* Delicate string of Christmas lights draping along the top of "Pathd" */}
+          <svg
+            viewBox="0 0 110 26"
+            preserveAspectRatio="none"
+            style={{
+              position: 'absolute',
+              top: '-0.38em',
+              left: '-0.12em',
+              width: 'calc(100% + 0.24em)',
+              height: '0.78em',
+              overflow: 'visible',
+              pointerEvents: 'none',
+            }}
+          >
+            <path
+              d="M 2 9 Q 20 17 38 10 Q 56 17 74 10 Q 92 17 108 9"
+              fill="none"
+              stroke="rgba(148, 163, 184, 0.55)"
+              strokeWidth="1.25"
+              strokeLinecap="round"
+            />
+            {[
+              { cx: 14, cy: 13.5, color: '#ef4444', glow: 'rgba(239, 68, 68, 0.85)', delay: '0s' },
+              { cx: 34, cy: 12.2, color: '#fbbf24', glow: 'rgba(251, 191, 36, 0.85)', delay: '0.45s' },
+              { cx: 55, cy: 14.2, color: '#22c55e', glow: 'rgba(34, 197, 94, 0.85)', delay: '0.9s' },
+              { cx: 76, cy: 12.2, color: '#38bdf8', glow: 'rgba(56, 189, 248, 0.85)', delay: '1.35s' },
+              { cx: 96, cy: 13.5, color: '#f43f5e', glow: 'rgba(244, 63, 94, 0.85)', delay: '1.8s' },
+            ].map((b, i) => (
+              <g key={i} className="pathd-xmas-bulb" style={{ animationDelay: b.delay }}>
+                <rect x={b.cx - 1.1} y={b.cy - 2.6} width="2.2" height="2" rx="0.5" fill="#475569" />
+                <ellipse
+                  cx={b.cx}
+                  cy={b.cy + 1.2}
+                  rx="2.3"
+                  ry="3.1"
+                  fill={b.color}
+                  style={{ filter: `drop-shadow(0 0 3px ${b.glow})` }}
+                />
+                <circle cx={b.cx - 0.7} cy={b.cy + 0.3} r="0.7" fill="rgba(255,255,255,0.75)" />
+              </g>
+            ))}
+          </svg>
+
+          {/* Subtle snowflakes & sparkles around the title */}
+          <svg
+            viewBox="0 0 120 44"
+            style={{
+              position: 'absolute',
+              top: '-0.32em',
+              left: '-0.42em',
+              width: 'calc(100% + 0.84em)',
+              height: 'calc(100% + 0.5em)',
+              overflow: 'visible',
+              pointerEvents: 'none',
+            }}
+          >
+            {/* Tiny snowflake top-left */}
+            <g className="pathd-xmas-sparkle" style={{ animationDelay: '0.2s' }} stroke="#e0f2fe" strokeWidth="1.1" strokeLinecap="round">
+              <line x1="6" y1="6" x2="6" y2="14" />
+              <line x1="2" y1="10" x2="10" y2="10" />
+              <line x1="3.2" y1="7.2" x2="8.8" y2="12.8" />
+              <line x1="8.8" y1="7.2" x2="3.2" y2="12.8" />
+            </g>
+            {/* 4-point gold sparkle top-right */}
+            <path
+              className="pathd-xmas-sparkle"
+              style={{ animationDelay: '1.1s', filter: 'drop-shadow(0 0 2px rgba(251, 191, 36, 0.8))' }}
+              d="M 114 4 L 115.2 7.8 L 119 9 L 115.2 10.2 L 114 14 L 112.8 10.2 L 109 9 L 112.8 7.8 Z"
+              fill="#fde68a"
+            />
+            {/* Tiny snowflake bottom-right */}
+            <g className="pathd-xmas-sparkle" style={{ animationDelay: '1.9s' }} stroke="#bae6fd" strokeWidth="1" strokeLinecap="round">
+              <line x1="112" y1="31" x2="112" y2="37" />
+              <line x1="109" y1="34" x2="115" y2="34" />
+              <line x1="110" y1="32" x2="114" y2="36" />
+              <line x1="114" y1="32" x2="110" y2="36" />
+            </g>
+            {/* Tiny 4-point ice sparkle bottom-left */}
+            <path
+              className="pathd-xmas-sparkle"
+              style={{ animationDelay: '2.4s' }}
+              d="M 10 33 L 10.8 35.4 L 13.2 36.2 L 10.8 37 L 10 39.4 L 9.2 37 L 6.8 36.2 L 9.2 35.4 Z"
+              fill="#e0f2fe"
+            />
+          </svg>
+        </span>
+      )}
 
       {/* Fullscreen / Portal Easter Eggs */}
       {confettiOrigin && (

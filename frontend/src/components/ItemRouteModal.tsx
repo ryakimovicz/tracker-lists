@@ -274,7 +274,7 @@ export const ItemRouteModal: React.FC<ItemRouteModalProps> = ({ onClose, onUpdat
     };
   }, [type, id, location.state]);
 
-  const isFromParent = Boolean((location.state as any)?.fromParent || ((location.state as any)?.modalDepth || 0) > 1);
+  const isFromParent = !(location.state as any)?.hideBackButton && Boolean((location.state as any)?.fromParent || ((location.state as any)?.modalDepth || 0) > 1);
 
   const handleBack = () => {
     navigate(-1);
@@ -304,15 +304,19 @@ export const ItemRouteModal: React.FC<ItemRouteModalProps> = ({ onClose, onUpdat
 
   const handleOpenItem = (newItem: any) => {
     if (!newItem) return;
-    const targetType = newItem.item_type || type || 'movie';
-    const targetId = newItem.external_id || newItem.id;
+    const hideBack = Boolean(newItem._hideBackButton);
+    const cleanItem = hideBack ? { ...newItem } : newItem;
+    if (hideBack) delete cleanItem._hideBackButton;
+    const targetType = cleanItem.item_type || type || 'movie';
+    const targetId = cleanItem.external_id || cleanItem.id;
     const currentDepth = (location.state as any)?.modalDepth || 1;
     navigate(`/item/${targetType}/${targetId}`, {
       state: {
         backgroundLocation: (location.state as any)?.backgroundLocation || (isDirectPage ? { pathname: '/search' } : location),
-        item: newItem,
+        item: cleanItem,
         modalDepth: currentDepth + 1,
-        fromParent: true
+        fromParent: !hideBack,
+        hideBackButton: hideBack
       }
     });
   };

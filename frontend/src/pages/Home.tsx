@@ -2948,6 +2948,30 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
 
   const handleCardClick = () => {
     if (activeEpisode) {
+      if (seriesTarget?.kind === 'comic_volume') {
+        const issueNum = activeEpisode.episode_number;
+        const issueTitle = activeEpisode.name || (issueNum !== undefined ? `${insideTop} #${issueNum}` : insideTop);
+        onOpenItem({
+          ...g,
+          id: undefined,
+          item_type: 'comic',
+          external_id: activeEpisode.external_id,
+          title: issueTitle,
+          episode_name: issueTitle,
+          issue_number: issueNum,
+          season_number: 1,
+          episode_number: issueNum,
+          image_url: activeEpisode.still_path || g.image_url,
+          rawEpisodeId: activeEpisode.id,
+          parent_series: {
+            external_id: seriesTarget.seriesId || g.external_id,
+            title: insideTop,
+            image_url: g.image_url,
+            item_type: 'comic',
+          },
+        });
+        return;
+      }
       const sPad = String(activeEpisode.season_number).padStart(2, '0');
       const ePad = String(activeEpisode.episode_number).padStart(2, '0');
       onOpenItem({

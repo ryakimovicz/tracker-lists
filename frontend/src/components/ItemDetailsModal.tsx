@@ -5874,7 +5874,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       return;
     }
     if (selectedItem?.parent_series && onOpenItem) {
-      onOpenItem(selectedItem.parent_series);
+      onOpenItem({ ...selectedItem.parent_series, _hideBackButton: true });
       return;
     }
     onClose();

@@ -6723,6 +6723,38 @@ button.glass-card:hover,
   animation: easterToastSlide 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 }
 
+@keyframes pathdXmasTwinkle {
+  0%, 100% {
+    opacity: 1;
+    filter: brightness(1.15);
+  }
+  50% {
+    opacity: 0.42;
+    filter: brightness(0.8);
+  }
+}
+
+@keyframes pathdXmasSparkle {
+  0%, 100% {
+    opacity: 0.9;
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.75) rotate(18deg);
+  }
+}
+
+.pathd-xmas-bulb {
+  animation: pathdXmasTwinkle 2.2s ease-in-out infinite;
+}
+
+.pathd-xmas-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pathdXmasSparkle 3.1s ease-in-out infinite;
+}
+
 .easter-matrix-canvas {
   animation: easterMatrixFade 4.2s ease-in-out forwards;
 }
