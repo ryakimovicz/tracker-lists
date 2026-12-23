@@ -2876,27 +2876,37 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     [g?.item_type, g?.external_id]
   );
 
+  const guideEpCacheKey = seriesTarget ? `guide_active_ep_${g.list_id}_${g.item_id}` : null;
+  const cachedActiveEp: GuideEpisode | null = guideEpCacheKey ? (getCachedSeries(guideEpCacheKey) || null) : null;
+
   const [includedEpisodes, setIncludedEpisodes] = useState<GuideEpisode[] | null>(null);
   const [epProgress, setEpProgress] = useState<Record<string, boolean>>({});
+  const [isLoadingEpisodes, setIsLoadingEpisodes] = useState<boolean>(() => Boolean(seriesTarget && !cachedActiveEp));
   const [isMarkingEp, setIsMarkingEp] = useState(false);
 
   useEffect(() => {
     if (!seriesTarget) {
       setIncludedEpisodes(null);
+      setIsLoadingEpisodes(false);
       return;
     }
     let cancelled = false;
+    const hasCached = Boolean(guideEpCacheKey && getCachedSeries(guideEpCacheKey));
+    if (!hasCached) {
+      setIsLoadingEpisodes(true);
+    }
 
     const load = async () => {
       let allEps: GuideEpisode[] = [];
       try {
         allEps = await fetchGuideSeriesEpisodes(seriesTarget.seriesId, seriesTarget.kind);
       } catch {
+        if (!cancelled) setIsLoadingEpisodes(false);
         return;
       }
       if (cancelled) return;
       const inc = filterIncludedGuideEpisodes(allEps, seriesTarget, g.episode_config || null, false);
-      setIncludedEpisodes(inc);
+      let progMap: Record<string, boolean> = {};
       if (inc.length > 0 && currentUser) {
         try {
           const res = await apiClient.post('/users/me/progress/bulk-check', {
@@ -2904,10 +2914,20 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
             include_skipped: true,
           });
           if (!cancelled && res.data) {
-            setEpProgress(res.data);
+            progMap = res.data;
           }
         } catch {
           // ignore
+        }
+      }
+      if (cancelled) return;
+      setEpProgress(progMap);
+      setIncludedEpisodes(inc);
+      setIsLoadingEpisodes(false);
+      if (guideEpCacheKey) {
+        const firstPending = inc.find((ep) => !progMap[ep.external_id]) || null;
+        if (firstPending) {
+          setCachedSeries(guideEpCacheKey, firstPending);
         }
       }
     };
@@ -2928,16 +2948,35 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     return includedEpisodes.filter((ep) => !epProgress[ep.external_id]);
   }, [seriesTarget, includedEpisodes, epProgress]);
 
-  const activeEpisode: GuideEpisode | null =
-    seriesTarget && pendingEpisodes.length > 0 ? pendingEpisodes[0] : null;
+  const activeEpisode: GuideEpisode | null = seriesTarget
+    ? (includedEpisodes !== null ? (pendingEpisodes[0] || null) : cachedActiveEp)
+    : null;
 
-  let insideTop = String(g.title || '').replace(/\s*-\s*(Temporada|Season)\s+(\d+)$/i, ` - ${language === 'es' ? 'Temporada' : 'Season'} $2`);
+  useEffect(() => {
+    if (guideEpCacheKey && activeEpisode) {
+      setCachedSeries(guideEpCacheKey, activeEpisode);
+    }
+  }, [guideEpCacheKey, activeEpisode?.external_id]);
+
+  const isWaitingForUnit = Boolean(seriesTarget && !activeEpisode && (isLoadingEpisodes || includedEpisodes === null));
+
+  let insideTop = seriesTarget
+    ? String(g.title || '')
+        .replace(/\s*-\s*(Temporada|Season)\s+\d+$/i, '')
+        .replace(/\s*-\s*Extras$/i, '')
+        .trim() || String(g.title || '')
+    : String(g.title || '').replace(/\s*-\s*(Temporada|Season)\s+(\d+)$/i, ` - ${language === 'es' ? 'Temporada' : 'Season'} $2`);
   let bottomText1 = '';
   let bottomText2 = '';
-  let coverUrl = g.image_url;
+  let coverUrl = isWaitingForUnit ? undefined : g.image_url;
   let revealKey: string | number = g.item_id;
 
-  if (activeEpisode) {
+  if (isWaitingForUnit) {
+    bottomText1 =
+      seriesTarget?.kind === 'comic_volume'
+        ? (language === 'es' ? 'Cargando número...' : 'Loading issue...')
+        : (language === 'es' ? 'Cargando episodio...' : 'Loading episode...');
+  } else if (activeEpisode) {
     const cleanSeriesTitle = String(g.title || '')
       .replace(/\s*-\s*(Season|Temporada)\s+\d+$/i, '')
       .replace(/\s*-\s*Extras$/i, '')
@@ -3029,6 +3068,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
 
   const handleCheck = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isWaitingForUnit) return;
     if (!activeEpisode) {
       onCompleteGuideItem(e, g);
       return;
@@ -3063,6 +3103,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
 
   const handleSkip = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isWaitingForUnit) return;
     if (!activeEpisode) {
       onSkipGuideItem(e, g);
       return;
@@ -3104,6 +3145,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
   };
 
   const handleCardClick = () => {
+    if (isWaitingForUnit) return;
     if (activeEpisode) {
       if (seriesTarget?.kind === 'comic_volume') {
         const issueNum = activeEpisode.episode_number;

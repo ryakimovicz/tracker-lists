@@ -2261,17 +2261,119 @@ def bulk_set_episodes_progress(
                 ep_label = (parent_card.last_seen_episode if parent_card and parent_card.last_seen_episode else None) or req.title or first_ep_id
 
                 if ep_count == 1:
+                    import json as _json_grp, re as _re_grp
                     act_title = f"{parent_title} - {ep_label}" if (parent_title and ep_label and not str(ep_label).startswith(str(parent_title))) else str(ep_label)
-                    ActivityService.record_activity(
-                        db=db,
-                        user_id=current_user.id,
-                        activity_type="item_completed",
-                        item_title=act_title,
-                        item_type=str(parent_type),
-                        external_id=first_ep_id,
-                        image_url=parent_img,
-                        details="read" if is_comic_bulk else "completed",
-                        metadata={
+
+                    # Build unit code ("T1 | E2" or "#12") matching toggle_series_episode's exact range format
+                    unit_label = None
+                    parsed_season = None
+                    parsed_ep_num = None
+                    if is_comic_bulk:
+                        m_num = _re_grp.search(r'#\s*(\d+(?:\.\d+)?)', str(ep_label or act_title or ''))
+                        if m_num:
+                            unit_label = f"#{m_num.group(1)}"
+                            parsed_ep_num = m_num.group(1)
+                    else:
+                        m_se = _re_grp.search(r'S(\d+)E(\d+)', str(ep_label or act_title or ''), _re_grp.IGNORECASE)
+                        if m_se:
+                            parsed_season = int(m_se.group(1))
+                            parsed_ep_num = int(m_se.group(2))
+                            unit_label = "Extra" if parsed_season == 0 else f"T{parsed_season} | E{parsed_ep_num}"
+
+                    def _parse_unit_pos_bulk(u_str: str):
+                        if not u_str:
+                            return None
+                        if is_comic_bulk:
+                            m_c = _re_grp.search(r'#\s*(\d+(?:\.\d+)?)', str(u_str))
+                            return (0, float(m_c.group(1))) if m_c else None
+                        m_s = _re_grp.search(r'T(\d+)\s*\|\s*E(\d+)', str(u_str), _re_grp.IGNORECASE)
+                        if m_s:
+                            return (int(m_s.group(1)), float(m_s.group(2)))
+                        return None
+
+                    def _is_consecutive_unit_bulk(prev_u: str, next_u: str) -> bool:
+                        p1 = _parse_unit_pos_bulk(prev_u)
+                        p2 = _parse_unit_pos_bulk(next_u)
+                        if not p1 or not p2 or p1[0] != p2[0]:
+                            return False
+                        return abs((p2[1] - p1[1]) - 1.0) < 1e-6
+
+                    today_start = now_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+                    merged_existing = None
+                    if parent_ext_id and unit_label:
+                        candidates_today = db.query(UserActivityLog).filter(
+                            UserActivityLog.user_id == current_user.id,
+                            UserActivityLog.activity_type.in_(["item_completed", "item_status_changed"]),
+                            UserActivityLog.created_at >= today_start,
+                        ).order_by(UserActivityLog.created_at.desc()).all()
+                        for cand in candidates_today:
+                            if not cand.metadata_json:
+                                continue
+                            try:
+                                cmeta = _json_grp.loads(cand.metadata_json) if isinstance(cand.metadata_json, str) else cand.metadata_json
+                            except Exception:
+                                continue
+                            if str(cmeta.get("series_external_id") or "") != str(parent_ext_id):
+                                continue
+                            if cmeta.get("finished_work") or cmeta.get("is_season"):
+                                continue
+                            if cand.activity_type == "item_completed" or cmeta.get("is_range") or cmeta.get("is_single_episode"):
+                                cand_end = cmeta.get("end_unit")
+                                if not cand_end:
+                                    if is_comic_bulk:
+                                        m_old = _re_grp.search(r'#\s*(\d+(?:\.\d+)?)', cand.item_title or '')
+                                        cand_end = f"#{m_old.group(1)}" if m_old else (f"#{cmeta['episode_number']}" if cmeta.get("episode_number") is not None else None)
+                                    else:
+                                        m_old = _re_grp.search(r'S(\d+)E(\d+)', cand.item_title or '', _re_grp.IGNORECASE)
+                                        if m_old:
+                                            cand_end = f"T{int(m_old.group(1))} | E{int(m_old.group(2))}"
+                                        elif cmeta.get("season_number") is not None and cmeta.get("episode_number") is not None:
+                                            cand_end = f"T{int(cmeta['season_number'])} | E{int(cmeta['episode_number'])}"
+                                if cand_end and (cand_end == unit_label or _is_consecutive_unit_bulk(cand_end, unit_label)):
+                                    merged_existing = (cand, cmeta)
+                                    break
+
+                    if merged_existing and unit_label:
+                        cand, cmeta = merged_existing
+                        start_unit = cmeta.get("start_unit")
+                        if not start_unit:
+                            if is_comic_bulk:
+                                m_old = _re_grp.search(r'#\s*(\d+(?:\.\d+)?)', cand.item_title or '')
+                                start_unit = f"#{m_old.group(1)}" if m_old else (f"#{cmeta['episode_number']}" if cmeta.get("episode_number") is not None else unit_label)
+                            else:
+                                m_old = _re_grp.search(r'S(\d+)E(\d+)', cand.item_title or '', _re_grp.IGNORECASE)
+                                if m_old:
+                                    start_unit = f"T{int(m_old.group(1))} | E{int(m_old.group(2))}"
+                                elif cmeta.get("season_number") is not None and cmeta.get("episode_number") is not None:
+                                    start_unit = f"T{int(cmeta['season_number'])} | E{int(cmeta['episode_number'])}"
+                                else:
+                                    start_unit = unit_label
+                        if start_unit != unit_label:
+                            cmeta.update({
+                                "series_external_id": parent_ext_id,
+                                "series_title": parent_title,
+                                "series_item_type": str(parent_type),
+                                "series_image_url": parent_img,
+                                "show_name": parent_title,
+                                "work_title": parent_title,
+                                "is_range": True,
+                                "is_single_episode": False,
+                                "start_unit": start_unit,
+                                "end_unit": unit_label,
+                                "finished_work": False,
+                                "status": "completed",
+                                "item_type": str(parent_type),
+                            })
+                            cand.activity_type = "item_status_changed"
+                            cand.item_title = f"{parent_title} ({start_unit} - {unit_label})" if parent_title else act_title
+                            cand.item_type = str(parent_type)
+                            cand.external_id = parent_ext_id or first_ep_id
+                            cand.image_url = parent_img or cand.image_url
+                            cand.details = "read" if is_comic_bulk else "completed"
+                            cand.metadata_json = _json_grp.dumps(cmeta)
+                        cand.created_at = now_dt
+                    else:
+                        meta_single = {
                             "series_external_id": parent_ext_id,
                             "series_title": parent_title,
                             "series_item_type": str(parent_type),
@@ -2280,8 +2382,22 @@ def bulk_set_episodes_progress(
                             "work_title": parent_title,
                             "is_single_episode": True,
                             "item_type": str(parent_type),
-                        },
-                    )
+                        }
+                        if parsed_season is not None:
+                            meta_single["season_number"] = parsed_season
+                        if parsed_ep_num is not None:
+                            meta_single["episode_number"] = parsed_ep_num
+                        ActivityService.record_activity(
+                            db=db,
+                            user_id=current_user.id,
+                            activity_type="item_completed",
+                            item_title=act_title,
+                            item_type=str(parent_type),
+                            external_id=first_ep_id,
+                            image_url=parent_img,
+                            details="read" if is_comic_bulk else "completed",
+                            metadata=meta_single,
+                        )
                 else:
                     ActivityService.record_activity(
                         db=db,
