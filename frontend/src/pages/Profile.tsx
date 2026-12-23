@@ -6682,9 +6682,7 @@ export const Profile: React.FC = () => {
                           }
                         }
                       }
-                      if (item.custom_badge === 'from_guide') {
-                        badges.push({ text: language === 'es' ? 'De guía' : 'From guide', color: 'var(--color-guide, #2DD4BF)', bg: 'rgba(45, 212, 191, 0.15)' });
-                      } else if (isUpToDate) {
+                      if (isUpToDate) {
                         if (isEnded) {
                           badges.push({ text: language === 'es' ? 'Terminada' : 'Completed', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' });
                         } else {
@@ -6740,9 +6738,7 @@ export const Profile: React.FC = () => {
                             isUpToDate = false;
                           }
                         }
-                        if (item.custom_badge === 'from_guide') {
-                          badges.push({ text: language === 'es' ? 'De guía' : 'From guide', color: 'var(--color-guide, #2DD4BF)', bg: 'rgba(45, 212, 191, 0.15)' });
-                        } else if (isUpToDate) {
+                        if (isUpToDate) {
                           badges.push({ text: language === 'es' ? 'Al día' : 'Up to date', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
                         } else {
                           badges.push({ text: language === 'es' ? 'Leyendo' : 'Reading', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
@@ -6752,11 +6748,7 @@ export const Profile: React.FC = () => {
                       if ((hasEverCompleted || item.status === 'completed' || item.status === 'read') && item.status !== 'reading') {
                         badges.push({ text: language === 'es' ? 'Leído' : 'Read', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' });
                       } else if (item.status === 'reading') {
-                        if (item.custom_badge === 'from_guide') {
-                          badges.push({ text: language === 'es' ? 'De guía' : 'From guide', color: 'var(--color-guide, #2DD4BF)', bg: 'rgba(45, 212, 191, 0.15)' });
-                        } else {
-                          badges.push({ text: language === 'es' ? 'Leyendo' : 'Reading', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
-                        }
+                        badges.push({ text: language === 'es' ? 'Leyendo' : 'Reading', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
                       }
                     }
                   }
@@ -7140,22 +7132,14 @@ export const Profile: React.FC = () => {
                       badges.push({ text: language === 'es' ? 'Al día' : 'Up to date', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
                     }
                   } else {
-                    if (item.custom_badge === 'from_guide') {
-                      badges.push({ text: language === 'es' ? 'De guía' : 'From guide', color: 'var(--color-guide, #2DD4BF)', bg: 'rgba(45, 212, 191, 0.15)' });
-                    } else {
-                      badges.push({ text: language === 'es' ? 'Viendo' : 'Watching', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
-                    }
+                    badges.push({ text: language === 'es' ? 'Viendo' : 'Watching', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
                   }
                 }
               } else if (['book', 'comic', 'manga'].includes(item.item_type)) {
                 if ((hasEverCompleted || item.status === 'completed' || item.status === 'read') && item.status !== 'reading') {
                   badges.push({ text: language === 'es' ? 'Leído' : 'Read', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' });
                 } else if (item.status === 'reading') {
-                  if (item.custom_badge === 'from_guide') {
-                    badges.push({ text: language === 'es' ? 'De guía' : 'From guide', color: 'var(--color-guide, #2DD4BF)', bg: 'rgba(45, 212, 191, 0.15)' });
-                  } else {
-                    badges.push({ text: language === 'es' ? 'Leyendo' : 'Reading', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
-                  }
+                  badges.push({ text: language === 'es' ? 'Leyendo' : 'Reading', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
                 }
               }
 

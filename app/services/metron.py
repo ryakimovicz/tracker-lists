@@ -304,8 +304,9 @@ class MetronService:
         if not query or not query.strip():
             return []
 
-        cleaned_query = query.replace("#", " ")
+        cleaned_query = re.sub(r"[#:;,.\-–—!?]+", " ", query)
         cleaned_query = " ".join(cleaned_query.split())
+        cleaned_query = re.sub(r"^the\s+", "", cleaned_query, flags=re.IGNORECASE).strip() or cleaned_query
         cache_key = f"search_{cleaned_query.lower()}"
         now_ts = time.time()
 
@@ -711,7 +712,7 @@ class MetronService:
             label = f"{x.get('issue') or ''} {x.get('title') or ''} {x.get('number') or ''}"
             if _SPECIAL_RE.search(label) or _FRAC_RE.search(label):
                 return True
-            if strict_num is None or strict_num < 0 or strict_num >= 100000:
+            if strict_num is None or strict_num <= 0 or strict_num >= 100000:
                 return True
             return False
 
@@ -726,6 +727,22 @@ class MetronService:
                 regulars.append((itm, s_num, d_str, orig_idx))
 
         regulars.sort(key=lambda t: (t[1] if t[1] is not None else 999999.0, t[2] or "9999-12-31", t[3]))
+        # Detect countdown series (e.g. Zero Hour: Crisis in Time #4, #3, #2, #1, #0) where higher issue numbers
+        # have strictly earlier release dates than lower issue numbers.
+        dated_regs = [(t[1], t[2]) for t in regulars if t[1] is not None and t[2]]
+        if len(dated_regs) >= 3:
+            reverse_pairs = 0
+            forward_pairs = 0
+            for idx_r in range(len(dated_regs) - 1):
+                n1, d1 = dated_regs[idx_r]
+                n2, d2 = dated_regs[idx_r + 1]
+                if n1 < n2 and d1 != d2:
+                    if d1 > d2:
+                        reverse_pairs += 1
+                    else:
+                        forward_pairs += 1
+            if reverse_pairs >= 2 and forward_pairs == 0:
+                regulars.reverse()
         specials.sort(key=lambda t: (t[2] or "9999-12-31", t[1] if t[1] is not None else 999999.0, t[3]))
 
         if not specials:

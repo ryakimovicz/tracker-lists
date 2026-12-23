@@ -6,6 +6,7 @@ import { apiClient } from '../api/client';
 import { SearchPanel } from '../components/SearchPanel';
 import { GuideWorkSearchModal } from '../components/GuideWorkSearchModal';
 import { GuideScrollFab } from '../components/GuideScrollFab';
+import { EditManualItemModal } from '../components/EditManualItemModal';
 import { GuideBannerPicker } from '../components/GuideBannerPicker';
 import { GuideBackgroundPicker } from '../components/GuideBackgroundPicker';
 import { GuideAccentColorPicker } from '../components/GuideAccentColorPicker';
@@ -47,7 +48,8 @@ import {
   SlidersHorizontal,
   Check,
   Undo2,
-  RotateCcw
+  RotateCcw,
+  Pencil
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ProModal } from '../components/ProModal';
@@ -1544,6 +1546,100 @@ export const CreateGuide: React.FC = () => {
       }
       return [...prev, newBlk];
     });
+  };
+
+  const [editingManualItem, setEditingManualItem] = useState<{
+    blockId: string;
+    subblockId?: string;
+    itemId: number;
+    title: string;
+    description: string;
+    itemType: string;
+  } | null>(null);
+  const editManualPushedRef = useRef(false);
+
+  const closeEditManualModal = (fromPopState = false) => {
+    setEditingManualItem(null);
+    if (!fromPopState && editManualPushedRef.current && window.history.state?.editManualItem) {
+      editManualPushedRef.current = false;
+      window.history.back();
+    } else {
+      editManualPushedRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (!editingManualItem) return;
+    if (!editManualPushedRef.current) {
+      window.history.pushState(
+        { ...(window.history.state || {}), editManualItem: true },
+        ''
+      );
+      editManualPushedRef.current = true;
+    }
+    const onPopState = () => {
+      if (editManualPushedRef.current && !window.history.state?.editManualItem) {
+        closeEditManualModal(true);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeEditManualModal(false);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [Boolean(editingManualItem)]);
+
+  const handleSaveManualItemEdit = (data: { title: string; description: string; itemType: string }) => {
+    if (!editingManualItem) return;
+    const trimmedTitle = data.title.trim();
+    if (!trimmedTitle) return;
+    const trimmedDesc = data.description.trim();
+    const nextItemType = data.itemType || 'custom';
+    const { blockId, subblockId, itemId } = editingManualItem;
+
+    setDocFlow((prev) =>
+      prev.map((el) => {
+        if (el.id !== blockId || el.type !== 'block') return el;
+        if (!subblockId) {
+          return {
+            ...el,
+            items: (el.items || []).map((it) =>
+              it.id === itemId ? { ...it, title: trimmedTitle, custom_notes: trimmedDesc, item_type: nextItemType } : it
+            ),
+          };
+        }
+        const isAfter = isAfterSubblockKey(subblockId);
+        const actualSubId = isAfter ? stripAfterSubblockKey(subblockId) : subblockId;
+        return {
+          ...el,
+          subblocks: (el.subblocks || []).map((sub) => {
+            if (sub.id !== actualSubId) return sub;
+            if (isAfter) {
+              return {
+                ...sub,
+                after_items: (sub.after_items || []).map((it) =>
+                  it.id === itemId ? { ...it, title: trimmedTitle, custom_notes: trimmedDesc, item_type: nextItemType } : it
+                ),
+              };
+            }
+            return {
+              ...sub,
+              items: (sub.items || []).map((it) =>
+                it.id === itemId ? { ...it, title: trimmedTitle, custom_notes: trimmedDesc, item_type: nextItemType } : it
+              ),
+            };
+          }),
+        };
+      })
+    );
+    closeEditManualModal(false);
   };
 
   const [cascadeImpPrompt, setCascadeImpPrompt] = useState<{
@@ -4638,6 +4734,33 @@ export const CreateGuide: React.FC = () => {
                                           cutTitle={language === 'es' ? 'Cortar' : 'Cut'}
                                           deleteTitle={language === 'es' ? 'Eliminar' : 'Delete'}
                                         />
+                                        {String(item.external_id || '').startsWith('manual-') && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setEditingManualItem({
+                                              blockId: element.id,
+                                              itemId: item.id,
+                                              title: item.title || '',
+                                              description: item.custom_notes || '',
+                                              itemType: item.item_type || 'custom',
+                                            })}
+                                            title={language === 'es' ? 'Editar obra manual' : 'Edit manual item'}
+                                            style={{
+                                              display: 'inline-flex',
+                                              alignItems: 'center',
+                                              justifyContent: 'center',
+                                              width: '26px',
+                                              height: '26px',
+                                              borderRadius: '6px',
+                                              border: '1px solid var(--border-color)',
+                                              background: 'transparent',
+                                              color: 'var(--text-secondary)',
+                                              cursor: 'pointer',
+                                            }}
+                                          >
+                                            <Pencil size={13} />
+                                          </button>
+                                        )}
                                         {isItemCut && (
                                           <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.15)', padding: '0.1rem 0.4rem', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
                                             <Scissors size={11} />
@@ -5054,6 +5177,34 @@ export const CreateGuide: React.FC = () => {
                                                 cutTitle={language === 'es' ? 'Cortar' : 'Cut'}
                                                 deleteTitle={language === 'es' ? 'Eliminar' : 'Delete'}
                                               />
+                                              {String(item.external_id || '').startsWith('manual-') && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setEditingManualItem({
+                                                    blockId: element.id,
+                                                    subblockId: sub.id,
+                                                    itemId: item.id,
+                                                    title: item.title || '',
+                                                    description: item.custom_notes || '',
+                                                    itemType: item.item_type || 'custom',
+                                                  })}
+                                                  title={language === 'es' ? 'Editar obra manual' : 'Edit manual item'}
+                                                  style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    width: '26px',
+                                                    height: '26px',
+                                                    borderRadius: '6px',
+                                                    border: '1px solid var(--border-color)',
+                                                    background: 'transparent',
+                                                    color: 'var(--text-secondary)',
+                                                    cursor: 'pointer',
+                                                  }}
+                                                >
+                                                  <Pencil size={13} />
+                                                </button>
+                                              )}
                                               {isItemCut && (
                                                 <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.15)', padding: '0.1rem 0.4rem', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
                                                   <Scissors size={11} />
@@ -5403,6 +5554,34 @@ export const CreateGuide: React.FC = () => {
                                                 cutTitle={language === 'es' ? 'Cortar' : 'Cut'}
                                                 deleteTitle={language === 'es' ? 'Eliminar' : 'Delete'}
                                               />
+                                              {String(item.external_id || '').startsWith('manual-') && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setEditingManualItem({
+                                                    blockId: element.id,
+                                                    subblockId: afterKey,
+                                                    itemId: item.id,
+                                                    title: item.title || '',
+                                                    description: item.custom_notes || '',
+                                                    itemType: item.item_type || 'custom',
+                                                  })}
+                                                  title={language === 'es' ? 'Editar obra manual' : 'Edit manual item'}
+                                                  style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    width: '26px',
+                                                    height: '26px',
+                                                    borderRadius: '6px',
+                                                    border: '1px solid var(--border-color)',
+                                                    background: 'transparent',
+                                                    color: 'var(--text-secondary)',
+                                                    cursor: 'pointer',
+                                                  }}
+                                                >
+                                                  <Pencil size={13} />
+                                                </button>
+                                              )}
                                               {isItemCut && (
                                                 <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.15)', padding: '0.15rem 0.5rem', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
                                                   <Scissors size={12} />
@@ -5888,6 +6067,18 @@ export const CreateGuide: React.FC = () => {
         </>,
         document.body
       )}
+
+      {/* Edit Manual Item Modal (isolated component so typing never re-renders CreateGuide) */}
+      <EditManualItemModal
+        isOpen={Boolean(editingManualItem)}
+        initialTitle={editingManualItem?.title || ''}
+        initialDescription={editingManualItem?.description || ''}
+        initialItemType={editingManualItem?.itemType || 'custom'}
+        language={language}
+        isLight={isLight}
+        onCancel={() => closeEditManualModal(false)}
+        onSave={handleSaveManualItemEdit}
+      />
 
       {/* Cascade Importance Confirmation Modal (respects sidebar/header/navbar & history.state) */}
       {cascadeImpPrompt && createPortal(

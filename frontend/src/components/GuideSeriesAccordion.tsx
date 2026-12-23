@@ -149,12 +149,35 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     let cancelled = false;
     const versionAtStart = progressVersionRef.current;
     const extIds = includedEpisodes.map((ep) => ep.external_id);
-    apiClient
-      .post('/users/me/progress/bulk-check', { external_ids: extIds })
-      .then((res) => {
-        if (cancelled || !res.data) return;
+    Promise.all([
+      apiClient.post('/users/me/progress/bulk-check', { external_ids: extIds }),
+      apiClient.post('/users/me/progress/bulk-check', { external_ids: extIds, only_skipped: true }),
+    ])
+      .then(([compRes, skipRes]) => {
+        if (cancelled) return;
         if (progressVersionRef.current !== versionAtStart) return;
-        setEpisodeProgress((prev) => ({ ...prev, ...res.data }));
+        if (compRes.data) {
+          setEpisodeProgress((prev) => ({ ...prev, ...compRes.data }));
+        }
+        if (skipRes.data && typeof skipRes.data === 'object') {
+          setSkippedEpisodes((prev) => {
+            const next: Record<string, boolean> = { ...prev };
+            let changed = false;
+            for (const [id, isSk] of Object.entries(skipRes.data as Record<string, boolean>)) {
+              if (isSk && !next[id]) {
+                next[id] = true;
+                changed = true;
+              } else if (!isSk && next[id]) {
+                delete next[id];
+                changed = true;
+              }
+            }
+            if (changed) {
+              persistSkippedEpisodes(next);
+            }
+            return changed ? next : prev;
+          });
+        }
       })
       .catch(() => {});
     return () => {
@@ -236,6 +259,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
   const handleToggleEpisodesSkip = async (eps: GuideEpisode[], targetSkipped: boolean, key: string) => {
     if (!isAuthenticated || eps.length === 0) return;
     const extIds = eps.map((e) => e.external_id);
+    const prevSkipped = skippedEpisodes;
     const nextSkipped: Record<string, boolean> = { ...skippedEpisodes };
     extIds.forEach((id) => {
       if (targetSkipped) nextSkipped[id] = true;
@@ -244,12 +268,35 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     setSkippedEpisodes(nextSkipped);
     persistSkippedEpisodes(nextSkipped);
 
-    // If skipping episodes that were completed, also unmark them as completed
     if (targetSkipped) {
-      const completedToUnmark = eps.filter((ep) => Boolean(episodeProgress[ep.external_id]));
-      if (completedToUnmark.length > 0) {
-        await handleToggleEpisodesProgress(completedToUnmark, false, key);
+      const nextProgress: Record<string, boolean> = { ...episodeProgress };
+      let progressChanged = false;
+      extIds.forEach((id) => {
+        if (nextProgress[id]) {
+          nextProgress[id] = false;
+          progressChanged = true;
+        }
+      });
+      if (progressChanged) {
+        setEpisodeProgress(nextProgress);
       }
+    }
+
+    setBusyKey(key);
+    try {
+      await apiClient.post('/lists/progress/bulk-set-episodes', {
+        external_ids: extIds,
+        completed: false,
+        skipped: targetSkipped,
+        item_type: target.kind === 'comic_volume' ? 'comic' : (item.item_type === 'anime' ? 'anime' : 'series'),
+      });
+      window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: extIds } }));
+    } catch (err) {
+      console.error('Failed to update skipped episodes', err);
+      setSkippedEpisodes(prevSkipped);
+      persistSkippedEpisodes(prevSkipped);
+    } finally {
+      setBusyKey(null);
     }
   };
 

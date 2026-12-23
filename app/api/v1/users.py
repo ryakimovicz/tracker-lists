@@ -920,11 +920,13 @@ def get_user_up_next(
         guide_accent_color = sec_desc.get("accent_color") if (creator_is_pro and not is_personal_tracker) else None
 
         def resolve_importance(it_obj, is_add_flag):
+            if not is_add_flag:
+                flow_imp = flow_importance_by_id.get(it_obj.id)
+                if flow_imp is not None:
+                    return flow_imp
             raw_imp = getattr(it_obj, "importance_rank", None)
             if raw_imp is not None:
                 return raw_imp
-            if not is_add_flag:
-                return flow_importance_by_id.get(it_obj.id)
             return None
 
         def resolve_location(it_obj, is_add_flag):
@@ -2178,6 +2180,8 @@ def update_profile_color(
 
 class BulkCheckRequest(BaseModel):
     external_ids: List[str]
+    include_skipped: bool = False
+    only_skipped: bool = False
 
 def _expand_progress_id_variants(raw_id: str) -> List[str]:
     s = str(raw_id or "").strip()
@@ -2220,10 +2224,16 @@ def bulk_check_progress(
             all_query_ids.add(v)
             variant_to_requested.setdefault(v, []).append(ext_id)
 
+    if req.only_skipped:
+        status_filter = ItemProgress.is_skipped == True
+    elif req.include_skipped:
+        status_filter = or_(ItemProgress.is_completed == True, ItemProgress.is_skipped == True)
+    else:
+        status_filter = ItemProgress.is_completed == True
     records = db.query(ItemProgress).filter(
         ItemProgress.user_id == current_user.id,
         ItemProgress.external_id.in_(list(all_query_ids)),
-        ItemProgress.is_completed == True
+        status_filter
     ).all()
 
     result = {ext_id: False for ext_id in req.external_ids}

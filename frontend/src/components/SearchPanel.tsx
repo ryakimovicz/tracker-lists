@@ -4,6 +4,7 @@ import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { sortFilterTabs, getCategoryIcon, getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 import { fetchGuideSeriesEpisodes } from '../utils/guideSeriesEpisodes';
+import { getGuideImportanceStyle } from '../utils/guideImportance';
 
 interface SearchPanelProps {
   id: string;
@@ -14,6 +15,11 @@ interface SearchPanelProps {
   addedIds: string[];
   onSelectItem: (item: any) => void;
   setZoomedImage: (url: string) => void;
+  importance?: number;
+  onChangeImportance?: (rank: number) => void;
+  onOpenMobileImportanceSheet?: () => void;
+  importanceLabels?: Record<string, string>;
+  isMobileView?: boolean;
 }
 
 const stripHtml = (html: string) => {
@@ -23,7 +29,8 @@ const stripHtml = (html: string) => {
 };
 
 export const SearchPanel: React.FC<SearchPanelProps> = ({
-  id, onRemove, canRemove, language, t, addedIds, onSelectItem, setZoomedImage
+  id, onRemove, canRemove, language, t, addedIds, onSelectItem, setZoomedImage,
+  importance, onChangeImportance, onOpenMobileImportanceSheet, importanceLabels, isMobileView
 }) => {
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
@@ -217,13 +224,87 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
       flexShrink: 0,
       boxSizing: 'border-box',
     }}>
-      {canRemove && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.25rem' }}>
-          <button type="button" onClick={() => onRemove(id)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1.2rem', lineHeight: 1 }}>
-            &times;
-          </button>
-        </div>
-      )}
+      {(onChangeImportance || canRemove) && (() => {
+        const isLight = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light';
+        const currImp = importance ?? 3;
+        const currentImpStyle = getGuideImportanceStyle(currImp, language, isLight);
+        const getImpLabel = (rank: number) => {
+          const custom = importanceLabels?.[String(rank)];
+          const st = getGuideImportanceStyle(rank, language, isLight);
+          return custom ? `${rank} - ${custom}` : `${rank} - ${st?.label || rank}`;
+        };
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.45rem' }}>
+            {onChangeImportance ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                  {language === 'es' ? 'Importancia:' : 'Importance:'}
+                </span>
+                {!isMobileView ? (
+                  <select
+                    value={currImp}
+                    onChange={(e) => onChangeImportance(Number(e.target.value))}
+                    style={{
+                      padding: '0.22rem 0.55rem',
+                      borderRadius: '6px',
+                      border: currentImpStyle?.border || '1px solid var(--border-color)',
+                      background: currentImpStyle?.bg || 'var(--bg-secondary)',
+                      color: currentImpStyle?.color || 'var(--text-primary)',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      outline: 'none',
+                    }}
+                  >
+                    {[1, 2, 3, 4, 5].map((r) => {
+                      const st = getGuideImportanceStyle(r, language, isLight);
+                      return (
+                        <option
+                          key={r}
+                          value={r}
+                          style={{
+                            background: isLight ? '#ffffff' : '#181a24',
+                            color: st?.color || 'var(--text-primary)',
+                            fontWeight: 600,
+                          }}
+                        >
+                          {getImpLabel(r)}
+                        </option>
+                      );
+                    })}
+                  </select>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onOpenMobileImportanceSheet?.()}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                      padding: '0.26rem 0.6rem',
+                      borderRadius: '6px',
+                      border: currentImpStyle?.border || '1px solid var(--border-color)',
+                      background: currentImpStyle?.bg || 'var(--bg-secondary)',
+                      color: currentImpStyle?.color || 'var(--text-primary)',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <span>{getImpLabel(currImp)}</span>
+                    <ChevronDown size={13} />
+                  </button>
+                )}
+              </div>
+            ) : <div />}
+            {canRemove && (
+              <button type="button" onClick={() => onRemove(id)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1.2rem', lineHeight: 1, padding: '0 0.15rem' }}>
+                &times;
+              </button>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Tabs */}
       <div style={{ display: 'flex', borderBottom: '1px solid var(--border-color)', marginBottom: '0.5rem' }}>

@@ -2749,7 +2749,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     const load = async () => {
       let allEps: GuideEpisode[] = [];
       try {
-        allEps = await fetchGuideSeriesEpisodes(seriesTarget.seriesId);
+        allEps = await fetchGuideSeriesEpisodes(seriesTarget.seriesId, seriesTarget.kind);
       } catch {
         return;
       }
@@ -2760,6 +2760,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
         try {
           const res = await apiClient.post('/users/me/progress/bulk-check', {
             external_ids: inc.map((ep) => ep.external_id),
+            include_skipped: true,
           });
           if (!cancelled && res.data) {
             setEpProgress(res.data);
@@ -2801,15 +2802,21 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       .replace(/\s*-\s*Extras$/i, '')
       .trim();
     insideTop = cleanSeriesTitle || g.title;
-    const sPad = String(activeEpisode.season_number).padStart(2, '0');
-    const ePad = String(activeEpisode.episode_number).padStart(2, '0');
-    bottomText1 =
-      activeEpisode.season_number === 0
-        ? `Extra ${activeEpisode.episode_number}`
-        : language === 'es'
-        ? `T${sPad} | E${ePad}`
-        : `S${sPad} | E${ePad}`;
-    bottomText2 = activeEpisode.name || '';
+    if (seriesTarget?.kind === 'comic_volume') {
+      const issueNum = (activeEpisode as any).issue_number ?? activeEpisode.episode_number;
+      bottomText1 = issueNum != null && String(issueNum).trim() !== '' ? `#${issueNum}` : '';
+      bottomText2 = activeEpisode.name || '';
+    } else {
+      const sPad = String(activeEpisode.season_number).padStart(2, '0');
+      const ePad = String(activeEpisode.episode_number).padStart(2, '0');
+      bottomText1 =
+        activeEpisode.season_number === 0
+          ? `Extra ${activeEpisode.episode_number}`
+          : language === 'es'
+          ? `T${sPad} | E${ePad}`
+          : `S${sPad} | E${ePad}`;
+      bottomText2 = activeEpisode.name || '';
+    }
     coverUrl = activeEpisode.still_path || g.image_url;
     revealKey = `${g.item_id}_${activeEpisode.external_id}`;
   } else {
@@ -2885,7 +2892,8 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       await apiClient.post('/lists/progress/bulk-set-episodes', {
         external_ids: [epId],
         completed: true,
-        item_type: g.item_type === 'anime' ? 'anime' : 'series',
+        item_type: seriesTarget?.kind === 'comic_volume' ? 'comic' : (g.item_type === 'anime' ? 'anime' : 'series'),
+        title: insideTop || g.title || '',
       });
       window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [epId] } }));
       if (isLastPending) {
@@ -2893,6 +2901,45 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       }
     } catch (err) {
       console.error('Failed to mark guide episode from Home', err);
+      setEpProgress((prev) => ({ ...prev, [epId]: false }));
+    } finally {
+      setIsMarkingEp(false);
+    }
+  };
+
+  const handleSkip = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!activeEpisode) {
+      onSkipGuideItem(e, g);
+      return;
+    }
+    if (isMarkingEp) return;
+    setIsMarkingEp(true);
+    const epId = activeEpisode.external_id;
+    const isLastPending = pendingEpisodes.length <= 1;
+
+    setEpProgress((prev) => ({ ...prev, [epId]: true }));
+    try {
+      const rawSk = localStorage.getItem('pathd_guide_skipped_eps_v1');
+      const mapSk = rawSk ? JSON.parse(rawSk) : {};
+      mapSk[epId] = true;
+      localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(mapSk));
+    } catch {
+      // ignore
+    }
+    try {
+      await apiClient.post('/lists/progress/bulk-set-episodes', {
+        external_ids: [epId],
+        completed: false,
+        skipped: true,
+        item_type: seriesTarget?.kind === 'comic_volume' ? 'comic' : (g.item_type === 'anime' ? 'anime' : 'series'),
+      });
+      window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [epId] } }));
+      if (isLastPending) {
+        onSkipGuideItem(e, g);
+      }
+    } catch (err) {
+      console.error('Failed to skip guide episode from Home', err);
       setEpProgress((prev) => ({ ...prev, [epId]: false }));
     } finally {
       setIsMarkingEp(false);
@@ -2942,7 +2989,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       progressLabel={guideProgressLabel}
       importanceBadge={importanceBadge}
       onCheck={handleCheck}
-      onSkip={(e) => onSkipGuideItem(e, g)}
+      onSkip={handleSkip}
       onClick={handleCardClick}
       onTitleClick={(e) => {
         e.stopPropagation();
@@ -4698,33 +4745,33 @@ export const Home: React.FC = () => {
               ))}
             </div>
 
-            {/* Desktop ScrollRow for Guides */}
-            <div className="home-desktop-only" style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
-              <ScrollRow 
-                key="guides_row"
-                title={language === 'es' ? "Guías" : "Guides"} 
-                icon={getCategoryIcon('guide', { size: 18 })}
-                outlineColor="var(--color-guide)"
-                itemCount={upNextGuides.length}
-                storageKey="guides_guides"
-              >
-                {upNextGuides.map(g => (
-                  <HomeGuideCard
-                    key={g.list_id}
-                    g={g}
-                    isLight={isLight}
-                    language={language}
-                    currentUser={currentUser}
-                    importanceBadge={getGuideImportanceBadge(g.importance_rank)}
-                    revealedGuides={revealedGuides}
-                    onRevealGuide={(key) => setRevealedGuides(prev => ({ ...prev, [key]: true }))}
-                    onCompleteGuideItem={handleMarkCompleted}
-                    onSkipGuideItem={handleSkipGuideItem}
-                    onOpenItem={handleOpenItem}
-                    onOpenGuide={(listId) => navigate(`/guide/${listId}`)}
-                  />
-                ))}
-              </ScrollRow>
+            {/* Desktop Multi-Row Grid for Guides (no collapsible header, wraps into as many rows as needed) */}
+            <div
+              className="home-desktop-only"
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '1rem',
+                width: '100%',
+                alignItems: 'stretch',
+              }}
+            >
+              {upNextGuides.map(g => (
+                <HomeGuideCard
+                  key={g.list_id}
+                  g={g}
+                  isLight={isLight}
+                  language={language}
+                  currentUser={currentUser}
+                  importanceBadge={getGuideImportanceBadge(g.importance_rank)}
+                  revealedGuides={revealedGuides}
+                  onRevealGuide={(key) => setRevealedGuides(prev => ({ ...prev, [key]: true }))}
+                  onCompleteGuideItem={handleMarkCompleted}
+                  onSkipGuideItem={handleSkipGuideItem}
+                  onOpenItem={handleOpenItem}
+                  onOpenGuide={(listId) => navigate(`/guide/${listId}`)}
+                />
+              ))}
             </div>
           </>
         ) : (

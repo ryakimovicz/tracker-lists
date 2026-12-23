@@ -1522,23 +1522,23 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
 
     # Check if user is following the parent series / comic volume
     existing_series = None
-    if show_ext_id or show_name:
-        series_filters = []
-        if show_ext_id:
-            series_filters.append(UserLibraryItem.external_id == show_ext_id)
-        if show_name:
-            series_filters.append(UserLibraryItem.title == show_name)
+    if show_ext_id:
         existing_series = db.query(UserLibraryItem).filter(
             UserLibraryItem.user_id == user_id,
             UserLibraryItem.item_type.in_(["series", "anime"]),
-            or_(*series_filters)
+            UserLibraryItem.external_id == show_ext_id
+        ).first()
+    if not existing_series and show_name:
+        existing_series = db.query(UserLibraryItem).filter(
+            UserLibraryItem.user_id == user_id,
+            UserLibraryItem.item_type.in_(["series", "anime"]),
+            UserLibraryItem.title == show_name
         ).first()
 
     is_cv_issue = (
-        item.external_id.startswith("cv_issue_")
-        or item.external_id.startswith("metron_issue_")
-        or item.external_id.startswith("cv_")
-        or item.item_type == ItemTypeEnum.COMIC
+        ext_str.startswith("cv_issue_")
+        or ext_str.startswith("metron_issue_")
+        or (ext_str.startswith("cv_") and not ext_str.startswith("cv_vol_"))
     )
 
     # Check if this comic issue belongs to a tracked comic volume
@@ -1563,6 +1563,15 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
                     vol_data = issue_details["volume"]
                     vol_ext_id = vol_data.get("external_id") or vol_data.get("id")
                     vol_title = vol_data.get("title") or vol_data.get("name")
+                    if not vol_image:
+                        parent_series_data = issue_details.get("parent_series") if isinstance(issue_details.get("parent_series"), dict) else {}
+                        vol_image = parent_series_data.get("image_url") or issue_details.get("image_url")
+                    if not target_title or target_title == item.external_id:
+                        issue_num = issue_details.get("issue_number") or issue_details.get("number")
+                        if vol_title and issue_num is not None:
+                            target_title = f"{vol_title} #{issue_num}"
+                        elif issue_details.get("title") or issue_details.get("name"):
+                            target_title = issue_details.get("title") or issue_details.get("name")
             except Exception:
                 pass
 
@@ -1570,25 +1579,31 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
                 import re
                 vol_title = re.sub(r"\s*#\s*\d+(?:\.\d+)?.*$", "", item.title).strip() or item.title
 
-            vol_filters = []
+            # Match strictly by volume external_id when available so volumes sharing a title
+            # (e.g. "Batman" 1940 vs "Batman" 2025) never collide.
             if vol_ext_id:
-                vol_filters.append(UserLibraryItem.external_id == vol_ext_id)
-            if vol_title:
-                vol_filters.append(UserLibraryItem.title == vol_title)
-            if vol_filters:
                 existing_comic_vol = db.query(UserLibraryItem).filter(
                     UserLibraryItem.user_id == user_id,
                     UserLibraryItem.item_type == "comic",
-                    or_(*vol_filters)
+                    UserLibraryItem.external_id == vol_ext_id
+                ).first()
+            elif vol_title:
+                existing_comic_vol = db.query(UserLibraryItem).filter(
+                    UserLibraryItem.user_id == user_id,
+                    UserLibraryItem.item_type == "comic",
+                    UserLibraryItem.title == vol_title
                 ).first()
 
         if existing_comic_vol:
-            existing_comic_vol.last_seen_episode = item.title
+            existing_comic_vol.last_seen_episode = target_title
             existing_comic_vol.updated_at = datetime.now(timezone.utc)
-            if existing_comic_vol.custom_badge != "from_guide" and existing_comic_vol.status in (UserLibraryStatusEnum.PLAN_TO_READ, UserLibraryStatusEnum.READ):
+            if not existing_comic_vol.image_url and vol_image:
+                existing_comic_vol.image_url = vol_image
+            if existing_comic_vol.status == UserLibraryStatusEnum.PLAN_TO_READ:
                 existing_comic_vol.status = UserLibraryStatusEnum.READING
                 existing_comic_vol.completed_at = None
             db.commit()
+            return existing_comic_vol
         else:
             lib_item = UserLibraryItem(
                 user_id=user_id,
@@ -1603,7 +1618,7 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
             )
             db.add(lib_item)
             db.commit()
-        return
+            return lib_item
 
     if (item.external_id.startswith("tvm-ep-") or is_season_or_extras) and not existing_series:
         # Add parent series/anime card to library under "from_guide" showing last seen episode
@@ -1621,12 +1636,12 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
         )
         db.add(lib_item)
         db.commit()
-        return
+        return lib_item
 
     if existing_series and (item.external_id.startswith("tvm-ep-") or is_season_or_extras):
         existing_series.last_seen_episode = target_title
         existing_series.updated_at = datetime.now(timezone.utc)
-        if existing_series.custom_badge != "from_guide" and existing_series.status in (UserLibraryStatusEnum.PLAN_TO_WATCH, UserLibraryStatusEnum.COMPLETED):
+        if existing_series.status == UserLibraryStatusEnum.PLAN_TO_WATCH:
             existing_series.status = UserLibraryStatusEnum.WATCHING
             existing_series.completed_at = None
         if not is_season_or_extras and existing_series.tracking_list_id:
@@ -1647,9 +1662,10 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
                 )
                 db.add(ep_item)
         db.commit()
-        return
+        return existing_series
 
-    # Regular media items (movies, books, games, comics, mangas, or full series)
+    # Regular media items (movies, books, games, mangas, full series/anime, or full comic volumes)
+    # Marking these complete from a guide explicitly adds them (+) to the user's library as completed/read.
     existing = db.query(UserLibraryItem).filter(
         UserLibraryItem.user_id == user_id,
         UserLibraryItem.item_type == target_item_type,
@@ -1667,13 +1683,15 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
             external_id=target_external_id,
             title=target_title,
             image_url=target_image_url,
-            custom_badge="from_guide",
+            custom_badge=None,
             status=status_val,
             completed_at=datetime.now(timezone.utc)
         )
         db.add(lib_item)
         db.commit()
     else:
+        if existing.custom_badge == "from_guide":
+            existing.custom_badge = None
         existing.status = status_val
         if not existing.completed_at:
             existing.completed_at = datetime.now(timezone.utc)
@@ -1686,14 +1704,21 @@ def _auto_add_to_library_bg(user_id: int, item_id: int):
     """Run auto_add_to_library in a background task with its own DB session so toggle endpoints stay fast."""
     from app.core.database import SessionLocal
     bg_db = SessionLocal()
+    ep_ext_id = None
     try:
         bg_item = bg_db.query(ListItem).filter(ListItem.id == item_id).first()
         if bg_item:
+            ep_ext_id = str(bg_item.external_id or "").strip()
             auto_add_to_library(bg_db, user_id, bg_item)
     except Exception as e:
         logger.warning(f"Background auto_add_to_library failed for user={user_id}, item={item_id}: {e}")
     finally:
         bg_db.close()
+    if ep_ext_id:
+        if ep_ext_id.startswith("tvm-ep-"):
+            check_series_completion(user_id, ep_ext_id)
+        elif ep_ext_id.startswith("metron_issue_") or ep_ext_id.startswith("cv_issue_"):
+            check_comic_volume_completion(user_id, ep_ext_id)
 
 
 @router.post("/items/{item_id}/toggle", status_code=status.HTTP_200_OK)
@@ -2085,12 +2110,15 @@ def unmark_item_progress_by_external_id(
 class BulkSetEpisodesProgressRequest(BaseModel):
     external_ids: List[str]
     completed: bool = True
+    skipped: bool = False
     item_type: str = "series"
+    title: Optional[str] = None
 
 
 @router.post("/progress/bulk-set-episodes", status_code=status.HTTP_200_OK)
 def bulk_set_episodes_progress(
     req: BulkSetEpisodesProgressRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -2150,7 +2178,23 @@ def bulk_set_episodes_progress(
         progs = []
         for v in vlist:
             progs.extend(progs_by_variant.get(v, []))
-        if req.completed:
+        if req.skipped:
+            if progs:
+                for p in progs:
+                    p.is_skipped = True
+                    p.is_completed = False
+                    p.completed_at = None
+            else:
+                db.add(ItemProgress(
+                    user_id=current_user.id,
+                    item_type=media_type_str,
+                    external_id=ext_id,
+                    is_completed=False,
+                    is_skipped=True,
+                    completed_at=None
+                ))
+            updated += 1
+        elif req.completed:
             was_completed = any(p.is_completed for p in progs)
             if progs:
                 for p in progs:
@@ -2177,6 +2221,7 @@ def bulk_set_episodes_progress(
         else:
             for p in progs:
                 p.is_completed = False
+                p.is_skipped = False
                 p.completed_at = None
             latest_ch = db.query(ConsumptionHistory).filter(
                 ConsumptionHistory.user_id == current_user.id,
@@ -2196,7 +2241,76 @@ def bulk_set_episodes_progress(
                 title=first_ep_id,
                 image_url=None,
             )
-            auto_add_to_library(db, current_user.id, pseudo_item)
+            parent_card = auto_add_to_library(db, current_user.id, pseudo_item)
+            try:
+                from app.services.activity_service import ActivityService
+                ep_count = len(cleaned_ids)
+                is_comic_bulk = media_type_str == "comic" or first_ep_id.startswith("metron_issue_") or first_ep_id.startswith("cv_issue_")
+                if not parent_card:
+                    parent_card = db.query(UserLibraryItem).filter(
+                        UserLibraryItem.user_id == current_user.id,
+                        UserLibraryItem.item_type.in_(["comic"] if is_comic_bulk else ["series", "anime"]),
+                    ).order_by(UserLibraryItem.updated_at.desc()).first()
+                parent_title = (parent_card.title if parent_card else None) or (req.title or first_ep_id)
+                parent_ext_id = parent_card.external_id if parent_card else None
+                parent_img = parent_card.image_url if parent_card else None
+                parent_type = (
+                    parent_card.item_type.value if parent_card and hasattr(parent_card.item_type, "value")
+                    else (parent_card.item_type if parent_card else ("comic" if is_comic_bulk else media_type_str))
+                )
+                ep_label = (parent_card.last_seen_episode if parent_card and parent_card.last_seen_episode else None) or req.title or first_ep_id
+
+                if ep_count == 1:
+                    act_title = f"{parent_title} - {ep_label}" if (parent_title and ep_label and not str(ep_label).startswith(str(parent_title))) else str(ep_label)
+                    ActivityService.record_activity(
+                        db=db,
+                        user_id=current_user.id,
+                        activity_type="item_completed",
+                        item_title=act_title,
+                        item_type=str(parent_type),
+                        external_id=first_ep_id,
+                        image_url=parent_img,
+                        details="read" if is_comic_bulk else "completed",
+                        metadata={
+                            "series_external_id": parent_ext_id,
+                            "series_title": parent_title,
+                            "series_item_type": str(parent_type),
+                            "series_image_url": parent_img,
+                            "show_name": parent_title,
+                            "work_title": parent_title,
+                            "is_single_episode": True,
+                            "item_type": str(parent_type),
+                        },
+                    )
+                else:
+                    ActivityService.record_activity(
+                        db=db,
+                        user_id=current_user.id,
+                        activity_type="item_status_changed",
+                        item_title=req.title or parent_title,
+                        item_type=str(parent_type),
+                        external_id=parent_ext_id or first_ep_id,
+                        image_url=parent_img,
+                        details="read" if is_comic_bulk else "completed",
+                        metadata={
+                            "series_external_id": parent_ext_id,
+                            "series_title": parent_title,
+                            "series_item_type": str(parent_type),
+                            "series_image_url": parent_img,
+                            "show_name": parent_title,
+                            "work_title": parent_title,
+                            "count": ep_count,
+                            "status": "read" if is_comic_bulk else "completed",
+                            "item_type": str(parent_type),
+                        },
+                    )
+                db.commit()
+            except Exception as _act_err:
+                logger.warning(f"bulk_set_episodes activity log failed: {_act_err}")
+            if first_ep_id.startswith("tvm-ep-"):
+                background_tasks.add_task(check_series_completion, current_user.id, first_ep_id)
+            elif first_ep_id.startswith("metron_issue_") or first_ep_id.startswith("cv_issue_"):
+                background_tasks.add_task(check_comic_volume_completion, current_user.id, first_ep_id)
         except Exception as _bg_err:
             logger.debug(f"bulk_set_episodes auto_add_to_library skipped: {_bg_err}")
     return {"updated": updated, "completed": req.completed}
@@ -3014,6 +3128,8 @@ def check_series_completion(user_id: int, ep_external_id: str):
                     ).first()
                     
                     if existing_series:
+                        if existing_series.custom_badge == "from_guide":
+                            existing_series.custom_badge = None
                         existing_series.status = UserLibraryStatusEnum.COMPLETED
                         existing_series.completed_at = now_dt
                     else:
@@ -3023,7 +3139,7 @@ def check_series_completion(user_id: int, ep_external_id: str):
                             external_id=show_ext_id,
                             title=show_name,
                             image_url=show_image,
-                            custom_badge="from_guide",
+                            custom_badge=None,
                             status=UserLibraryStatusEnum.COMPLETED,
                             completed_at=now_dt,
                             imdb_id=show_ext_id
@@ -3038,8 +3154,134 @@ def check_series_completion(user_id: int, ep_external_id: str):
                     ).delete(synchronize_session=False)
                     
                     db.commit()
+                    try:
+                        from app.services.activity_service import ActivityService
+                        resolved_type = (
+                            existing_series.item_type.value
+                            if existing_series and hasattr(existing_series.item_type, "value")
+                            else (existing_series.item_type if existing_series else "series")
+                        )
+                        ActivityService.record_activity(
+                            db=db,
+                            user_id=user_id,
+                            activity_type="item_status_changed",
+                            item_title=show_name,
+                            item_type=str(resolved_type or "series"),
+                            external_id=show_ext_id,
+                            image_url=show_image,
+                            details="completed",
+                        )
+                        db.commit()
+                    except Exception:
+                        pass
     except Exception as e:
         print(f"Error checking series completion: {e}")
+    finally:
+        db.close()
+
+def check_comic_volume_completion(user_id: int, issue_external_id: str):
+    """Background check: if all issues of a comic volume are marked read, promote/add the volume (+) as READ."""
+    from app.core.database import SessionLocal
+    from app.services.metron import MetronService
+    db = SessionLocal()
+    try:
+        issue_details = MetronService.get_comic_issue_detail(issue_external_id)
+        if not issue_details or not isinstance(issue_details.get("volume"), dict):
+            return
+        vol_data = issue_details["volume"]
+        vol_ext_id = vol_data.get("external_id") or vol_data.get("id")
+        vol_title = vol_data.get("title") or vol_data.get("name")
+        vol_image = vol_data.get("image_url") or issue_details.get("image_url")
+        if not vol_ext_id:
+            return
+
+        all_issues = MetronService.get_comic_volume_issues(str(vol_ext_id)) or []
+        if not all_issues:
+            return
+
+        # Build canonical issue external_id variants so both metron_issue_ and cv_issue_ match
+        issue_variant_groups = []
+        all_variants = set()
+        for iss in all_issues:
+            raw_id = str(iss.get("external_id") or iss.get("id") or "").strip()
+            if not raw_id:
+                continue
+            clean = (
+                raw_id.replace("cv_issue_metron_issue_", "")
+                      .replace("cv_issue_cv_issue_", "")
+                      .replace("metron_issue_", "")
+                      .replace("cv_issue_", "")
+            )
+            variants = {raw_id}
+            if clean:
+                variants.update({f"metron_issue_{clean}", f"cv_issue_{clean}", f"cv_issue_metron_issue_{clean}"})
+            issue_variant_groups.append(variants)
+            all_variants.update(variants)
+
+        if not issue_variant_groups:
+            return
+
+        completed_ext_ids = {
+            row[0]
+            for row in db.query(ItemProgress.external_id).filter(
+                ItemProgress.user_id == user_id,
+                ItemProgress.external_id.in_(list(all_variants)),
+                ItemProgress.is_completed == True,
+            ).all()
+            if row[0]
+        }
+
+        completed_issues_count = sum(1 for grp in issue_variant_groups if grp & completed_ext_ids)
+        if completed_issues_count < len(issue_variant_groups):
+            return
+
+        now_dt = datetime.now(timezone.utc)
+        vol_filters = [UserLibraryItem.external_id == str(vol_ext_id)]
+        if vol_title:
+            vol_filters.append(UserLibraryItem.title == vol_title)
+
+        existing_vol = db.query(UserLibraryItem).filter(
+            UserLibraryItem.user_id == user_id,
+            UserLibraryItem.item_type == "comic",
+            or_(*vol_filters),
+        ).first()
+
+        if existing_vol:
+            if existing_vol.custom_badge == "from_guide":
+                existing_vol.custom_badge = None
+            existing_vol.status = UserLibraryStatusEnum.READ
+            existing_vol.completed_at = existing_vol.completed_at or now_dt
+            existing_vol.updated_at = now_dt
+        else:
+            db.add(UserLibraryItem(
+                user_id=user_id,
+                item_type="comic",
+                external_id=str(vol_ext_id),
+                title=vol_title or issue_external_id,
+                image_url=vol_image,
+                custom_badge=None,
+                status=UserLibraryStatusEnum.READ,
+                completed_at=now_dt,
+                updated_at=now_dt,
+            ))
+        db.commit()
+        try:
+            from app.services.activity_service import ActivityService
+            ActivityService.record_activity(
+                db=db,
+                user_id=user_id,
+                activity_type="item_status_changed",
+                item_title=vol_title or issue_external_id,
+                item_type="comic",
+                external_id=str(vol_ext_id),
+                image_url=vol_image,
+                details="read",
+            )
+            db.commit()
+        except Exception:
+            pass
+    except Exception as e:
+        print(f"Error checking comic volume completion: {e}")
     finally:
         db.close()
 
