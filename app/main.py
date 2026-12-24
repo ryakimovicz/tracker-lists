@@ -103,6 +103,78 @@ def run_database_migrations():
 run_database_migrations()
 
 
+def cleanup_duplicate_comic_issue_titles():
+    """Normalize legacy comic issue titles saved as 'Series #N - Series (YYYY) #N' -> 'Series #N'."""
+    import re as _re
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.core.database import SessionLocal
+    from app.models.list_item import ListItem
+    from app.models.list import ReadingList
+
+    def _clean_comic_title(t: str) -> str:
+        if not t or " - " not in t or "#" not in t:
+            return t
+        m = _re.match(r"^(.+?\s*#(\d+(?:\.\d+)?))\s*-\s*(.+)$", t)
+        if not m:
+            return t
+        left, num_str, right = m.group(1).strip(), m.group(2), m.group(3).strip()
+        base_series = _re.sub(r"\s*#\d+(?:\.\d+)?\s*$", "", left).strip().lower()
+        right_norm = _re.sub(r"\s*\(\d{4}\)\s*", " ", right.lower()).strip()
+        if base_series and right_norm.startswith(base_series) and f"#{num_str}" in right:
+            return left
+        return t
+
+    def _clean_json_tree(obj):
+        changed = False
+        if isinstance(obj, dict):
+            if obj.get("item_type") == "comic" and isinstance(obj.get("title"), str):
+                cleaned = _clean_comic_title(obj["title"])
+                if cleaned != obj["title"]:
+                    obj["title"] = cleaned
+                    changed = True
+            for v in obj.values():
+                if _clean_json_tree(v):
+                    changed = True
+        elif isinstance(obj, list):
+            for el in obj:
+                if _clean_json_tree(el):
+                    changed = True
+        return changed
+
+    db = SessionLocal()
+    try:
+        rows = db.query(ListItem).filter(ListItem.title.like("% - %#%")).all()
+        updated_items = 0
+        for r in rows:
+            cleaned = _clean_comic_title(r.title or "")
+            if cleaned != (r.title or ""):
+                r.title = cleaned
+                updated_items += 1
+
+        updated_lists = 0
+        lists = db.query(ReadingList).filter(ReadingList.section_descriptions.isnot(None)).all()
+        for lst in lists:
+            sd = lst.section_descriptions
+            if isinstance(sd, dict) and _clean_json_tree(sd):
+                flag_modified(lst, "section_descriptions")
+                updated_lists += 1
+
+        if updated_items or updated_lists:
+            db.commit()
+            logger.info(
+                f"Normalized {updated_items} duplicate comic issue title(s) in list_items "
+                f"and {updated_lists} reading list layout(s)."
+            )
+    except Exception as e:
+        db.rollback()
+        logger.warning(f"cleanup_duplicate_comic_issue_titles skipped: {e}")
+    finally:
+        db.close()
+
+
+cleanup_duplicate_comic_issue_titles()
+
+
 def auto_migrate_schema():
     try:
         inspector = inspect(engine)

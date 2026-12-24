@@ -2262,23 +2262,27 @@ def bulk_set_episodes_progress(
 
                 if ep_count == 1:
                     import json as _json_grp, re as _re_grp
-                    act_title = f"{parent_title} - {ep_label}" if (parent_title and ep_label and not str(ep_label).startswith(str(parent_title))) else str(ep_label)
 
                     # Build unit code ("T1 | E2" or "#12") matching toggle_series_episode's exact range format
                     unit_label = None
                     parsed_season = None
                     parsed_ep_num = None
                     if is_comic_bulk:
-                        m_num = _re_grp.search(r'#\s*(\d+(?:\.\d+)?)', str(ep_label or act_title or ''))
+                        m_num = _re_grp.search(r'#\s*(\d+(?:\.\d+)?)', str(ep_label or req.title or first_ep_id or ''))
                         if m_num:
                             unit_label = f"#{m_num.group(1)}"
                             parsed_ep_num = m_num.group(1)
                     else:
-                        m_se = _re_grp.search(r'S(\d+)E(\d+)', str(ep_label or act_title or ''), _re_grp.IGNORECASE)
+                        m_se = _re_grp.search(r'S(\d+)E(\d+)', str(ep_label or req.title or first_ep_id or ''), _re_grp.IGNORECASE)
                         if m_se:
                             parsed_season = int(m_se.group(1))
                             parsed_ep_num = int(m_se.group(2))
                             unit_label = "Extra" if parsed_season == 0 else f"T{parsed_season} | E{parsed_ep_num}"
+
+                    if is_comic_bulk and unit_label and parent_title:
+                        act_title = f"{parent_title} - {unit_label}"
+                    else:
+                        act_title = f"{parent_title} - {ep_label}" if (parent_title and ep_label and not str(ep_label).startswith(str(parent_title))) else str(ep_label)
 
                     def _parse_unit_pos_bulk(u_str: str):
                         if not u_str:

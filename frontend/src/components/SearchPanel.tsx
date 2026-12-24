@@ -747,11 +747,17 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                                     ? String(issue.issue_number).trim()
                                     : String(issue.episode_number ?? idx + 1);
                                 const rawName = String(issue.name || '').trim();
-                                const hasDistinctTitle =
-                                  rawName &&
-                                  rawName !== `#${issueNumStr}` &&
-                                  rawName.toLowerCase() !== `issue #${issueNumStr}`.toLowerCase() &&
-                                  rawName.toLowerCase() !== `número #${issueNumStr}`.toLowerCase();
+                                const baseMediaTitle = String(media.title || '').replace(/\s*\(\d{4}\)\s*$/, '').trim().toLowerCase();
+                                const rawNameLower = rawName.toLowerCase();
+                                const rawNameWithoutYear = rawNameLower.replace(/\s*\(\d{4}\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+                                const isRedundantIssueName =
+                                  !rawName ||
+                                  rawName === `#${issueNumStr}` ||
+                                  rawNameLower === `issue #${issueNumStr}` ||
+                                  rawNameLower === `número #${issueNumStr}` ||
+                                  (baseMediaTitle && rawNameWithoutYear === `${baseMediaTitle} #${issueNumStr}`) ||
+                                  (baseMediaTitle && rawNameLower.includes(baseMediaTitle) && rawNameLower.includes(`#${issueNumStr}`));
+                                const hasDistinctTitle = !isRedundantIssueName;
                                 const displayIssueTitle = hasDistinctTitle
                                   ? rawName
                                   : `${media.title} #${issueNumStr}`;

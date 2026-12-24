@@ -1224,6 +1224,15 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
                 }
               }
 
+              const issueTitleClean = (parsedComicIssue.issueTitle || '').trim();
+              const seriesNameLower = (parsedComicIssue.seriesName || '').trim().toLowerCase();
+              const isRedundantIssueTitle = !issueTitleClean || (
+                parsedComicIssue.issueCode && (
+                  (seriesNameLower && issueTitleClean.toLowerCase().includes(seriesNameLower)) ||
+                  issueTitleClean.includes('#')
+                )
+              );
+
               return (
                 <>
                   <span style={{ marginRight: '0.35rem' }}>{verb}</span>
@@ -1232,9 +1241,9 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
                       {parsedComicIssue.issueCode}
                     </span>
                   )}
-                  {parsedComicIssue.issueTitle && (
+                  {!isRedundantIssueTitle && (
                     <span style={{ color: 'var(--text-secondary)', marginRight: '0.35rem' }}>
-                      {parsedComicIssue.issueCode ? `(${parsedComicIssue.issueTitle})` : parsedComicIssue.issueTitle}
+                      {parsedComicIssue.issueCode ? `(${issueTitleClean})` : issueTitleClean}
                     </span>
                   )}
                   {parsedComicIssue.seriesName && (
