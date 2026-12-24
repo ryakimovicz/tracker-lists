@@ -142,98 +142,74 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
         {/* Header */}
         <div>
           <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.25rem' }}>
-            {isPro 
+            {isPro
               ? (isEs ? 'Límite de 10 favoritos alcanzado' : '10 Favorites Limit Reached')
-              : (isEs ? '¿Reemplazar obra favorita?' : 'Replace Favorite?')
+              : (isEs ? 'Límite de 3 favoritos alcanzado' : '3 Favorites Limit Reached')
             }
           </h3>
           <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
             {isPro
-              ? (isEs 
+              ? (isEs
                   ? `Ya tienes 10 ${t('media' + newItem.item_type.charAt(0).toUpperCase() + newItem.item_type.slice(1))} en favoritos. Selecciona cuál deseas reemplazar por "${newItem.title}":`
                   : `You already have 10 favorites in this category. Choose which one to replace with "${newItem.title}":`)
-              : (isEs 
-                  ? `En el plan gratuito puedes tener 1 favorito por categoría. Si continúas, se actualizará tu favorito en tu perfil.`
-                  : `Free plan allows 1 favorite per category. If you continue, your profile favorite will be updated.`)
+              : (isEs
+                  ? `En el plan gratuito puedes tener hasta 3 favoritos por categoría. Selecciona cuál deseas reemplazar por "${newItem.title}":`
+                  : `Free plan allows up to 3 favorites per category. Choose which one to replace with "${newItem.title}":`)
             }
           </p>
         </div>
 
-        {/* Body for Free Users: Side-by-Side visual comparison */}
-        {!isPro && currentActive && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-            <div style={{ 
-              display: 'flex', 
-              alignItems: 'center', 
-              justifyContent: 'space-between', 
-              gap: '1rem',
-              background: 'var(--bg-secondary)',
-              padding: '1.25rem',
-              borderRadius: '12px',
-              border: '1px solid var(--border-color)'
-            }}>
-              {/* Current Active Favorite */}
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '0.5rem' }}>
-                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                  {isEs ? 'Actual' : 'Current'}
-                </span>
+        {/* Body: Selectable favorites grid for both Free (3/3) and Pro (10/10) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '1rem', maxHeight: '420px', overflowY: 'auto', padding: '0.5rem 0' }}>
+            {currentFavorites.map((fav) => (
+              <div
+                key={fav.id}
+                className="glass-card"
+                style={{
+                  padding: '0.75rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  textAlign: 'center',
+                  borderRadius: '10px'
+                }}
+              >
                 <div style={{
-                  width: currentActive.item_type === 'music' && currentActive.external_id?.startsWith('artist:') ? '100px' : '90px',
-                  height: currentActive.item_type === 'music' && currentActive.external_id?.startsWith('artist:') ? '100px' : '130px',
-                  borderRadius: currentActive.item_type === 'music' && currentActive.external_id?.startsWith('artist:') ? '50%' : '8px',
+                  width: '80px',
+                  height: fav.item_type === 'music' && fav.external_id?.startsWith('artist:') ? '80px' : '115px',
+                  borderRadius: fav.item_type === 'music' && fav.external_id?.startsWith('artist:') ? '50%' : '6px',
                   overflow: 'hidden'
                 }}>
                   <MediaPoster
-                    src={currentActive.image_url}
-                    title={currentActive.title}
-                    itemType={currentActive.item_type}
+                    src={fav.image_url}
+                    title={fav.title}
+                    itemType={fav.item_type}
                     height="100%"
                     width="100%"
-                    borderRadius={currentActive.item_type === 'music' && currentActive.external_id?.startsWith('artist:') ? '50%' : '8px'}
+                    borderRadius={fav.item_type === 'music' && fav.external_id?.startsWith('artist:') ? '50%' : '6px'}
                   />
                 </div>
-                <span style={{ fontSize: '0.85rem', fontWeight: 600, maxWidth: '110px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={currentActive.title}>
-                  {currentActive.title}
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={fav.title}>
+                  {fav.title}
                 </span>
+                <button
+                  onClick={() => handleSelectToReplace(fav.id)}
+                  className="btn-secondary"
+                  style={{ fontSize: '0.75rem', padding: '0.3rem 0.5rem', width: '100%', borderColor: 'var(--accent-primary)', color: 'var(--accent-primary)' }}
+                >
+                  {isEs ? 'Reemplazar' : 'Replace'}
+                </button>
               </div>
+            ))}
+          </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-primary)' }}>
-                <ArrowRight size={24} />
-              </div>
-
-              {/* New Favorite To Feature */}
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '0.5rem' }}>
-                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent-primary)', textTransform: 'uppercase' }}>
-                  {isEs ? 'Nuevo' : 'New'}
-                </span>
-                <div style={{
-                  width: newItem.item_type === 'music' && newItem.external_id?.startsWith('artist:') ? '100px' : '90px',
-                  height: newItem.item_type === 'music' && newItem.external_id?.startsWith('artist:') ? '100px' : '130px',
-                  borderRadius: newItem.item_type === 'music' && newItem.external_id?.startsWith('artist:') ? '50%' : '8px',
-                  overflow: 'hidden',
-                  border: '2px solid var(--accent-primary)'
-                }}>
-                  <MediaPoster
-                    src={newItem.image_url}
-                    title={newItem.title}
-                    itemType={newItem.item_type}
-                    height="100%"
-                    width="100%"
-                    borderRadius={newItem.item_type === 'music' && newItem.external_id?.startsWith('artist:') ? '50%' : '8px'}
-                  />
-                </div>
-                <span style={{ fontSize: '0.85rem', fontWeight: 600, maxWidth: '110px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={newItem.title}>
-                  {newItem.title}
-                </span>
-              </div>
-            </div>
-
-            {/* Pro Upsell Callout */}
-            <div 
+          {!isPro && (
+            <div
               onClick={() => {
                 onOpenProModal();
               }}
-
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -247,79 +223,20 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
             >
               <Crown size={20} color="#f59e0b" style={{ flexShrink: 0 }} />
               <div style={{ fontSize: '0.82rem', textAlign: 'left', lineHeight: 1.3 }}>
-                <strong style={{ color: '#f59e0b' }}>{isEs ? '¿Quieres mantener ambas?' : 'Want to keep both?'}</strong>
+                <strong style={{ color: '#f59e0b' }}>{isEs ? '¿Quieres guardar más?' : 'Want to save more?'}</strong>
                 <span style={{ color: 'var(--text-secondary)', display: 'block' }}>
-                  {isEs ? 'Activa un pack o Pathd Premium para guardar hasta 10 favoritos en esta categoría.' : 'Upgrade to a pack or Pathd Premium to save up to 10 favorites in this category.'}
+                  {isEs ? 'Activa Pathd Premium para guardar hasta 10 favoritos por categoría.' : 'Upgrade to Pathd Premium to save up to 10 favorites per category.'}
                 </span>
               </div>
             </div>
+          )}
 
-            {/* Action Buttons */}
-            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
-              <button onClick={handleClose} className="btn-secondary" style={{ padding: '0.6rem 1.25rem' }}>
-                {isEs ? 'Cancelar' : 'Cancel'}
-              </button>
-              <button onClick={() => handleSelectToReplace(currentActive.id)} className="btn-primary" style={{ padding: '0.6rem 1.5rem' }}>
-                {isEs ? 'Confirmar y reemplazar' : 'Confirm & Replace'}
-              </button>
-            </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+            <button onClick={handleClose} className="btn-secondary" style={{ padding: '0.6rem 1.25rem' }}>
+              {isEs ? 'Cancelar' : 'Cancel'}
+            </button>
           </div>
-        )}
-
-        {/* Body for Pro Users (10/10 slots full): List to choose which one to replace */}
-        {isPro && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '1rem', maxHeight: '420px', overflowY: 'auto', padding: '0.5rem 0' }}>
-              {currentFavorites.map((fav) => (
-                <div
-                  key={fav.id}
-                  className="glass-card"
-                  style={{
-                    padding: '0.75rem',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    textAlign: 'center',
-                    borderRadius: '10px'
-                  }}
-                >
-                  <div style={{
-                    width: fav.item_type === 'music' && fav.external_id?.startsWith('artist:') ? '80px' : '80px',
-                    height: fav.item_type === 'music' && fav.external_id?.startsWith('artist:') ? '80px' : '115px',
-                    borderRadius: fav.item_type === 'music' && fav.external_id?.startsWith('artist:') ? '50%' : '6px',
-                    overflow: 'hidden'
-                  }}>
-                    <MediaPoster
-                      src={fav.image_url}
-                      title={fav.title}
-                      itemType={fav.item_type}
-                      height="100%"
-                      width="100%"
-                      borderRadius={fav.item_type === 'music' && fav.external_id?.startsWith('artist:') ? '50%' : '6px'}
-                    />
-                  </div>
-                  <span style={{ fontSize: '0.8rem', fontWeight: 600, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={fav.title}>
-                    {fav.title}
-                  </span>
-                  <button
-                    onClick={() => handleSelectToReplace(fav.id)}
-                    className="btn-secondary"
-                    style={{ fontSize: '0.75rem', padding: '0.3rem 0.5rem', width: '100%', borderColor: 'var(--accent-primary)', color: 'var(--accent-primary)' }}
-                  >
-                    {isEs ? 'Reemplazar' : 'Replace'}
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
-              <button onClick={handleClose} className="btn-secondary" style={{ padding: '0.6rem 1.25rem' }}>
-                {isEs ? 'Cancelar' : 'Cancel'}
-              </button>
-            </div>
-          </div>
-        )}
+        </div>
       </div>
     </div>
   );

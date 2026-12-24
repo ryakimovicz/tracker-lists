@@ -364,7 +364,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                     { icon: EyeOff, text: 'Evita spoilers desenfocando portadas de episodios pendientes' },
                     { icon: Heart, text: 'Hasta 10 favoritos en Películas, Series y Anime' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con tus obras de Streaming' },
-                    { icon: RotateCcw, text: 'Historial completo de re-consumo en Streaming' },
+                    { icon: RotateCcw, text: 'Historial completo de reconsumo en Streaming' },
                     { icon: BarChart3, text: 'Estadísticas avanzadas en Streaming (tiempo visto, top gustos, tendencias y rachas)' },
                     { icon: ArrowUpDown, text: 'Reordena tus categorías de Streaming a tu gusto' }
                   ]
@@ -392,7 +392,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                 ? [
                     { icon: Heart, text: 'Hasta 10 favoritos en Libros, Cómics y Mangas' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con tus obras de Lectura' },
-                    { icon: RotateCcw, text: 'Historial completo de re-consumo en Lectura' },
+                    { icon: RotateCcw, text: 'Historial completo de reconsumo en Lectura' },
                     { icon: BarChart3, text: 'Estadísticas avanzadas en Lectura (páginas, números, capítulos, top gustos y rachas)' },
                     { icon: ArrowUpDown, text: 'Reordena tus categorías de Lectura a tu gusto' }
                   ]
@@ -426,7 +426,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                     { icon: Lock, text: 'Guías y extensiones privadas o no listadas, más banner y color en tus guías' },
                     { icon: Palette, text: 'Color de tema personalizado en toda la app' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con cualquier obra del catálogo' },
-                    { icon: EyeOff, text: 'Desenfoque anti-spoilers e historial completo de re-consumo' },
+                    { icon: EyeOff, text: 'Desenfoque anti-spoilers e historial completo de reconsumo' },
                     { icon: BarChart3, text: 'Estadísticas completas y Cross-Media (comparativa anual y filtros por guía)' },
                     { icon: Crown, text: 'Insignia Premium destacada en tu perfil y comentarios' }
                   ]

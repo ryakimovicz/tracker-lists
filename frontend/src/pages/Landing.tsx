@@ -185,7 +185,7 @@ export const Landing: React.FC = () => {
     {
       q: isEs ? '¿Para qué sirve Pathd Premium si todas las categorías son gratis?' : 'What is Pathd Premium for if all categories are free?',
       a: isEs
-        ? 'El seguimiento de obras en las 7 categorías y las guías públicas son gratis para todos. Pathd Premium es una mejora opcional que desbloquea funciones extra en las 7 categorías: hasta 10 favoritos por categoría, estadísticas avanzadas y Cross-Media, historial detallado de re-consumo, desenfoque anti-spoilers, personalización visual del perfil y guías, guías/extensiones privadas y múltiples extensiones activas por guía.'
+        ? 'El seguimiento de obras en las 7 categorías y las guías públicas son gratis para todos. Pathd Premium es una mejora opcional que desbloquea funciones extra en las 7 categorías: hasta 10 favoritos por categoría, estadísticas avanzadas y Cross-Media, historial detallado de reconsumo, desenfoque anti-spoilers, personalización visual del perfil y guías, guías/extensiones privadas y múltiples extensiones activas por guía.'
         : 'Tracking works across all 7 categories and public guides are free for everyone. Pathd Premium is an optional upgrade unlocking extra perks across all 7 categories: up to 10 favorites per category, advanced & Cross-Media statistics, detailed re-consumption history, anti-spoiler blur, profile & guide visual customization, private/unlisted guides and extensions, and multiple active extensions per guide.'
     },
     {
@@ -511,7 +511,7 @@ export const Landing: React.FC = () => {
               benefits: isEs
                 ? [
                     { icon: Layers, text: 'Seguimiento ilimitado en las 7 categorías' },
-                    { icon: Heart, text: '1 obra favorita destacada por categoría en tu perfil' },
+                    { icon: Heart, text: 'Hasta 3 obras favoritas por categoría en tu perfil' },
                     { icon: Compass, text: 'Guías y extensiones públicas ilimitadas (creá y seguí sin tope)' },
                     { icon: Users, text: 'Reseñas, puntuaciones, comentarios y feed social' },
                     { icon: BarChart3, text: 'Estadísticas básicas de perfil (totales, notas y guías completadas)' },
@@ -519,7 +519,7 @@ export const Landing: React.FC = () => {
                   ]
                 : [
                     { icon: Layers, text: 'Unlimited tracking across all 7 categories' },
-                    { icon: Heart, text: '1 featured favorite work per category on your profile' },
+                    { icon: Heart, text: 'Up to 3 favorite works per category on your profile' },
                     { icon: Compass, text: 'Unlimited public guides & extensions (create and follow freely)' },
                     { icon: Users, text: 'Reviews, ratings, comments, and social feed' },
                     { icon: BarChart3, text: 'Basic profile statistics (totals, ratings & completed guides)' },
@@ -544,7 +544,7 @@ export const Landing: React.FC = () => {
                     { icon: EyeOff, text: 'Evita spoilers desenfocando portadas de episodios pendientes' },
                     { icon: Heart, text: 'Hasta 10 favoritos en Películas, Series y Anime' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con tus obras de Streaming' },
-                    { icon: RotateCcw, text: 'Historial completo de re-consumo en Streaming' },
+                    { icon: RotateCcw, text: 'Historial completo de reconsumo en Streaming' },
                     { icon: BarChart3, text: 'Estadísticas avanzadas en Streaming (tiempo visto, top gustos, tendencias y rachas)' },
                     { icon: ArrowUpDown, text: 'Reordena tus categorías de Streaming a tu gusto' }
                   ]
@@ -574,7 +574,7 @@ export const Landing: React.FC = () => {
                 ? [
                     { icon: Heart, text: 'Hasta 10 favoritos en Libros, Cómics y Mangas' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con tus obras de Lectura' },
-                    { icon: RotateCcw, text: 'Historial completo de re-consumo en Lectura' },
+                    { icon: RotateCcw, text: 'Historial completo de reconsumo en Lectura' },
                     { icon: BarChart3, text: 'Estadísticas avanzadas en Lectura (páginas, números, capítulos, top gustos y rachas)' },
                     { icon: ArrowUpDown, text: 'Reordena tus categorías de Lectura a tu gusto' }
                   ]
@@ -602,7 +602,7 @@ export const Landing: React.FC = () => {
                     { icon: Lock, text: 'Guías y extensiones privadas o no listadas, más banner y color en tus guías' },
                     { icon: Palette, text: 'Color de tema personalizado en toda la app' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con cualquier obra del catálogo' },
-                    { icon: EyeOff, text: 'Desenfoque anti-spoilers e historial completo de re-consumo' },
+                    { icon: EyeOff, text: 'Desenfoque anti-spoilers e historial completo de reconsumo' },
                     { icon: BarChart3, text: 'Estadísticas completas y Cross-Media (comparativa anual y filtros por guía)' },
                     { icon: Crown, text: 'Insignia Premium destacada en tu perfil y comentarios' }
                   ]

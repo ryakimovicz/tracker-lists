@@ -29,7 +29,7 @@ export function isCategoryInPlan(user: any, itemType?: string | null): boolean {
 }
 
 export function getMaxFavoritesForCategory(user: any, itemType?: string | null): number {
-  return isCategoryInPlan(user, itemType) ? 10 : 1;
+  return isCategoryInPlan(user, itemType) ? 10 : 3;
 }
 
 export function canUseAntiSpoiler(user: any): boolean {

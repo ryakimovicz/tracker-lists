@@ -534,7 +534,7 @@ const ImportLibrary: React.FC = () => {
         </h1>
         <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
           {isEs
-            ? 'Trae gratis tu historial, episodios, calificaciones y re-consumos desde otras apps. Sin llenar el feed social.'
+            ? 'Trae gratis tu historial, episodios, calificaciones y reconsumos desde otras apps. Sin llenar el feed social.'
             : 'Bring your history, episodes, ratings, and re-consumptions from other apps for free — without spamming your social feed.'}
         </p>
       </div>
@@ -930,7 +930,7 @@ const ImportLibrary: React.FC = () => {
                   <span>• {preview.with_ratings} {isEs ? 'con calificación' : 'with ratings'}</span>
                 )}
                 {preview.with_reconsumptions > 0 && (
-                  <span>• {preview.with_reconsumptions} {isEs ? 'con re-consumos' : 'with re-consumptions'}</span>
+                  <span>• {preview.with_reconsumptions} {isEs ? 'con reconsumos' : 'with re-consumptions'}</span>
                 )}
               </div>
 

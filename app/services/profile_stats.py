@@ -246,10 +246,10 @@ def compute_user_profile_stats(
         allowed_ranges = ["all", "this_year", "last_year", "last_30_days", "year", "custom"]
     elif owner_tier == "streaming":
         advanced_categories = set(STREAMING_CATEGORIES)
-        allowed_ranges = ["all", "this_year", "last_year", "last_30_days"]
+        allowed_ranges = ["all", "this_year", "last_year", "last_30_days", "year"]
     elif owner_tier == "reading":
         advanced_categories = set(READING_CATEGORIES)
-        allowed_ranges = ["all", "this_year", "last_year", "last_30_days"]
+        allowed_ranges = ["all", "this_year", "last_year", "last_30_days", "year"]
     else:
         advanced_categories = set()
         allowed_ranges = ["all"]
@@ -542,6 +542,7 @@ def compute_user_profile_stats(
     anime_episodes_count = 0
     comic_issues_count = 0
     watched_episodes_meta: List[Tuple[bool, Optional[int], Optional[Tuple[str, str]]]] = []
+    unit_activity_dates: List[Tuple[datetime, str]] = []
     ep_backfill_targets: List[Tuple[int, str]] = []
     seen_backfill_lists: Set[int] = set()
     seen_unit_ext_ids: Set[str] = set()
@@ -581,13 +582,19 @@ def compute_user_profile_stats(
                 if effective_category in ("all", "anime"):
                     anime_episodes_count += 1
                     watched_episodes_meta.append((True, rt_val, parent_info))
+                    if dt:
+                        unit_activity_dates.append((dt, "anime"))
             else:
                 if effective_category in ("all", "series"):
                     series_episodes_count += 1
                     watched_episodes_meta.append((False, rt_val, parent_info))
+                    if dt:
+                        unit_activity_dates.append((dt, "series"))
         elif is_issue:
             if effective_category in ("all", "comic"):
                 comic_issues_count += 1
+                if dt:
+                    unit_activity_dates.append((dt, "comic"))
 
     if owner_tier != "free" and ep_backfill_targets:
         enrichment_pending += schedule_episode_runtime_backfill(ep_backfill_targets)
@@ -830,6 +837,12 @@ def compute_user_profile_stats(
                     bucket_map[mk]["reading"] += 1
                 elif t == "game":
                     bucket_map[mk]["games"] += 1
+
+        # Include episode (series/anime) and comic issue activity in weekly streak
+        for u_dt, u_cat in unit_activity_dates:
+            if u_cat in advanced_categories:
+                iso_u = u_dt.isocalendar()
+                week_set.add((iso_u.year, iso_u.week))
 
         monthly_activity = list(bucket_map.values())
 

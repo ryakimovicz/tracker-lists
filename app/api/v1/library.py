@@ -1654,27 +1654,24 @@ def update_library_item(
                     detail="Solo puedes agregar a favoritos obras que hayas empezado a consumir o completado."
                 )
 
-            # Check limits per category: 10 if category is covered by active plan (Streaming/Reading/Premium), 1 otherwise
+            # Check limits per category: 10 if category is covered by active plan (Streaming/Reading/Premium), 3 for Free
             from app.api.v1.users import is_category_in_plan
             has_multi_favs = is_category_in_plan(current_user, lib_item.item_type)
+            max_favs = 10 if has_multi_favs else 3
             existing_favs = db.query(UserLibraryItem).filter(
                 UserLibraryItem.user_id == current_user.id,
                 UserLibraryItem.item_type == lib_item.item_type,
                 UserLibraryItem.is_favorite == True,
                 UserLibraryItem.id != lib_item.id
             ).order_by(UserLibraryItem.updated_at.desc()).all()
-            
-            if has_multi_favs:
-                if len(existing_favs) >= 10:
-                    category_name = str(lib_item.item_type).capitalize()
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Premium limit reached: Maximum 10 favorites allowed for {category_name}."
-                    )
-            else:
-                # For categories outside active plan (1 favorite max): smoothly swap the active favorite
-                for old_fav in existing_favs:
-                    old_fav.is_favorite = False
+
+            if len(existing_favs) >= max_favs:
+                category_name = str(lib_item.item_type).capitalize()
+                tier_label = "Premium" if has_multi_favs else "Free"
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"{tier_label} limit reached: Maximum {max_favs} favorites allowed for {category_name}."
+                )
                     
         was_favorite = bool(lib_item.is_favorite)
         lib_item.is_favorite = item_in.is_favorite

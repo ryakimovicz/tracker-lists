@@ -202,12 +202,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
   // Filter state
   const [rangeKey, setRangeKey] = useState<string>('all');
   const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
-  const [dateFrom, setDateFrom] = useState<string>('');
-  const [dateTo, setDateTo] = useState<string>('');
   const [category, setCategory] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [minRating, setMinRating] = useState<string>('');
-  const [guideId, setGuideId] = useState<string>('');
   const [includeReconsumptions, setIncludeReconsumptions] = useState<boolean>(true);
 
   const enrichmentRetryRef = useRef<number>(0);
@@ -220,16 +215,9 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
       const params: Record<string, any> = {
         range: rangeKey,
         category,
-        status: statusFilter,
         include_reconsumptions: includeReconsumptions,
       };
       if (rangeKey === 'year') params.year = selectedYear;
-      if (rangeKey === 'custom') {
-        if (dateFrom) params.date_from = dateFrom;
-        if (dateTo) params.date_to = dateTo;
-      }
-      if (minRating) params.min_rating = parseFloat(minRating);
-      if (guideId) params.guide_id = parseInt(guideId, 10);
 
       const res = await apiClient.get<StatsResponse>(`/users/${userId}/stats`, { params });
       setStats(res.data);
@@ -238,7 +226,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [userId, rangeKey, selectedYear, dateFrom, dateTo, category, statusFilter, minRating, guideId, includeReconsumptions, isEs]);
+  }, [userId, rangeKey, selectedYear, category, includeReconsumptions, isEs]);
 
   useEffect(() => {
     enrichmentRetryRef.current = 0;
@@ -316,9 +304,6 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
     : 0;
 
   const orderedSummaryByCategory = [...summary.by_category].sort(
-    (a, b) => (catOrderIndex[a.category] ?? 99) - (catOrderIndex[b.category] ?? 99)
-  );
-  const orderedRatingsByCategory = [...ratings.by_category].sort(
     (a, b) => (catOrderIndex[a.category] ?? 99) - (catOrderIndex[b.category] ?? 99)
   );
 
@@ -457,17 +442,12 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
           })}
         </div>
 
-        {/* Row 2: Date Range + Advanced Filters + Re-consumption Switch */}
+        {/* Row 2: Date Range (Histórico, 30 días, Año) + Reconsumos Switch */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', alignItems: 'center' }}>
-            {/* Date Range pills */}
             {[
               { id: 'all', label: isEs ? 'Histórico' : 'All time' },
-              { id: 'this_year', label: isEs ? 'Este año' : 'This year' },
-              { id: 'last_year', label: isEs ? 'Año pasado' : 'Last year' },
-              { id: 'last_30_days', label: isEs ? 'Últimos 30 días' : 'Last 30 days' },
-              { id: 'year', label: isEs ? 'Por año' : 'By year' },
-              { id: 'custom', label: isEs ? 'Personalizado' : 'Custom' },
+              { id: 'last_30_days', label: isEs ? '30 días' : '30 days' },
             ].map((r) => {
               const allowed = capabilities.allowed_ranges.includes(r.id);
               if (!allowed && !isOwnProfile) return null;
@@ -504,111 +484,95 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
               );
             })}
 
-            {/* Year picker (Premium) */}
-            {rangeKey === 'year' && capabilities.allowed_ranges.includes('year') && (
-              <select
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(Number(e.target.value))}
-                className="input-field stats-select"
-              >
-                {(stats.available_years.length > 0 ? stats.available_years : [new Date().getFullYear()]).map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
-            )}
-
-            {/* Custom date inputs (Premium) */}
-            {rangeKey === 'custom' && capabilities.allowed_ranges.includes('custom') && (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                <input
-                  type="date"
-                  value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                  className="input-field"
-                  style={{ width: 'auto', padding: '0.25rem 0.5rem', fontSize: '0.78rem', minHeight: 'auto' }}
-                />
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>—</span>
-                <input
-                  type="date"
-                  value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
-                  className="input-field"
-                  style={{ width: 'auto', padding: '0.25rem 0.5rem', fontSize: '0.78rem', minHeight: 'auto' }}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Secondary Filters (Status, Rating, Guide, Re-consumptions) */}
-          {(capabilities.can_filter_status || capabilities.can_filter_rating || capabilities.can_filter_guide || capabilities.can_toggle_reconsumptions) && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
-              {capabilities.can_filter_status && (
+            {(() => {
+              const yearAllowed = capabilities.allowed_ranges.includes('year');
+              if (!yearAllowed) {
+                if (!isOwnProfile) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onOpenProModal?.()}
+                    style={{
+                      padding: '0.3rem 0.65rem',
+                      borderRadius: '8px',
+                      fontSize: '0.78rem',
+                      fontWeight: 500,
+                      border: '1px solid var(--border-color)',
+                      background: 'transparent',
+                      color: 'var(--text-muted)',
+                      opacity: 0.65,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                    }}
+                  >
+                    <Lock size={11} />
+                    <span>{isEs ? 'Año' : 'Year'}</span>
+                  </button>
+                );
+              }
+              const isYearActive = rangeKey === 'year';
+              const years = stats.available_years.length > 0 ? stats.available_years : [new Date().getFullYear()];
+              return (
                 <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+                  value={isYearActive ? String(selectedYear) : ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) return;
+                    setSelectedYear(Number(val));
+                    setRangeKey('year');
+                  }}
                   className="input-field stats-select"
-                >
-                  <option value="all">{isEs ? 'Todos los estados' : 'All statuses'}</option>
-                  <option value="completed">{isEs ? 'Completado' : 'Completed'}</option>
-                  <option value="in_progress">{isEs ? 'En curso' : 'In progress'}</option>
-                  <option value="dropped">{isEs ? 'Abandonado' : 'Dropped'}</option>
-                </select>
-              )}
-
-              {capabilities.can_filter_rating && (
-                <select
-                  value={minRating}
-                  onChange={(e) => setMinRating(e.target.value)}
-                  className="input-field stats-select"
-                >
-                  <option value="">{isEs ? 'Cualquier nota' : 'Any rating'}</option>
-                  <option value="3">★ 3.0+</option>
-                  <option value="4">★ 4.0+</option>
-                  <option value="4.5">★ 4.5+</option>
-                  <option value="5">★ 5.0</option>
-                </select>
-              )}
-
-              {capabilities.can_filter_guide && stats.available_guides.length > 0 && (
-                <select
-                  value={guideId}
-                  onChange={(e) => setGuideId(e.target.value)}
-                  className="input-field stats-select"
-                  style={{ maxWidth: '200px' }}
-                >
-                  <option value="">{isEs ? 'Todas las guías' : 'All guides'}</option>
-                  {stats.available_guides.map((g) => (
-                    <option key={g.id} value={String(g.id)}>{g.title}</option>
-                  ))}
-                </select>
-              )}
-
-              {capabilities.can_toggle_reconsumptions && (
-                <label
                   style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.4rem',
-                    fontSize: '0.8rem',
-                    color: 'var(--text-primary)',
-                    cursor: 'pointer',
-                    padding: '0.28rem 0.65rem',
+                    padding: '0.3rem 0.65rem',
                     borderRadius: '8px',
-                    border: '1px solid var(--border-color)',
-                    background: includeReconsumptions ? 'color-mix(in srgb, var(--accent-primary) 12%, transparent)' : 'transparent',
-                    userSelect: 'none',
+                    fontSize: '0.78rem',
+                    fontWeight: isYearActive ? 700 : 500,
+                    border: isYearActive ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                    background: isYearActive ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'transparent',
+                    color: isYearActive ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                    cursor: 'pointer',
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    checked={includeReconsumptions}
-                    onChange={(e) => setIncludeReconsumptions(e.target.checked)}
-                    style={{ accentColor: 'var(--accent-primary)', cursor: 'pointer' }}
-                  />
-                  <span>{isEs ? 'Incluir re-consumos' : 'Include re-consumptions'}</span>
-                </label>
-              )}
-            </div>
+                  <option value="" disabled hidden>{isEs ? 'Año' : 'Year'}</option>
+                  {years.map((y) => (
+                    <option key={y} value={String(y)} style={{ color: 'var(--text-primary)', background: 'var(--bg-secondary)' }}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              );
+            })()}
+          </div>
+
+          {capabilities.can_toggle_reconsumptions && (
+            <label
+              title={isEs
+                ? 'Incluye las veces que volviste a ver, leer o jugar una obra en el tiempo total, volumen y gráfico mensual.'
+                : 'Includes re-watches, re-reads, and replays in total time, volume, and monthly activity chart.'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                fontSize: '0.8rem',
+                color: 'var(--text-primary)',
+                cursor: 'pointer',
+                padding: '0.28rem 0.65rem',
+                borderRadius: '8px',
+                border: '1px solid var(--border-color)',
+                background: includeReconsumptions ? 'color-mix(in srgb, var(--accent-primary) 12%, transparent)' : 'transparent',
+                userSelect: 'none',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={includeReconsumptions}
+                onChange={(e) => setIncludeReconsumptions(e.target.checked)}
+                style={{ accentColor: 'var(--accent-primary)', cursor: 'pointer' }}
+              />
+              <span>{isEs ? 'Incluir reconsumos' : 'Include re-consumptions'}</span>
+            </label>
           )}
         </div>
 
@@ -634,8 +598,10 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
           <div className="stats-kpi-value">{summary.unique_works}</div>
           <div className="stats-kpi-sub">
             {summary.total_reconsumptions > 0
-              ? (isEs ? `· ${summary.total_reconsumptions} re-consumos` : `· ${summary.total_reconsumptions} re-watches/reads`)
-              : (isEs ? 'Sin re-consumos aún' : 'No re-consumptions yet')}
+              ? (isEs
+                  ? `${summary.total_reconsumptions} ${summary.total_reconsumptions === 1 ? 'reconsumo' : 'reconsumos'}`
+                  : `${summary.total_reconsumptions} ${summary.total_reconsumptions === 1 ? 're-consumption' : 're-consumptions'}`)
+              : (isEs ? 'Sin reconsumos aún' : 'No re-consumptions yet')}
           </div>
         </div>
 
@@ -778,19 +744,6 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
           </div>
         )}
 
-        {/* Per-category average ratings (for paid categories) */}
-        {orderedRatingsByCategory.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', paddingTop: '0.25rem', borderTop: '1px solid var(--border-color)' }}>
-            {orderedRatingsByCategory.map((rc) => (
-              <div key={rc.category} className="stats-rating-pill">
-                {getCategoryIcon(rc.category, { size: 12, color: `var(--color-${rc.category})` })}
-                <span style={{ color: 'var(--text-secondary)' }}>{catLabels[rc.category] || rc.category}:</span>
-                <span style={{ fontWeight: 700, color: '#f59e0b' }}>★ {rc.average.toFixed(1)}</span>
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>({rc.count})</span>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* 3. Volume / Real Time Cards */}

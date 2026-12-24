@@ -1200,17 +1200,6 @@ export const Profile: React.FC = () => {
       el.style.setProperty('--tab-act', act.toFixed(4));
     }
 
-    if (nextTab === 'guides') {
-      const gSubProg = nextGuidesSubTab === 'saved' ? 1 : nextGuidesSubTab === 'completed' ? 2 : 0;
-      if (guidesSubtabsNavRef.current) {
-        guidesSubtabsNavRef.current.style.setProperty('--guides-subtab-progress', String(gSubProg));
-      }
-      guidesSubtabBtnRefs.current.forEach((el, idx) => {
-        if (!el) return;
-        el.style.setProperty('--subtab-act', idx === gSubProg ? '1' : '0');
-      });
-    }
-
     if (hasMusic && nextTab === 'music') {
       const mSubProg = nextMusicType === 'albums' ? 1 : nextMusicType === 'tracks' ? 2 : 0;
       if (musicSubtabsNavRef.current) {
