@@ -1566,7 +1566,7 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
                     if not vol_image:
                         parent_series_data = issue_details.get("parent_series") if isinstance(issue_details.get("parent_series"), dict) else {}
                         vol_image = parent_series_data.get("image_url") or issue_details.get("image_url")
-                    if not target_title or target_title == item.external_id:
+                    if not target_title or target_title == item.external_id or "#" not in str(target_title):
                         issue_num = issue_details.get("issue_number") or issue_details.get("number")
                         if vol_title and issue_num is not None:
                             target_title = f"{vol_title} #{issue_num}"
@@ -1602,6 +1602,27 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
             if existing_comic_vol.status == UserLibraryStatusEnum.PLAN_TO_READ:
                 existing_comic_vol.status = UserLibraryStatusEnum.READING
                 existing_comic_vol.completed_at = None
+            if existing_comic_vol.tracking_list_id and item.external_id:
+                clean_cv_id = str(item.external_id).replace("cv_issue_metron_issue_", "").replace("cv_issue_cv_issue_", "").replace("metron_issue_", "").replace("cv_issue_", "")
+                issue_variants = [str(item.external_id)]
+                if clean_cv_id:
+                    for v in (f"metron_issue_{clean_cv_id}", f"cv_issue_{clean_cv_id}", f"cv_issue_metron_issue_{clean_cv_id}"):
+                        if v not in issue_variants:
+                            issue_variants.append(v)
+                issue_in_tracker = db.query(ListItem).filter(
+                    ListItem.list_id == existing_comic_vol.tracking_list_id,
+                    ListItem.external_id.in_(issue_variants)
+                ).first()
+                if not issue_in_tracker:
+                    item_count = db.query(ListItem).filter(ListItem.list_id == existing_comic_vol.tracking_list_id).count()
+                    db.add(ListItem(
+                        list_id=existing_comic_vol.tracking_list_id,
+                        order_index=item_count + 1,
+                        item_type=ItemTypeEnum.COMIC,
+                        external_id=item.external_id,
+                        title=target_title or item.title,
+                        image_url=item.image_url or vol_image,
+                    ))
             db.commit()
             return existing_comic_vol
         else:
@@ -2235,10 +2256,13 @@ def bulk_set_episodes_progress(
     if req.completed and cleaned_ids:
         try:
             first_ep_id = cleaned_ids[-1]
+            import re as _re_title
+            _req_title = str(req.title or "").strip()
+            _has_unit_in_title = bool(_req_title and ("#" in _req_title or _re_title.search(r"S\d+E\d+", _req_title, _re_title.IGNORECASE)))
             pseudo_item = ListItem(
                 item_type=ItemTypeEnum.ANIME if media_type_str == "anime" else (ItemTypeEnum.COMIC if media_type_str == "comic" else ItemTypeEnum.SERIES),
                 external_id=first_ep_id,
-                title=first_ep_id,
+                title=_req_title if _has_unit_in_title else first_ep_id,
                 image_url=None,
             )
             parent_card = auto_add_to_library(db, current_user.id, pseudo_item)

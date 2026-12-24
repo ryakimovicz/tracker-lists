@@ -3,6 +3,7 @@ import time
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, Query, HTTPException, status, Request
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import text, func, or_
 from sqlalchemy.orm import Session
 
@@ -236,6 +237,111 @@ async def reconcile_user_subscription(user: User, db: Session) -> bool:
     return bool(user.is_pro)
 
 
+def _compute_user_guides_last_used_map(
+    db: Session,
+    user_id: Optional[int],
+    reading_lists: List[ReadingList],
+    saved_entries: Optional[List[SavedList]] = None,
+) -> Dict[int, datetime]:
+    """Return {list_id: last_used_datetime} based on user's latest progress on each guide's items, saved_at, or created_at."""
+    if not reading_lists:
+        return {}
+
+    def _to_utc_naive(dt: Optional[datetime]) -> Optional[datetime]:
+        if not dt:
+            return None
+        if dt.tzinfo is not None:
+            return dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt
+
+    last_map: Dict[int, datetime] = {}
+
+    def _bump(lid: int, dt: Optional[datetime]):
+        norm = _to_utc_naive(dt)
+        if not norm:
+            return
+        cur = last_map.get(lid)
+        if cur is None or norm > cur:
+            last_map[lid] = norm
+
+    list_ids = []
+    for rl in reading_lists:
+        if not rl:
+            continue
+        list_ids.append(rl.id)
+        _bump(rl.id, rl.created_at)
+
+    if saved_entries:
+        for se in saved_entries:
+            if se and se.list_id:
+                _bump(se.list_id, getattr(se, "saved_at", None))
+
+    if not user_id or not list_ids:
+        return last_map
+
+    try:
+        # Use 3 simple single-table queries + O(1) dict lookups instead of unindexed SQL JOINs on external_id
+        list_items = (
+            db.query(ListItem.id, ListItem.list_id, ListItem.external_id)
+            .filter(ListItem.list_id.in_(list_ids))
+            .all()
+        )
+        if not list_items:
+            return last_map
+
+        by_item_id: Dict[int, datetime] = {}
+        by_ext_id: Dict[str, datetime] = {}
+
+        def _bump_key(d: Dict[Any, datetime], key: Any, dt: Optional[datetime]):
+            if key is None or dt is None:
+                return
+            norm = _to_utc_naive(dt)
+            if not norm:
+                return
+            cur = d.get(key)
+            if cur is None or norm > cur:
+                d[key] = norm
+
+        prog_rows = (
+            db.query(ItemProgress.list_item_id, ItemProgress.external_id, ItemProgress.completed_at)
+            .filter(
+                ItemProgress.user_id == user_id,
+                ItemProgress.completed_at.isnot(None),
+            )
+            .all()
+        )
+        for p_item_id, p_ext_id, p_dt in prog_rows:
+            if p_item_id is not None:
+                _bump_key(by_item_id, p_item_id, p_dt)
+            if p_ext_id:
+                _bump_key(by_ext_id, p_ext_id, p_dt)
+
+        lib_rows = (
+            db.query(UserLibraryItem.external_id, UserLibraryItem.updated_at)
+            .filter(
+                UserLibraryItem.user_id == user_id,
+                UserLibraryItem.external_id.isnot(None),
+                UserLibraryItem.updated_at.isnot(None),
+            )
+            .all()
+        )
+        for l_ext_id, l_dt in lib_rows:
+            _bump_key(by_ext_id, l_ext_id, l_dt)
+
+        for iid, lid, ext_id in list_items:
+            dt1 = by_item_id.get(iid)
+            if dt1 is not None:
+                _bump(lid, dt1)
+            if ext_id:
+                dt2 = by_ext_id.get(ext_id)
+                if dt2 is not None:
+                    _bump(lid, dt2)
+    except Exception as e:
+        logger.warning(f"Error computing guide last_used_at map: {e}")
+
+    return last_map
+
+
 def _enrich_reading_list_response(
     rl: ReadingList,
     can_edit: bool = True,
@@ -244,10 +350,12 @@ def _enrich_reading_list_response(
     user_completed_count: Optional[int] = None,
     user_effective_total: Optional[int] = None,
     full_stats: Optional[dict] = None,
+    user_last_used_at: Optional[datetime] = None,
 ) -> ReadingListResponse:
     from app.api.v1.lists import _get_guide_visible_items
     rl_data = ReadingListResponse.model_validate(rl)
     rl_data.can_edit = can_edit
+    rl_data.user_last_used_at = user_last_used_at
     if full_stats:
         rl_data.user_progress_percentage = full_stats["pct"]
         rl_data.user_completed_count = full_stats["completed"]
@@ -309,118 +417,134 @@ async def get_user_dashboard(
     # Reconcile user pro and subscription status
     is_pro = await reconcile_user_subscription(current_user, db)
 
-    # Auto-repair creator_id for any tracking lists owned by current_user
-    db.execute(text("""
-        UPDATE reading_lists 
-        SET creator_id = :uid 
-        WHERE id IN (
-            SELECT tracking_list_id 
-            FROM user_library_items 
-            WHERE user_id = :uid AND tracking_list_id IS NOT NULL
-        ) AND (creator_id IS NULL OR creator_id != :uid)
-    """), {"uid": current_user.id})
-    db.commit()
+    def _build_dashboard() -> UserDashboardResponse:
+        # Read-only check first so normal /users/me calls never acquire a SQLite write lock
+        needs_repair = db.execute(text("""
+            SELECT 1 FROM reading_lists
+            WHERE id IN (
+                SELECT tracking_list_id
+                FROM user_library_items
+                WHERE user_id = :uid AND tracking_list_id IS NOT NULL
+            ) AND (creator_id IS NULL OR creator_id != :uid)
+            LIMIT 1
+        """), {"uid": current_user.id}).first()
+        if needs_repair:
+            db.execute(text("""
+                UPDATE reading_lists
+                SET creator_id = :uid
+                WHERE id IN (
+                    SELECT tracking_list_id
+                    FROM user_library_items
+                    WHERE user_id = :uid AND tracking_list_id IS NOT NULL
+                ) AND (creator_id IS NULL OR creator_id != :uid)
+            """), {"uid": current_user.id})
+            db.commit()
 
-    # Fetch lists created by the user (exclude personal trackers from the dashboard guides)
-    tracker_list_ids_query = db.query(UserLibraryItem.tracking_list_id).filter(
-        UserLibraryItem.user_id == current_user.id,
-        UserLibraryItem.tracking_list_id.isnot(None)
-    )
-    
-    raw_created_lists = db.query(ReadingList).filter(
-        ReadingList.creator_id == current_user.id,
-        ~ReadingList.id.in_(tracker_list_ids_query)
-    ).order_by(ReadingList.created_at.asc()).all()
-
-    # Fetch lists saved/followed by the user
-    saved_entries = db.query(SavedList).join(
-        ReadingList, SavedList.list_id == ReadingList.id
-    ).filter(
-        SavedList.user_id == current_user.id
-    ).order_by(SavedList.saved_at.asc()).all()
-
-    from app.api.v1.lists import _compute_user_guide_full_stats_map, _compute_guide_ratings_map
-    all_dashboard_rls = list(raw_created_lists) + [se.reading_list for se in saved_entries if se.reading_list]
-    user_full_stats_map = _compute_user_guide_full_stats_map(db, current_user.id, all_dashboard_rls)
-    ratings_map = _compute_guide_ratings_map(db, all_dashboard_rls)
-
-    is_premium_tier = (get_effective_plan_tier(current_user) == "premium")
-    editable_created_ids = {rl.id for idx, rl in enumerate(raw_created_lists) if is_premium_tier or idx < 2}
-
-    created_lists = []
-    for idx, rl in enumerate(raw_created_lists):
-        f_stats = user_full_stats_map.get(rl.id)
-        created_lists.append(_enrich_reading_list_response(
-            rl,
-            can_edit=(rl.id in editable_created_ids),
-            avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
-            full_stats=f_stats,
-        ))
-
-    saved_lists = []
-    completed_guides = []
-    saved_count = 0
-    for se in saved_entries:
-        rl = se.reading_list
-        if not rl:
-            continue
-        if not is_premium_tier and saved_count >= 3:
-            break
-        is_own = (rl.creator_id == current_user.id)
-        f_stats = user_full_stats_map.get(rl.id)
-        enriched = _enrich_reading_list_response(
-            rl,
-            can_edit=(is_own and rl.id in editable_created_ids),
-            avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
-            full_stats=f_stats,
+        # Fetch lists created by the user (exclude personal trackers from the dashboard guides)
+        tracker_list_ids_query = db.query(UserLibraryItem.tracking_list_id).filter(
+            UserLibraryItem.user_id == current_user.id,
+            UserLibraryItem.tracking_list_id.isnot(None)
         )
-        saved_lists.append(enriched)
-        if enriched.user_is_completed:
-            completed_guides.append(enriched)
-        saved_count += 1
 
-    followers_count = db.query(Follow).filter(Follow.followed_id == current_user.id).count()
-    following_count = db.query(Follow).filter(Follow.follower_id == current_user.id).count()
-    
-    eff = get_effective_customizations(current_user)
-    return UserDashboardResponse(
-        id=current_user.id,
-        username=current_user.username,
-        email=current_user.email,
-        created_at=current_user.created_at,
-        photo_url=current_user.photo_url,
-        banner_url=eff["banner_url"],
-        background_url=eff["background_url"],
-        banner_position=current_user.banner_position,
-        background_position=current_user.background_position,
-        is_admin=current_user.is_admin,
-        show_nsfw=current_user.show_nsfw,
-        is_pro=is_pro,
-        is_pro_cancelled=bool(current_user.is_pro_cancelled),
-        plan_tier=eff["plan_tier"],
-        billing_cycle=current_user.billing_cycle,
-        is_vip=bool(current_user.is_vip),
-        has_active_subscription=bool(current_user.dodo_subscription_id and not current_user.is_pro_cancelled),
-        pro_expires_at=current_user.pro_expires_at,
-        is_suspended=bool(current_user.is_suspended),
-        suspended_until=(current_user.suspended_until.replace(tzinfo=timezone.utc) if current_user.suspended_until and current_user.suspended_until.tzinfo is None else current_user.suspended_until),
-        suspension_reason=current_user.suspension_reason,
-        admin_warning=current_user.admin_warning,
-        profile_color=eff["profile_color"],
-        category_order=eff["category_order"],
-        lastfm_username=current_user.lastfm_username,
-        preferred_language=getattr(current_user, 'preferred_language', 'es') or 'es',
-        is_private=bool(getattr(current_user, 'is_private', False)),
-        blur_unwatched_episodes=eff["blur_unwatched_episodes"],
-        followers_count=followers_count,
-        following_count=following_count,
-        is_following=False,
-        follow_request_pending=False,
-        is_private_locked=False,
-        created_lists=created_lists,
-        saved_lists=saved_lists,
-        completed_guides=completed_guides,
-    )
+        raw_created_lists = db.query(ReadingList).filter(
+            ReadingList.creator_id == current_user.id,
+            ~ReadingList.id.in_(tracker_list_ids_query)
+        ).order_by(ReadingList.created_at.asc()).all()
+
+        # Fetch lists saved/followed by the user
+        saved_entries = db.query(SavedList).join(
+            ReadingList, SavedList.list_id == ReadingList.id
+        ).filter(
+            SavedList.user_id == current_user.id
+        ).order_by(SavedList.saved_at.asc()).all()
+
+        from app.api.v1.lists import _compute_user_guide_full_stats_map, _compute_guide_ratings_map
+        all_dashboard_rls = list(raw_created_lists) + [se.reading_list for se in saved_entries if se.reading_list]
+        user_full_stats_map = _compute_user_guide_full_stats_map(db, current_user.id, all_dashboard_rls)
+        user_last_used_map = _compute_user_guides_last_used_map(db, current_user.id, all_dashboard_rls, saved_entries)
+        ratings_map = _compute_guide_ratings_map(db, all_dashboard_rls)
+
+        is_premium_tier = (get_effective_plan_tier(current_user) == "premium")
+        editable_created_ids = {rl.id for idx, rl in enumerate(raw_created_lists) if is_premium_tier or idx < 2}
+
+        created_lists = []
+        for idx, rl in enumerate(raw_created_lists):
+            f_stats = user_full_stats_map.get(rl.id)
+            created_lists.append(_enrich_reading_list_response(
+                rl,
+                can_edit=(rl.id in editable_created_ids),
+                avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
+                full_stats=f_stats,
+                user_last_used_at=user_last_used_map.get(rl.id),
+            ))
+
+        saved_lists = []
+        completed_guides = []
+        saved_count = 0
+        for se in saved_entries:
+            rl = se.reading_list
+            if not rl:
+                continue
+            if not is_premium_tier and saved_count >= 3:
+                break
+            is_own = (rl.creator_id == current_user.id)
+            f_stats = user_full_stats_map.get(rl.id)
+            enriched = _enrich_reading_list_response(
+                rl,
+                can_edit=(is_own and rl.id in editable_created_ids),
+                avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
+                full_stats=f_stats,
+                user_last_used_at=user_last_used_map.get(rl.id),
+            )
+            saved_lists.append(enriched)
+            if enriched.user_is_completed:
+                completed_guides.append(enriched)
+            saved_count += 1
+
+        followers_count = db.query(Follow).filter(Follow.followed_id == current_user.id).count()
+        following_count = db.query(Follow).filter(Follow.follower_id == current_user.id).count()
+
+        eff = get_effective_customizations(current_user)
+        return UserDashboardResponse(
+            id=current_user.id,
+            username=current_user.username,
+            email=current_user.email,
+            created_at=current_user.created_at,
+            photo_url=current_user.photo_url,
+            banner_url=eff["banner_url"],
+            background_url=eff["background_url"],
+            banner_position=current_user.banner_position,
+            background_position=current_user.background_position,
+            is_admin=current_user.is_admin,
+            show_nsfw=current_user.show_nsfw,
+            is_pro=is_pro,
+            is_pro_cancelled=bool(current_user.is_pro_cancelled),
+            plan_tier=eff["plan_tier"],
+            billing_cycle=current_user.billing_cycle,
+            is_vip=bool(current_user.is_vip),
+            has_active_subscription=bool(current_user.dodo_subscription_id and not current_user.is_pro_cancelled),
+            pro_expires_at=current_user.pro_expires_at,
+            is_suspended=bool(current_user.is_suspended),
+            suspended_until=(current_user.suspended_until.replace(tzinfo=timezone.utc) if current_user.suspended_until and current_user.suspended_until.tzinfo is None else current_user.suspended_until),
+            suspension_reason=current_user.suspension_reason,
+            admin_warning=current_user.admin_warning,
+            profile_color=eff["profile_color"],
+            category_order=eff["category_order"],
+            lastfm_username=current_user.lastfm_username,
+            preferred_language=getattr(current_user, 'preferred_language', 'es') or 'es',
+            is_private=bool(getattr(current_user, 'is_private', False)),
+            blur_unwatched_episodes=eff["blur_unwatched_episodes"],
+            followers_count=followers_count,
+            following_count=following_count,
+            is_following=False,
+            follow_request_pending=False,
+            is_private_locked=False,
+            created_lists=created_lists,
+            saved_lists=saved_lists,
+            completed_guides=completed_guides,
+        )
+
+    return await run_in_threadpool(_build_dashboard)
 
 
 
@@ -1493,11 +1617,10 @@ def get_any_user_profile(
     ).order_by(SavedList.saved_at.asc()).all()
 
     from app.api.v1.lists import _compute_user_guide_full_stats_map, _compute_guide_ratings_map
-    viewer_id = current_user.id if current_user else None
     all_profile_rls = list(raw_created_lists) + [se.reading_list for se in saved_entries if se.reading_list]
-    viewer_full_stats_map = _compute_user_guide_full_stats_map(db, viewer_id, all_profile_rls)
-    owner_saved_rls = [se.reading_list for se in saved_entries if se.reading_list]
-    owner_full_stats_map = _compute_user_guide_full_stats_map(db, user.id, owner_saved_rls)
+    # Show the profile owner's progress on their profile Guides tab (not the viewer's own progress)
+    owner_full_stats_map = _compute_user_guide_full_stats_map(db, user.id, all_profile_rls)
+    owner_last_used_map = _compute_user_guides_last_used_map(db, user.id, all_profile_rls, saved_entries)
     ratings_map = _compute_guide_ratings_map(db, all_profile_rls)
 
     is_target_premium = (get_effective_plan_tier(user) == "premium")
@@ -1505,12 +1628,13 @@ def get_any_user_profile(
 
     created_lists = []
     for idx, rl in enumerate(raw_created_lists):
-        f_stats = viewer_full_stats_map.get(rl.id)
+        f_stats = owner_full_stats_map.get(rl.id)
         created_lists.append(_enrich_reading_list_response(
             rl,
             can_edit=(rl.id in editable_created_ids),
             avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
             full_stats=f_stats,
+            user_last_used_at=owner_last_used_map.get(rl.id),
         ))
 
     saved_lists = []
@@ -1523,20 +1647,21 @@ def get_any_user_profile(
         if not is_target_premium and saved_count >= 3:
             break
         is_own = (rl.creator_id == user.id)
-        f_stats = viewer_full_stats_map.get(rl.id)
+        owner_stats = owner_full_stats_map.get(rl.id)
         saved_lists.append(_enrich_reading_list_response(
             rl,
             can_edit=(is_own and rl.id in editable_created_ids),
             avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
-            full_stats=f_stats,
+            full_stats=owner_stats,
+            user_last_used_at=owner_last_used_map.get(rl.id),
         ))
-        owner_stats = owner_full_stats_map.get(rl.id)
         if owner_stats and owner_stats.get("is_completed"):
             completed_guides.append(_enrich_reading_list_response(
                 rl,
                 can_edit=(is_own and rl.id in editable_created_ids),
                 avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
                 full_stats=owner_stats,
+                user_last_used_at=owner_last_used_map.get(rl.id),
             ))
         saved_count += 1
 

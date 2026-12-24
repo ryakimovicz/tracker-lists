@@ -953,6 +953,7 @@ _EXPLORE_PROXIMOS_CACHE: Dict[str, Tuple[float, List[SearchResultItem]]] = {}
 _EXPLORE_CACHE_TTL = 4 * 3600  # 4 hours
 
 _EXPLORE_REFRESH_LOCK = threading.Lock()
+_EXPLORE_BG_EXEC_LOCK = threading.Lock()
 _EXPLORE_REFRESH_IN_PROGRESS = {"nuevo": False, "tendencias": False, "proximos": False}
 
 def _serialize_explore_items(items: List[SearchResultItem]) -> str:
@@ -1229,12 +1230,13 @@ def _trigger_background_explore_refresh(section: str, cache_key: str) -> None:
 
     def _worker():
         try:
-            if section == "nuevo":
-                _refresh_explore_nuevo_sync(cache_key)
-            elif section == "tendencias":
-                _refresh_explore_tendencias_sync(cache_key)
-            elif section == "proximos":
-                _refresh_explore_proximos_sync(cache_key)
+            with _EXPLORE_BG_EXEC_LOCK:
+                if section == "nuevo":
+                    _refresh_explore_nuevo_sync(cache_key)
+                elif section == "tendencias":
+                    _refresh_explore_tendencias_sync(cache_key)
+                elif section == "proximos":
+                    _refresh_explore_proximos_sync(cache_key)
         except Exception as e:
             print(f"Background explore refresh error ({section}): {e}")
         finally:

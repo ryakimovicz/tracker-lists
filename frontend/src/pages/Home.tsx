@@ -3106,11 +3106,17 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       onMoveGuideToFront?.(g.list_id);
     }
     try {
+      const isComicVol = seriesTarget?.kind === 'comic_volume';
+      const baseTitle = insideTop || g.title || '';
+      const issueNum = activeEpisode.issue_number ?? activeEpisode.episode_number;
+      const epTitlePayload = isComicVol && issueNum !== undefined && issueNum !== null && String(issueNum).trim() !== ''
+        ? `${baseTitle} #${String(issueNum).trim()}`
+        : baseTitle;
       await apiClient.post('/lists/progress/bulk-set-episodes', {
         external_ids: [epId],
         completed: true,
-        item_type: seriesTarget?.kind === 'comic_volume' ? 'comic' : (g.item_type === 'anime' ? 'anime' : 'series'),
-        title: insideTop || g.title || '',
+        item_type: isComicVol ? 'comic' : (g.item_type === 'anime' ? 'anime' : 'series'),
+        title: epTitlePayload,
       });
       window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [epId] } }));
       if (isLastPending) {

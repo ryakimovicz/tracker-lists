@@ -1275,7 +1275,9 @@ def get_library(
                             m = re.search(r'#(\d+(\.\d+)?)', t)
                             return float(m.group(1)) if m else -1.0
                         sorted_c_titles = sorted(c_titles, key=parse_issue_num)
-                        s_it.last_seen_episode = sorted_c_titles[-1]
+                        best_from_list = sorted_c_titles[-1]
+                        if parse_issue_num(best_from_list) >= parse_issue_num(s_it.last_seen_episode or ""):
+                            s_it.last_seen_episode = best_from_list
                     else:
                         ep_tups = []
                         for t_str in c_titles:
@@ -1284,7 +1286,10 @@ def get_library(
                                 ep_tups.append((int(m_ep.group(1)), int(m_ep.group(2)), t_str))
                         if ep_tups:
                             ep_tups.sort(key=lambda x: (x[0], x[1]))
-                            s_it.last_seen_episode = ep_tups[-1][2]
+                            best_s, best_e, best_title = ep_tups[-1]
+                            m_cur = re.search(r'S(\d+)E(\d+)', s_it.last_seen_episode or "", re.IGNORECASE)
+                            if not m_cur or (best_s, best_e) >= (int(m_cur.group(1)), int(m_cur.group(2))):
+                                s_it.last_seen_episode = best_title
                         else:
                             s_it.last_seen_episode = c_titles[-1]
                 else:

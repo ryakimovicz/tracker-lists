@@ -33,6 +33,7 @@ import { ProfileStatsTab } from '../components/ProfileStatsTab';
 
 import {
   BarChart3,
+  Check,
   BookOpen,
   Calendar,
   Grid,
@@ -990,9 +991,15 @@ export const Profile: React.FC = () => {
 
   const [activeGuidesSubTab, setActiveGuidesSubTab] = useState<'created' | 'saved' | 'completed'>(profileGuidesSubTab);
 
+  const [filterGuidesCompleted, setFilterGuidesCompleted] = useState<boolean>(guidesSubTabParam === 'completed');
+  const [filterGuidesCreated, setFilterGuidesCreated] = useState<boolean>(false);
+
   useEffect(() => {
     if (!effectiveSearchParams) return;
     setActiveGuidesSubTab(profileGuidesSubTab);
+    if (effectiveSearchParams.get('subtab') === 'completed') {
+      setFilterGuidesCompleted(true);
+    }
   }, [profileGuidesSubTab, effectiveSearchParams]);
 
   const musicTypeParam = effectiveSearchParams?.get('type');
@@ -1021,44 +1028,35 @@ export const Profile: React.FC = () => {
   // Music integration temporarily paused and hidden
   const hasMusic = false;
 
-  // Compute 0-4 (or 0-3) main tab progress from 0-8 (or 0-5) slide progress
+  // Compute main tab progress from slide progress
   const computeMainProgress = useCallback((p: number, hasM: boolean): number => {
     if (hasM) {
-      if (p <= 1) return p;
-      if (p <= 3) return 1;
-      if (p <= 4) return 1 + (p - 3);
-      if (p <= 6) return 2;
-      return 2 + (p - 6);
-    } else {
-      if (p <= 1) return p;
-      if (p <= 3) return 1;
-      return 1 + (p - 3);
+      if (p <= 2) return p;
+      if (p <= 4) return 2;
+      return 2 + (p - 4);
     }
+    return p;
   }, []);
 
   const getCurrentProfileStep = useCallback((): number => {
     if (activeProfileTab === 'shelf') return 0;
-    if (activeProfileTab === 'guides') {
-      if (activeGuidesSubTab === 'saved') return 2;
-      if (activeGuidesSubTab === 'completed') return 3;
-      return 1;
-    }
+    if (activeProfileTab === 'guides') return 1;
     if (hasMusic) {
       if (activeProfileTab === 'music') {
-        if (musicType === 'albums') return 5;
-        if (musicType === 'tracks') return 6;
-        return 4;
+        if (musicType === 'albums') return 3;
+        if (musicType === 'tracks') return 4;
+        return 2;
       }
-      if (activeProfileTab === 'favorites') return 7;
-      if (activeProfileTab === 'stats') return 8;
-      if (activeProfileTab === 'activity') return 9;
+      if (activeProfileTab === 'favorites') return 5;
+      if (activeProfileTab === 'stats') return 6;
+      if (activeProfileTab === 'activity') return 7;
     } else {
-      if (activeProfileTab === 'favorites') return 4;
-      if (activeProfileTab === 'stats') return 5;
-      if (activeProfileTab === 'activity') return 6;
+      if (activeProfileTab === 'favorites') return 2;
+      if (activeProfileTab === 'stats') return 3;
+      if (activeProfileTab === 'activity') return 4;
     }
     return 0;
-  }, [activeProfileTab, activeGuidesSubTab, hasMusic, musicType]);
+  }, [activeProfileTab, hasMusic, musicType]);
 
   const currentProfileStep = getCurrentProfileStep();
 
@@ -1124,51 +1122,37 @@ export const Profile: React.FC = () => {
       newParams.delete('subtab');
       newParams.delete('type');
       newParams.delete('period');
-    } else if (step === 2) {
-      nextTab = 'guides';
-      nextGuidesSubTab = 'saved';
-      newParams.set('tab', 'guides');
-      newParams.set('subtab', 'saved');
-      newParams.delete('type');
-      newParams.delete('period');
-    } else if (step === 3) {
-      nextTab = 'guides';
-      nextGuidesSubTab = 'completed';
-      newParams.set('tab', 'guides');
-      newParams.set('subtab', 'completed');
-      newParams.delete('type');
-      newParams.delete('period');
-    } else if (hasMusic && step === 4) {
+    } else if (hasMusic && step === 2) {
       nextTab = 'music';
       nextMusicType = 'artists';
       newParams.set('tab', 'music');
       newParams.delete('subtab');
       newParams.delete('type');
-    } else if (hasMusic && step === 5) {
+    } else if (hasMusic && step === 3) {
       nextTab = 'music';
       nextMusicType = 'albums';
       newParams.set('tab', 'music');
       newParams.delete('subtab');
       newParams.set('type', 'albums');
-    } else if (hasMusic && step === 6) {
+    } else if (hasMusic && step === 4) {
       nextTab = 'music';
       nextMusicType = 'tracks';
       newParams.set('tab', 'music');
       newParams.delete('subtab');
       newParams.set('type', 'tracks');
-    } else if ((hasMusic && step === 7) || (!hasMusic && step === 4)) {
+    } else if ((hasMusic && step === 5) || (!hasMusic && step === 2)) {
       nextTab = 'favorites';
       newParams.set('tab', 'favorites');
       newParams.delete('subtab');
       newParams.delete('type');
       newParams.delete('period');
-    } else if ((hasMusic && step === 8) || (!hasMusic && step === 5)) {
+    } else if ((hasMusic && step === 6) || (!hasMusic && step === 3)) {
       nextTab = 'stats';
       newParams.set('tab', 'stats');
       newParams.delete('subtab');
       newParams.delete('type');
       newParams.delete('period');
-    } else if ((hasMusic && step === 9) || (!hasMusic && step === 6)) {
+    } else if ((hasMusic && step === 7) || (!hasMusic && step === 4)) {
       nextTab = 'activity';
       newParams.set('tab', 'activity');
       newParams.delete('subtab');
@@ -1246,7 +1230,7 @@ export const Profile: React.FC = () => {
   }, [goToProfileStep]);
 
   const handleScrollProgress = useCallback((progress: number) => {
-    const totalSlidesCount = hasMusic ? 10 : 7;
+    const totalSlidesCount = hasMusic ? 8 : 5;
     const clamped = Math.min(totalSlidesCount - 1, Math.max(0, progress));
 
     const mainProg = computeMainProgress(clamped, hasMusic);
@@ -1322,9 +1306,9 @@ export const Profile: React.FC = () => {
     if (hasMusic) {
       tabs.push({ id: 'music', label: language === 'es' ? 'Música' : 'Music', color: 'var(--color-music, #1DB954)', step: 4 });
     }
-    tabs.push({ id: 'favorites', label: language === 'es' ? 'Favoritos' : 'Favorites', color: '#F472B6', step: hasMusic ? 7 : 4 });
-    tabs.push({ id: 'stats', label: language === 'es' ? 'Estadísticas' : 'Stats', color: '#38bdf8', step: hasMusic ? 8 : 5 });
-    tabs.push({ id: 'activity', label: language === 'es' ? 'Actividad' : 'Activity', color: 'var(--accent-primary)', step: hasMusic ? 9 : 6 });
+    tabs.push({ id: 'favorites', label: language === 'es' ? 'Favoritos' : 'Favorites', color: '#F472B6', step: hasMusic ? 5 : 2 });
+    tabs.push({ id: 'stats', label: language === 'es' ? 'Estadísticas' : 'Stats', color: '#38bdf8', step: hasMusic ? 6 : 3 });
+    tabs.push({ id: 'activity', label: language === 'es' ? 'Actividad' : 'Activity', color: 'var(--accent-primary)', step: hasMusic ? 7 : 4 });
     return tabs;
   }, [language, hasMusic]);
 
@@ -2039,6 +2023,10 @@ export const Profile: React.FC = () => {
   const favPointerDragRef = useRef<FavPointerDrag | null>(null);
   favPointerDragRef.current = favPointerDrag;
 
+  const favDragPreviewRef = useRef<HTMLDivElement | null>(null);
+  const favMoveRafRef = useRef<number | null>(null);
+  const favLatestPointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+
   const [favDragOverIndex, setFavDragOverIndex] = useState<number | null>(null);
   const favDragOverIndexRef = useRef<number | null>(null);
   favDragOverIndexRef.current = favDragOverIndex;
@@ -2153,6 +2141,10 @@ export const Profile: React.FC = () => {
       const currentDrag = favPointerDragRef.current;
       if (!currentDrag) return;
 
+      favLatestPointerRef.current = { x: e.clientX, y: e.clientY };
+      currentDrag.currentX = e.clientX;
+      currentDrag.currentY = e.clientY;
+
       const dist = Math.hypot(e.clientX - currentDrag.startX, e.clientY - currentDrag.startY);
 
       // For touch pointers, if movement exceeds 10px before long press completes, cancel the drag
@@ -2165,66 +2157,86 @@ export const Profile: React.FC = () => {
         return;
       }
 
-      const isDraggingNow = currentDrag.isDragging || dist > 6;
+      const wasDragging = currentDrag.isDragging;
+      const isDraggingNow = wasDragging || dist > 6;
 
       if (isDraggingNow) {
-        favJustDraggedRef.current = true;
-        document.body.style.userSelect = 'none';
-        document.body.style.cursor = 'grabbing';
-        document.body.style.overflow = 'hidden';
-        handleFavEdgeScrollCheck(e.clientX, e.clientY);
+        // Only trigger React state and body style changes ONCE on drag start (zero re-renders per pixel)
+        if (!wasDragging) {
+          favJustDraggedRef.current = true;
+          document.body.style.userSelect = 'none';
+          document.body.style.cursor = 'grabbing';
+          document.body.style.overflow = 'hidden';
+          currentDrag.isDragging = true;
+          setFavPointerDrag(prev => prev ? {
+            ...prev,
+            currentX: e.clientX,
+            currentY: e.clientY,
+            isDragging: true
+          } : null);
+        }
 
-        // Find drop index across rendered cards / list rows
-        const container = favoritesViewMode === 'list' ? favoritesListScrollRef.current : favoritesScrollRef.current;
-        if (container) {
-          const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-fav-card-idx]'));
-          if (cards.length > 0) {
-            let closestIdx = -1;
-            let closestDist = Infinity;
-            let insertBefore = true;
+        // Immediately move the floating preview via GPU transform on the next animation frame
+        if (favMoveRafRef.current === null) {
+          favMoveRafRef.current = window.requestAnimationFrame(() => {
+            favMoveRafRef.current = null;
+            const { x, y } = favLatestPointerRef.current;
+            if (favDragPreviewRef.current) {
+              favDragPreviewRef.current.style.transform = `translate3d(${x + 14}px, ${y + 14}px, 0) scale(1.03)`;
+            }
 
-            for (const card of cards) {
-              const cardIdx = parseInt(card.getAttribute('data-fav-card-idx') || '0', 10);
-              const rect = card.getBoundingClientRect();
+            handleFavEdgeScrollCheck(x, y);
 
-              if (favoritesViewMode === 'list') {
-                const centerY = rect.top + rect.height / 2;
-                const d = Math.abs(e.clientY - centerY);
-                if (d < closestDist) {
-                  closestDist = d;
-                  closestIdx = cardIdx;
-                  insertBefore = e.clientY < centerY;
+            // Find drop index across rendered cards / list rows
+            const container = favoritesViewMode === 'list' ? favoritesListScrollRef.current : favoritesScrollRef.current;
+            if (container) {
+              const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-fav-card-idx]'));
+              if (cards.length > 0) {
+                let closestIdx = -1;
+                let closestDist = Infinity;
+                let insertBefore = true;
+
+                for (const card of cards) {
+                  const cardIdx = parseInt(card.getAttribute('data-fav-card-idx') || '0', 10);
+                  const rect = card.getBoundingClientRect();
+
+                  if (favoritesViewMode === 'list') {
+                    const centerY = rect.top + rect.height / 2;
+                    const d = Math.abs(y - centerY);
+                    if (d < closestDist) {
+                      closestDist = d;
+                      closestIdx = cardIdx;
+                      insertBefore = y < centerY;
+                    }
+                  } else {
+                    const centerX = rect.left + rect.width / 2;
+                    const centerY = rect.top + rect.height / 2;
+                    const d = Math.hypot(x - centerX, y - centerY);
+
+                    if (d < closestDist) {
+                      closestDist = d;
+                      closestIdx = cardIdx;
+                      insertBefore = x < centerX;
+                    }
+                  }
                 }
-              } else {
-                const centerX = rect.left + rect.width / 2;
-                const centerY = rect.top + rect.height / 2;
-                const d = Math.hypot(e.clientX - centerX, e.clientY - centerY);
 
-                if (d < closestDist) {
-                  closestDist = d;
-                  closestIdx = cardIdx;
-                  insertBefore = e.clientX < centerX;
+                if (closestIdx !== -1) {
+                  const targetIdx = insertBefore ? closestIdx : closestIdx + 1;
+                  setFavDragOverIndex(prev => (prev === targetIdx ? prev : targetIdx));
                 }
               }
             }
-
-            if (closestIdx !== -1) {
-              const targetIdx = insertBefore ? closestIdx : closestIdx + 1;
-              setFavDragOverIndex(prev => (prev === targetIdx ? prev : targetIdx));
-            }
-          }
+          });
         }
       }
-
-      setFavPointerDrag(prev => prev ? {
-        ...prev,
-        currentX: e.clientX,
-        currentY: e.clientY,
-        isDragging: isDraggingNow
-      } : null);
     };
 
     const handlePointerUp = () => {
+      if (favMoveRafRef.current !== null) {
+        window.cancelAnimationFrame(favMoveRafRef.current);
+        favMoveRafRef.current = null;
+      }
       clearFavLongPressTimer();
       setFavActiveTouchCardId(null);
       stopFavEdgeScroll();
@@ -2288,6 +2300,10 @@ export const Profile: React.FC = () => {
     window.addEventListener('pointercancel', handlePointerUp);
 
     return () => {
+      if (favMoveRafRef.current !== null) {
+        window.cancelAnimationFrame(favMoveRafRef.current);
+        favMoveRafRef.current = null;
+      }
       clearFavLongPressTimer();
       setFavActiveTouchCardId(null);
       document.body.style.overflow = '';
@@ -3806,6 +3822,38 @@ export const Profile: React.FC = () => {
     return ids.size;
   }, [profile?.created_lists, profile?.saved_lists]);
 
+  const unifiedProfileGuides = useMemo(() => {
+    if (!profile) return [];
+    const guideMap = new Map<number, any>();
+    const allSources = [
+      ...(profile.created_lists || []),
+      ...(profile.saved_lists || []),
+      ...(profile.completed_guides || []),
+    ];
+    for (const g of allSources) {
+      if (!g || g.id == null) continue;
+      const existing = guideMap.get(g.id);
+      if (!existing) {
+        guideMap.set(g.id, g);
+      } else {
+        const existingTs = Date.parse(existing.user_last_used_at || existing.created_at || '') || 0;
+        const gTs = Date.parse(g.user_last_used_at || g.created_at || '') || 0;
+        guideMap.set(g.id, {
+          ...existing,
+          ...g,
+          user_is_completed: Boolean(existing.user_is_completed || g.user_is_completed),
+          user_last_used_at: gTs >= existingTs ? (g.user_last_used_at || existing.user_last_used_at) : existing.user_last_used_at,
+        });
+      }
+    }
+    return Array.from(guideMap.values()).sort((a, b) => {
+      const aTs = Date.parse(a.user_last_used_at || a.created_at || '') || 0;
+      const bTs = Date.parse(b.user_last_used_at || b.created_at || '') || 0;
+      if (bTs !== aTs) return bTs - aTs;
+      return (b.id || 0) - (a.id || 0);
+    });
+  }, [profile]);
+
   const shareCardPayload = useMemo(() => {
     if (!profile) return null;
     const isEs = language === 'es';
@@ -4391,8 +4439,8 @@ export const Profile: React.FC = () => {
               <span
                 className="guide-progress-badge-desktop"
                 title={language === 'es'
-                  ? `Tu progreso: ${badgeText}`
-                  : `Your progress: ${badgeText}`}
+                  ? `Progreso: ${badgeText}`
+                  : `Progress: ${badgeText}`}
                 style={{
                   position: 'absolute',
                   bottom: '6px',
@@ -4433,35 +4481,33 @@ export const Profile: React.FC = () => {
             justifyContent: 'center'
           }}
         >
-          {isSaved && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <div
-                style={{
-                  width: '16px',
-                  height: '16px',
-                  borderRadius: '50%',
-                  background: guideAccent,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '0.62rem',
-                  fontWeight: 700,
-                  color: guideAccentText,
-                  overflow: 'hidden',
-                  flexShrink: 0
-                }}
-              >
-                {list.creator_photo_url ? (
-                  <img src={list.creator_photo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                ) : (
-                  creatorName.charAt(0).toUpperCase() || 'P'
-                )}
-              </div>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {creatorName}
-              </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+            <div
+              style={{
+                width: '16px',
+                height: '16px',
+                borderRadius: '50%',
+                background: guideAccent,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '0.62rem',
+                fontWeight: 700,
+                color: guideAccentText,
+                overflow: 'hidden',
+                flexShrink: 0
+              }}
+            >
+              {list.creator_photo_url ? (
+                <img src={list.creator_photo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : (
+                creatorName.charAt(0).toUpperCase() || 'P'
+              )}
             </div>
-          )}
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {creatorName}
+            </span>
+          </div>
 
           {(() => {
             const completed = list.user_completed_count ?? 0;
@@ -4473,8 +4519,8 @@ export const Profile: React.FC = () => {
                 <span
                   className="guide-progress-badge-mobile"
                   title={language === 'es'
-                    ? `Tu progreso: ${badgeText}`
-                    : `Your progress: ${badgeText}`}
+                    ? `Progreso: ${badgeText}`
+                    : `Progress: ${badgeText}`}
                   style={{
                     fontSize: '0.68rem',
                     fontWeight: 700,
@@ -4496,66 +4542,6 @@ export const Profile: React.FC = () => {
               </div>
             );
           })()}
-
-          {!isSaved && isOwnProfile && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.5rem' }}>
-              <div
-                className="card-actions-wrap profile-guide-actions"
-                onClick={(e) => e.stopPropagation()}
-                style={{
-                  display: 'flex',
-                  gap: '0.3rem',
-                  alignItems: 'center',
-                  flexShrink: 0
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (list.can_edit !== false) {
-                      navigate(`/create?edit=${list.id}`);
-                    } else {
-                      setShowProModal(true);
-                    }
-                  }}
-                  className="btn-secondary"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: '32px',
-                    height: '32px',
-                    padding: 0,
-                    borderRadius: '8px',
-                    color: list.can_edit === false ? '#f59e0b' : 'var(--text-secondary)',
-                    borderColor: list.can_edit === false ? 'rgba(245, 158, 11, 0.3)' : 'var(--border-color)'
-                  }}
-                  title={language === 'es' ? 'Editar' : 'Edit'}
-                >
-                  {list.can_edit === false ? <Lock size={15} /> : <Pencil size={15} />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteGuide(list.id)}
-                  className="btn-secondary"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: '32px',
-                    height: '32px',
-                    padding: 0,
-                    borderRadius: '8px',
-                    color: '#ef4444',
-                    borderColor: 'rgba(239, 68, 68, 0.25)'
-                  }}
-                  title={language === 'es' ? 'Eliminar' : 'Delete'}
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     );
@@ -4619,6 +4605,77 @@ export const Profile: React.FC = () => {
       return 'linear-gradient(to right, black 0px, black calc(100% - 95px), transparent calc(100% - 45px), transparent 100%)';
     }
     return 'none';
+  };
+
+  const renderUnifiedGuidesSlide = () => {
+    if (!profile) return null;
+
+    const filteredGuides = unifiedProfileGuides.filter(g => {
+      if (filterGuidesCompleted && !g.user_is_completed) return false;
+      if (filterGuidesCreated && g.creator_id !== profile.id) return false;
+      return true;
+    });
+
+    const measuredGuidesWidth = (guidesContainerWidth || shelfContainerWidth) > 0
+      ? (guidesContainerWidth || shelfContainerWidth)
+      : (typeof window !== 'undefined' ? Math.min(1200, window.innerWidth - 64) : 1000);
+    const guideCols = Math.max(2, Math.floor((measuredGuidesWidth + 16) / 276));
+
+    const emptyMessage = (filterGuidesCompleted || filterGuidesCreated)
+      ? (language === 'es' ? 'No hay guías que coincidan con los filtros seleccionados.' : 'No guides match the selected filters.')
+      : (language === 'es' ? 'No hay guías para mostrar.' : 'No guides to display.');
+
+    return (
+      <div
+        ref={el => { if (el) (guidesContainerRef as any).current = el; }}
+        style={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', gap: '1.25rem', textAlign: 'left' }}
+      >
+        {/* Mobile View */}
+        <div className="home-mobile-only" style={{ width: '100%' }}>
+          {filteredGuides.length === 0 ? (
+            <div className="glass-card" style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+              {emptyMessage}
+            </div>
+          ) : (
+            <div className="mobile-vertical-stack">
+              {filteredGuides.map(list => (
+                <div key={list.id} className="profile-guide-item-wrapper" style={{ width: '100%' }}>
+                  {renderGuideCard(list, true)}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Desktop View */}
+        <div className="home-desktop-only" style={{ width: '100%' }}>
+          {filteredGuides.length === 0 ? (
+            <div className="glass-card" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+              {emptyMessage}
+            </div>
+          ) : (
+            <div
+              className="profile-guides-responsive-grid"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: `repeat(${guideCols}, minmax(0, 1fr))`,
+                gap: '1rem',
+                paddingTop: '4px',
+                paddingBottom: '0.5rem',
+                width: '100%',
+                boxSizing: 'border-box'
+              }}
+            >
+              {filteredGuides.map(list => (
+                <div key={list.id} className="profile-guide-item-wrapper" style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
+                  {renderGuideCard(list, true)}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
   };
 
   const renderCreatedGuidesSlide = () => {
@@ -6138,59 +6195,6 @@ export const Profile: React.FC = () => {
             <div className="profile-tabs-sliding-indicator home-mobile-only" />
           </div>
 
-          {/* Mobile Subtabs Header for Guides (Sticky right below main tabs) */}
-          {activeProfileTab === 'guides' && profile && (
-            <div
-              ref={guidesSubtabsNavRef}
-              className="profile-guides-mobile-tabs-container home-mobile-only"
-              style={{
-                '--guides-subtab-progress': activeGuidesSubTab === 'saved' ? '1' : activeGuidesSubTab === 'completed' ? '2' : '0'
-              } as React.CSSProperties}
-            >
-              <button
-                type="button"
-                ref={el => { guidesSubtabBtnRefs.current[0] = el; }}
-                className={`profile-guides-mobile-tab-btn ${activeGuidesSubTab === 'created' ? 'active' : ''}`}
-                onClick={() => goToProfileStep(1)}
-                style={{
-                  '--subtab-color': 'var(--color-guide, #2DD4BF)',
-                  '--subtab-act': activeGuidesSubTab === 'created' ? '1' : '0'
-                } as React.CSSProperties}
-              >
-                <span>{language === 'es' ? 'Creadas' : 'Created'}</span>
-                <span style={{ fontSize: '0.75rem', opacity: 0.85, marginLeft: '0.3rem' }}>({profile.created_lists.length})</span>
-              </button>
-              <button
-                type="button"
-                ref={el => { guidesSubtabBtnRefs.current[1] = el; }}
-                className={`profile-guides-mobile-tab-btn ${activeGuidesSubTab === 'saved' ? 'active' : ''}`}
-                onClick={() => goToProfileStep(2)}
-                style={{
-                  '--subtab-color': 'var(--color-guide, #2DD4BF)',
-                  '--subtab-act': activeGuidesSubTab === 'saved' ? '1' : '0'
-                } as React.CSSProperties}
-              >
-                <span>{language === 'es' ? 'Guardadas' : 'Saved'}</span>
-                <span style={{ fontSize: '0.75rem', opacity: 0.85, marginLeft: '0.3rem' }}>({profile.saved_lists.length})</span>
-              </button>
-              <button
-                type="button"
-                ref={el => { guidesSubtabBtnRefs.current[2] = el; }}
-                className={`profile-guides-mobile-tab-btn ${activeGuidesSubTab === 'completed' ? 'active' : ''}`}
-                onClick={() => goToProfileStep(3)}
-                style={{
-                  '--subtab-color': '#facc15',
-                  '--subtab-act': activeGuidesSubTab === 'completed' ? '1' : '0'
-                } as React.CSSProperties}
-              >
-                <Trophy size={13} style={{ marginRight: '0.28rem', color: '#f59e0b' }} />
-                <span>{language === 'es' ? 'Completadas' : 'Completed'}</span>
-                <span style={{ fontSize: '0.75rem', opacity: 0.85, marginLeft: '0.3rem' }}>({(profile.completed_guides || []).length})</span>
-              </button>
-              <div className="profile-guides-tab-sliding-indicator" />
-            </div>
-          )}
-
           {/* Mobile Subtabs Header for Music (Sticky right below main tabs) */}
           {hasMusic && activeProfileTab === 'music' && (
             <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }} className="home-mobile-only">
@@ -6264,6 +6268,61 @@ export const Profile: React.FC = () => {
               </div>
             </div>
           )}
+
+          {/* Sticky Guides Controls (Matches Shelf filters height) */}
+          {activeProfileTab === 'guides' && profile && (() => {
+            const completedCount = unifiedProfileGuides.filter(g => Boolean(g.user_is_completed)).length;
+            const createdCount = unifiedProfileGuides.filter(g => g.creator_id === profile.id).length;
+            return (
+              <div className="profile-shelf-controls-wrapper" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setFilterGuidesCompleted(prev => !prev)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                    padding: '0.4rem 0.8rem',
+                    borderRadius: '8px',
+                    fontSize: '0.84rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    border: filterGuidesCompleted ? '1px solid #f59e0b' : '1px solid var(--border-color)',
+                    background: filterGuidesCompleted ? 'rgba(245, 158, 11, 0.16)' : 'var(--bg-secondary)',
+                    color: filterGuidesCompleted ? '#f59e0b' : 'var(--text-secondary)',
+                    transition: 'all 0.18s ease',
+                  }}
+                >
+                  <Trophy size={14} style={{ color: filterGuidesCompleted ? '#f59e0b' : 'var(--text-muted)' }} />
+                  <span>{language === 'es' ? 'Completadas' : 'Completed'}</span>
+                  <span style={{ fontSize: '0.76rem', opacity: 0.85 }}>({completedCount})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setFilterGuidesCreated(prev => !prev)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                    padding: '0.4rem 0.8rem',
+                    borderRadius: '8px',
+                    fontSize: '0.84rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    border: filterGuidesCreated ? '1px solid var(--color-guide, #2DD4BF)' : '1px solid var(--border-color)',
+                    background: filterGuidesCreated ? 'rgba(45, 212, 191, 0.16)' : 'var(--bg-secondary)',
+                    color: filterGuidesCreated ? 'var(--color-guide, #2DD4BF)' : 'var(--text-secondary)',
+                    transition: 'all 0.18s ease',
+                  }}
+                >
+                  <Check size={14} style={{ opacity: filterGuidesCreated ? 1 : 0.4 }} />
+                  <span>{language === 'es' ? 'Creadas' : 'Created'}</span>
+                  <span style={{ fontSize: '0.76rem', opacity: 0.85 }}>({createdCount})</span>
+                </button>
+              </div>
+            );
+          })()}
 
           {/* Sticky Shelf Controls (Category Filters, Status Subfilters, Search & View Toggle) */}
           {activeProfileTab === 'shelf' && (
@@ -6566,7 +6625,7 @@ export const Profile: React.FC = () => {
       {/* Tab Contents with SwipeViewPager */}
       <SwipeViewPager
         currentIndex={currentProfileStep}
-        totalSlides={hasMusic ? 10 : 7}
+        totalSlides={hasMusic ? 8 : 5}
         onSlideChange={goToProfileStep}
         onScrollProgress={handleScrollProgress}
         className="profile-swipe-pager"
@@ -6922,19 +6981,9 @@ export const Profile: React.FC = () => {
   </div>
 </div>
 
-        {/* Slide 1: Created Guides */}
-        <div key="guides-created" style={{ width: '100%', flex: 1 }}>
-          {renderCreatedGuidesSlide()}
-        </div>
-
-        {/* Slide 2: Saved Guides */}
-        <div key="guides-saved" style={{ width: '100%', flex: 1 }}>
-          {renderSavedGuidesSlide()}
-        </div>
-
-        {/* Slide 3: Completed Guides (Achievements) */}
-        <div key="guides-completed" style={{ width: '100%', flex: 1 }}>
-          {renderCompletedGuidesSlide()}
+        {/* Slide 1: Unified Guides */}
+        <div key="guides" style={{ width: '100%', flex: 1 }}>
+          {renderUnifiedGuidesSlide()}
         </div>
 
         {hasMusic && (
@@ -7759,15 +7808,17 @@ export const Profile: React.FC = () => {
           {/* Floating Drag Preview Follower (Desktop only) */}
           {favPointerDrag && favPointerDrag.isDragging && (
             <div
+              ref={favDragPreviewRef}
               className="home-desktop-only"
               style={{
                 position: 'fixed',
-                left: favPointerDrag.currentX + 14,
-                top: favPointerDrag.currentY + 14,
+                left: 0,
+                top: 0,
                 zIndex: 99999,
                 pointerEvents: 'none',
                 opacity: 0.95,
-                transform: 'scale(1.03)',
+                transform: `translate3d(${favPointerDrag.currentX + 14}px, ${favPointerDrag.currentY + 14}px, 0) scale(1.03)`,
+                willChange: 'transform',
                 boxShadow: '0 12px 30px rgba(0,0,0,0.5)',
                 borderRadius: '10px',
                 overflow: 'hidden',

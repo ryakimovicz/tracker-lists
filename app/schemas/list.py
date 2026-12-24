@@ -87,6 +87,7 @@ class ReadingListResponse(ReadingListBase):
     user_ext_total: Optional[int] = None
     user_ext_completed: Optional[int] = None
     user_ext_skipped: Optional[int] = None
+    user_last_used_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
