@@ -378,6 +378,7 @@ export const BackgroundSelectorModal: React.FC<BackgroundSelectorModalProps> = (
                   height: 50,
                   borderRadius: '50%',
                   objectFit: 'cover',
+                  objectPosition: user.photo_position || '50% 50%',
                   border: '2px solid var(--accent-primary)',
                 }}
               />

@@ -511,6 +511,7 @@ async def get_user_dashboard(
             email=current_user.email,
             created_at=current_user.created_at,
             photo_url=current_user.photo_url,
+            photo_position=current_user.photo_position,
             banner_url=eff["banner_url"],
             background_url=eff["background_url"],
             banner_position=current_user.banner_position,
@@ -1254,6 +1255,7 @@ def trim_downgraded_user_favorites(db: Session, user_id: int):
                 
 class AvatarUpdateRequest(BaseModel):
     photo_url: str | None = None
+    photo_position: str | None = None
 
 @router.get("/characters/search")
 def search_characters(
@@ -1286,11 +1288,18 @@ def update_avatar(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    url_changed = req.photo_url != current_user.photo_url
     current_user.photo_url = req.photo_url
+    if not req.photo_url:
+        current_user.photo_position = None
+    elif req.photo_position is not None:
+        current_user.photo_position = req.photo_position[:50]
+    elif url_changed:
+        current_user.photo_position = "50% 50%"
     db.commit()
     db.refresh(current_user)
 
-    if req.photo_url:
+    if req.photo_url and url_changed:
         from app.services.activity_service import ActivityService
         ActivityService.record_activity(
             db=db,
@@ -1706,6 +1715,7 @@ def get_any_user_profile(
         email=user.email if (is_own or is_admin) else None,
         created_at=user.created_at,
         photo_url=user.photo_url,
+        photo_position=user.photo_position,
         banner_url=eff["banner_url"] if not is_private_locked else None,
         background_url=eff["background_url"] if not is_private_locked else None,
         banner_position=user.banner_position if not is_private_locked else None,

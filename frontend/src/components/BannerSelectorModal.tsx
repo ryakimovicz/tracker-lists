@@ -351,6 +351,7 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
                   height: 68,
                   borderRadius: '50%',
                   objectFit: 'cover',
+                  objectPosition: user.photo_position || '50% 50%',
                   border: '2.5px solid var(--accent-primary)',
                   boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
                 }}

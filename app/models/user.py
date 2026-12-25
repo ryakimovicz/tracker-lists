@@ -46,6 +46,7 @@ class User(Base):
     custom_background_url = Column(String(500), nullable=True)
     banner_position = Column(String(50), nullable=True)
     background_position = Column(String(50), nullable=True)
+    photo_position = Column(String(50), nullable=True)
     banner_category = Column(String(50), nullable=True)
     background_category = Column(String(50), nullable=True)
 

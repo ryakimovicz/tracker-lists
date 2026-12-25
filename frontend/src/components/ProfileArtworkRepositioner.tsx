@@ -1370,3 +1370,329 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
     document.body
   );
 };
+
+interface ProfileAvatarRepositionModalProps {
+  isOpen: boolean;
+  imageUrl: string;
+  initialPosition?: string | null;
+  language: string;
+  isLight: boolean;
+  accentColor?: string;
+  isSaving?: boolean;
+  onSave: (position: string) => void;
+  onClose: () => void;
+}
+
+export const ProfileAvatarRepositionModal: React.FC<ProfileAvatarRepositionModalProps> = ({
+  isOpen,
+  imageUrl,
+  initialPosition,
+  language,
+  isLight,
+  accentColor = 'var(--accent-primary)',
+  isSaving = false,
+  onSave,
+  onClose,
+}) => {
+  const isEs = language === 'es';
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const naturalSizeRef = useImageNaturalSize(imageUrl);
+  const initialParsed = parsePosition(initialPosition);
+  const initialFormatted = formatPosition(initialParsed.x, initialParsed.y);
+  const livePosRef = useRef<string>(initialFormatted);
+  const [committedPos, setCommittedPos] = useState<string>(initialFormatted);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startPosX: number;
+    startPosY: number;
+    overflowX: number;
+    overflowY: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    livePosRef.current = initialFormatted;
+    setCommittedPos(initialFormatted);
+    if (imgRef.current) {
+      imgRef.current.style.objectPosition = initialFormatted;
+    }
+  }, [isOpen, initialFormatted]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSaving) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, isSaving, onClose]);
+
+  if (!isOpen) return null;
+
+  const parsedCurrent = parsePosition(committedPos);
+  const isCentered = Math.abs(parsedCurrent.x - 50) < 0.2 && Math.abs(parsedCurrent.y - 50) < 0.2;
+
+  const applyPosition = (pos: string) => {
+    livePosRef.current = pos;
+    if (imgRef.current) {
+      imgRef.current.style.objectPosition = pos;
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const size = 240;
+    const { width: nw, height: nh } = naturalSizeRef.current;
+    let overflowX = size;
+    let overflowY = size;
+    if (nw > 0 && nh > 0) {
+      const scale = Math.max(size / nw, size / nh);
+      overflowX = Math.max(0, nw * scale - size);
+      overflowY = Math.max(0, nh * scale - size);
+    }
+    const current = parsePosition(livePosRef.current);
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startPosX: current.x,
+      startPosY: current.y,
+      overflowX,
+      overflowY,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    setIsDragging(true);
+    e.preventDefault();
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    const dx = e.clientX - state.startClientX;
+    const dy = e.clientY - state.startClientY;
+    const sensitivity = 1.2;
+    const nextX =
+      state.overflowX > 1
+        ? state.startPosX - (dx / state.overflowX) * 100 * sensitivity
+        : state.startPosX;
+    const nextY =
+      state.overflowY > 1
+        ? state.startPosY - (dy / state.overflowY) * 100 * sensitivity
+        : state.startPosY;
+    applyPosition(formatPosition(nextX, nextY));
+  };
+
+  const endDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    dragStateRef.current = null;
+    setIsDragging(false);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    setCommittedPos(livePosRef.current);
+  };
+
+  const handleReset = () => {
+    applyPosition('50% 50%');
+    setCommittedPos('50% 50%');
+  };
+
+  return createPortal(
+    <div
+      onClick={() => {
+        if (!isDragging && !isSaving) onClose();
+      }}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 10050,
+        background: isLight ? 'rgba(15, 23, 42, 0.55)' : 'rgba(0, 0, 0, 0.72)',
+        backdropFilter: 'blur(8px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '1rem',
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="glass-card"
+        style={{
+          width: '100%',
+          maxWidth: '420px',
+          borderRadius: '20px',
+          padding: '1.5rem',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '1.25rem',
+          background: isLight ? 'rgba(255, 255, 255, 0.96)' : 'rgba(20, 22, 30, 0.96)',
+          border: isLight ? '1px solid rgba(0, 0, 0, 0.1)' : '1px solid rgba(255, 255, 255, 0.12)',
+          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              {isEs ? 'Encuadrar foto de perfil' : 'Reposition profile picture'}
+            </h3>
+            <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              {isEs
+                ? 'Arrastrá la imagen dentro del círculo para ajustar el encuadre'
+                : 'Drag the image inside the circle to adjust framing'}
+            </p>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '0.5rem 0' }}>
+          <div
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            style={{
+              position: 'relative',
+              width: 240,
+              height: 240,
+              borderRadius: '50%',
+              overflow: 'hidden',
+              border: `3px solid ${accentColor}`,
+              boxShadow: 'var(--shadow-lg)',
+              touchAction: 'none',
+              userSelect: 'none',
+              cursor: isDragging ? 'grabbing' : 'grab',
+            }}
+          >
+            <img
+              ref={imgRef}
+              src={imageUrl}
+              alt=""
+              draggable={false}
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                objectPosition: committedPos,
+                pointerEvents: 'none',
+                display: 'block',
+              }}
+            />
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                pointerEvents: 'none',
+              }}
+            >
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '50%',
+                  left: 0,
+                  right: 0,
+                  borderTop: '1px dashed rgba(255, 255, 255, 0.35)',
+                }}
+              />
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: 0,
+                  bottom: 0,
+                  borderLeft: '1px dashed rgba(255, 255, 255, 0.35)',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={handleReset}
+            disabled={isCentered || isSaving}
+            className="btn-secondary"
+            style={{
+              minHeight: '38px',
+              padding: '0.45rem 0.85rem',
+              borderRadius: '10px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              fontSize: '0.84rem',
+              fontWeight: 600,
+              opacity: isCentered ? 0.5 : 1,
+              cursor: isCentered || isSaving ? 'not-allowed' : 'pointer',
+            }}
+          >
+            <RotateCcw size={14} />
+            <span>{isEs ? 'Centrar' : 'Center'}</span>
+          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSaving}
+              className="btn-secondary"
+              style={{
+                minHeight: '38px',
+                padding: '0.45rem 0.9rem',
+                borderRadius: '10px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+              }}
+            >
+              <X size={14} />
+              <span>{isEs ? 'Cancelar' : 'Cancel'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSave(livePosRef.current)}
+              disabled={isSaving}
+              style={{
+                minHeight: '38px',
+                padding: '0.45rem 1.05rem',
+                borderRadius: '10px',
+                border: 'none',
+                background: accentColor,
+                color: '#ffffff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                fontSize: '0.86rem',
+                fontWeight: 700,
+                cursor: isSaving ? 'wait' : 'pointer',
+              }}
+            >
+              <Check size={14} />
+              <span>{isSaving ? (isEs ? 'Guardando...' : 'Saving...') : (isEs ? 'Listo' : 'Done')}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};

@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { MediaPoster } from './MediaPoster';
-import { ArrowRight, Crown, X } from 'lucide-react';
+import { ArrowRight, Crown } from 'lucide-react';
 
 interface LibraryItem {
   id: number;
@@ -68,9 +68,16 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
       if (e.key === 'Escape') handleClose();
     };
 
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
     window.addEventListener('popstate', handlePopState);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
       window.removeEventListener('popstate', handlePopState);
       document.removeEventListener('keydown', handleKeyDown);
     };
@@ -100,6 +107,7 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
         alignItems: 'center',
         justifyContent: 'center',
         padding: '1rem',
+        overscrollBehavior: 'contain',
         zIndex: 3500
       }} 
       onClick={handleClose}
@@ -111,6 +119,7 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
           width: '100%', 
           maxHeight: '90vh', 
           overflowY: 'auto',
+          overscrollBehavior: 'contain',
           display: 'flex',
           flexDirection: 'column',
           gap: '1.5rem',
@@ -122,23 +131,6 @@ export const ReplaceFavoriteModal: React.FC<ReplaceFavoriteModalProps> = ({
         } as React.CSSProperties}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Close Button */}
-        <button
-          onClick={handleClose}
-          style={{
-            position: 'absolute',
-            top: '1rem',
-            right: '1rem',
-            background: 'transparent',
-            border: 'none',
-            color: 'var(--text-muted)',
-            cursor: 'pointer',
-            padding: '0.25rem'
-          }}
-        >
-          <X size={20} />
-        </button>
-
         {/* Header */}
         <div>
           <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.25rem' }}>

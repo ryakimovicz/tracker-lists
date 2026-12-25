@@ -12,6 +12,7 @@ class UserResponse(UserBase):
     id: int
     created_at: datetime
     photo_url: str | None = None
+    photo_position: str | None = None
     banner_url: str | None = None
     background_url: str | None = None
     banner_position: str | None = None
@@ -61,6 +62,7 @@ class UserDashboardResponse(BaseModel):
     email: str | None = None
     created_at: datetime
     photo_url: str | None = None
+    photo_position: str | None = None
     banner_url: str | None = None
     background_url: str | None = None
     banner_position: str | None = None

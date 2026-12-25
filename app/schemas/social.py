@@ -46,6 +46,7 @@ class ActivityFeedItemResponse(BaseModel):
     user_id: int
     username: str
     user_photo_url: Optional[str] = None
+    user_photo_position: Optional[str] = None
     activity_type: str
     item_title: Optional[str] = None
     item_type: Optional[str] = None

@@ -7,6 +7,7 @@ interface UserProfile {
   username: string;
   email: string;
   photo_url: string;
+  photo_position?: string | null;
   banner_url?: string;
   background_url?: string;
   is_admin: boolean;

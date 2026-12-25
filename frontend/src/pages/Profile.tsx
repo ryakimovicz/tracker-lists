@@ -132,6 +132,7 @@ interface UserProfile {
   username: string;
   email: string;
   photo_url: string;
+  photo_position?: string | null;
   banner_url?: string;
   banner_position?: string;
   background_url?: string;
@@ -5616,6 +5617,7 @@ export const Profile: React.FC = () => {
                     height: 100,
                     borderRadius: '50%',
                     objectFit: 'cover',
+                    objectPosition: profile.photo_position || '50% 50%',
                     border: '3px solid var(--accent-primary)',
                     boxShadow: 'var(--shadow-md)',
                   }}
@@ -5791,7 +5793,7 @@ export const Profile: React.FC = () => {
               <Calendar size={15} /> {language === 'es' ? 'Miembro desde' : 'Joined'} {formatDate(new Date(profile.created_at))}
             </p>
 
-            <div className="profile-stats-row" style={{ display: 'flex', gap: '1.25rem', fontSize: '0.9rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="profile-stats-row" style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
               {isOwnProfile ? (
                 <>
                   <button
@@ -5800,21 +5802,25 @@ export const Profile: React.FC = () => {
                     style={{
                       background: 'none',
                       border: 'none',
-                      padding: '0.2rem 0.4rem',
-                      borderRadius: '4px',
+                      padding: '0.2rem 0.45rem',
+                      borderRadius: '6px',
                       color: 'inherit',
                       cursor: 'pointer',
                       fontSize: 'inherit',
                       display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.35rem',
+                      flexDirection: 'column',
+                      alignItems: 'flex-start',
+                      textAlign: 'left',
+                      gap: '0.1rem',
+                      lineHeight: 1.2,
                       transition: 'all 0.2s ease'
                     }}
                     onMouseEnter={e => { e.currentTarget.style.color = 'var(--accent-primary)'; e.currentTarget.style.background = 'rgba(129, 140, 248, 0.1)'; }}
                     onMouseLeave={e => { e.currentTarget.style.color = 'inherit'; e.currentTarget.style.background = 'none'; }}
                     title={language === 'es' ? 'Ver seguidores' : 'View followers'}
                   >
-                    <strong style={{ color: 'var(--text-primary)' }}>{profile.followers_count ?? 0}</strong> {language === 'es' ? 'Seguidores' : 'Followers'}
+                    <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{profile.followers_count ?? 0}</strong>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Seguidores' : 'Followers'}</span>
                   </button>
                   <button
                     type="button"
@@ -5822,30 +5828,43 @@ export const Profile: React.FC = () => {
                     style={{
                       background: 'none',
                       border: 'none',
-                      padding: '0.2rem 0.4rem',
-                      borderRadius: '4px',
+                      padding: '0.2rem 0.45rem',
+                      borderRadius: '6px',
                       color: 'inherit',
                       cursor: 'pointer',
                       fontSize: 'inherit',
                       display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.35rem',
+                      flexDirection: 'column',
+                      alignItems: 'flex-start',
+                      textAlign: 'left',
+                      gap: '0.1rem',
+                      lineHeight: 1.2,
                       transition: 'all 0.2s ease'
                     }}
                     onMouseEnter={e => { e.currentTarget.style.color = 'var(--accent-primary)'; e.currentTarget.style.background = 'rgba(129, 140, 248, 0.1)'; }}
                     onMouseLeave={e => { e.currentTarget.style.color = 'inherit'; e.currentTarget.style.background = 'none'; }}
                     title={language === 'es' ? 'Ver seguidos' : 'View following'}
                   >
-                    <strong style={{ color: 'var(--text-primary)' }}>{profile.following_count ?? 0}</strong> {language === 'es' ? 'Seguidos' : 'Following'}
+                    <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{profile.following_count ?? 0}</strong>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Seguidos' : 'Following'}</span>
                   </button>
                 </>
               ) : (
                 <>
-                  <span><strong>{profile.followers_count ?? 0}</strong> {language === 'es' ? 'Seguidores' : 'Followers'}</span>
-                  <span><strong>{profile.following_count ?? 0}</strong> {language === 'es' ? 'Seguidos' : 'Following'}</span>
+                  <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.1rem', lineHeight: 1.2 }}>
+                    <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{profile.followers_count ?? 0}</strong>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Seguidores' : 'Followers'}</span>
+                  </span>
+                  <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.1rem', lineHeight: 1.2 }}>
+                    <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{profile.following_count ?? 0}</strong>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Seguidos' : 'Following'}</span>
+                  </span>
                 </>
               )}
-              <span><strong>{visualLibraryItems.length}</strong> {language === 'es' ? 'En estantería' : 'On Shelf'}</span>
+              <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.1rem', lineHeight: 1.2 }}>
+                <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{visualLibraryItems.length}</strong>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'En estantería' : 'On Shelf'}</span>
+              </span>
             </div>
             
             {/* Now Playing / Last.fm Widget (Hidden while music service is paused) */}
@@ -8289,8 +8308,8 @@ export const Profile: React.FC = () => {
         currentPhotoUrl={profile?.photo_url}
         isPro={profile?.is_pro || currentUser?.is_pro}
         onAvatarUpdated={(newUrl) => {
-          setProfile(prev => prev ? { ...prev, photo_url: newUrl || '' } : null);
-          setCurrentUser(prev => prev ? { ...prev, photo_url: newUrl || '' } : null);
+          setProfile(prev => prev ? { ...prev, photo_url: newUrl || '', photo_position: newUrl ? '50% 50%' : null } : null);
+          setCurrentUser(prev => prev ? { ...prev, photo_url: newUrl || '', photo_position: newUrl ? '50% 50%' : null } : null);
         }}
       />
 

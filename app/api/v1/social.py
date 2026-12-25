@@ -878,6 +878,7 @@ def _format_activity_item(r: UserActivityLog, db: Session, current_user_id: Opti
         user_id=r.user_id,
         username=user.username,
         user_photo_url=user.photo_url,
+        user_photo_position=user.photo_position,
         activity_type=r.activity_type,
         item_title=final_title,
         item_type=r.item_type,

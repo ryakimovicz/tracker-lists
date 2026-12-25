@@ -39,6 +39,7 @@ import { AvatarSelectorModal } from '../components/AvatarSelectorModal';
 import { BannerSelectorModal } from '../components/BannerSelectorModal';
 import { BackgroundSelectorModal } from '../components/BackgroundSelectorModal';
 import {
+  ProfileAvatarRepositionModal,
   ProfileBannerRepositionOverlay,
   ProfileBannerRepositionToolbar,
   ProfileBackgroundRepositionModal,
@@ -65,7 +66,7 @@ export const CustomizePage: React.FC = () => {
   const isLight = resolvedTheme === 'light';
 
   // Modal state handled via history.state (keeps URL clean without ?modal=...)
-  type CustomizeModalName = 'avatar' | 'banner' | 'background' | 'background-position' | 'music-guide' | 'disconnect-lastfm';
+  type CustomizeModalName = 'avatar' | 'avatar-position' | 'banner' | 'background' | 'background-position' | 'music-guide' | 'disconnect-lastfm';
   const [activeModal, setActiveModal] = useState<CustomizeModalName | null>(() => {
     const legacy = searchParams.get('modal');
     if (legacy === 'music_guide') return 'music-guide';
@@ -166,10 +167,15 @@ export const CustomizePage: React.FC = () => {
     typeof window !== 'undefined' ? window.innerWidth <= 768 : false
   );
   const [isRepositioningBackground, setIsRepositioningBackground] = useState<boolean>(() => modalParam === 'background-position');
+  const [isRepositioningAvatar, setIsRepositioningAvatar] = useState<boolean>(() => modalParam === 'avatar-position');
   const [showBgUnsavedPrompt, setShowBgUnsavedPrompt] = useState(false);
   const bgHasUnsavedRef = useRef(false);
   const bgClosingDeliberatelyRef = useRef(false);
   const [isSavingArtworkPosition, setIsSavingArtworkPosition] = useState(false);
+
+  useEffect(() => {
+    setIsRepositioningAvatar(modalParam === 'avatar-position');
+  }, [modalParam]);
 
   useEffect(() => {
     if (modalParam === 'background-position') {
@@ -237,6 +243,28 @@ export const CustomizePage: React.FC = () => {
     setBannerPreviewDevice('desktop');
   };
 
+  const handleSaveAvatarPosition = async (position: string) => {
+    if (!profile?.photo_url) return;
+    setIsSavingArtworkPosition(true);
+    try {
+      await apiClient.put('/users/me/avatar', {
+        photo_url: profile.photo_url,
+        photo_position: position,
+      });
+      setProfile((prev: any) => (prev ? { ...prev, photo_position: position } : prev));
+      try { sessionStorage.removeItem('pathd_me_cache'); } catch (_) {}
+      refreshProfile();
+      setIsRepositioningAvatar(false);
+      if (modalParam === 'avatar-position') {
+        closeModal();
+      }
+    } catch (e) {
+      console.error('Failed to save avatar position:', e);
+    } finally {
+      setIsSavingArtworkPosition(false);
+    }
+  };
+
   const handleSaveBannerPosition = async (position: string) => {
     if (!profile?.banner_url) return;
     setIsSavingArtworkPosition(true);
@@ -292,7 +320,10 @@ export const CustomizePage: React.FC = () => {
   const [localCategoryOrder, setLocalCategoryOrder] = useState<string[]>(() =>
     getOrderedCategories(user?.category_order)
   );
-  const [isSavingCategoryOrder, setIsSavingCategoryOrder] = useState(false);
+  const localCategoryOrderRef = useRef<string[]>(localCategoryOrder);
+  localCategoryOrderRef.current = localCategoryOrder;
+  const categoryOrderSaveSeqRef = useRef(0);
+  const persistCategoryOrderRef = useRef<(order: string[]) => Promise<void>>(async () => {});
   const [categoryOrderMsg, setCategoryOrderMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Pointer-based Drag & Drop state
@@ -423,16 +454,19 @@ export const CustomizePage: React.FC = () => {
       const targetIdx = dragOverIndexRef.current;
 
       if (currentDrag?.isDragging && targetIdx !== null && targetIdx !== undefined) {
-        setLocalCategoryOrder(prev => {
-          const newOrder = [...prev];
-          const [moved] = newOrder.splice(currentDrag.sourceIndex, 1);
-          let insertionIdx = targetIdx;
-          if (currentDrag.sourceIndex < targetIdx) {
-            insertionIdx = targetIdx - 1;
-          }
-          newOrder.splice(Math.min(Math.max(0, insertionIdx), newOrder.length), 0, moved);
-          return newOrder;
-        });
+        const currentOrder = localCategoryOrderRef.current;
+        const newOrder = [...currentOrder];
+        const [moved] = newOrder.splice(currentDrag.sourceIndex, 1);
+        let insertionIdx = targetIdx;
+        if (currentDrag.sourceIndex < targetIdx) {
+          insertionIdx = targetIdx - 1;
+        }
+        newOrder.splice(Math.min(Math.max(0, insertionIdx), newOrder.length), 0, moved);
+        const changed = newOrder.some((c, i) => c !== currentOrder[i]);
+        if (changed) {
+          setLocalCategoryOrder(newOrder);
+          void persistCategoryOrderRef.current(newOrder);
+        }
       }
 
       setPointerDrag(null);
@@ -457,6 +491,32 @@ export const CustomizePage: React.FC = () => {
     };
   }, [pointerDrag]);
 
+  const persistCategoryOrder = async (order: string[]) => {
+    if (!user?.is_pro) {
+      setShowProModal(true);
+      return;
+    }
+    const seq = ++categoryOrderSaveSeqRef.current;
+    setCategoryOrderMsg(null);
+    try {
+      await apiClient.put('/users/me/category-order', {
+        category_order: JSON.stringify(order)
+      });
+      if (seq === categoryOrderSaveSeqRef.current) {
+        try { sessionStorage.removeItem('pathd_me_cache'); } catch (_) {}
+        await refreshProfile();
+      }
+    } catch (err: any) {
+      if (seq === categoryOrderSaveSeqRef.current) {
+        setCategoryOrderMsg({
+          type: 'error',
+          text: err.response?.data?.detail || (isEs ? 'Error al guardar el orden.' : 'Error saving order.')
+        });
+      }
+    }
+  };
+  persistCategoryOrderRef.current = persistCategoryOrder;
+
   const handleMoveCategory = (index: number, direction: 'up' | 'down') => {
     const cat = localCategoryOrder[index];
     if (!isCategoryInPlan(user, cat)) {
@@ -470,6 +530,7 @@ export const CustomizePage: React.FC = () => {
     const [moved] = newOrder.splice(index, 1);
     newOrder.splice(targetIndex, 0, moved);
     setLocalCategoryOrder(newOrder);
+    void persistCategoryOrder(newOrder);
   };
 
   const handleResetCategoryOrder = () => {
@@ -477,35 +538,9 @@ export const CustomizePage: React.FC = () => {
       setShowProModal(true);
       return;
     }
-    setLocalCategoryOrder([...DEFAULT_CATEGORY_ORDER]);
-  };
-
-  const handleSaveCategoryOrder = async (orderToSave?: string[]) => {
-    if (!user?.is_pro) {
-      setShowProModal(true);
-      return;
-    }
-    const order = orderToSave || localCategoryOrder;
-    setIsSavingCategoryOrder(true);
-    setCategoryOrderMsg(null);
-    try {
-      await apiClient.put('/users/me/category-order', {
-        category_order: JSON.stringify(order)
-      });
-      await refreshProfile();
-      setCategoryOrderMsg({
-        type: 'success',
-        text: isEs ? 'Orden de categorías guardado con éxito.' : 'Category order saved successfully.'
-      });
-      setTimeout(() => setCategoryOrderMsg(null), 3000);
-    } catch (err: any) {
-      setCategoryOrderMsg({
-        type: 'error',
-        text: err.response?.data?.detail || (isEs ? 'Error al guardar el orden.' : 'Error saving order.')
-      });
-    } finally {
-      setIsSavingCategoryOrder(false);
-    }
+    const defaultOrder = [...DEFAULT_CATEGORY_ORDER];
+    setLocalCategoryOrder(defaultOrder);
+    void persistCategoryOrder(defaultOrder);
   };
 
   const handleSelectProfileColor = async (colorId: string) => {
@@ -781,6 +816,7 @@ export const CustomizePage: React.FC = () => {
                     height: 100,
                     borderRadius: '50%',
                     objectFit: 'cover',
+                    objectPosition: profile.photo_position || '50% 50%',
                     border: '3px solid var(--accent-primary)',
                     boxShadow: 'var(--shadow-md)',
                   }}
@@ -871,10 +907,19 @@ export const CustomizePage: React.FC = () => {
               <Calendar size={15} /> {isEs ? 'Miembro desde' : 'Joined'} {formatDate(new Date(profile.created_at || Date.now()))}
             </p>
 
-            <div className="profile-stats-row" style={{ display: 'flex', gap: '1.25rem', fontSize: '0.9rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              <span><strong style={{ color: 'var(--text-primary)' }}>{profile.followers_count ?? 0}</strong> {isEs ? 'Seguidores' : 'Followers'}</span>
-              <span><strong style={{ color: 'var(--text-primary)' }}>{profile.following_count ?? 0}</strong> {isEs ? 'Seguidos' : 'Following'}</span>
-              <span><strong style={{ color: 'var(--text-primary)' }}>{shelfCount}</strong> {isEs ? 'En Estantería' : 'On Shelf'}</span>
+            <div className="profile-stats-row" style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.1rem', lineHeight: 1.2 }}>
+                <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{profile.followers_count ?? 0}</strong>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{isEs ? 'Seguidores' : 'Followers'}</span>
+              </span>
+              <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.1rem', lineHeight: 1.2 }}>
+                <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{profile.following_count ?? 0}</strong>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{isEs ? 'Seguidos' : 'Following'}</span>
+              </span>
+              <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.1rem', lineHeight: 1.2 }}>
+                <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{shelfCount}</strong>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{isEs ? 'En estantería' : 'On Shelf'}</span>
+              </span>
             </div>
 
             {/* Now Playing / Last.fm Widget (Hidden while music service is paused) */}
@@ -1042,22 +1087,17 @@ export const CustomizePage: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
             {/* Imagen de Perfil */}
-            <button
-              type="button"
-              onClick={() => openModal('avatar')}
+            <div
               className="glass-card"
               style={{
-                padding: '1.15rem 1rem',
+                padding: 0,
                 borderRadius: '12px',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '0.75rem',
-                cursor: 'pointer',
+                alignItems: 'stretch',
                 border: '1px solid var(--border-color)',
                 background: 'var(--bg-secondary)',
                 transition: 'all 0.2s ease',
-                textAlign: 'left',
+                overflow: 'hidden',
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.borderColor = 'var(--accent-primary)';
@@ -1068,28 +1108,80 @@ export const CustomizePage: React.FC = () => {
                 e.currentTarget.style.transform = 'translateY(0)';
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <div
+              <button
+                type="button"
+                onClick={() => openModal('avatar')}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '1.15rem 1rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem',
+                  cursor: 'pointer',
+                  border: 'none',
+                  background: 'transparent',
+                  textAlign: 'left',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '50%',
+                      background: 'var(--border-glow)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'var(--accent-primary)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <User size={18} />
+                  </div>
+                  <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
+                    {isEs ? 'Imagen de perfil' : 'Profile Picture'}
+                  </span>
+                </div>
+                <Pencil size={15} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+              </button>
+              {profile?.photo_url && (
+                <button
+                  type="button"
+                  onClick={() => openModal('avatar-position')}
+                  title={isEs ? 'Encuadrar foto de perfil' : 'Reposition profile picture'}
+                  aria-label={isEs ? 'Encuadrar foto de perfil' : 'Reposition profile picture'}
                   style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '50%',
-                    background: 'var(--border-glow)',
-                    display: 'flex',
+                    width: '48px',
+                    flexShrink: 0,
+                    display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: 'var(--accent-primary)',
-                    flexShrink: 0,
+                    padding: 0,
+                    border: 'none',
+                    borderLeft: '1px solid var(--border-color)',
+                    background: isRepositioningAvatar ? 'var(--accent-primary)' : 'transparent',
+                    color: isRepositioningAvatar ? '#ffffff' : 'var(--accent-primary)',
+                    cursor: 'pointer',
+                    transition: 'background 0.15s ease, color 0.15s ease',
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!isRepositioningAvatar) {
+                      e.currentTarget.style.background = 'rgba(245, 158, 11, 0.12)';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!isRepositioningAvatar) {
+                      e.currentTarget.style.background = 'transparent';
+                    }
                   }}
                 >
-                  <User size={18} />
-                </div>
-                <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
-                  {isEs ? 'Imagen de perfil' : 'Profile Picture'}
-                </span>
-              </div>
-              <Pencil size={15} color="var(--text-muted)" />
-            </button>
+                  <Move size={17} />
+                </button>
+              )}
+            </div>
 
             {/* Imagen de Portada (Premium) */}
             <div
@@ -1749,25 +1841,6 @@ export const CustomizePage: React.FC = () => {
               <RotateCcw size={15} />
               {isEs ? 'Restablecer por defecto' : 'Reset to Default'}
             </button>
-
-            <button
-              type="button"
-              onClick={() => handleSaveCategoryOrder()}
-              disabled={isSavingCategoryOrder}
-              className="btn-primary"
-              style={{
-                marginLeft: 'auto',
-                padding: '0.5rem 1.15rem',
-                fontSize: '0.85rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                borderRadius: '8px'
-              }}
-            >
-              <CheckCircle size={15} />
-              {isSavingCategoryOrder ? (isEs ? 'Guardando...' : 'Saving...') : (isEs ? 'Guardar' : 'Save')}
-            </button>
           </div>
         </div>
 
@@ -1922,7 +1995,7 @@ export const CustomizePage: React.FC = () => {
           onClose={closeModal}
           currentPhotoUrl={profile.photo_url}
           onAvatarUpdated={(newUrl) => {
-            setProfile((prev: any) => ({ ...prev, photo_url: newUrl }));
+            setProfile((prev: any) => ({ ...prev, photo_url: newUrl, photo_position: newUrl ? '50% 50%' : null }));
             refreshProfile();
           }}
         />
@@ -1948,6 +2021,24 @@ export const CustomizePage: React.FC = () => {
           onBackgroundUpdated={(newUrl) => {
             setProfile((prev: any) => ({ ...prev, background_url: newUrl, background_position: newUrl ? '50% 50%' : null }));
             refreshProfile();
+          }}
+        />
+      )}
+
+      {profile?.photo_url && (
+        <ProfileAvatarRepositionModal
+          isOpen={isRepositioningAvatar}
+          imageUrl={profile.photo_url}
+          initialPosition={profile?.photo_position}
+          language={language}
+          isLight={isLight}
+          isSaving={isSavingArtworkPosition}
+          onSave={handleSaveAvatarPosition}
+          onClose={() => {
+            setIsRepositioningAvatar(false);
+            if (modalParam === 'avatar-position') {
+              closeModal();
+            }
           }}
         />
       )}

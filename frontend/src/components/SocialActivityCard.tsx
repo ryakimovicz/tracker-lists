@@ -16,6 +16,7 @@ export interface ActivityCardData {
   user_id: number;
   username: string;
   user_photo_url?: string | null;
+  user_photo_position?: string | null;
   activity_type: string;
   item_title?: string | null;
   item_type?: string | null;
@@ -906,7 +907,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
               <img
                 src={activity.user_photo_url}
                 alt={activity.username}
-                style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover', objectPosition: activity.user_photo_position || '50% 50%', flexShrink: 0 }}
               />
             ) : (
               <div

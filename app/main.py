@@ -186,6 +186,7 @@ def auto_migrate_schema():
                 ("custom_background_url", "VARCHAR(500)"),
                 ("banner_position", "VARCHAR(50)"),
                 ("background_position", "VARCHAR(50)"),
+                ("photo_position", "VARCHAR(50)"),
                 ("is_vip", "BOOLEAN DEFAULT FALSE"),
                 ("pro_expires_at", "TIMESTAMP"),
                 ("is_suspended", "BOOLEAN DEFAULT FALSE"),
