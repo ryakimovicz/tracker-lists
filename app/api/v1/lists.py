@@ -1585,8 +1585,23 @@ def _sync_manga_parent_from_chapters(
         raw_tot = parent_card.total_pages
     elif total_chapters_hint and total_chapters_hint > 0:
         raw_tot = total_chapters_hint
+    if raw_tot == 0:
+        clean_api_id = str(parent_ext_id or "").replace("manga_", "").replace("anilist_", "")
+        if clean_api_id.isdigit():
+            try:
+                from app.services.anilist import AnilistService
+                _rel = AnilistService.get_manga_relations(clean_api_id)
+                _api_ch = _rel.get("chapters") if isinstance(_rel, dict) else None
+                if _api_ch and int(_api_ch) > 0:
+                    raw_tot = int(_api_ch)
+                    total_chapters_hint = int(_api_ch)
+            except Exception:
+                pass
     norm_tot = (raw_tot % 10000) if raw_tot >= 10000 else raw_tot
-    is_now_finished = bool(completes_flag) or (norm_tot > 0 and completed_count >= norm_tot)
+    if norm_tot > 0:
+        is_now_finished = completed_count >= norm_tot
+    else:
+        is_now_finished = bool(completes_flag)
 
     if parent_card:
         parent_card.pages_read = completed_count
@@ -1958,9 +1973,9 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
         if existing.custom_badge == "from_guide":
             existing.custom_badge = None
         existing.status = status_val
-        if not existing.completed_at:
-            existing.completed_at = datetime.now(timezone.utc)
-        existing.updated_at = datetime.now(timezone.utc)
+        now_done = datetime.now(timezone.utc)
+        existing.completed_at = now_done
+        existing.updated_at = now_done
         db.commit()
 
 from typing import Optional
@@ -2146,30 +2161,193 @@ def toggle_item_progress(
         db.add(ch)
         
         # Record activity log with progress metadata
+        import re as _re_s
         from app.services.activity_service import ActivityService
         show_name = (
             item.title.split(" - ")[0].strip()
             if item.title and " - " in item.title
             else (reading_list.title if reading_list else item.title)
         )
-        ActivityService.record_activity(
-            db=db,
-            user_id=current_user.id,
-            activity_type="item_status_changed",
-            item_title=item.title,
-            item_type=t_str,
-            external_id=item.external_id,
-            image_url=item.image_url,
-            details="completed",
-            metadata={
+        m_ch_item = _re_s.match(r"^(book|manga)-ch-(.+)-(\d+(?:\.\d+)?)$", item.external_id or "")
+        m_season_id = _re_s.match(r"^(?:tvm-season-|season-)(.+)-(\d+)$", item.external_id or "")
+        m_season_title = _re_s.match(r"^(.+?)\s*-\s*(?:Temporada|Season)\s+(\d+)\s*$", item.title or "", _re_s.IGNORECASE)
+        is_season_item = bool(m_season_id or m_season_title)
+        if m_ch_item:
+            import json as _json_ch
+            unit_kind = m_ch_item.group(1)
+            parent_ext = m_ch_item.group(2)
+            ch_num = float(m_ch_item.group(3))
+            ch_lbl = _format_manga_ch_num(ch_num)
+            clean_work_title = _re_s.sub(r"\s*-\s*Cap\.\s*\d+(?:\.\d+)?\s*.*$", "", item.title or "", flags=_re_s.IGNORECASE).strip() or show_name
+            is_finished_ch = False
+            if reading_list and reading_list.section_descriptions:
+                try:
+                    _raw_sd = _json_ch.loads(reading_list.section_descriptions) if isinstance(reading_list.section_descriptions, str) else reading_list.section_descriptions
+                    def _find_completes(obj):
+                        if isinstance(obj, dict):
+                            if str(obj.get("item_id")) == str(item.id) or str(obj.get("id")) == str(item.id):
+                                if obj.get("completes_book") or obj.get("completes_manga"):
+                                    return True
+                            for _k, _v in obj.items():
+                                if _k == str(item.id) and isinstance(_v, dict) and (_v.get("completes_book") or _v.get("completes_manga")):
+                                    return True
+                                if _find_completes(_v):
+                                    return True
+                        elif isinstance(obj, list):
+                            for _v in obj:
+                                if _find_completes(_v):
+                                    return True
+                        return False
+                    is_finished_ch = bool(_find_completes(_raw_sd))
+                except Exception:
+                    is_finished_ch = False
+
+            if unit_kind == "manga":
+                _pcard = db.query(UserLibraryItem).filter(
+                    UserLibraryItem.user_id == current_user.id,
+                    UserLibraryItem.item_type == "manga",
+                    UserLibraryItem.external_id == parent_ext,
+                ).first()
+                _raw_tot = (_pcard.total_pages or 0) if _pcard else 0
+                if _raw_tot == 0 and is_finished_ch:
+                    _clean_api_id = str(parent_ext or "").replace("manga_", "").replace("anilist_", "")
+                    if _clean_api_id.isdigit():
+                        try:
+                            from app.services.anilist import AnilistService
+                            _rel = AnilistService.get_manga_relations(_clean_api_id)
+                            _api_ch = _rel.get("chapters") if isinstance(_rel, dict) else None
+                            if _api_ch and int(_api_ch) > 0:
+                                _raw_tot = int(_api_ch)
+                        except Exception:
+                            pass
+                _norm_tot = (_raw_tot % 10000) if _raw_tot >= 10000 else _raw_tot
+                if _norm_tot > 0:
+                    _m_prefix = f"manga-ch-{parent_ext}-"
+                    _m_progs = db.query(ItemProgress).filter(
+                        ItemProgress.user_id == current_user.id,
+                        ItemProgress.is_completed == True,
+                        ItemProgress.external_id.like(f"{_m_prefix}%"),
+                    ).all()
+                    _completed_nums = {ch_num}
+                    for _pr in _m_progs:
+                        _m_pr = _re_s.match(r"^manga-ch-(.+)-(\d+(?:\.\d+)?)$", _pr.external_id or "")
+                        if _m_pr and _m_pr.group(1) == parent_ext:
+                            try:
+                                _completed_nums.add(float(_m_pr.group(2)))
+                            except (ValueError, TypeError):
+                                pass
+                    is_finished_ch = len(_completed_nums) >= _norm_tot
+
+            today_start = now_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+            today_cands = db.query(UserActivityLog).filter(
+                UserActivityLog.user_id == current_user.id,
+                UserActivityLog.item_type == unit_kind,
+                UserActivityLog.activity_type.in_(["item_completed", "item_status_changed"]),
+                UserActivityLog.is_hidden == False,
+                UserActivityLog.created_at >= today_start,
+            ).order_by(UserActivityLog.created_at.desc()).all()
+
+            merged_cand = None
+            for cand in today_cands:
+                try:
+                    cmeta = _json_ch.loads(cand.metadata_json) if cand.metadata_json else {}
+                except Exception:
+                    cmeta = {}
+                if cmeta.get("series_external_id") != parent_ext:
+                    continue
+                if cmeta.get("finished_work"):
+                    continue
+                cand_end = cmeta.get("end_chapter")
+                if cand_end is None:
+                    cand_end = cmeta.get("chapter_number")
+                if cand_end is None:
+                    m_ce = _re_s.search(r"Cap\.\s*(\d+(?:\.\d+)?)", cand.item_title or "", _re_s.IGNORECASE)
+                    cand_end = float(m_ce.group(1)) if m_ce else None
+                if cand_end is None:
+                    continue
+                cand_end = float(cand_end)
+                if abs((ch_num - cand_end) - 1.0) < 1e-6 or abs(ch_num - cand_end) < 1e-6:
+                    cand_start = float(cmeta.get("start_chapter", cmeta.get("chapter_number", cand_end)))
+                    m_start = min(cand_start, ch_num)
+                    m_end = max(cand_end, ch_num)
+                    s_lbl = _format_manga_ch_num(m_start)
+                    e_lbl = _format_manga_ch_num(m_end)
+                    cmeta.update({
+                        "series_external_id": parent_ext,
+                        "work_title": clean_work_title,
+                        "series_title": clean_work_title,
+                        "item_type": unit_kind,
+                        "is_single_episode": m_start == m_end,
+                        "is_range": m_start != m_end,
+                        "start_chapter": m_start,
+                        "end_chapter": m_end,
+                        "chapter_number": m_end,
+                        "start_unit": f"capítulo {s_lbl}",
+                        "end_unit": e_lbl,
+                        "finished_work": bool(is_finished_ch),
+                    })
+                    cand.metadata_json = _json_ch.dumps(cmeta)
+                    cand.item_title = f"{clean_work_title} - Cap. {s_lbl}" if m_start == m_end else f"{clean_work_title} - Cap. {s_lbl}-{e_lbl}"
+                    cand.external_id = item.external_id
+                    cand.details = "read"
+                    cand.created_at = now_dt
+                    merged_cand = cand
+                    break
+
+            if not merged_cand:
+                ch_meta = {
+                    "series_external_id": parent_ext,
+                    "work_title": clean_work_title,
+                    "series_title": clean_work_title,
+                    "item_type": unit_kind,
+                    "is_single_episode": True,
+                    "chapter_number": ch_num,
+                    "finished_work": bool(is_finished_ch),
+                }
+                ch_log = UserActivityLog(
+                    user_id=current_user.id,
+                    activity_type="item_completed",
+                    item_type=unit_kind,
+                    external_id=item.external_id,
+                    item_title=f"{clean_work_title} - Cap. {ch_lbl}",
+                    image_url=item.image_url,
+                    details="read",
+                    metadata_json=_json_ch.dumps(ch_meta),
+                    created_at=now_dt,
+                )
+                db.add(ch_log)
+        else:
+            act_meta = {
                 "status": "completed",
                 "item_type": t_str,
                 "current_progress": item.title,
                 "last_seen_episode": item.title,
                 "show_name": show_name,
-                "is_single_episode": bool(item.external_id and item.external_id.startswith("tvm-ep-"))
+                "is_single_episode": (not is_season_item) and bool(item.external_id and item.external_id.startswith("tvm-ep-"))
             }
-        )
+            if is_season_item:
+                s_num = int(m_season_id.group(2)) if m_season_id else int(m_season_title.group(2))
+                s_work_title = (m_season_title.group(1).strip() if m_season_title else show_name) or show_name
+                act_meta.update({
+                    "is_season": True,
+                    "season_number": s_num,
+                    "work_title": s_work_title,
+                    "series_title": s_work_title,
+                    "finished_work": False,
+                })
+                if m_season_id:
+                    act_meta["series_external_id"] = m_season_id.group(1)
+            ActivityService.record_activity(
+                db=db,
+                user_id=current_user.id,
+                activity_type="item_status_changed",
+                item_title=item.title,
+                item_type=t_str,
+                external_id=item.external_id,
+                image_url=item.image_url,
+                details="completed",
+                metadata=act_meta
+            )
     else:
         # Unmarking a guide/tracker item: undo the latest ConsumptionHistory tied to this list_item_id
         latest_ch = db.query(ConsumptionHistory).filter(
@@ -2951,27 +3129,61 @@ def bulk_set_episodes_progress(
                             metadata=meta_single,
                         )
                 else:
-                    ActivityService.record_activity(
-                        db=db,
-                        user_id=current_user.id,
-                        activity_type="item_status_changed",
-                        item_title=req.title or parent_title,
-                        item_type=str(parent_type),
-                        external_id=parent_ext_id or first_ep_id,
-                        image_url=parent_img,
-                        details="read" if is_comic_bulk else "completed",
-                        metadata={
-                            "series_external_id": parent_ext_id,
-                            "series_title": parent_title,
-                            "series_item_type": str(parent_type),
-                            "series_image_url": parent_img,
-                            "show_name": parent_title,
-                            "work_title": parent_title,
-                            "count": ep_count,
-                            "status": "read" if is_comic_bulk else "completed",
-                            "item_type": str(parent_type),
-                        },
-                    )
+                    _m_bulk_season = _re_title.match(r"^(.+?)\s*-\s*(?:Temporada|Season)\s+(\d+)\s*$", str(req.title or ""), _re_title.IGNORECASE)
+                    _bulk_meta = {
+                        "series_external_id": parent_ext_id,
+                        "series_title": parent_title,
+                        "series_item_type": str(parent_type),
+                        "series_image_url": parent_img,
+                        "show_name": parent_title,
+                        "work_title": parent_title,
+                        "count": ep_count,
+                        "status": "read" if is_comic_bulk else "completed",
+                        "item_type": str(parent_type),
+                        "finished_work": False,
+                    }
+                    _skip_bulk_log = False
+                    if _m_bulk_season:
+                        _b_s_num = int(_m_bulk_season.group(2))
+                        _b_s_work = _m_bulk_season.group(1).strip() or parent_title
+                        _bulk_meta["is_season"] = True
+                        _bulk_meta["season_number"] = _b_s_num
+                        _bulk_meta["work_title"] = _b_s_work
+                        _bulk_meta["series_title"] = _b_s_work
+                        _today_bs = now_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+                        _existing_bs = db.query(UserActivityLog).filter(
+                            UserActivityLog.user_id == current_user.id,
+                            UserActivityLog.activity_type == "item_status_changed",
+                            UserActivityLog.created_at >= _today_bs,
+                        ).order_by(UserActivityLog.created_at.desc()).all()
+                        for _ec in _existing_bs:
+                            if not _ec.metadata_json:
+                                continue
+                            try:
+                                _em = _json_grp.loads(_ec.metadata_json) if isinstance(_ec.metadata_json, str) else _ec.metadata_json
+                            except Exception:
+                                continue
+                            if _em.get("is_season") and int(_em.get("season_number") or 0) == _b_s_num:
+                                _ec_wt = str(_em.get("work_title") or _em.get("series_title") or "").strip().lower()
+                                _ec_ext = str(_em.get("series_external_id") or "")
+                                if (_ec_ext and parent_ext_id and _ec_ext == parent_ext_id) or (_ec_wt and _ec_wt == _b_s_work.lower()):
+                                    if parent_ext_id and not _em.get("series_external_id"):
+                                        _em["series_external_id"] = parent_ext_id
+                                        _ec.metadata_json = _json_grp.dumps(_em)
+                                    _skip_bulk_log = True
+                                    break
+                    if not _skip_bulk_log:
+                        ActivityService.record_activity(
+                            db=db,
+                            user_id=current_user.id,
+                            activity_type="item_status_changed",
+                            item_title=req.title or parent_title,
+                            item_type=str(parent_type),
+                            external_id=parent_ext_id or first_ep_id,
+                            image_url=parent_img,
+                            details="read" if is_comic_bulk else "completed",
+                            metadata=_bulk_meta,
+                        )
                 db.commit()
             except Exception as _act_err:
                 logger.warning(f"bulk_set_episodes activity log failed: {_act_err}")
@@ -5071,6 +5283,23 @@ def bulk_toggle_season(
                                         (ItemProgress.list_item_id.in_(item_ids) | ItemProgress.external_id.in_(ext_ids))
                                     ).scalar()
                                     lib_it.completed_at = max_prog or lib_it.completed_at or datetime.now(timezone.utc)
+                                    # Mark latest same-day season card as finished_work=True
+                                    try:
+                                        import json as _j_fin
+                                        _today_fin = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+                                        _s_act = session.query(UserActivityLog).filter(
+                                            UserActivityLog.user_id == user_id,
+                                            UserActivityLog.list_id == list_id,
+                                            UserActivityLog.activity_type == "item_status_changed",
+                                            UserActivityLog.created_at >= _today_fin,
+                                        ).order_by(UserActivityLog.created_at.desc()).first()
+                                        if _s_act and _s_act.metadata_json:
+                                            _sm = _j_fin.loads(_s_act.metadata_json) if isinstance(_s_act.metadata_json, str) else _s_act.metadata_json
+                                            if _sm.get("is_season"):
+                                                _sm["finished_work"] = True
+                                                _s_act.metadata_json = _j_fin.dumps(_sm)
+                                    except Exception:
+                                        pass
                                 else:
                                     lib_it.status = UserLibraryStatusEnum.WATCHING
                             session.commit()
@@ -5097,7 +5326,8 @@ def bulk_toggle_season(
                     "series_external_id": lib_item.external_id,
                     "series_title": lib_item.title,
                     "item_type": t_str,
-                    "status": "completed"
+                    "status": "completed",
+                    "finished_work": False,
                 }
                 ActivityService.record_activity(
                     db=db,

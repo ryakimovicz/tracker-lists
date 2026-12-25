@@ -446,7 +446,13 @@ export const Social: React.FC = () => {
         itemMeta.is_range ||
         itemMeta.is_single_episode ||
         itemMeta.is_season ||
-        (item.external_id && (String(item.external_id).startsWith('tvm-ep-') || String(item.external_id).startsWith('cv_issue_') || String(item.external_id).startsWith('metron_issue_'))) ||
+        (item.external_id && (
+          String(item.external_id).startsWith('tvm-ep-') ||
+          String(item.external_id).startsWith('cv_issue_') ||
+          String(item.external_id).startsWith('metron_issue_') ||
+          String(item.external_id).startsWith('book-ch-') ||
+          String(item.external_id).startsWith('manga-ch-')
+        )) ||
         item.item_type === 'episode'
       );
 
@@ -510,16 +516,39 @@ export const Social: React.FC = () => {
         }
       }
 
+      const isSameMediaFamily = (t1?: string | null, t2?: string | null) => {
+        const norm = (t?: string | null) => {
+          const v = String(t || '').toLowerCase();
+          return v === 'episode' ? 'series' : v;
+        };
+        const a = norm(t1);
+        const b = norm(t2);
+        if (!a || !b) return false;
+        if (a === b) return true;
+        return ['series', 'anime'].includes(a) && ['series', 'anime'].includes(b);
+      };
+      const isStrictTitleMatch = (baseTitle: string, candidateTitle: string) => {
+        if (!baseTitle || !candidateTitle) return false;
+        return (
+          candidateTitle === baseTitle ||
+          candidateTitle.startsWith(`${baseTitle} - `) ||
+          candidateTitle.startsWith(`${baseTitle} (`)
+        );
+      };
+
       if (!mergedWithExisting && isWorkCompletion) {
         const itemWorkTitle = (item.item_title || '').trim().toLowerCase();
         const itemWorkExt = (item.external_id || '').trim().toLowerCase();
         for (let i = consolidated.length - 1; i >= Math.max(0, consolidated.length - 15); i--) {
           const target = consolidated[i];
           if (target.user_id !== item.user_id) continue;
+          if (!isSameMediaFamily(item.item_type, target.item_type)) continue;
           const targetIdent = getWorkIdent(target);
+          if (itemWorkExt && targetIdent.seriesExtId && itemWorkExt !== targetIdent.seriesExtId) continue;
+          const targetTitleLower = (target.item_title || '').trim().toLowerCase();
           const matchesWork = (itemWorkExt && targetIdent.seriesExtId && itemWorkExt === targetIdent.seriesExtId) ||
             (itemWorkTitle && targetIdent.workTitle && itemWorkTitle === targetIdent.workTitle) ||
-            (itemWorkTitle && target.item_title && target.item_title.toLowerCase().startsWith(itemWorkTitle));
+            isStrictTitleMatch(itemWorkTitle, targetTitleLower);
 
           if (matchesWork) {
             const targetMeta = target.metadata_json ? (typeof target.metadata_json === 'string' ? JSON.parse(target.metadata_json) : target.metadata_json) : {};
@@ -535,12 +564,23 @@ export const Social: React.FC = () => {
         for (let i = consolidated.length - 1; i >= Math.max(0, consolidated.length - 15); i--) {
           const target = consolidated[i];
           if (target.user_id !== item.user_id) continue;
+          if (!isSameMediaFamily(item.item_type, target.item_type)) continue;
           const targetMeta = target.metadata_json ? (typeof target.metadata_json === 'string' ? JSON.parse(target.metadata_json) : target.metadata_json) : {};
           const targetIsUnitOrRange = Boolean(
             targetMeta.is_range ||
             targetMeta.is_single_episode ||
             targetMeta.is_season ||
-            (target.external_id && (String(target.external_id).startsWith('tvm-ep-') || String(target.external_id).startsWith('cv_issue_') || String(target.external_id).startsWith('metron_issue_'))) ||
+            (typeof targetMeta.count === 'number' && targetMeta.count > 0) ||
+            (target.external_id && (
+              String(target.external_id).startsWith('tvm-ep-') ||
+              String(target.external_id).startsWith('tvm-season-') ||
+              String(target.external_id).startsWith('season-') ||
+              String(target.external_id).startsWith('cv_issue_') ||
+              String(target.external_id).startsWith('metron_issue_') ||
+              String(target.external_id).startsWith('book-ch-') ||
+              String(target.external_id).startsWith('manga-ch-')
+            )) ||
+            /\s*-\s*(?:Temporada|Season)\s+\d+\s*$/i.test(String(target.item_title || '')) ||
             target.item_type === 'episode'
           );
           const targetIsCompletion = !targetIsUnitOrRange &&
@@ -550,9 +590,11 @@ export const Social: React.FC = () => {
           if (targetIsCompletion) {
             const targetTitle = (target.item_title || '').trim().toLowerCase();
             const targetExt = (target.external_id || '').trim().toLowerCase();
+            if (targetExt && unitIdent.seriesExtId && targetExt !== unitIdent.seriesExtId) continue;
+            const itemTitleLower = (item.item_title || '').trim().toLowerCase();
             const matchesWork = (targetExt && unitIdent.seriesExtId && targetExt === unitIdent.seriesExtId) ||
               (targetTitle && unitIdent.workTitle && targetTitle === unitIdent.workTitle) ||
-              (targetTitle && item.item_title && item.item_title.toLowerCase().startsWith(targetTitle));
+              isStrictTitleMatch(targetTitle, itemTitleLower);
 
             if (matchesWork) {
               itemMeta.finished_work = true;

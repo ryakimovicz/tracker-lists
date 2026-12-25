@@ -368,7 +368,23 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
         if (meta.series_external_id && String(meta.series_external_id).startsWith('anime_')) effectiveItemType = 'anime';
 
         let effectiveExternalId = meta.series_external_id || meta.parent_external_id || meta.work_ext_id || activity.external_id || undefined;
-        const cleanTitle = meta.series_title || meta.work_title || (parsedEpisode ? parsedEpisode.seriesName : (parsedComicIssue ? parsedComicIssue.seriesName : activity.item_title));
+        let cleanTitle = meta.series_title || meta.work_title || (parsedEpisode ? parsedEpisode.seriesName : (parsedComicIssue ? parsedComicIssue.seriesName : activity.item_title));
+        if (typeof cleanTitle === 'string') {
+          cleanTitle = cleanTitle.replace(/\s*-\s*(?:Temporada|Season)\s+\d+\s*$/i, '').trim() || cleanTitle;
+        }
+
+        // Resolve season/chapter composite external_ids back to parent series/manga
+        if (effectiveExternalId && typeof effectiveExternalId === 'string') {
+          const mSeasonExt = effectiveExternalId.match(/^(?:tvm-season-|season-)(.+)-(\d+)$/i);
+          if (mSeasonExt) {
+            effectiveExternalId = mSeasonExt[1];
+          } else {
+            const mChExt = effectiveExternalId.match(/^(?:manga|book)-ch-(.+)-(\d+(?:\.\d+)?)$/i);
+            if (mChExt) {
+              effectiveExternalId = mChExt[1];
+            }
+          }
+        }
         
         // If the activity is an episode (e.g. tvm-ep-12345), resolve parent show ID so it opens the series modal
         if (effectiveExternalId && typeof effectiveExternalId === 'string' && effectiveExternalId.startsWith('tvm-ep-')) {
@@ -621,6 +637,11 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
       const epCode = isEs ? `T${sPadded} | E${ePadded}` : `S${sPadded} | E${ePadded}`;
       const episodeName = (match[4] || '').trim();
       return { seriesName, epCode, episodeName, isSpecial: false };
+    }
+
+    // Season events are handled separately (never as an episode)
+    if (String(activity.external_id || '').startsWith('tvm-season-') || /\s*-\s*(?:Temporada|Season)\s+\d+\s*$/i.test(rawText)) {
+      return null;
     }
 
     // Special episode format in title: "Series - Especial / Special - Name"
@@ -1098,23 +1119,36 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
 
         {/* 3. Action Sentence with badge */}
         <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-          {meta.is_season && meta.season_number ? (
+          {(meta.is_season && meta.season_number) || /^tvm-season-.+-\d+$/i.test(String(activity.external_id || '')) || /\s*-\s*(?:Temporada|Season)\s+\d+\s*$/i.test(String(activity.item_title || '')) ? (
             (() => {
-              const workName = meta.work_title || meta.series_title || activity.item_title?.split(' - Temporada')[0] || activity.item_title;
+              const seasonExtMatch = String(activity.external_id || '').match(/^tvm-season-.+-(\d+)$/i);
+              const seasonTitleMatch = String(activity.item_title || '').match(/^(.+?)\s*-\s*(?:Temporada|Season)\s+(\d+)\s*$/i);
+              const seasonNum = (meta.is_season && meta.season_number)
+                ? meta.season_number
+                : (seasonExtMatch ? seasonExtMatch[1] : (seasonTitleMatch ? seasonTitleMatch[2] : ''));
+              const workName = meta.work_title || meta.series_title || (seasonTitleMatch ? seasonTitleMatch[1].trim() : activity.item_title?.split(' - Temporada')[0]) || activity.item_title;
+              const workType = (activity.item_type || meta.item_type || '').toLowerCase();
+              const isFinished = Boolean(meta.finished_work);
+              const finishingSuffix = isFinished
+                ? (workType === 'anime'
+                    ? (isEs ? ' y terminó el anime.' : ' and finished the anime.')
+                    : (isEs ? ' y terminó la serie.' : ' and finished the series.'))
+                : '.';
               return (
                 <>
-                  <span style={{ marginRight: '0.35rem' }}>{isEs ? 'Completó la' : 'Finished'}</span>
+                  <span style={{ marginRight: '0.35rem' }}>{isEs ? 'Vio la' : 'Watched'}</span>{' '}
                   <span style={{ fontWeight: 600, color: 'var(--text-primary)', marginRight: '0.35rem' }}>
-                    {isEs ? `Temporada ${meta.season_number}` : `Season ${meta.season_number}`}
-                  </span>
-                  <span style={{ marginRight: '0.35rem' }}>{isEs ? 'de' : 'of'}</span>
+                    {isEs ? `Temporada ${seasonNum}` : `Season ${seasonNum}`}
+                  </span>{' '}
+                  <span style={{ marginRight: '0.35rem' }}>{isEs ? 'de' : 'of'}</span>{' '}
                   {renderTitleWithBadge(workName)}
+                  <span>{finishingSuffix}</span>
                 </>
               );
             })()
           ) : meta.is_range ? (
             (() => {
-              const isComic = (activity.item_type || meta.item_type) === 'comic' || (activity.item_type || meta.item_type) === 'manga';
+              const isComic = ['comic', 'manga', 'book'].includes((activity.item_type || meta.item_type || '').toLowerCase());
               const workName = meta.work_title || activity.item_title?.split(' (')[0] || activity.item_title;
               const alsoAdded = !!meta.also_added;
               const verb = alsoAdded
@@ -1147,7 +1181,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
 
               const formatUnitLabel = (u?: string, isStart?: boolean) => {
                 if (!u) return '';
-                if (workType === 'manga') {
+                if (workType === 'manga' || workType === 'book') {
                   const numMatch = String(u).match(/(\d+(?:\.\d+)?)/);
                   if (numMatch) {
                     return isStart
@@ -1175,22 +1209,27 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
               );
             })()
 
-          ) : ((activity.item_type || meta.item_type || '').toLowerCase() === 'manga' && (meta.chapter_number != null || /\s*-\s*Cap\.\s*\d+(?:\.\d+)?/i.test(activity.item_title || ''))) ? (
+          ) : (['manga', 'book'].includes((activity.item_type || meta.item_type || '').toLowerCase()) && (meta.chapter_number != null || /\s*-\s*Cap\.\s*\d+(?:\.\d+)?/i.test(activity.item_title || ''))) ? (
             (() => {
+              const workType = (activity.item_type || meta.item_type || '').toLowerCase();
               const mCh = String(activity.item_title || '').match(/^(.+?)\s*-\s*Cap\.\s*(\d+(?:\.\d+)?)/i);
               const chNum = meta.chapter_number != null ? String(meta.chapter_number) : (mCh ? mCh[2] : '');
               const workName = meta.work_title || (mCh ? mCh[1].trim() : activity.item_title);
               const isFinished = Boolean(meta.finished_work);
-              const finishingSuffix = isFinished ? (isEs ? ' y terminó el manga.' : ' and finished the manga.') : '';
+              const finishingSuffix = isFinished
+                ? (workType === 'book'
+                    ? (isEs ? ' y terminó el libro.' : ' and finished the book.')
+                    : (isEs ? ' y terminó el manga.' : ' and finished the manga.'))
+                : '';
               return (
                 <>
                   <span style={{ marginRight: '0.35rem' }}>
                     {isEs ? 'Leyó el' : 'Read'}
-                  </span>
+                  </span>{' '}
                   <span style={{ fontWeight: 600, color: 'var(--text-primary)', marginRight: '0.35rem' }}>
                     {isEs ? `capítulo ${chNum}` : `chapter ${chNum}`}
-                  </span>
-                  <span style={{ marginRight: '0.35rem' }}>{isEs ? 'de' : 'of'}</span>
+                  </span>{' '}
+                  <span style={{ marginRight: '0.35rem' }}>{isEs ? 'de' : 'of'}</span>{' '}
                   {renderTitleWithBadge(workName)}
                   {finishingSuffix && (
                     <span style={{ marginLeft: '0.2rem' }}>{finishingSuffix}</span>
@@ -1249,7 +1288,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
               const workType = (activity.item_type || meta.item_type || '').toLowerCase();
               let finishingSuffix = '';
               if (isFinished) {
-                if (workType === 'manga') {
+                if (workType === 'manga' || workType === 'book') {
                   finishingSuffix = isEs ? ' y terminó el manga.' : ' and finished the manga.';
                 } else {
                   finishingSuffix = isEs ? ' y terminó el cómic.' : ' and finished the comic.';

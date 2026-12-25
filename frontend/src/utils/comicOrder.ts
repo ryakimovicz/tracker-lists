@@ -28,12 +28,12 @@ function extractIssueNumber(ep: any): number | null {
   return null;
 }
 
-function isSpecialIssue(ep: any, parsedNum: number | null): boolean {
+function isSpecialIssue(ep: any, parsedNum: number | null, isCountdown: boolean = false): boolean {
   const label = `${ep?.name || ''} ${ep?.title || ''}`;
   if (SPECIAL_ISSUE_REGEX.test(label) || FRACTION_ISSUE_REGEX.test(label)) {
     return true;
   }
-  if (parsedNum === null || parsedNum < 0) {
+  if (parsedNum === null || (isCountdown ? parsedNum < 0 : parsedNum <= 0)) {
     return true;
   }
   // Outlier numbers like DC One Million (#1000000) belong by publication date, not at the end
@@ -45,12 +45,13 @@ function isSpecialIssue(ep: any, parsedNum: number | null): boolean {
 
 /**
  * Sorts comic volume issues using a hybrid strategy:
- * 1. Regular numbered issues (#0, #1, #2, ..., #10, #11, #12...) always stay in
- *    strict ascending numeric order, immune to occasional wrong store_date typos
- *    in community databases like Metron.
- * 2. Special / non-sequential issues (Annuals, Specials, One-Shots, #1/2, #-1,
- *    #1000000, unnumbered extras) are interleaved chronologically by their
- *    publication date against the sanitized timeline of the regular issues.
+ * 1. Regular numbered issues (#1, #2, ..., #10, #11, #12...) always stay in
+ *    strict ascending numeric order (or descending for countdown series like
+ *    Zero Hour #4 -> #3 -> #2 -> #1 -> #0), immune to occasional wrong store_date typos.
+ * 2. Special / non-sequential issues (#0 in regular series, Annuals, Specials,
+ *    One-Shots, #1/2, #-1, #1000000, unnumbered extras) are interleaved
+ *    chronologically by their publication date against the sanitized timeline
+ *    of the regular issues.
  */
 export function sortComicIssues<T = any>(issues: T[]): T[] {
   if (!Array.isArray(issues) || issues.length <= 1) {
@@ -65,23 +66,45 @@ export function sortComicIssues<T = any>(issues: T[]): T[] {
     origIdx: number;
   }
 
-  const entries: Entry[] = issues.map((item, origIdx) => {
-    const num = extractIssueNumber(item);
-    return {
-      item,
-      num,
-      dateMs: parseDateMs(item),
-      isSpecial: isSpecialIssue(item, num),
-      origIdx,
-    };
-  });
+  const rawEntries = issues.map((item, origIdx) => ({
+    item,
+    num: extractIssueNumber(item),
+    dateMs: parseDateMs(item),
+    origIdx,
+  }));
+
+  // Detect countdown series (e.g. Zero Hour #4 -> #0, Countdown #51 -> #1)
+  const datedNumeric = rawEntries
+    .filter((e) => {
+      const label = `${(e.item as any)?.name || ''} ${(e.item as any)?.title || ''}`;
+      if (SPECIAL_ISSUE_REGEX.test(label) || FRACTION_ISSUE_REGEX.test(label)) return false;
+      return e.num !== null && e.num >= 0 && e.num < 100000 && e.dateMs !== null;
+    })
+    .sort((a, b) => (a.num as number) - (b.num as number));
+
+  let ascDatePairs = 0;
+  let descDatePairs = 0;
+  for (let i = 1; i < datedNumeric.length; i++) {
+    const prev = datedNumeric[i - 1];
+    const curr = datedNumeric[i];
+    if ((curr.num as number) > (prev.num as number) && prev.dateMs !== null && curr.dateMs !== null && prev.dateMs !== curr.dateMs) {
+      if (curr.dateMs > prev.dateMs) ascDatePairs++;
+      else descDatePairs++;
+    }
+  }
+  const isCountdown = descDatePairs >= 2 && descDatePairs > ascDatePairs * 2;
+
+  const entries: Entry[] = rawEntries.map((e) => ({
+    ...e,
+    isSpecial: isSpecialIssue(e.item, e.num, isCountdown),
+  }));
 
   const regulars = entries
     .filter((e) => !e.isSpecial)
     .sort((a, b) => {
       const nA = a.num ?? Infinity;
       const nB = b.num ?? Infinity;
-      if (nA !== nB) return nA - nB;
+      if (nA !== nB) return isCountdown ? nB - nA : nA - nB;
       if (a.dateMs !== null && b.dateMs !== null && a.dateMs !== b.dateMs) {
         return a.dateMs - b.dateMs;
       }
@@ -159,12 +182,17 @@ export function sortComicIssues<T = any>(issues: T[]): T[] {
   }
 
   const result: T[] = [];
+  for (const sp of undatedSpecials) {
+    if (sp.num === 0) result.push(sp.item);
+  }
   for (let i = 0; i < regulars.length; i++) {
     for (const sp of buckets[i]) result.push(sp.item);
     result.push(regulars[i].item);
   }
   for (const sp of buckets[regulars.length]) result.push(sp.item);
-  for (const sp of undatedSpecials) result.push(sp.item);
+  for (const sp of undatedSpecials) {
+    if (sp.num !== 0) result.push(sp.item);
+  }
 
   return result;
 }

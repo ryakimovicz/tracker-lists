@@ -843,7 +843,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                                           image_url: media.image_url,
                                           release_date: media.release_date,
                                           creator: media.creator,
-                                          completes_book: n === knownMangaChapters,
+                                          total_chapters: knownMangaChapters,
                                         });
                                         setAddedChapterKeys((prev) => ({ ...prev, [rowKey]: true }));
                                       }}

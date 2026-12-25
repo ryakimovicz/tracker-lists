@@ -1128,34 +1128,40 @@ export const CreateGuide: React.FC = () => {
     }
   }, [editId]);
 
-  // Load document flow if it exists on the guide
+  // Load document flow if it exists on the guide (hydrate only once per guide.id so auto-save never overwrites live edits)
+  const hydratedGuideIdRef = useRef<number | null>(null);
   useEffect(() => {
-    if (guide) {
-      const savedStructure = guide.section_descriptions;
-      const flowToLoad = (savedStructure && Array.isArray(savedStructure.draft_flow))
-        ? savedStructure.draft_flow
-        : (savedStructure && Array.isArray(savedStructure.flow) ? savedStructure.flow : []);
-      setDocFlow(flowToLoad);
-      setBannerUrl(savedStructure?.banner_url || null);
-      setBannerPosition(savedStructure?.banner_position || '50% 50%');
-      setBannerItemType(savedStructure?.banner_item_type || null);
-      setBackgroundUrl(savedStructure?.background_url || null);
-      setBackgroundPosition(savedStructure?.background_position || '50% 50%');
-      setAccentColor(savedStructure?.accent_color || null);
-      setPublishedAppearance(prev => {
-        if (prev.guideId === guide.id) return prev;
-        return {
-          guideId: guide.id,
-          bannerUrl: savedStructure?.banner_url || null,
-          bannerPosition: savedStructure?.banner_position || '50% 50%',
-          bannerItemType: savedStructure?.banner_item_type || null,
-          backgroundUrl: savedStructure?.background_url || null,
-          backgroundPosition: savedStructure?.background_position || '50% 50%',
-          accentColor: savedStructure?.accent_color || null,
-        };
-      });
+    if (!guide) {
+      hydratedGuideIdRef.current = null;
+      return;
     }
-  }, [guide]);
+    if (hydratedGuideIdRef.current === guide.id) return;
+    hydratedGuideIdRef.current = guide.id;
+
+    const savedStructure = guide.section_descriptions;
+    const flowToLoad = (savedStructure && Array.isArray(savedStructure.draft_flow))
+      ? savedStructure.draft_flow
+      : (savedStructure && Array.isArray(savedStructure.flow) ? savedStructure.flow : []);
+    setDocFlow(flowToLoad);
+    setBannerUrl(savedStructure?.banner_url || null);
+    setBannerPosition(savedStructure?.banner_position || '50% 50%');
+    setBannerItemType(savedStructure?.banner_item_type || null);
+    setBackgroundUrl(savedStructure?.background_url || null);
+    setBackgroundPosition(savedStructure?.background_position || '50% 50%');
+    setAccentColor(savedStructure?.accent_color || null);
+    setPublishedAppearance(prev => {
+      if (prev.guideId === guide.id) return prev;
+      return {
+        guideId: guide.id,
+        bannerUrl: savedStructure?.banner_url || null,
+        bannerPosition: savedStructure?.banner_position || '50% 50%',
+        bannerItemType: savedStructure?.banner_item_type || null,
+        backgroundUrl: savedStructure?.background_url || null,
+        backgroundPosition: savedStructure?.background_position || '50% 50%',
+        accentColor: savedStructure?.accent_color || null,
+      };
+    });
+  }, [guide?.id]);
 
   const hasPublishableChanges = useMemo(() => {
     if (!guide) return false;
@@ -1232,9 +1238,9 @@ export const CreateGuide: React.FC = () => {
       return;
     }
 
+    const seq = ++autoSaveSeqRef.current;
     setIsAutoSaving(true);
     const delayDebounce = setTimeout(async () => {
-      const seq = ++autoSaveSeqRef.current;
       try {
         const updatedSecDesc = {
           ...guide.section_descriptions,
@@ -3057,6 +3063,7 @@ export const CreateGuide: React.FC = () => {
         importance_rank: targetImportance,
         metadata_label: response.data.metadata_label ?? metadataLabel,
         ...(media?.completes_book ? { completes_book: true } : {}),
+        ...(media?.total_chapters ? { total_chapters: media.total_chapters } : {}),
       };
 
       const insertAt = <T,>(arr: T[], val: T, idx?: number): T[] => {

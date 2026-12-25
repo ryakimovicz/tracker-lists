@@ -6210,7 +6210,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
   }, [selectedItem?.external_id, selectedItem?.status, selectedItem?.series_status, selectedItem?.tracking_list_id, seasons, episodes, user]);
 
-  const handleBackToParent = () => {
+  const handleBackToParent = async () => {
     if (onBack) {
       onBack();
       return;
@@ -6219,8 +6219,52 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       handleGoBackHistory();
       return;
     }
-    if (selectedItem?.parent_series && onOpenItem) {
-      onOpenItem({ ...selectedItem.parent_series, _hideBackButton: true });
+    let parentTarget = selectedItem?.parent_series;
+    if (!parentTarget && selectedItem?.series_external_id) {
+      parentTarget = {
+        external_id: selectedItem.series_external_id,
+        title: epHeaderInfo?.seriesName || selectedItem.series_title || selectedItem.title,
+        image_url: selectedItem.series_image_url || selectedItem.image_url,
+        item_type: selectedItem.series_item_type || (selectedItem.item_type === 'anime' ? 'anime' : 'series'),
+      };
+    }
+    if (!parentTarget && selectedItem?.external_id) {
+      try {
+        if (isComicIssue) {
+          const res = await apiClient.get(`/search/comic/issue/${selectedItem.external_id}`);
+          if (res.data?.parent_series) {
+            parentTarget = res.data.parent_series;
+          }
+        } else {
+          const epNumId = String(selectedItem.external_id).replace(/^tvm-ep-/i, '');
+          if (/^\d+$/.test(epNumId)) {
+            const epRes = await fetch(`https://api.tvmaze.com/episodes/${epNumId}?embed=show`);
+            if (epRes.ok) {
+              const epData = await epRes.json();
+              const show = epData?._embedded?.show;
+              const showId = show?.id || (epData?._links?.show?.href ? epData._links.show.href.split('/').pop() : null);
+              if (showId) {
+                parentTarget = {
+                  external_id: `tvm_${showId}`,
+                  title: show?.name || epHeaderInfo?.seriesName || selectedItem.title,
+                  image_url: show?.image?.original || show?.image?.medium || undefined,
+                  item_type: selectedItem.item_type === 'anime' ? 'anime' : 'series',
+                };
+              }
+            }
+          }
+        }
+      } catch (e) {
+        console.error("Failed to resolve parent work", e);
+      }
+    }
+    if (parentTarget) {
+      const nextParent = { ...parentTarget, _hideBackButton: true };
+      if (onOpenItem) {
+        onOpenItem(nextParent);
+      } else {
+        setSelectedItem(nextParent);
+      }
       return;
     }
     onClose();
@@ -6602,6 +6646,17 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       } catch (e) {
         console.error("Failed to unmark series episode from tracking list", e);
       }
+    } else if (extId) {
+      try {
+        await apiClient.post('/lists/progress/bulk-set-episodes', {
+          external_ids: [extId],
+          completed: false,
+          item_type: selectedItem?.parent_series?.item_type || 'series',
+          title: epData?.title || selectedItem?.title || extId,
+        });
+      } catch (e) {
+        console.error("Failed to unmark series episode", e);
+      }
     }
 
     const defaultDuration = selectedItem?.total_pages || selectedItem?.runtime || selectedItem?.page_count || 45;
@@ -6660,6 +6715,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
 
     window.dispatchEvent(new Event('library-updated'));
+    window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [extId], completed: stillCompleted } }));
     onUpdate && onUpdate();
   };
 
@@ -13649,8 +13705,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                         onClick={async () => {
                           const s = seasonActionItem;
                           setSeasonActionItem(null);
-                          let effectiveListId = selectedItem.tracking_list_id;
-                          if (!effectiveListId) return;
+                          const effectiveListId = selectedItem.tracking_list_id;
 
                           const isComic = selectedItem?.item_type === 'comic' || String(selectedItem?.external_id || '').startsWith('cv_vol_');
                           let seriesEps = seasonEpisodes[s.season_number];
@@ -13683,20 +13738,50 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           }
 
                           try {
-                            await apiClient.post(`/lists/${effectiveListId}/bulk-toggle-season`, {
-                              season_number: s.season_number,
-                              episodes: seriesEps || null,
-                              completed: false
-                            });
-                            const listRes = await apiClient.get(`/lists/${effectiveListId}`);
-                            const updatedList = listRes.data.items || [];
-                            setEpisodes(updatedList);
-                            await checkCompletionStatus(effectiveListId, updatedList);
-                            syncUpcomingCacheForWork(selectedItem, updatedList);
-                            window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: selectedItem } }));
-                            window.dispatchEvent(new CustomEvent('progress-updated', { detail: { item: selectedItem } }));
-                            window.dispatchEvent(new CustomEvent('activity-created', { detail: { item: selectedItem } }));
-                            onUpdate && onUpdate();
+                            if (effectiveListId) {
+                              await apiClient.post(`/lists/${effectiveListId}/bulk-toggle-season`, {
+                                season_number: s.season_number,
+                                episodes: seriesEps || null,
+                                completed: false
+                              });
+                              const listRes = await apiClient.get(`/lists/${effectiveListId}`);
+                              const updatedList = listRes.data.items || [];
+                              setEpisodes(updatedList);
+                              await checkCompletionStatus(effectiveListId, updatedList);
+                              syncUpcomingCacheForWork(selectedItem, updatedList);
+                              window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: selectedItem } }));
+                              window.dispatchEvent(new CustomEvent('progress-updated', { detail: { item: selectedItem } }));
+                              window.dispatchEvent(new CustomEvent('activity-created', { detail: { item: selectedItem } }));
+                              onUpdate && onUpdate();
+                            } else {
+                              if ((!seriesEps || seriesEps.length === 0) && !isComic && selectedItem?.external_id) {
+                                const epRes = await apiClient.get(`/search/series/${selectedItem.external_id}/episodes`);
+                                const allList = Array.isArray(epRes.data) ? epRes.data : [];
+                                seriesEps = allList.filter((ep: any) => ep.season_number === s.season_number);
+                              }
+                              const extIds: string[] = [];
+                              (seriesEps || []).forEach((ep: any) => {
+                                if (isComic) {
+                                  extIds.push(ep.external_id || `cv_issue_${ep.id}`);
+                                } else if (ep.id != null) {
+                                  extIds.push(`tvm-ep-${ep.id}`);
+                                }
+                              });
+                              if (!isComic && selectedItem?.external_id) {
+                                extIds.push(`tvm-season-${selectedItem.external_id}-${s.season_number}`);
+                              }
+                              if (extIds.length > 0) {
+                                await apiClient.post('/lists/progress/bulk-set-episodes', {
+                                  external_ids: extIds,
+                                  completed: false,
+                                  item_type: selectedItem.item_type || 'series',
+                                  title: selectedItem.title,
+                                });
+                              }
+                              window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: selectedItem } }));
+                              window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: extIds, completed: false } }));
+                              onUpdate && onUpdate();
+                            }
                           } catch (err) {
                             console.error("Remove season failed", err);
                           }

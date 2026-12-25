@@ -15,6 +15,8 @@ import {
   type GuideEpisodeConfig,
 } from '../utils/guideSeriesEpisodes';
 
+const mangaApiChaptersCache = new Map<string, number>();
+
 interface GuideSeriesAccordionProps {
   item: any;
   mode: 'editor' | 'viewer';
@@ -224,6 +226,65 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     return [...raw].sort((a: BookGuideChapter, b: BookGuideChapter) => Number(a.number) - Number(b.number));
   }, [isBookItem, item?.book_chapters, item?.episode_config?.book_chapters]);
   const completesBook = Boolean(item?.completes_book ?? item?.episode_config?.completes_book);
+  const isIndividualChapterItem = /^(book|manga)-ch-/.test(String(item?.external_id || ''));
+  const mangaParentExtId = useMemo(() => {
+    if (!isMangaItem) return '';
+    const ext = String(item?.external_id || '');
+    const m = ext.match(/^manga-ch-(.+)-(\d+(?:\.\d+)?)$/);
+    return m ? m[1] : ext;
+  }, [isMangaItem, item?.external_id]);
+  const inlineTotalChapters = Math.floor(
+    Number(item?.total_chapters || item?.episode_config?.total_chapters || 0)
+  );
+  const [apiMangaChapters, setApiMangaChapters] = useState<number | null>(() => {
+    if (!isMangaItem) return 0;
+    if (inlineTotalChapters > 0) return inlineTotalChapters;
+    if (mangaParentExtId && mangaApiChaptersCache.has(mangaParentExtId)) {
+      return mangaApiChaptersCache.get(mangaParentExtId)!;
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    if (
+      mode !== 'editor' ||
+      !isMangaItem ||
+      !mangaParentExtId ||
+      !(bookChapters.length > 0 || (isIndividualChapterItem && isLastChapterOfParent))
+    ) {
+      return;
+    }
+    if (inlineTotalChapters > 0) {
+      setApiMangaChapters(inlineTotalChapters);
+      return;
+    }
+    if (mangaApiChaptersCache.has(mangaParentExtId)) {
+      setApiMangaChapters(mangaApiChaptersCache.get(mangaParentExtId)!);
+      return;
+    }
+    const cleanId = mangaParentExtId.replace(/^(?:manga_|anilist_)/, '');
+    if (!/^\d+$/.test(cleanId)) {
+      mangaApiChaptersCache.set(mangaParentExtId, 0);
+      setApiMangaChapters(0);
+      return;
+    }
+    let cancelled = false;
+    apiClient
+      .get(`/search/manga/${cleanId}/relations`)
+      .then((res) => {
+        const ch = Math.floor(Number(res.data?.chapters || 0));
+        mangaApiChaptersCache.set(mangaParentExtId, ch);
+        if (!cancelled) setApiMangaChapters(ch);
+      })
+      .catch(() => {
+        if (!cancelled) setApiMangaChapters(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, isMangaItem, mangaParentExtId, inlineTotalChapters, bookChapters.length, isIndividualChapterItem, isLastChapterOfParent]);
+
+  const hideMangaCompletesCheckbox = isMangaItem && (apiMangaChapters === null || apiMangaChapters > 0);
 
   // Load book chapter progress when expanded in viewer mode
   useEffect(() => {
@@ -248,7 +309,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
   if (isBookItem) {
     const isIndividualChapter = /^(book|manga)-ch-/.test(String(item?.external_id || ''));
     if (bookChapters.length === 0) {
-      if (mode === 'editor' && isIndividualChapter && isLastChapterOfParent) {
+      if (mode === 'editor' && isIndividualChapter && isLastChapterOfParent && !hideMangaCompletesCheckbox) {
         const isEs = language === 'es';
         return (
           <div
@@ -435,7 +496,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
             )}
           </button>
 
-          {mode === 'editor' && (
+          {mode === 'editor' && !hideMangaCompletesCheckbox && (
             <label
               onClick={(e) => e.stopPropagation()}
               style={{
