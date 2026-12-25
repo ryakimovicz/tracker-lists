@@ -1145,8 +1145,16 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
               }
 
 
-              const formatUnitLabel = (u?: string) => {
+              const formatUnitLabel = (u?: string, isStart?: boolean) => {
                 if (!u) return '';
+                if (workType === 'manga') {
+                  const numMatch = String(u).match(/(\d+(?:\.\d+)?)/);
+                  if (numMatch) {
+                    return isStart
+                      ? (isEs ? `capítulo ${numMatch[1]}` : `chapter ${numMatch[1]}`)
+                      : numMatch[1];
+                  }
+                }
                 return isEs ? u : u.replace(/^T(\d+)\s*\|\s*E(\d+)$/i, 'S$1 | E$2');
               };
 
@@ -1154,15 +1162,39 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
                 <>
                   <span style={{ marginRight: '0.35rem' }}>{verb}</span>
                   <span style={{ fontWeight: 600, color: 'var(--text-primary)', marginRight: '0.35rem' }}>
-                    {formatUnitLabel(meta.start_unit)}
+                    {formatUnitLabel(meta.start_unit, true)}
                   </span>
                   <span style={{ marginRight: '0.35rem' }}>{isEs ? 'al' : 'to'}</span>
                   <span style={{ fontWeight: 600, color: 'var(--text-primary)', marginRight: '0.35rem' }}>
-                    {formatUnitLabel(meta.end_unit)}
+                    {formatUnitLabel(meta.end_unit, false)}
                   </span>
                   <span style={{ marginRight: '0.35rem' }}>{isEs ? 'de' : 'of'}</span>
                   {renderTitleWithBadge(workName)}
                   <span>{finishingSuffix}</span>
+                </>
+              );
+            })()
+
+          ) : ((activity.item_type || meta.item_type || '').toLowerCase() === 'manga' && (meta.chapter_number != null || /\s*-\s*Cap\.\s*\d+(?:\.\d+)?/i.test(activity.item_title || ''))) ? (
+            (() => {
+              const mCh = String(activity.item_title || '').match(/^(.+?)\s*-\s*Cap\.\s*(\d+(?:\.\d+)?)/i);
+              const chNum = meta.chapter_number != null ? String(meta.chapter_number) : (mCh ? mCh[2] : '');
+              const workName = meta.work_title || (mCh ? mCh[1].trim() : activity.item_title);
+              const isFinished = Boolean(meta.finished_work);
+              const finishingSuffix = isFinished ? (isEs ? ' y terminó el manga.' : ' and finished the manga.') : '';
+              return (
+                <>
+                  <span style={{ marginRight: '0.35rem' }}>
+                    {isEs ? 'Leyó el' : 'Read'}
+                  </span>
+                  <span style={{ fontWeight: 600, color: 'var(--text-primary)', marginRight: '0.35rem' }}>
+                    {isEs ? `capítulo ${chNum}` : `chapter ${chNum}`}
+                  </span>
+                  <span style={{ marginRight: '0.35rem' }}>{isEs ? 'de' : 'of'}</span>
+                  {renderTitleWithBadge(workName)}
+                  {finishingSuffix && (
+                    <span style={{ marginLeft: '0.2rem' }}>{finishingSuffix}</span>
+                  )}
                 </>
               );
             })()

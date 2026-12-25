@@ -5,10 +5,12 @@ import {
   fetchGuideSeriesEpisodes,
   filterIncludedGuideEpisodes,
   formatEpisodeCode,
+  getBookChapterExternalId,
   groupGuideEpisodesBySeason,
   isExtraGuideEpisode,
   isSignificantSpecialGuideEpisode,
   parseGuideSeriesTarget,
+  type BookGuideChapter,
   type GuideEpisode,
   type GuideEpisodeConfig,
 } from '../utils/guideSeriesEpisodes';
@@ -19,6 +21,7 @@ interface GuideSeriesAccordionProps {
   language: string;
   isAuthenticated?: boolean;
   parentCompleted?: boolean;
+  isLastChapterOfParent?: boolean;
   onUpdateConfig?: (nextConfig: GuideEpisodeConfig) => void;
   onSyncParentCompleted?: (completed: boolean) => void;
 }
@@ -29,6 +32,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
   language,
   isAuthenticated = false,
   parentCompleted = false,
+  isLastChapterOfParent = false,
   onUpdateConfig,
   onSyncParentCompleted,
 }) => {
@@ -204,6 +208,387 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     window.addEventListener('progress-updated', handleProgressUpdated);
     return () => window.removeEventListener('progress-updated', handleProgressUpdated);
   }, [mode]);
+
+  const itemTypeLower = String(item?.item_type || '').toLowerCase();
+  const isMangaItem = itemTypeLower === 'manga';
+  const isBookItem = itemTypeLower === 'book' || isMangaItem;
+  const chapterWorkType: 'book' | 'manga' = isMangaItem ? 'manga' : 'book';
+  const chapterAccent = isMangaItem ? 'var(--color-manga, #3b82f6)' : 'var(--color-book, #10b981)';
+  const bookChapters: BookGuideChapter[] = useMemo(() => {
+    if (!isBookItem) return [];
+    const raw = Array.isArray(item?.book_chapters)
+      ? item.book_chapters
+      : Array.isArray(item?.episode_config?.book_chapters)
+        ? item.episode_config.book_chapters
+        : [];
+    return [...raw].sort((a: BookGuideChapter, b: BookGuideChapter) => Number(a.number) - Number(b.number));
+  }, [isBookItem, item?.book_chapters, item?.episode_config?.book_chapters]);
+  const completesBook = Boolean(item?.completes_book ?? item?.episode_config?.completes_book);
+
+  // Load book chapter progress when expanded in viewer mode
+  useEffect(() => {
+    if (!isBookItem || mode !== 'viewer' || !isAuthenticated || bookChapters.length === 0) return;
+    let cancelled = false;
+    apiClient
+      .post('/users/me/progress/bulk-check', {
+        external_ids: bookChapters.map((c) => c.external_id),
+        include_skipped: true,
+      })
+      .then((res) => {
+        if (!cancelled && res.data) {
+          setEpisodeProgress(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isBookItem, mode, isAuthenticated, bookChapters.length, item?.id]);
+
+  if (isBookItem) {
+    const isIndividualChapter = /^(book|manga)-ch-/.test(String(item?.external_id || ''));
+    if (bookChapters.length === 0) {
+      if (mode === 'editor' && isIndividualChapter && isLastChapterOfParent) {
+        const isEs = language === 'es';
+        return (
+          <div
+            style={{
+              marginTop: '0.35rem',
+              paddingTop: '0.35rem',
+              borderTop: '1px solid var(--border-color)',
+              display: 'flex',
+              alignItems: 'center',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                fontSize: '0.74rem',
+                fontWeight: 600,
+                color: completesBook ? chapterAccent : 'var(--text-secondary)',
+                cursor: 'pointer',
+                padding: '0.2rem 0.5rem',
+                borderRadius: 6,
+                border: `1px solid ${completesBook ? chapterAccent : 'var(--border-color)'}`,
+                background: completesBook ? 'rgba(16, 185, 129, 0.12)' : 'rgba(255,255,255,0.03)',
+                userSelect: 'none',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={completesBook}
+                onChange={(e) => onUpdateConfig?.({ ...config, completes_book: e.target.checked })}
+                style={{ accentColor: chapterAccent, cursor: 'pointer', margin: 0 }}
+              />
+              <span>
+                {isMangaItem
+                  ? (isEs ? 'Completa el manga' : 'Completes the manga')
+                  : (isEs ? 'Completa el libro' : 'Completes the book')}
+              </span>
+            </label>
+          </div>
+        );
+      }
+      return null;
+    }
+    const isEs = language === 'es';
+
+    const handleUpdateChapter = (oldExtId: string, nextNumRaw: string, nextTitleRaw?: string) => {
+      const targetCh = bookChapters.find((c) => c.external_id === oldExtId);
+      if (!targetCh) return;
+      const parsedNum = Number(nextNumRaw);
+      const finalNum = Number.isFinite(parsedNum) && parsedNum > 0 ? parsedNum : targetCh.number;
+      const nextExtId = getBookChapterExternalId(item.external_id || item.id, finalNum, chapterWorkType);
+      const nextTitle = nextTitleRaw !== undefined ? (nextTitleRaw.trim() || undefined) : targetCh.title;
+      const nextList = bookChapters
+        .map((c) => (c.external_id === oldExtId ? { ...c, number: finalNum, title: nextTitle, external_id: nextExtId } : c))
+        .sort((a, b) => Number(a.number) - Number(b.number));
+      onUpdateConfig?.({ ...config, book_chapters: nextList, completes_book: completesBook });
+    };
+
+    const handleRemoveChapter = (extId: string) => {
+      const nextList = bookChapters.filter((c) => c.external_id !== extId);
+      onUpdateConfig?.({
+        ...config,
+        book_chapters: nextList,
+        completes_book: nextList.length > 0 ? completesBook : false,
+      });
+    };
+
+    const handleToggleCompletesBook = (checked: boolean) => {
+      onUpdateConfig?.({ ...config, book_chapters: bookChapters, completes_book: checked });
+    };
+
+    const handleToggleBookChapter = async (ch: BookGuideChapter) => {
+      if (!isAuthenticated || busyKey) return;
+      const wasDone = Boolean(episodeProgress[ch.external_id]);
+      const targetDone = !wasDone;
+      const nextProg = { ...episodeProgress, [ch.external_id]: targetDone };
+      setEpisodeProgress(nextProg);
+      setBusyKey(ch.external_id);
+      const allDone = bookChapters.every((c) => Boolean(nextProg[c.external_id]));
+      try {
+        await apiClient.post('/lists/progress/bulk-set-episodes', {
+          external_ids: [ch.external_id],
+          completed: targetDone,
+          item_type: chapterWorkType,
+          title: `${item.title} - Cap. ${ch.number}`,
+          parent_external_id: String(item.external_id || ''),
+          parent_title: String(item.title || ''),
+          parent_image_url: item.image_url || undefined,
+          completes_book: Boolean(targetDone && completesBook && allDone),
+        });
+        if (onSyncParentCompleted) {
+          if (allDone && !parentCompleted) onSyncParentCompleted(true);
+          else if (!allDone && parentCompleted) onSyncParentCompleted(false);
+        }
+        window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [ch.external_id] } }));
+      } catch (err) {
+        console.error('Failed to update book chapter progress', err);
+        setEpisodeProgress(episodeProgress);
+      } finally {
+        setBusyKey(null);
+      }
+    };
+
+    const handleSkipBookChapter = async (ch: BookGuideChapter) => {
+      if (!isAuthenticated || busyKey) return;
+      const wasSkipped = Boolean(skippedEpisodes[ch.external_id]);
+      const nextSkipVal = !wasSkipped;
+      const nextSkipped = { ...skippedEpisodes, [ch.external_id]: nextSkipVal };
+      setSkippedEpisodes(nextSkipped);
+      try {
+        localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(nextSkipped));
+      } catch {}
+      setBusyKey(ch.external_id);
+      try {
+        await apiClient.post('/lists/progress/bulk-set-episodes', {
+          external_ids: [ch.external_id],
+          completed: false,
+          skipped: nextSkipVal,
+          item_type: chapterWorkType,
+        });
+        window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [ch.external_id] } }));
+      } catch {
+        setSkippedEpisodes(skippedEpisodes);
+      } finally {
+        setBusyKey(null);
+      }
+    };
+
+    const doneCount = bookChapters.filter((c) => Boolean(episodeProgress[c.external_id])).length;
+
+    return (
+      <div
+        className="guide-series-accordion"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          marginTop: '0.2rem',
+          paddingTop: '0.4rem',
+          borderTop: '1px solid var(--border-color)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.45rem',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="guide-series-accordion-toggle"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsExpanded((prev) => !prev);
+            }}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              padding: '0.25rem 0',
+              color: 'var(--text-secondary)',
+              fontSize: '0.85rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              width: 'fit-content',
+            }}
+          >
+            {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            <BookOpen size={13} style={{ opacity: 0.85 }} />
+            <span>{isEs ? 'Capítulos' : 'Chapters'}</span>
+            {bookChapters.length > 0 && (
+              <span
+                style={{
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  padding: '0.08rem 0.4rem',
+                  borderRadius: '6px',
+                  background: 'rgba(255,255,255,0.06)',
+                  color: mode === 'viewer' && doneCount === bookChapters.length ? '#10b981' : 'var(--text-secondary)',
+                }}
+              >
+                {mode === 'viewer' ? `${doneCount}/${bookChapters.length}` : bookChapters.length}
+              </span>
+            )}
+          </button>
+
+          {mode === 'editor' && (
+            <label
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                fontSize: '0.76rem',
+                fontWeight: 600,
+                padding: '0.18rem 0.5rem',
+                borderRadius: '6px',
+                border: completesBook ? `1px solid ${chapterAccent}` : '1px solid var(--border-color)',
+                background: completesBook ? `color-mix(in srgb, ${chapterAccent} 14%, transparent)` : 'transparent',
+                color: completesBook ? chapterAccent : 'var(--text-secondary)',
+                cursor: 'pointer',
+                userSelect: 'none',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={completesBook}
+                onChange={(e) => handleToggleCompletesBook(e.target.checked)}
+                style={{ accentColor: chapterAccent, cursor: 'pointer', margin: 0 }}
+              />
+              <span>
+                {isMangaItem
+                  ? (isEs ? 'Completa el manga' : 'Completes the manga')
+                  : (isEs ? 'Completa el libro' : 'Completes the book')}
+              </span>
+            </label>
+          )}
+        </div>
+
+        {isExpanded && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', paddingLeft: '0.4rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+              {bookChapters.map((ch) => {
+                const isDone = Boolean(episodeProgress[ch.external_id]);
+                const isSkip = Boolean(skippedEpisodes[ch.external_id]);
+                return (
+                  <div
+                    key={ch.external_id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.5rem',
+                      padding: '0.35rem 0.55rem',
+                      borderRadius: '8px',
+                      background: isDone ? 'rgba(16, 185, 129, 0.08)' : 'rgba(255,255,255,0.03)',
+                      border: '1px solid var(--border-color)',
+                      fontSize: '0.83rem',
+                    }}
+                  >
+                    {mode === 'editor' ? (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flex: 1, minWidth: 0 }}>
+                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', flexShrink: 0 }}>
+                            {isEs ? 'Cap.' : 'Ch.'}
+                          </span>
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={ch.number}
+                            onChange={(e) => handleUpdateChapter(ch.external_id, e.target.value, undefined)}
+                            className="input-field"
+                            style={{ width: '64px', padding: '0.22rem 0.4rem', fontSize: '0.8rem' }}
+                          />
+                          <input
+                            type="text"
+                            value={ch.title || ''}
+                            onChange={(e) => handleUpdateChapter(ch.external_id, String(ch.number), e.target.value)}
+                            placeholder={isEs ? 'Nombre del capítulo (opcional)' : 'Chapter title (optional)'}
+                            className="input-field"
+                            style={{ flex: 1, minWidth: '120px', padding: '0.22rem 0.5rem', fontSize: '0.8rem' }}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveChapter(ch.external_id)}
+                          title={isEs ? 'Quitar capítulo' : 'Remove chapter'}
+                          style={{ background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer', padding: '0.15rem', display: 'flex', flexShrink: 0 }}
+                        >
+                          <X size={14} />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0, flex: 1 }}>
+                          <span style={{ fontWeight: 700, color: isDone ? '#10b981' : 'var(--text-primary)', flexShrink: 0 }}>
+                            {isEs ? `Cap. ${ch.number}` : `Ch. ${ch.number}`}
+                          </span>
+                          {ch.title && (
+                            <span style={{ color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {ch.title}
+                            </span>
+                          )}
+                        </div>
+                        {isAuthenticated && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            disabled={busyKey === ch.external_id}
+                            onClick={() => handleSkipBookChapter(ch)}
+                            title={isSkip ? (isEs ? 'Quitar salto' : 'Unskip') : (isEs ? 'Saltear' : 'Skip')}
+                            style={{
+                              width: '24px',
+                              height: '24px',
+                              borderRadius: '50%',
+                              border: `1px solid ${isSkip ? 'var(--text-secondary)' : 'var(--border-color)'}`,
+                              background: isSkip ? 'var(--text-secondary)' : 'transparent',
+                              color: isSkip ? '#fff' : 'var(--text-secondary)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <SkipForward size={11} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyKey === ch.external_id}
+                            onClick={() => handleToggleBookChapter(ch)}
+                            title={isDone ? (isEs ? 'Marcar como no leído' : 'Mark unread') : (isEs ? 'Marcar como leído' : 'Mark read')}
+                            style={{
+                              width: '24px',
+                              height: '24px',
+                              borderRadius: '50%',
+                              border: `1px solid ${isDone ? '#10b981' : 'var(--border-color)'}`,
+                              background: isDone ? '#10b981' : 'transparent',
+                              color: isDone ? '#fff' : 'var(--text-secondary)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                              <Check size={12} />
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (!target) return null;
 

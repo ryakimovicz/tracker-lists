@@ -10,6 +10,7 @@ import { getCachedSeries, setCachedSeries, clearCachedSeriesMatching, getCachedS
 import { updateCachedShelfItem, getCachedShelfItems } from '../utils/shelfCache';
 import { sortComicIssues } from '../utils/comicOrder';
 import {
+  bookChaptersToGuideEpisodes,
   fetchGuideSeriesEpisodes,
   filterIncludedGuideEpisodes,
   parseGuideSeriesTarget,
@@ -2718,6 +2719,177 @@ const DroppedSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, 
   );
 }, areHomeCardPropsEqual);
 
+const ActiveMangaCard = ({
+  item,
+  language,
+  onOpenItem,
+  onParentUpdated,
+  onFallbackComplete,
+  themeColor,
+  themeTextColor,
+}: {
+  item: any;
+  language: string;
+  onOpenItem: (item: any) => void;
+  onParentUpdated: (updatedItem: any) => void;
+  onFallbackComplete: (e: React.MouseEvent, item: any) => void;
+  themeColor?: string;
+  themeTextColor?: string;
+}) => {
+  const extId = String(item?.external_id || '').trim();
+  const rawTot = Number(item?.chapters) || Number(item?.total_pages) || 0;
+  const totalChapters = rawTot >= 10000 ? rawTot % 10000 : rawTot;
+  const rawRead = Number(item?.pages_read || 0);
+  const legacyRead = rawRead >= 10000 ? rawRead % 10000 : rawRead;
+
+  const [completedSet, setCompletedSet] = useState<Set<number>>(() => {
+    const init = new Set<number>();
+    const mLast = String(item?.last_seen_episode || '').match(/Cap\.\s*(\d+)/i);
+    if (mLast) {
+      const n = parseInt(mLast[1], 10);
+      if (Number.isFinite(n) && n > 0) init.add(n);
+    } else if (legacyRead > 0 && (totalChapters === 0 || legacyRead <= totalChapters)) {
+      for (let i = 1; i <= legacyRead; i++) init.add(i);
+    }
+    return init;
+  });
+  const [usingLegacyFallback, setUsingLegacyFallback] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+
+  const fetchChapters = useCallback(async () => {
+    if (!extId) return;
+    try {
+      const res = await apiClient.get('/lists/manga-chapters', {
+        params: { parent_external_id: extId },
+      });
+      const list: number[] = Array.isArray(res.data?.completed_chapters)
+        ? res.data.completed_chapters.map((n: any) => Number(n)).filter((n: number) => Number.isFinite(n) && n > 0)
+        : [];
+      if (list.length === 0 && legacyRead > 0 && (totalChapters === 0 || legacyRead <= totalChapters)) {
+        const fb = new Set<number>();
+        for (let i = 1; i <= legacyRead; i++) fb.add(i);
+        setCompletedSet(fb);
+        setUsingLegacyFallback(true);
+        return;
+      }
+      setCompletedSet(new Set(list));
+      setUsingLegacyFallback(false);
+    } catch {
+      // keep existing state
+    }
+  }, [extId, legacyRead, totalChapters]);
+
+  useEffect(() => {
+    fetchChapters();
+  }, [fetchChapters]);
+
+  useEffect(() => {
+    const handler = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ externalIds?: string[] }>).detail;
+      if (!detail || !Array.isArray(detail.externalIds)) return;
+      const prefix = `manga-ch-${extId}-`;
+      if (detail.externalIds.some((id) => String(id || '').startsWith(prefix))) {
+        fetchChapters();
+      }
+    };
+    window.addEventListener('progress-updated', handler);
+    return () => window.removeEventListener('progress-updated', handler);
+  }, [extId, fetchChapters]);
+
+  const highestCompleted = useMemo(() => {
+    let max = 0;
+    completedSet.forEach((n) => {
+      if (n > max) max = n;
+    });
+    return max;
+  }, [completedSet]);
+
+  const nextChapter = useMemo(() => {
+    const candidate = highestCompleted > 0 ? highestCompleted + 1 : 1;
+    if (totalChapters > 0 && candidate > totalChapters) {
+      for (let i = 1; i <= totalChapters; i++) {
+        if (!completedSet.has(i)) return i;
+      }
+      return null;
+    }
+    return candidate;
+  }, [highestCompleted, totalChapters, completedSet]);
+
+  const completedCount = completedSet.size;
+
+  const handleCheckNextChapter = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isBusy) return;
+    if (nextChapter === null) {
+      onFallbackComplete(e, item);
+      return;
+    }
+    setIsBusy(true);
+    const prevSet = new Set(completedSet);
+    const chaptersToSend = usingLegacyFallback
+      ? Array.from(new Set([...Array.from(completedSet), nextChapter])).sort((a, b) => a - b)
+      : [nextChapter];
+    const extIds = chaptersToSend.map((n) => `manga-ch-${extId}-${n}`);
+
+    setCompletedSet((prev) => {
+      const next = new Set(prev);
+      next.add(nextChapter);
+      return next;
+    });
+    setUsingLegacyFallback(false);
+
+    try {
+      const res = await apiClient.post('/lists/progress/bulk-set-episodes', {
+        external_ids: extIds,
+        completed: true,
+        item_type: 'manga',
+        title: `${item.title} - Cap. ${nextChapter}`,
+        parent_external_id: extId,
+        parent_title: item.title,
+        parent_image_url: item.image_url || undefined,
+        total_chapters: totalChapters > 0 ? totalChapters : undefined,
+      });
+      if (res.data?.parent_item) {
+        const updated = { ...item, ...res.data.parent_item };
+        updateCachedShelfItem(updated);
+        onParentUpdated(updated);
+        window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updated } }));
+      }
+      window.dispatchEvent(
+        new CustomEvent('progress-updated', { detail: { externalIds: extIds, completed: true } })
+      );
+    } catch {
+      setCompletedSet(prevSet);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const subtitle1 = nextChapter !== null ? (language === 'es' ? `Cap. ${nextChapter}` : `Ch. ${nextChapter}`) : undefined;
+  const subtitle2 = totalChapters > 0
+    ? `${completedCount} / ${totalChapters} ${language === 'es' ? 'caps.' : 'chs.'}`
+    : (completedCount > 0
+      ? `${completedCount} ${language === 'es' ? (completedCount === 1 ? 'capítulo' : 'capítulos') : (completedCount === 1 ? 'chapter' : 'chapters')}`
+      : '');
+
+  return (
+    <CustomCard
+      title={item.title}
+      coverUrl={item.image_url}
+      itemType={item.item_type}
+      rawItem={item}
+      themeColor={themeColor}
+      themeTextColor={themeTextColor}
+      actionIcon="check"
+      subtitle1={subtitle1}
+      subtitle2={subtitle2}
+      onCheck={handleCheckNextChapter}
+      onClick={() => onOpenItem(item)}
+      language={language}
+    />
+  );
+};
+
 const ActiveItemCard = ({ item, onUpdate, language, onOpenItem, themeColor, themeTextColor }: { item: any, onUpdate: () => void, language: string, onOpenItem: (item: any) => void, themeColor?: string, themeTextColor?: string }) => {
   const [isLoading, setIsLoading] = useState(false);
 
@@ -2921,14 +3093,20 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
 
     const load = async () => {
       let allEps: GuideEpisode[] = [];
-      try {
-        allEps = await fetchGuideSeriesEpisodes(seriesTarget.seriesId, seriesTarget.kind);
-      } catch {
-        if (!cancelled) setIsLoadingEpisodes(false);
-        return;
+      if (seriesTarget.kind === 'book_chapters') {
+        allEps = bookChaptersToGuideEpisodes(seriesTarget.bookChapters || []);
+      } else {
+        try {
+          allEps = await fetchGuideSeriesEpisodes(seriesTarget.seriesId, seriesTarget.kind);
+        } catch {
+          if (!cancelled) setIsLoadingEpisodes(false);
+          return;
+        }
       }
       if (cancelled) return;
-      const inc = filterIncludedGuideEpisodes(allEps, seriesTarget, g.episode_config || null, false);
+      const inc = seriesTarget.kind === 'book_chapters'
+        ? allEps
+        : filterIncludedGuideEpisodes(allEps, seriesTarget, g.episode_config || null, false);
       let progMap: Record<string, boolean> = {};
       if (inc.length > 0 && currentUser) {
         try {
@@ -3009,6 +3187,9 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       const issueNum = (activeEpisode as any).issue_number ?? activeEpisode.episode_number;
       bottomText1 = issueNum != null && String(issueNum).trim() !== '' ? `#${issueNum}` : '';
       bottomText2 = activeEpisode.name || '';
+    } else if (seriesTarget?.kind === 'book_chapters') {
+      bottomText1 = language === 'es' ? `Cap. ${activeEpisode.episode_number}` : `Ch. ${activeEpisode.episode_number}`;
+      bottomText2 = activeEpisode.name || '';
     } else {
       const sPad = String(activeEpisode.season_number).padStart(2, '0');
       const ePad = String(activeEpisode.episode_number).padStart(2, '0');
@@ -3033,6 +3214,15 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     coverUrl = activeEpisode.still_path || g.image_url;
     revealKey = `${g.item_id}_${activeEpisode.external_id}`;
   } else {
+    const extIdStr = String(g.external_id || '');
+    const chMatch = extIdStr.startsWith('book-ch-') || extIdStr.startsWith('manga-ch-')
+      ? (g.title || '').match(/^(.*?)\s*-\s*Cap\.\s*(\d+(?:\.\d+)?)(?:\s*[·-]\s*(.*))?$/i)
+      : null;
+    if (chMatch) {
+      insideTop = chMatch[1].trim();
+      bottomText1 = language === 'es' ? `Cap. ${chMatch[2]}` : `Ch. ${chMatch[2]}`;
+      bottomText2 = (chMatch[3] || '').trim();
+    } else {
     const match = (g.title || '').match(/^(.*?)\s*-\s*S(\d+)E(\d+)(.*)$/i);
     if (match) {
       insideTop = match[1].trim();
@@ -3055,6 +3245,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
           bottomText2 = (comicMatch[3] || '').trim();
         }
       }
+    }
     }
   }
 
@@ -3107,16 +3298,25 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     }
     try {
       const isComicVol = seriesTarget?.kind === 'comic_volume';
+      const isBookCh = seriesTarget?.kind === 'book_chapters';
       const baseTitle = insideTop || g.title || '';
       const issueNum = activeEpisode.issue_number ?? activeEpisode.episode_number;
       const epTitlePayload = isComicVol && issueNum !== undefined && issueNum !== null && String(issueNum).trim() !== ''
         ? `${baseTitle} #${String(issueNum).trim()}`
-        : baseTitle;
+        : isBookCh
+          ? `${baseTitle} - Cap. ${activeEpisode.episode_number}`
+          : baseTitle;
       await apiClient.post('/lists/progress/bulk-set-episodes', {
         external_ids: [epId],
         completed: true,
-        item_type: isComicVol ? 'comic' : (g.item_type === 'anime' ? 'anime' : 'series'),
+        item_type: isBookCh ? (g.item_type === 'manga' ? 'manga' : 'book') : (isComicVol ? 'comic' : (g.item_type === 'anime' ? 'anime' : 'series')),
         title: epTitlePayload,
+        ...(isBookCh ? {
+          parent_external_id: String(g.external_id || ''),
+          parent_title: String(baseTitle || ''),
+          parent_image_url: g.image_url || undefined,
+          completes_book: Boolean(seriesTarget?.completesBook && isLastPending),
+        } : {}),
       });
       window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [epId] } }));
       if (isLastPending) {
@@ -3159,7 +3359,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
         external_ids: [epId],
         completed: false,
         skipped: true,
-        item_type: seriesTarget?.kind === 'comic_volume' ? 'comic' : (g.item_type === 'anime' ? 'anime' : 'series'),
+        item_type: seriesTarget?.kind === 'book_chapters' ? (g.item_type === 'manga' ? 'manga' : 'book') : (seriesTarget?.kind === 'comic_volume' ? 'comic' : (g.item_type === 'anime' ? 'anime' : 'series')),
       });
       window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [epId] } }));
       if (isLastPending) {
@@ -5560,6 +5760,23 @@ export const Home: React.FC = () => {
                       variant={targetTab === "plan_to_watch" ? "poster" : "episode"}
                       onUpdate={() => {}}
                       onOpenSeries={(seriesItem) => handleOpenItem(seriesItem)}
+                      themeColor={`var(--color-${item.item_type})`}
+                      themeTextColor={`var(--color-text-${item.item_type})`}
+                    />
+                  );
+                }
+
+                if (targetTab === "watching" && item.item_type === "manga" && item.external_id) {
+                  return (
+                    <ActiveMangaCard
+                      key={item.id}
+                      item={item}
+                      language={language}
+                      onOpenItem={(mangaItem) => handleOpenItem(mangaItem)}
+                      onParentUpdated={(updatedItem) => {
+                        setLibraryItems((prev) => prev.map((i) => (i.id === updatedItem.id ? { ...i, ...updatedItem } : i)));
+                      }}
+                      onFallbackComplete={(e, mangaItem) => handleMarkCompleted(e, mangaItem)}
                       themeColor={`var(--color-${item.item_type})`}
                       themeTextColor={`var(--color-text-${item.item_type})`}
                     />

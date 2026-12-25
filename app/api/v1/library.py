@@ -1410,16 +1410,23 @@ def get_library(
     for idx, it in enumerate(items):
         if it.custom_badge == "from_guide":
             it_t = it.item_type.value if hasattr(it.item_type, "value") else str(it.item_type).lower()
-            if it_t in ("movie", "book", "manga", "game"):
+            if it_t in ("movie", "game"):
                 it.custom_badge = None
                 if it.status not in (UserLibraryStatusEnum.COMPLETED, UserLibraryStatusEnum.READ, UserLibraryStatusEnum.DROPPED):
-                    it.status = UserLibraryStatusEnum.READ if it_t in ("book", "manga") else UserLibraryStatusEnum.COMPLETED
+                    it.status = UserLibraryStatusEnum.COMPLETED
                     it.completed_at = it.completed_at or it.updated_at or now_repair_dt
                 if idx < len(res):
                     res[idx]["custom_badge"] = None
                     res[idx]["status"] = it.status
                     res[idx]["completed_at"] = it.completed_at
                 has_repaired = True
+            elif it_t in ("book", "manga"):
+                # Keep from_guide books/mangas in READING status as from_guide (no '+'), only clear when completed/read
+                if it.status in (UserLibraryStatusEnum.COMPLETED, UserLibraryStatusEnum.READ):
+                    it.custom_badge = None
+                    if idx < len(res):
+                        res[idx]["custom_badge"] = None
+                    has_repaired = True
             elif it_t in ("series", "anime", "comic"):
                 if it.status in (UserLibraryStatusEnum.COMPLETED, UserLibraryStatusEnum.READ):
                     it.custom_badge = None

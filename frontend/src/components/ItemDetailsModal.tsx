@@ -25,6 +25,7 @@ import { getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrd
 import { MobileProgressPickerModal } from './MobileProgressPickerModal';
 import { sortComicIssues } from '../utils/comicOrder';
 import { AutoResizeCommentInput } from './AutoResizeCommentInput';
+import { MangaChaptersSection } from './MangaChaptersSection';
 
 
 
@@ -808,70 +809,122 @@ export const RootReviewEditor: React.FC<{
     return null;
   }
 
-  // If already rated/saved and not currently editing, display fixed rating header (stars + edit & delete buttons).
-  // If no review text has been published yet, keep the optional review textarea visible below until published.
-  if ((hasExistingReview || rating > 0) && !isEditingReview) {
-    const displayedRating = initialRating > 0 ? initialRating : rating;
-    const hasPublishedText = Boolean(initialReview && initialReview.trim());
+  const displayedRating = rating > 0 ? rating : initialRating;
+  const effectiveRating = hoverRating > 0 ? hoverRating : displayedRating;
+  const isRated = hasExistingReview || displayedRating > 0;
+  const hasPublishedText = Boolean(initialReview && initialReview.trim());
 
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-            <h5 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-              {language === 'es' ? 'Tu reseña' : 'Your Review'}
-            </h5>
-            <StarRatingDisplay rating={displayedRating} size={18} gap="3px" />
-            <span style={{ fontSize: '0.85rem', color: '#f59e0b', fontWeight: 700 }}>
-              {displayedRating}
-            </span>
-            {initialIsSpoiler && hasPublishedText && (
-              <span style={{
-                fontSize: '0.72rem',
-                padding: '2px 6px',
-                borderRadius: '4px',
-                background: 'rgba(239, 68, 68, 0.15)',
-                color: '#ef4444',
-                border: '1px solid rgba(239, 68, 68, 0.3)',
-                fontWeight: 600,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '3px'
-              }}>
-                <EyeOff size={11} />
-                Spoiler
-              </span>
-            )}
+  const handleContainerMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!user || !isItemTracked) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
+    const ratio = rect.width > 0 ? x / rect.width : 0;
+    const rawVal = ratio * 5;
+    const roundedHalf = Math.max(0.5, Math.min(5, Math.ceil(rawVal * 2) / 2));
+    setHoverRating(roundedHalf);
+  };
+
+  const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!user || !isItemTracked || isSaving) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
+    const ratio = rect.width > 0 ? x / rect.width : 0;
+    const rawVal = ratio * 5;
+    const roundedHalf = Math.max(0.5, Math.min(5, Math.ceil(rawVal * 2) / 2));
+    setRating(roundedHalf);
+    onSave(roundedHalf, isEditingReview ? text : initialReview, isEditingReview ? isSpoiler : initialIsSpoiler);
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <h5 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 600, color: isRated ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+            {language === 'es' ? (isRated ? 'Tu reseña' : 'Tu reseña:') : (isRated ? 'Your Review' : 'Your Review:')}
+          </h5>
+
+          <div
+            onMouseMove={handleContainerMouseMove}
+            onMouseLeave={() => setHoverRating(0)}
+            onClick={handleContainerClick}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              cursor: (user && isItemTracked && !isSaving) ? 'pointer' : 'not-allowed',
+              opacity: (user && isItemTracked) ? 1 : 0.35,
+              padding: '3px 5px',
+              borderRadius: '8px',
+              userSelect: 'none',
+              transition: 'opacity 0.2s ease',
+              background: 'rgba(255,255,255,0.02)',
+            }}
+            title={!isItemTracked
+              ? (isEpisode
+                  ? (language === 'es' ? 'Marca este episodio como visto para calificarlo' : 'Mark this episode as watched to rate it')
+                  : (language === 'es' ? 'Añade este elemento a tu estantería para calificarlo' : 'Add this item to your shelf to rate it'))
+              : (effectiveRating > 0 ? `${effectiveRating} / 5` : '')
+            }
+          >
+            <div style={{ pointerEvents: 'none' }}>
+              <StarRatingDisplay rating={effectiveRating} size={isRated ? 20 : 24} gap={isRated ? '4px' : '5px'} />
+            </div>
           </div>
 
+          {effectiveRating > 0 && (
+            <span style={{ fontSize: isRated ? '0.85rem' : '0.88rem', color: '#f59e0b', fontWeight: 700 }}>
+              {isRated ? effectiveRating : `${effectiveRating} / 5`}
+            </span>
+          )}
+
+          {initialIsSpoiler && hasPublishedText && !isEditingReview && (
+            <span style={{
+              fontSize: '0.72rem',
+              padding: '2px 6px',
+              borderRadius: '4px',
+              background: 'rgba(239, 68, 68, 0.15)',
+              color: '#ef4444',
+              border: '1px solid rgba(239, 68, 68, 0.3)',
+              fontWeight: 600,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '3px'
+            }}>
+              <EyeOff size={11} />
+              Spoiler
+            </span>
+          )}
+        </div>
+
+        {isRated && (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.15rem', flexShrink: 0 }}>
-            <button
-              type="button"
-              onClick={() => {
-                setRating(initialRating > 0 ? initialRating : rating);
-                setText(initialReview);
-                setIsSpoiler(initialIsSpoiler);
-                setIsEditingReview(true);
-              }}
-              disabled={isSaving}
-              title={language === 'es' ? 'Editar reseña' : 'Edit review'}
-              aria-label={language === 'es' ? 'Editar reseña' : 'Edit review'}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--text-secondary)',
-                cursor: isSaving ? 'wait' : 'pointer',
-                opacity: isSaving ? 0.5 : 1,
-                padding: '0.3rem',
-                borderRadius: '6px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <Edit2 size={14} />
-            </button>
+            {hasPublishedText && !isEditingReview && (
+              <button
+                type="button"
+                onClick={() => {
+                  setText(initialReview);
+                  setIsSpoiler(initialIsSpoiler);
+                  setIsEditingReview(true);
+                }}
+                disabled={isSaving}
+                title={language === 'es' ? 'Editar texto de la reseña' : 'Edit review text'}
+                aria-label={language === 'es' ? 'Editar texto de la reseña' : 'Edit review text'}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-secondary)',
+                  cursor: isSaving ? 'wait' : 'pointer',
+                  opacity: isSaving ? 0.5 : 1,
+                  padding: '0.3rem',
+                  borderRadius: '6px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Edit2 size={14} />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -901,232 +954,21 @@ export const RootReviewEditor: React.FC<{
               <Trash2 size={15} />
             </button>
           </div>
-        </div>
-
-        {hasPublishedText ? (
-          <div style={{ position: 'relative', minWidth: 0, width: '100%' }}>
-            <div style={{
-              fontSize: '0.9rem',
-              color: 'var(--text-primary)',
-              lineHeight: '1.45',
-              whiteSpace: 'pre-wrap',
-              overflowWrap: 'anywhere',
-              wordBreak: 'break-word',
-              ...(initialReview.trim().length > 180 && !isOwnReviewExpanded ? {
-                display: '-webkit-box',
-                WebkitLineClamp: 3,
-                WebkitBoxOrient: 'vertical' as const,
-                overflow: 'hidden'
-              } : {}),
-              filter: initialIsSpoiler && !isOwnSpoilerRevealed ? 'blur(6px)' : 'none',
-              userSelect: initialIsSpoiler && !isOwnSpoilerRevealed ? 'none' : 'auto',
-              transition: 'filter 0.2s ease'
-            }}>
-              {initialReview}
-            </div>
-            {initialIsSpoiler && !isOwnSpoilerRevealed && (
-              <button
-                type="button"
-                onClick={() => setIsOwnSpoilerRevealed(true)}
-                className="btn-secondary"
-                style={{
-                  position: 'absolute',
-                  top: '50%',
-                  left: '50%',
-                  transform: 'translate(-50%, -50%)',
-                  fontSize: '0.78rem',
-                  padding: '0.3rem 0.8rem'
-                }}
-              >
-                {language === 'es' ? 'Mostrar reseña' : 'Show review'}
-              </button>
-            )}
-            {initialReview.trim().length > 180 && (!initialIsSpoiler || isOwnSpoilerRevealed) && (
-              <button
-                type="button"
-                onClick={() => setIsOwnReviewExpanded(prev => !prev)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  padding: '0.25rem 0 0 0',
-                  color: 'var(--accent-primary)',
-                  fontSize: '0.8rem',
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
-              >
-                {isOwnReviewExpanded
-                  ? (language === 'es' ? 'Ver menos' : 'Show less')
-                  : (language === 'es' ? 'Ver más' : 'Show more')}
-              </button>
-            )}
-          </div>
-        ) : (
-          user && isItemTracked && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (isSaving || !user || displayedRating === 0 || !text.trim()) return;
-                onSave(displayedRating, text, isSpoiler);
-              }}
-              style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end', marginTop: '0.15rem', width: '100%' }}
-            >
-              <AutoResizeCommentInput
-                value={text}
-                onChange={setText}
-                maxLength={5000}
-                maxHeight={120}
-                placeholder={
-                  reviewPlaceholder ||
-                  (language === 'es'
-                    ? 'Escribe una reseña sobre esta obra (opcional)...'
-                    : 'Write a review about this item (optional)...')
-                }
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  padding: '0.55rem 0.95rem',
-                  borderRadius: '20px',
-                  border: '1px solid var(--border-color)',
-                  background: 'var(--bg-secondary, rgba(255,255,255,0.04))',
-                  color: 'var(--text-primary)',
-                  fontSize: '0.88rem',
-                  outline: 'none',
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => setIsSpoiler((prev) => !prev)}
-                title={
-                  language === 'es'
-                    ? (isSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler')
-                    : (isSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')
-                }
-                aria-pressed={isSpoiler}
-                style={{
-                  background: isSpoiler ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
-                  border: isSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
-                  color: isSpoiler ? '#ef4444' : 'var(--text-muted)',
-                  borderRadius: '999px',
-                  cursor: 'pointer',
-                  padding: '0.38rem 0.5rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                  transition: 'all 0.15s ease',
-                }}
-              >
-                <EyeOff size={18} />
-              </button>
-              <button
-                type="submit"
-                className="btn-primary"
-                disabled={isSaving || !user || displayedRating === 0 || !text.trim()}
-                title={language === 'es' ? 'Publicar reseña' : 'Publish review'}
-                style={{
-                  padding: '0.55rem 0.95rem',
-                  borderRadius: '20px',
-                  fontSize: '0.85rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <Send size={15} />
-              </button>
-            </form>
-          )
         )}
       </div>
-    );
-  }
 
-  // Unrated state: interactive star picker
-  const effectiveRating = hoverRating > 0 ? hoverRating : rating;
-
-  const handleContainerMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!user || !isItemTracked) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
-    const ratio = rect.width > 0 ? x / rect.width : 0;
-    // Map ratio [0, 1] to [0.5, 5.0] in 0.5 increments
-    const rawVal = ratio * 5;
-    const roundedHalf = Math.max(0.5, Math.min(5, Math.ceil(rawVal * 2) / 2));
-    setHoverRating(roundedHalf);
-  };
-
-  const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!user || !isItemTracked) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
-    const ratio = rect.width > 0 ? x / rect.width : 0;
-    const rawVal = ratio * 5;
-    const roundedHalf = Math.max(0.5, Math.min(5, Math.ceil(rawVal * 2) / 2));
-    setRating(roundedHalf);
-    if (!isEditingReview) {
-      onSave(roundedHalf, text, isSpoiler);
-    }
-  };
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-      <div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.4rem' }}>
-          <h5 style={{ margin: 0, color: 'var(--text-secondary)' }}>
-            {language === 'es' ? 'Tu reseña:' : 'Your Review:'}
-          </h5>
-          {effectiveRating > 0 && (
-            <span style={{ fontSize: '0.88rem', color: '#f59e0b', fontWeight: 700 }}>
-              {effectiveRating} / 5
-            </span>
-          )}
-        </div>
-
-        {/* Continuous star track eliminating flicker between star gaps */}
-        <div
-          onMouseMove={handleContainerMouseMove}
-          onMouseLeave={() => setHoverRating(0)}
-          onClick={handleContainerClick}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            cursor: (user && isItemTracked) ? 'pointer' : 'not-allowed',
-            opacity: (user && isItemTracked) ? 1 : 0.35,
-            padding: '4px 6px',
-            borderRadius: '8px',
-            userSelect: 'none',
-            transition: 'opacity 0.2s ease',
-            background: 'rgba(255,255,255,0.02)'
-          }}
-          title={!isItemTracked
-            ? (isEpisode 
-                ? (language === 'es' ? 'Marca este episodio como visto para calificarlo' : 'Mark this episode as watched to rate it')
-                : (language === 'es' ? 'Añade este elemento a tu estantería para calificarlo' : 'Add this item to your shelf to rate it'))
-            : (effectiveRating > 0 ? `${effectiveRating} / 5` : '')
+      {!isItemTracked && user ? (
+        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontStyle: 'italic', display: 'block' }}>
+          {isEpisode
+            ? (language === 'es'
+                ? 'Marca este episodio como visto para poder puntuarlo con estrellas.'
+                : 'Mark this episode as watched to rate it with stars.')
+            : (language === 'es'
+                ? 'Añade este elemento a tu estantería para poder puntuarlo con estrellas.'
+                : 'Add this item to your shelf to rate it with stars.')
           }
-        >
-          <div style={{ pointerEvents: 'none' }}>
-            <StarRatingDisplay rating={effectiveRating} size={26} gap="5px" />
-          </div>
-        </div>
-
-        {!isItemTracked && user && (
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontStyle: 'italic', display: 'block', marginTop: '0.25rem' }}>
-            {isEpisode
-              ? (language === 'es'
-                  ? 'Marca este episodio como visto para poder puntuarlo con estrellas.'
-                  : 'Mark this episode as watched to rate it with stars.')
-              : (language === 'es' 
-                  ? 'Añade este elemento a tu estantería para poder puntuarlo con estrellas.'
-                  : 'Add this item to your shelf to rate it with stars.')
-            }
-          </span>
-        )}
-      </div>
-
-      {isEditingReview && (
+        </span>
+      ) : isEditingReview ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           <textarea
             className="input-field"
@@ -1151,7 +993,6 @@ export const RootReviewEditor: React.FC<{
                 className="btn-secondary"
                 disabled={isSaving}
                 onClick={() => {
-                  setRating(initialRating);
                   setText(initialReview);
                   setIsSpoiler(initialIsSpoiler);
                   setIsEditingReview(false);
@@ -1163,9 +1004,9 @@ export const RootReviewEditor: React.FC<{
               <button
                 type="button"
                 className="btn-primary"
-                disabled={isSaving || rating <= 0}
+                disabled={isSaving || displayedRating <= 0}
                 onClick={() => {
-                  onSave(rating, text, isSpoiler);
+                  onSave(displayedRating, text, isSpoiler);
                   setIsEditingReview(false);
                 }}
                 style={{ padding: '0.35rem 0.85rem', fontSize: '0.82rem' }}
@@ -1177,7 +1018,140 @@ export const RootReviewEditor: React.FC<{
             </div>
           </div>
         </div>
-      )}
+      ) : isRated && hasPublishedText ? (
+        <div style={{ position: 'relative', minWidth: 0, width: '100%' }}>
+          <div style={{
+            fontSize: '0.9rem',
+            color: 'var(--text-primary)',
+            lineHeight: '1.45',
+            whiteSpace: 'pre-wrap',
+            overflowWrap: 'anywhere',
+            wordBreak: 'break-word',
+            ...(initialReview.trim().length > 180 && !isOwnReviewExpanded ? {
+              display: '-webkit-box',
+              WebkitLineClamp: 3,
+              WebkitBoxOrient: 'vertical' as const,
+              overflow: 'hidden'
+            } : {}),
+            filter: initialIsSpoiler && !isOwnSpoilerRevealed ? 'blur(6px)' : 'none',
+            userSelect: initialIsSpoiler && !isOwnSpoilerRevealed ? 'none' : 'auto',
+            transition: 'filter 0.2s ease'
+          }}>
+            {initialReview}
+          </div>
+          {initialIsSpoiler && !isOwnSpoilerRevealed && (
+            <button
+              type="button"
+              onClick={() => setIsOwnSpoilerRevealed(true)}
+              className="btn-secondary"
+              style={{
+                position: 'absolute',
+                top: '50%',
+                left: '50%',
+                transform: 'translate(-50%, -50%)',
+                fontSize: '0.78rem',
+                padding: '0.3rem 0.8rem'
+              }}
+            >
+              {language === 'es' ? 'Mostrar reseña' : 'Show review'}
+            </button>
+          )}
+          {initialReview.trim().length > 180 && (!initialIsSpoiler || isOwnSpoilerRevealed) && (
+            <button
+              type="button"
+              onClick={() => setIsOwnReviewExpanded(prev => !prev)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                padding: '0.25rem 0 0 0',
+                color: 'var(--accent-primary)',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              {isOwnReviewExpanded
+                ? (language === 'es' ? 'Ver menos' : 'Show less')
+                : (language === 'es' ? 'Ver más' : 'Show more')}
+            </button>
+          )}
+        </div>
+      ) : isRated && user && isItemTracked ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (isSaving || !user || displayedRating === 0 || !text.trim()) return;
+            onSave(displayedRating, text, isSpoiler);
+          }}
+          style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end', marginTop: '0.15rem', width: '100%' }}
+        >
+          <AutoResizeCommentInput
+            value={text}
+            onChange={setText}
+            maxLength={5000}
+            maxHeight={120}
+            placeholder={
+              reviewPlaceholder ||
+              (language === 'es'
+                ? 'Escribe una reseña sobre esta obra (opcional)...'
+                : 'Write a review about this item (optional)...')
+            }
+            style={{
+              flex: 1,
+              minWidth: 0,
+              padding: '0.55rem 0.95rem',
+              borderRadius: '20px',
+              border: '1px solid var(--border-color)',
+              background: 'var(--bg-secondary, rgba(255,255,255,0.04))',
+              color: 'var(--text-primary)',
+              fontSize: '0.88rem',
+              outline: 'none',
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setIsSpoiler((prev) => !prev)}
+            title={
+              language === 'es'
+                ? (isSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler')
+                : (isSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')
+            }
+            aria-pressed={isSpoiler}
+            style={{
+              background: isSpoiler ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
+              border: isSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
+              color: isSpoiler ? '#ef4444' : 'var(--text-muted)',
+              borderRadius: '999px',
+              cursor: 'pointer',
+              padding: '0.38rem 0.5rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <EyeOff size={18} />
+          </button>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={isSaving || !user || displayedRating === 0 || !text.trim()}
+            title={language === 'es' ? 'Publicar reseña' : 'Publish review'}
+            style={{
+              padding: '0.55rem 0.95rem',
+              borderRadius: '20px',
+              fontSize: '0.85rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <Send size={15} />
+          </button>
+        </form>
+      ) : null}
     </div>
   );
 });
@@ -2019,6 +1993,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const [comicVisibleCount, setComicVisibleCount] = useState<number>(100);
 
   // Dialog for comic issue status confirmations & re-read / unmark options
+  const hasPushedPrevPromptRef = useRef(false);
+  const hasPushedComicPromptRef = useRef(false);
   const [comicIssuePrompt, setComicIssuePrompt] = useState<{
     type: 'unmark_reading' | 'unmark_dropped' | 'read_options' | 'read_to_reading';
     cleanId: string;
@@ -3019,11 +2995,42 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       extraPayload = { pages_read: 0 };
     } else if (selectedItem.item_type === 'manga' && newStatus === 'read') {
       const rawTotal = typeof totalPagesVal === 'number' && totalPagesVal > 0 ? (totalPagesVal >= 10000 ? totalPagesVal % 10000 : totalPagesVal) : 0;
-      const mChaps = Number(selectedItem.chapters) || Number((mangaRelations as any)?.chapters) || rawTotal;
+      const itemTotal = Number(selectedItem.total_pages || 0);
+      const normItemTotal = itemTotal >= 10000 ? itemTotal % 10000 : itemTotal;
+      const mChaps = Number(selectedItem.chapters) || Number((mangaRelations as any)?.chapters) || rawTotal || normItemTotal;
       if (mChaps > 0) {
         setPagesReadVal(mChaps);
         setTotalPagesVal(mChaps);
-        extraPayload = { pages_read: mChaps, total_pages: mChaps };
+        extraPayload = { pages_read: mChaps, total_pages: mChaps, last_seen_episode: `Cap. ${mChaps}` };
+        if (selectedItem.external_id) {
+          const extId = String(selectedItem.external_id);
+          const allIds = Array.from({ length: mChaps }, (_, i) => `manga-ch-${extId}-${i + 1}`);
+          apiClient.post('/lists/progress/bulk-set-episodes', {
+            external_ids: allIds, completed: true, item_type: 'manga', title: selectedItem.title,
+            parent_external_id: extId, parent_title: selectedItem.title,
+            parent_image_url: selectedItem.image_url || undefined, total_chapters: mChaps,
+          }).then(() => {
+            window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: allIds, completed: true } }));
+          }).catch(() => {});
+        }
+      }
+    } else if (selectedItem.item_type === 'manga' && newStatus === 'plan_to_read') {
+      setPagesReadVal(0);
+      extraPayload = { pages_read: 0, last_seen_episode: null };
+      if (selectedItem.external_id) {
+        const extId = String(selectedItem.external_id);
+        apiClient.get('/lists/manga-chapters', { params: { parent_external_id: extId } })
+          .then((chRes) => {
+            const nums: number[] = Array.isArray(chRes.data?.completed_chapters) ? chRes.data.completed_chapters : [];
+            if (nums.length > 0) {
+              const allIds = nums.map((n) => `manga-ch-${extId}-${n}`);
+              return apiClient.post('/lists/progress/bulk-set-episodes', {
+                external_ids: allIds, completed: false, item_type: 'manga', parent_external_id: extId, parent_title: selectedItem.title,
+              }).then(() => {
+                window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: allIds, completed: false } }));
+              });
+            }
+          }).catch(() => {});
       }
     }
 
@@ -5287,6 +5294,32 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
   };
 
+  // History push/pop support for previous-episode/issue confirmation modal (without changing URL)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const isOpen = Boolean(pendingPreviousPrompt);
+    if (isOpen && !hasPushedPrevPromptRef.current) {
+      window.history.pushState({ ...(window.history.state || {}), itemSubModal: 'previous_prompt' }, '', window.location.href);
+      hasPushedPrevPromptRef.current = true;
+    } else if (!isOpen && hasPushedPrevPromptRef.current) {
+      hasPushedPrevPromptRef.current = false;
+      if (window.history.state?.itemSubModal === 'previous_prompt') window.history.back();
+    }
+  }, [pendingPreviousPrompt]);
+
+  // History push/pop support for comic issue prompt modal (without changing URL)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const isOpen = Boolean(comicIssuePrompt);
+    if (isOpen && !hasPushedComicPromptRef.current) {
+      window.history.pushState({ ...(window.history.state || {}), itemSubModal: 'comic_issue_prompt' }, '', window.location.href);
+      hasPushedComicPromptRef.current = true;
+    } else if (!isOpen && hasPushedComicPromptRef.current) {
+      hasPushedComicPromptRef.current = false;
+      if (window.history.state?.itemSubModal === 'comic_issue_prompt') window.history.back();
+    }
+  }, [comicIssuePrompt]);
+
   // Listen for browser Back/Forward (popstate) to handle spoiler warning modal, delete confirmation, submodals, and tab changes
   useEffect(() => {
     const handlePopState = () => {
@@ -5304,6 +5337,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       setShowReportMediaModal(subModalState === 'report');
       setShowRemoveShelfModal(subModalState === 'remove_shelf');
       setShowProgressPickerModal(subModalState === 'progress_picker');
+      if (subModalState !== 'previous_prompt') { hasPushedPrevPromptRef.current = false; setPendingPreviousPrompt(null); }
+      if (subModalState !== 'comic_issue_prompt') { hasPushedComicPromptRef.current = false; setComicIssuePrompt(null); }
       if (subModalState === 'progress_picker') {
         const pickerState = window.history.state?.itemSubModalPicker as 'time' | 'pages_read' | 'total_pages' | undefined;
         if (pickerState) setProgressPickerTarget(pickerState);
@@ -8153,7 +8188,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   {/* Favorite toggler moved to 3-dots menu */}
 
                   {/* Modern & Comfortable Pages / Chapters Read Picker for books, mangas and comic issues */}
-                  {((!isEpisode && selectedItem && ['book', 'manga'].includes(selectedItem.item_type)) || isComicIssue) && (() => {
+                  {((!isEpisode && selectedItem && selectedItem.item_type === 'book') || isComicIssue) && (() => {
                     const isMangaItem = !isEpisode && selectedItem?.item_type === 'manga';
                     const isRead = selectedItem.status === 'read' || (isComicIssue && isEpisodeCompleted);
                     const isReadingOrDropped = ['reading', 'dropped'].includes(selectedItem.status) || (isComicIssue && !isRead && selectedItem.status);
@@ -8169,7 +8204,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     const maxPages = isMangaItem
                       ? (apiMangaChaps > 0 ? apiMangaChaps : (rawMaxPages >= 10000 ? (rawMaxPages % 10000) : rawMaxPages))
                       : rawMaxPages;
-                    const progressPercent = maxPages > 0 ? Math.min(100, Math.round((currentPages / maxPages) * 100)) : 0;
                     const unitText = isMangaItem ? (language === 'es' ? 'caps' : 'chs') : (language === 'es' ? 'págs' : 'pages');
 
                     const handleTotalPagesBlur = () => {
@@ -8421,28 +8455,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                             </div>
                           </div>
                         </div>
-
-                        {/* Subtle Progress Slider when Total Pages/Chapters is Known */}
-                        {user && maxPages > 0 && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.1rem' }}>
-                            <input
-                              type="range"
-                              min={0}
-                              max={maxPages}
-                              value={currentPages}
-                              onChange={(e) => handleUpdatePages(parseInt(e.target.value) || 0)}
-                              style={{
-                                width: '100%',
-                                accentColor: 'var(--accent-primary)',
-                                cursor: 'pointer',
-                                height: '5px'
-                              }}
-                            />
-                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', minWidth: '35px', textAlign: 'right' }}>
-                              {progressPercent}%
-                            </span>
-                          </div>
-                        )}
                       </div>
                     );
                   })()}
@@ -11085,6 +11097,25 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   )}
 
                 </div>
+              )}
+
+              {/* Unified Manga Chapters Grid (both known API chapters and ongoing) */}
+              {selectedItem?.item_type === 'manga' && !isEpisode && selectedItem?.external_id && (
+                <MangaChaptersSection
+                  selectedItem={selectedItem}
+                  apiTotalChapters={Number(selectedItem.chapters) || Number((mangaRelations as any)?.chapters) || 0}
+                  userTotalChapters={(() => { const raw = Number(selectedItem.total_pages || 0); return raw >= 10000 ? raw % 10000 : raw; })()}
+                  onSaveTotalChapters={(nextTotal) => { const finalTotal = nextTotal > 0 ? nextTotal : null; setSelectedItem((prev: any) => (prev ? { ...prev, total_pages: finalTotal } : prev)); handleSaveTotalPages(nextTotal > 0 ? nextTotal : 0); }}
+                  language={language}
+                  isAuthenticated={Boolean(user)}
+                  onParentSync={(patch) => {
+                    const updated = selectedItem ? { ...selectedItem, ...patch } : null;
+                    setSelectedItem((prev: any) => (prev ? { ...prev, ...patch } : prev));
+                    if (updated) { updateCachedShelfItem(updated); window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updated } })); onUpdate && onUpdate(updated); }
+                    if (typeof patch.pages_read === 'number') setPagesReadVal(patch.pages_read);
+                    if (typeof patch.total_pages === 'number' && patch.total_pages > 0) setTotalPagesVal(patch.total_pages);
+                  }}
+                />
               )}
 
               {/* Manga Relations: Sequels, Prequels, Spin-offs, Side Stories */}

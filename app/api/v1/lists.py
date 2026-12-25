@@ -722,6 +722,68 @@ def get_batch_tracking_list_items(
     return {"lists": lists_map, "completed_external_ids": completed_ext_ids}
 
 
+def _format_manga_ch_num(num: float) -> str:
+    return str(int(num)) if num == int(num) else str(num)
+
+
+@router.get("/manga-chapters", status_code=status.HTTP_200_OK)
+def get_manga_chapters_progress(
+    parent_external_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    import re as _re_mc
+    parent_ext = str(parent_external_id or "").strip()
+    if not parent_ext:
+        return {"completed_chapters": [], "chapter_counts": {}, "highest_completed": None, "total_completed": 0}
+
+    prefix = f"manga-ch-{parent_ext}-"
+    prog_rows = db.query(ItemProgress).filter(
+        ItemProgress.user_id == current_user.id,
+        ItemProgress.is_completed == True,
+        ItemProgress.external_id.like(f"{prefix}%"),
+    ).all()
+
+    completed_set = set()
+    for pr in prog_rows:
+        m = _re_mc.match(r"^manga-ch-(.+)-(\d+(?:\.\d+)?)$", pr.external_id or "")
+        if m and m.group(1) == parent_ext:
+            try:
+                completed_set.add(float(m.group(2)))
+            except (ValueError, TypeError):
+                pass
+
+    from app.models.consumption import ConsumptionHistory
+    hist_rows = db.query(ConsumptionHistory).filter(
+        ConsumptionHistory.user_id == current_user.id,
+        ConsumptionHistory.external_id.like(f"{prefix}%"),
+    ).all()
+    counts: Dict[str, int] = {}
+    for hr in hist_rows:
+        m = _re_mc.match(r"^manga-ch-(.+)-(\d+(?:\.\d+)?)$", hr.external_id or "")
+        if m and m.group(1) == parent_ext:
+            try:
+                val = float(m.group(2))
+                k = _format_manga_ch_num(val)
+                counts[k] = counts.get(k, 0) + 1
+            except (ValueError, TypeError):
+                pass
+
+    for n in completed_set:
+        k = _format_manga_ch_num(n)
+        if counts.get(k, 0) < 1:
+            counts[k] = 1
+
+    sorted_nums = sorted([int(n) if n == int(n) else n for n in completed_set])
+    highest = sorted_nums[-1] if sorted_nums else None
+    return {
+        "completed_chapters": sorted_nums,
+        "chapter_counts": counts,
+        "highest_completed": highest,
+        "total_completed": len(sorted_nums),
+    }
+
+
 @router.get("/{list_id}", response_model=ReadingListDetailsResponse)
 def get_list_details(
     list_id: int,
@@ -1472,6 +1534,106 @@ def unsave_list_from_library(
     return {"message": "List removed from library successfully"}
 
 # 10. Toggle item progress completion status
+def _sync_manga_parent_from_chapters(
+    db: Session,
+    user_id: int,
+    parent_ext_id: str,
+    parent_title: Optional[str] = None,
+    parent_image_url: Optional[str] = None,
+    total_chapters_hint: Optional[int] = None,
+    completes_flag: bool = False,
+    now_dt: Optional[datetime] = None,
+    latest_ch_num: Optional[float] = None,
+    create_if_missing: bool = True,
+):
+    import re as _re_ms
+    if now_dt is None:
+        now_dt = datetime.now(timezone.utc)
+
+    prefix = f"manga-ch-{parent_ext_id}-"
+    prog_rows = db.query(ItemProgress).filter(
+        ItemProgress.user_id == user_id,
+        ItemProgress.is_completed == True,
+        ItemProgress.external_id.like(f"{prefix}%"),
+    ).all()
+
+    completed_nums = set()
+    for pr in prog_rows:
+        m = _re_ms.match(r"^manga-ch-(.+)-(\d+(?:\.\d+)?)$", pr.external_id or "")
+        if m and m.group(1) == parent_ext_id:
+            try:
+                completed_nums.add(float(m.group(2)))
+            except (ValueError, TypeError):
+                pass
+
+    completed_count = len(completed_nums)
+    highest_ch = max(completed_nums) if completed_nums else None
+    if latest_ch_num is not None and latest_ch_num in completed_nums:
+        label_ch = latest_ch_num
+    else:
+        label_ch = highest_ch
+    last_label = f"Cap. {_format_manga_ch_num(label_ch)}" if label_ch is not None else None
+
+    parent_card = db.query(UserLibraryItem).filter(
+        UserLibraryItem.user_id == user_id,
+        UserLibraryItem.item_type == "manga",
+        UserLibraryItem.external_id == parent_ext_id,
+    ).first()
+
+    raw_tot = 0
+    if parent_card and parent_card.total_pages:
+        raw_tot = parent_card.total_pages
+    elif total_chapters_hint and total_chapters_hint > 0:
+        raw_tot = total_chapters_hint
+    norm_tot = (raw_tot % 10000) if raw_tot >= 10000 else raw_tot
+    is_now_finished = bool(completes_flag) or (norm_tot > 0 and completed_count >= norm_tot)
+
+    if parent_card:
+        parent_card.pages_read = completed_count
+        parent_card.last_seen_episode = last_label if completed_count > 0 else None
+        if total_chapters_hint and total_chapters_hint > 0 and (not parent_card.total_pages or parent_card.total_pages == 0):
+            parent_card.total_pages = total_chapters_hint
+        if is_now_finished:
+            parent_card.status = UserLibraryStatusEnum.READ
+            parent_card.custom_badge = None
+            parent_card.completed_at = now_dt
+        elif completed_count > 0:
+            if parent_card.status in (UserLibraryStatusEnum.PLAN_TO_READ, UserLibraryStatusEnum.READ):
+                parent_card.status = UserLibraryStatusEnum.READING
+                parent_card.completed_at = None
+        else:
+            if parent_card.status in (UserLibraryStatusEnum.READING, UserLibraryStatusEnum.READ):
+                parent_card.status = UserLibraryStatusEnum.PLAN_TO_READ
+                parent_card.completed_at = None
+                parent_card.last_seen_episode = None
+        parent_card.updated_at = now_dt
+        if not parent_card.image_url and parent_image_url:
+            parent_card.image_url = parent_image_url
+        db.commit()
+        return parent_card, is_now_finished
+
+    if create_if_missing and completed_count > 0:
+        new_parent = UserLibraryItem(
+            user_id=user_id,
+            item_type="manga",
+            external_id=parent_ext_id,
+            title=parent_title or parent_ext_id,
+            image_url=parent_image_url,
+            last_seen_episode=last_label,
+            pages_read=completed_count,
+            total_pages=(total_chapters_hint if (total_chapters_hint and total_chapters_hint > 0) else 0),
+            custom_badge=None if is_now_finished else "from_guide",
+            status=UserLibraryStatusEnum.READ if is_now_finished else UserLibraryStatusEnum.READING,
+            completed_at=now_dt if is_now_finished else None,
+            updated_at=now_dt,
+        )
+        db.add(new_parent)
+        db.commit()
+        return new_parent, is_now_finished
+
+    return None, False
+
+
 def auto_add_to_library(db: Session, user_id: int, item: ListItem):
     if not item.external_id:
         return
@@ -1534,6 +1696,88 @@ def auto_add_to_library(db: Session, user_id: int, item: ListItem):
             UserLibraryItem.item_type.in_(["series", "anime"]),
             UserLibraryItem.title == show_name
         ).first()
+
+    # Handle individual book/manga chapter items added to guides (book-ch-... / manga-ch-...)
+    if ext_str.startswith(("book-ch-", "manga-ch-")):
+        import re as _re_ch
+        unit_media_type = "manga" if ext_str.startswith("manga-ch-") else "book"
+        m_ch = _re_ch.match(r"^(?:book|manga)-ch-(.+)-(\d+(?:\.\d+)?)$", ext_str)
+        if m_ch:
+            parent_ext_id = m_ch.group(1)
+            ch_num_str = m_ch.group(2)
+            try:
+                ch_int = int(float(ch_num_str))
+            except (ValueError, TypeError):
+                ch_int = None
+            parent_title_clean = _re_ch.sub(r"\s*-\s*Cap\.\s*\d+(?:\.\d+)?.*$", "", item.title or "").strip() or (item.title or parent_ext_id)
+            completes_flag = False
+            if item.list_id:
+                rl_row = db.query(ReadingList).filter(ReadingList.id == item.list_id).first()
+                if rl_row and isinstance(rl_row.section_descriptions, dict):
+                    def _find_completes(obj):
+                        if isinstance(obj, dict):
+                            if obj.get("id") == item.id and obj.get("completes_book"):
+                                return True
+                            return any(_find_completes(v) for v in obj.values())
+                        if isinstance(obj, list):
+                            return any(_find_completes(el) for el in obj)
+                        return False
+                    completes_flag = _find_completes(rl_row.section_descriptions)
+
+            if unit_media_type == "manga":
+                ch_float = None
+                try:
+                    ch_float = float(ch_num_str)
+                except (ValueError, TypeError):
+                    ch_float = None
+                parent_card, _ = _sync_manga_parent_from_chapters(
+                    db=db,
+                    user_id=user_id,
+                    parent_ext_id=parent_ext_id,
+                    parent_title=parent_title_clean,
+                    parent_image_url=item.image_url,
+                    completes_flag=completes_flag,
+                    latest_ch_num=ch_float,
+                    create_if_missing=True,
+                )
+                return parent_card
+
+            existing_parent = db.query(UserLibraryItem).filter(
+                UserLibraryItem.user_id == user_id,
+                UserLibraryItem.item_type == unit_media_type,
+                UserLibraryItem.external_id == parent_ext_id,
+            ).first()
+            now_ch = datetime.now(timezone.utc)
+            if existing_parent:
+                if completes_flag:
+                    existing_parent.status = UserLibraryStatusEnum.READ
+                    existing_parent.custom_badge = None
+                    existing_parent.completed_at = now_ch
+                elif existing_parent.status == UserLibraryStatusEnum.PLAN_TO_READ:
+                    existing_parent.status = UserLibraryStatusEnum.READING
+                    existing_parent.completed_at = None
+                existing_parent.updated_at = now_ch
+                if not existing_parent.image_url and item.image_url:
+                    existing_parent.image_url = item.image_url
+                db.commit()
+                return existing_parent
+            else:
+                new_parent = UserLibraryItem(
+                    user_id=user_id,
+                    item_type=unit_media_type,
+                    external_id=parent_ext_id,
+                    title=parent_title_clean,
+                    image_url=item.image_url,
+                    last_seen_episode=None,
+                    pages_read=0,
+                    custom_badge=None if completes_flag else "from_guide",
+                    status=UserLibraryStatusEnum.READ if completes_flag else UserLibraryStatusEnum.READING,
+                    completed_at=now_ch if completes_flag else None,
+                    updated_at=now_ch,
+                )
+                db.add(new_parent)
+                db.commit()
+                return new_parent
 
     is_cv_issue = (
         ext_str.startswith("cv_issue_")
@@ -2134,6 +2378,12 @@ class BulkSetEpisodesProgressRequest(BaseModel):
     skipped: bool = False
     item_type: str = "series"
     title: Optional[str] = None
+    parent_external_id: Optional[str] = None
+    parent_title: Optional[str] = None
+    parent_image_url: Optional[str] = None
+    completes_book: bool = False
+    total_chapters: Optional[int] = None
+    re_read: bool = False
 
 
 @router.post("/progress/bulk-set-episodes", status_code=status.HTTP_200_OK)
@@ -2159,7 +2409,7 @@ def bulk_set_episodes_progress(
 
     now_dt = datetime.now(timezone.utc)
     media_type_str = (req.item_type or "series").lower()
-    if media_type_str not in ("series", "anime", "comic", "episode"):
+    if media_type_str not in ("series", "anime", "comic", "episode", "book", "manga"):
         media_type_str = "series"
 
     def _id_variants(raw_id: str) -> List[str]:
@@ -2221,7 +2471,8 @@ def bulk_set_episodes_progress(
                 for p in progs:
                     p.is_completed = True
                     p.is_skipped = False
-                    p.completed_at = now_dt
+                    if not p.completed_at or not was_completed or req.re_read:
+                        p.completed_at = now_dt
             else:
                 db.add(ItemProgress(
                     user_id=current_user.id,
@@ -2231,7 +2482,7 @@ def bulk_set_episodes_progress(
                     is_skipped=False,
                     completed_at=now_dt
                 ))
-            if not was_completed:
+            if not was_completed or req.re_read:
                 db.add(ConsumptionHistory(
                     user_id=current_user.id,
                     item_type=media_type_str,
@@ -2253,7 +2504,280 @@ def bulk_set_episodes_progress(
             updated += 1
 
     db.commit()
+    if cleaned_ids:
+        first_ep_id = cleaned_ids[-1]
+        is_manga_ch_bulk = media_type_str == "manga" or first_ep_id.startswith("manga-ch-")
+        if is_manga_ch_bulk and not req.skipped:
+            parent_payload = None
+            try:
+                import re as _re_mk
+                book_ext_id = (req.parent_external_id or "").strip() or None
+                ch_num_str = None
+                m_mk = _re_mk.match(r"^manga-ch-(.+)-(\d+(?:\.\d+)?)$", first_ep_id)
+                if m_mk:
+                    if not book_ext_id:
+                        book_ext_id = m_mk.group(1)
+                    ch_num_str = m_mk.group(2)
+                ch_float = None
+                if ch_num_str is not None:
+                    try:
+                        ch_float = float(ch_num_str)
+                    except (ValueError, TypeError):
+                        ch_float = None
+                parent_card = None
+                is_now_finished = False
+                if book_ext_id:
+                    parent_card, is_now_finished = _sync_manga_parent_from_chapters(
+                        db=db,
+                        user_id=current_user.id,
+                        parent_ext_id=book_ext_id,
+                        parent_title=req.parent_title or req.title or book_ext_id,
+                        parent_image_url=req.parent_image_url,
+                        total_chapters_hint=req.total_chapters,
+                        completes_flag=bool(req.completes_book and req.completed),
+                        now_dt=now_dt,
+                        latest_ch_num=ch_float if req.completed else None,
+                        create_if_missing=bool(req.completed),
+                    )
+                if parent_card:
+                    parent_payload = {
+                        "id": parent_card.id,
+                        "status": parent_card.status.value if hasattr(parent_card.status, "value") else parent_card.status,
+                        "pages_read": parent_card.pages_read,
+                        "total_pages": parent_card.total_pages,
+                        "last_seen_episode": parent_card.last_seen_episode,
+                        "custom_badge": parent_card.custom_badge,
+                        "completed_at": parent_card.completed_at.isoformat() if parent_card.completed_at else None,
+                    }
+                if req.completed and parent_card and ch_num_str is not None:
+                    import json as _json_mk
+                    from app.models.activity import UserActivityLog
+                    work_title_val = parent_card.title or req.parent_title or book_ext_id or "Manga"
+                    batch_nums = []
+                    for _eid in cleaned_ids:
+                        _m_eid = _re_mk.match(r"^manga-ch-(.+)-(\d+(?:\.\d+)?)$", _eid or "")
+                        if _m_eid and _m_eid.group(1) == str(parent_card.external_id):
+                            try:
+                                batch_nums.append(float(_m_eid.group(2)))
+                            except (ValueError, TypeError):
+                                pass
+                    batch_nums.sort()
+                    if not batch_nums and ch_float is not None:
+                        batch_nums = [ch_float]
+                    batch_start = batch_nums[0]
+                    batch_end = batch_nums[-1]
+
+                    today_start_mk = now_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+                    candidates_mk = db.query(UserActivityLog).filter(
+                        UserActivityLog.user_id == current_user.id,
+                        UserActivityLog.activity_type.in_(["item_completed", "item_status_changed"]),
+                        UserActivityLog.item_type == "manga",
+                        UserActivityLog.created_at >= today_start_mk,
+                    ).order_by(UserActivityLog.created_at.desc()).all()
+
+                    merged_mk = None
+                    for cand in candidates_mk:
+                        if not cand.metadata_json:
+                            continue
+                        try:
+                            cmeta = _json_mk.loads(cand.metadata_json) if isinstance(cand.metadata_json, str) else cand.metadata_json
+                        except Exception:
+                            continue
+                        if str(cmeta.get("series_external_id") or "") != str(parent_card.external_id):
+                            continue
+                        if cmeta.get("finished_work"):
+                            continue
+                        cand_end = cmeta.get("end_chapter")
+                        if cand_end is None:
+                            cand_end = cmeta.get("chapter_number")
+                        if cand_end is None:
+                            _m_old = _re_mk.search(r"Cap\.\s*(\d+(?:\.\d+)?)", cand.item_title or "", _re_mk.IGNORECASE)
+                            if _m_old:
+                                try:
+                                    cand_end = float(_m_old.group(1))
+                                except (ValueError, TypeError):
+                                    cand_end = None
+                        else:
+                            try:
+                                cand_end = float(cand_end)
+                            except (ValueError, TypeError):
+                                cand_end = None
+                        cand_start = cmeta.get("start_chapter")
+                        if cand_start is None:
+                            cand_start = cand_end
+                        else:
+                            try:
+                                cand_start = float(cand_start)
+                            except (ValueError, TypeError):
+                                cand_start = cand_end
+                        if cand_end is not None and cand_start is not None:
+                            if abs((batch_start - cand_end) - 1) < 1e-6 or (batch_start <= cand_end + 1 and batch_end >= cand_end):
+                                merged_mk = (cand, cmeta, cand_start, cand_end)
+                                break
+
+                    if merged_mk:
+                        cand, cmeta, cand_start, cand_end = merged_mk
+                        m_start = min(cand_start, batch_start)
+                        m_end = max(cand_end, batch_end)
+                        s_lbl = _format_manga_ch_num(m_start)
+                        e_lbl = _format_manga_ch_num(m_end)
+                        is_rng = m_start != m_end
+                        cmeta.update({
+                            "series_external_id": parent_card.external_id,
+                            "series_title": work_title_val,
+                            "series_item_type": "manga",
+                            "series_image_url": parent_card.image_url,
+                            "work_title": work_title_val,
+                            "is_range": is_rng,
+                            "is_single_episode": not is_rng,
+                            "start_chapter": int(m_start) if m_start == int(m_start) else m_start,
+                            "end_chapter": int(m_end) if m_end == int(m_end) else m_end,
+                            "chapter_number": int(m_end) if m_end == int(m_end) else m_end,
+                            "start_unit": f"capítulo {s_lbl}",
+                            "end_unit": e_lbl,
+                            "item_type": "manga",
+                            "finished_work": bool(is_now_finished),
+                        })
+                        cand.activity_type = "item_status_changed" if is_rng else "item_completed"
+                        cand.item_title = f"{work_title_val} (Cap. {s_lbl} - Cap. {e_lbl})" if is_rng else f"{work_title_val} - Cap. {e_lbl}"
+                        cand.external_id = parent_card.external_id if is_rng else first_ep_id
+                        cand.image_url = parent_card.image_url or cand.image_url
+                        cand.details = "read"
+                        cand.metadata_json = _json_mk.dumps(cmeta)
+                        cand.created_at = now_dt
+                    else:
+                        s_lbl = _format_manga_ch_num(batch_start)
+                        e_lbl = _format_manga_ch_num(batch_end)
+                        is_rng = batch_start != batch_end
+                        meta_mk = {
+                            "series_external_id": parent_card.external_id,
+                            "series_title": work_title_val,
+                            "series_item_type": "manga",
+                            "series_image_url": parent_card.image_url,
+                            "work_title": work_title_val,
+                            "is_range": is_rng,
+                            "is_single_episode": not is_rng,
+                            "chapter_number": int(batch_end) if batch_end == int(batch_end) else batch_end,
+                            "item_type": "manga",
+                            "finished_work": bool(is_now_finished),
+                        }
+                        if is_rng:
+                            meta_mk["start_chapter"] = int(batch_start) if batch_start == int(batch_start) else batch_start
+                            meta_mk["end_chapter"] = int(batch_end) if batch_end == int(batch_end) else batch_end
+                            meta_mk["start_unit"] = f"capítulo {s_lbl}"
+                            meta_mk["end_unit"] = e_lbl
+                        db.add(UserActivityLog(
+                            user_id=current_user.id,
+                            activity_type="item_status_changed" if is_rng else "item_completed",
+                            item_type="manga",
+                            external_id=parent_card.external_id if is_rng else first_ep_id,
+                            item_title=f"{work_title_val} (Cap. {s_lbl} - Cap. {e_lbl})" if is_rng else f"{work_title_val} - Cap. {e_lbl}",
+                            image_url=parent_card.image_url,
+                            details="read",
+                            metadata_json=_json_mk.dumps(meta_mk),
+                            created_at=now_dt,
+                        ))
+                    db.commit()
+            except Exception as _mk_err:
+                print(f"Notice updating manga chapter progress: {_mk_err}")
+            return {"updated": updated, "completed": req.completed, "parent_item": parent_payload}
+
     if req.completed and cleaned_ids:
+        first_ep_id = cleaned_ids[-1]
+        is_chapter_unit_bulk = media_type_str in ("book", "manga") or first_ep_id.startswith(("book-ch-", "manga-ch-"))
+        if is_chapter_unit_bulk:
+            try:
+                import re as _re_bk
+                unit_media_type = "manga" if (media_type_str == "manga" or first_ep_id.startswith("manga-ch-")) else "book"
+                book_ext_id = (req.parent_external_id or "").strip() or None
+                ch_num_str = None
+                m_bch = _re_bk.match(r"^(?:book|manga)-ch-(.+)-(\d+(?:\.\d+)?)$", first_ep_id)
+                if m_bch:
+                    if not book_ext_id:
+                        book_ext_id = m_bch.group(1)
+                    ch_num_str = m_bch.group(2)
+                ch_int = None
+                if ch_num_str is not None:
+                    try:
+                        ch_int = int(float(ch_num_str))
+                    except (ValueError, TypeError):
+                        ch_int = None
+                is_now_finished = bool(req.completes_book)
+                parent_card = None
+                if book_ext_id:
+                    parent_card = db.query(UserLibraryItem).filter(
+                        UserLibraryItem.user_id == current_user.id,
+                        UserLibraryItem.item_type == unit_media_type,
+                        UserLibraryItem.external_id == book_ext_id,
+                    ).first()
+                    if parent_card:
+                        if unit_media_type == "manga" and ch_int is not None and ch_int > 0:
+                            cur_p = (parent_card.pages_read % 10000) if (parent_card.pages_read or 0) >= 10000 else (parent_card.pages_read or 0)
+                            if ch_int > cur_p:
+                                parent_card.pages_read = ch_int
+                            raw_tot = parent_card.total_pages or 0
+                            norm_tot = (raw_tot % 10000) if raw_tot >= 10000 else raw_tot
+                            if norm_tot > 0 and (parent_card.pages_read or 0) >= norm_tot:
+                                is_now_finished = True
+                        if is_now_finished:
+                            parent_card.status = UserLibraryStatusEnum.READ
+                            parent_card.custom_badge = None
+                            parent_card.completed_at = now_dt
+                        elif parent_card.status == UserLibraryStatusEnum.PLAN_TO_READ:
+                            parent_card.status = UserLibraryStatusEnum.READING
+                            parent_card.completed_at = None
+                        parent_card.updated_at = now_dt
+                        if not parent_card.image_url and req.parent_image_url:
+                            parent_card.image_url = req.parent_image_url
+                        db.commit()
+                    else:
+                        parent_card = UserLibraryItem(
+                            user_id=current_user.id,
+                            item_type=unit_media_type,
+                            external_id=book_ext_id,
+                            title=req.parent_title or req.title or book_ext_id,
+                            image_url=req.parent_image_url,
+                            last_seen_episode=None,
+                            pages_read=(ch_int if (unit_media_type == "manga" and ch_int is not None and ch_int > 0) else 0),
+                            custom_badge=None if is_now_finished else "from_guide",
+                            status=UserLibraryStatusEnum.READ if is_now_finished else UserLibraryStatusEnum.READING,
+                            completed_at=now_dt if is_now_finished else None,
+                            updated_at=now_dt,
+                        )
+                        db.add(parent_card)
+                        db.commit()
+                # Log clean social/profile activity for book/manga chapter
+                if parent_card and ch_num_str is not None:
+                    import json as _json_bk
+                    from app.models.activity import UserActivityLog
+                    work_title_val = parent_card.title or req.parent_title or book_ext_id or ("Manga" if unit_media_type == "manga" else "Libro")
+                    unit_label_bk = f"Cap. {ch_num_str}"
+                    act_title_bk = f"{work_title_val} - {unit_label_bk}"
+                    meta_bk = {
+                        "series_external_id": parent_card.external_id,
+                        "series_title": work_title_val,
+                        "series_item_type": unit_media_type,
+                        "series_image_url": parent_card.image_url,
+                        "work_title": work_title_val,
+                        "is_single_episode": True,
+                        "item_type": unit_media_type,
+                        "finished_work": bool(is_now_finished),
+                    }
+                    db.add(UserActivityLog(
+                        user_id=current_user.id,
+                        activity_type="item_completed",
+                        item_type=unit_media_type,
+                        external_id=first_ep_id,
+                        item_title=act_title_bk,
+                        image_url=parent_card.image_url,
+                        details="read",
+                        metadata_json=_json_bk.dumps(meta_bk),
+                        created_at=now_dt,
+                    ))
+                    db.commit()
+            except Exception as _bk_err:
+                print(f"Notice updating book/manga chapter progress: {_bk_err}")
+            return {"updated": updated, "completed": req.completed}
         try:
             first_ep_id = cleaned_ids[-1]
             import re as _re_title

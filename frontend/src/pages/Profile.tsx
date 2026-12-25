@@ -340,12 +340,14 @@ const ShelfCardItem = React.memo<ShelfCardItemProps>(({
           {renderBadges(item)}
         </div>
 
-        {/* Followed series / comic volume last completed episode or issue */}
-        {(item.item_type === 'series' || item.item_type === 'anime' || item.item_type === 'comic') && item.last_seen_episode && (
+        {/* Followed series / comic volume / manga last completed episode, issue or chapter */}
+        {(item.item_type === 'series' || item.item_type === 'anime' || item.item_type === 'comic' || item.item_type === 'manga') && item.last_seen_episode && (
           <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 500, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.3rem', marginTop: '0.35rem' }}>
             {(() => {
               let formatted = item.last_seen_episode;
-              if (item.item_type === 'comic') {
+              if (item.item_type === 'manga') {
+                formatted = item.last_seen_episode;
+              } else if (item.item_type === 'comic') {
                 const issueMatch = item.last_seen_episode.match(/#(\d+(\.\d+)?)/) || item.last_seen_episode.match(/^(\d+(\.\d+)?)$/);
                 if (issueMatch) {
                   formatted = `#${issueMatch[1]}`;
@@ -515,9 +517,11 @@ const ShelfListItemRow = React.memo<ShelfListItemRowProps>(({
         {Math.floor((item.pages_read || 0) / 60)}h {String((item.pages_read || 0) % 60).padStart(2, '0')}m
       </span>
     );
-  } else if ((item.item_type === 'series' || item.item_type === 'anime' || item.item_type === 'comic') && item.last_seen_episode) {
+  } else if ((item.item_type === 'series' || item.item_type === 'anime' || item.item_type === 'comic' || item.item_type === 'manga') && item.last_seen_episode) {
     let formatted = item.last_seen_episode;
-    if (item.item_type === 'comic') {
+    if (item.item_type === 'manga') {
+      formatted = item.last_seen_episode;
+    } else if (item.item_type === 'comic') {
       const issueMatch = item.last_seen_episode.match(/#(\d+(\.\d+)?)/) || item.last_seen_episode.match(/^(\d+(\.\d+)?)$/);
       if (issueMatch) formatted = `#${issueMatch[1]}`;
       else if (item.last_seen_episode.startsWith(item.title)) formatted = item.last_seen_episode.slice(item.title.length).trim() || item.last_seen_episode;

@@ -920,6 +920,10 @@ def get_user_up_next(
                 cfg["excluded_seasons"] = it_dict["excluded_seasons"]
             if isinstance(it_dict.get("excluded_episode_ids"), list) and len(it_dict["excluded_episode_ids"]) > 0:
                 cfg["excluded_episode_ids"] = it_dict["excluded_episode_ids"]
+            if isinstance(it_dict.get("book_chapters"), list) and len(it_dict["book_chapters"]) > 0:
+                cfg["book_chapters"] = it_dict["book_chapters"]
+            if it_dict.get("completes_book"):
+                cfg["completes_book"] = True
             return cfg or None
 
         def extract_flow_item_ids(elements, parent_rank=None, inherited_section=None, inherited_block=None):

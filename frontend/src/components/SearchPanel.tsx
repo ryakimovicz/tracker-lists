@@ -3,7 +3,7 @@ import { Search as SearchIcon, Plus, X, Clock, Check, ChevronDown, ChevronUp, In
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { sortFilterTabs, getCategoryIcon, getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
-import { fetchGuideSeriesEpisodes } from '../utils/guideSeriesEpisodes';
+import { fetchGuideSeriesEpisodes, getBookChapterExternalId } from '../utils/guideSeriesEpisodes';
 import { getGuideImportanceStyle } from '../utils/guideImportance';
 
 interface SearchPanelProps {
@@ -44,6 +44,14 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   const [expandedEpisodes, setExpandedEpisodes] = useState<any[]>([]);
   const [isLoadingEpisodes, setIsLoadingEpisodes] = useState(false);
   const [selectedSeason, setSelectedSeason] = useState<number>(1);
+  const [expandedBookId, setExpandedBookId] = useState<string | null>(null);
+  const [bookChNumByBook, setBookChNumByBook] = useState<Record<string, string>>({});
+  const [bookChTitleByBook, setBookChTitleByBook] = useState<Record<string, string>>({});
+  const [bookCompletesByBook, setBookCompletesByBook] = useState<Record<string, boolean>>({});
+  const [mangaChTitlesByKey, setMangaChTitlesByKey] = useState<Record<string, string>>({});
+  const [mangaChFilterByBook, setMangaChFilterByBook] = useState<Record<string, string>>({});
+  const [mangaChLimitByBook, setMangaChLimitByBook] = useState<Record<string, number>>({});
+  const [addedChapterKeys, setAddedChapterKeys] = useState<Record<string, boolean>>({});
 
   const [searchTab, setSearchTab] = useState<'search' | 'manual'>('search');
   const [manualTitle, setManualTitle] = useState('');
@@ -631,6 +639,44 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                             );
                           })()}
 
+                          {(media.item_type === 'book' || media.item_type === 'manga') && (() => {
+                            const isBookOpen = expandedBookId === media.external_id;
+                            const isManga = media.item_type === 'manga';
+                            const chAccent = isManga ? 'var(--color-manga, #3b82f6)' : 'var(--color-book, #10b981)';
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setExpandedBookId(isBookOpen ? null : media.external_id)}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.28rem',
+                                  padding: '0.22rem 0.6rem',
+                                  borderRadius: '999px',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  border: isBookOpen
+                                    ? `1px solid ${chAccent}`
+                                    : `1px solid color-mix(in srgb, ${chAccent} 40%, transparent)`,
+                                  background: isBookOpen
+                                    ? `color-mix(in srgb, ${chAccent} 20%, transparent)`
+                                    : `color-mix(in srgb, ${chAccent} 10%, transparent)`,
+                                  color: chAccent,
+                                  transition: 'all 0.15s ease',
+                                }}
+                              >
+                                <BookOpen size={12} />
+                                <span>
+                                  {isBookOpen
+                                    ? (language === 'es' ? 'Ocultar capítulos' : 'Hide chapters')
+                                    : (language === 'es' ? 'Capítulos' : 'Chapters')}
+                                </span>
+                                {isBookOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                              </button>
+                            );
+                          })()}
+
                           {media.item_type === 'comic' &&
                             !String(media.external_id || '').startsWith('cv_issue_') &&
                             !String(media.external_id || '').startsWith('metron_issue_') && (() => {
@@ -700,6 +746,266 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                         {stripHtml(media.description)}
                       </div>
                     )}
+
+                    {(media.item_type === 'book' || media.item_type === 'manga') && expandedBookId === media.external_id && (() => {
+                      const isManga = media.item_type === 'manga';
+                      const chAccent = isManga ? 'var(--color-manga, #3b82f6)' : 'var(--color-book, #10b981)';
+                      const knownMangaChapters = isManga ? Math.floor(Number(media.chapters || 0)) : 0;
+
+                      if (isManga && knownMangaChapters > 0) {
+                        const filterStr = (mangaChFilterByBook[media.external_id] || '').trim();
+                        const limit = mangaChLimitByBook[media.external_id] || 60;
+                        const allNums: number[] = [];
+                        for (let n = 1; n <= knownMangaChapters; n++) {
+                          if (!filterStr || String(n).includes(filterStr)) {
+                            allNums.push(n);
+                          }
+                        }
+                        const visibleNums = allNums.slice(0, limit);
+                        const remaining = Math.max(0, allNums.length - visibleNums.length);
+
+                        return (
+                          <div
+                            style={{
+                              marginTop: '0.55rem',
+                              background: 'var(--bg-primary)',
+                              border: `1px solid color-mix(in srgb, ${chAccent} 40%, var(--border-color))`,
+                              borderRadius: '10px',
+                              overflow: 'hidden',
+                              display: 'flex',
+                              flexDirection: 'column',
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '0.5rem',
+                                padding: '0.45rem 0.65rem',
+                                borderBottom: '1px solid var(--border-color)',
+                                background: 'var(--bg-secondary)',
+                              }}
+                            >
+                              <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                                {language === 'es'
+                                  ? `Capítulos (1–${knownMangaChapters})`
+                                  : `Chapters (1–${knownMangaChapters})`}
+                              </span>
+                              {knownMangaChapters > 20 && (
+                                <input
+                                  type="text"
+                                  value={filterStr}
+                                  onChange={(e) => setMangaChFilterByBook((prev) => ({ ...prev, [media.external_id]: e.target.value }))}
+                                  placeholder={language === 'es' ? 'Filtrar nº...' : 'Filter #...'}
+                                  className="input-field"
+                                  style={{ width: '90px', padding: '0.18rem 0.45rem', fontSize: '0.72rem', minHeight: 'auto' }}
+                                />
+                              )}
+                            </div>
+
+                            <div style={{ maxHeight: '230px', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+                              {visibleNums.map((n, idx) => {
+                                const rowKey = `${media.external_id}::${n}`;
+                                const chExtId = getBookChapterExternalId(media.external_id, n, 'manga');
+                                const isAdded = Boolean(addedChapterKeys[rowKey] || addedIds.includes(chExtId));
+                                const rowTitle = mangaChTitlesByKey[rowKey] || '';
+                                return (
+                                  <div
+                                    key={rowKey}
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '0.45rem',
+                                      padding: '0.38rem 0.65rem',
+                                      borderBottom: idx < visibleNums.length - 1 ? '1px solid var(--border-color)' : 'none',
+                                    }}
+                                  >
+                                    <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-primary)', width: '52px', flexShrink: 0 }}>
+                                      {language === 'es' ? `Cap. ${n}` : `Ch. ${n}`}
+                                    </span>
+                                    <input
+                                      type="text"
+                                      value={rowTitle}
+                                      onChange={(e) => setMangaChTitlesByKey((prev) => ({ ...prev, [rowKey]: e.target.value }))}
+                                      placeholder={language === 'es' ? 'Nombre (opcional)' : 'Title (optional)'}
+                                      className="input-field"
+                                      style={{ flex: 1, minWidth: 0, padding: '0.2rem 0.45rem', fontSize: '0.74rem', minHeight: 'auto' }}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const cleanChTitle = rowTitle.trim();
+                                        onSelectItem({
+                                          item_type: 'manga',
+                                          external_id: chExtId,
+                                          title: cleanChTitle ? `${media.title} - Cap. ${n} · ${cleanChTitle}` : `${media.title} - Cap. ${n}`,
+                                          image_url: media.image_url,
+                                          release_date: media.release_date,
+                                          creator: media.creator,
+                                          completes_book: n === knownMangaChapters,
+                                        });
+                                        setAddedChapterKeys((prev) => ({ ...prev, [rowKey]: true }));
+                                      }}
+                                      title={isAdded ? (language === 'es' ? 'Añadido' : 'Added') : (language === 'es' ? 'Añadir capítulo' : 'Add chapter')}
+                                      style={{
+                                        width: '26px',
+                                        height: '26px',
+                                        borderRadius: '6px',
+                                        border: isAdded ? `1px solid ${chAccent}` : 'none',
+                                        background: isAdded ? 'transparent' : chAccent,
+                                        color: isAdded ? chAccent : '#ffffff',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        cursor: 'pointer',
+                                        flexShrink: 0,
+                                      }}
+                                    >
+                                      {isAdded ? <Check size={13} /> : <Plus size={13} />}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+
+                              {remaining > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setMangaChLimitByBook((prev) => ({ ...prev, [media.external_id]: limit + 60 }))}
+                                  style={{
+                                    padding: '0.45rem',
+                                    background: 'transparent',
+                                    border: 'none',
+                                    borderTop: '1px solid var(--border-color)',
+                                    color: chAccent,
+                                    fontSize: '0.74rem',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  {language === 'es' ? `Mostrar más (${remaining} restantes)` : `Show more (${remaining} remaining)`}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      const chNumStr = bookChNumByBook[media.external_id] ?? '1';
+                      const chTitleStr = bookChTitleByBook[media.external_id] ?? '';
+                      const isFinalCh = Boolean(bookCompletesByBook[media.external_id]);
+                      const handleAddBookChapter = () => {
+                        const parsed = Number(chNumStr);
+                        const finalNum = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+                        const cleanChTitle = chTitleStr.trim();
+                        onSelectItem({
+                          item_type: media.item_type,
+                          external_id: getBookChapterExternalId(media.external_id, finalNum, media.item_type),
+                          title: cleanChTitle ? `${media.title} - Cap. ${finalNum} · ${cleanChTitle}` : `${media.title} - Cap. ${finalNum}`,
+                          image_url: media.image_url,
+                          release_date: media.release_date,
+                          creator: media.creator,
+                          completes_book: isFinalCh,
+                        });
+                        setBookChNumByBook((prev) => ({ ...prev, [media.external_id]: String(finalNum + 1) }));
+                        setBookChTitleByBook((prev) => ({ ...prev, [media.external_id]: '' }));
+                        setBookCompletesByBook((prev) => ({ ...prev, [media.external_id]: false }));
+                      };
+                      return (
+                        <div
+                          style={{
+                            marginTop: '0.55rem',
+                            padding: '0.6rem 0.65rem',
+                            background: 'var(--bg-primary)',
+                            border: `1px solid color-mix(in srgb, ${chAccent} 40%, var(--border-color))`,
+                            borderRadius: '10px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.4rem',
+                          }}
+                        >
+                          <div style={{ display: 'flex', flexWrap: 'nowrap', gap: '0.4rem', alignItems: 'center', width: '100%' }}>
+                            <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 600, flexShrink: 0 }}>
+                              {language === 'es' ? 'Cap.' : 'Ch.'}
+                            </span>
+                            <input
+                              type="number"
+                              min={1}
+                              step={1}
+                              value={chNumStr}
+                              onChange={(e) => setBookChNumByBook((prev) => ({ ...prev, [media.external_id]: e.target.value }))}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleAddBookChapter();
+                                }
+                              }}
+                              className="input-field"
+                              style={{ width: '58px', padding: '0.25rem 0.4rem', fontSize: '0.78rem', flexShrink: 0, minHeight: 'auto' }}
+                            />
+                            <input
+                              type="text"
+                              value={chTitleStr}
+                              onChange={(e) => setBookChTitleByBook((prev) => ({ ...prev, [media.external_id]: e.target.value }))}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleAddBookChapter();
+                                }
+                              }}
+                              placeholder={language === 'es' ? 'Nombre (opcional)' : 'Title (optional)'}
+                              className="input-field"
+                              style={{ flex: 1, minWidth: 0, padding: '0.25rem 0.45rem', fontSize: '0.78rem', minHeight: 'auto' }}
+                            />
+                            <button
+                              type="button"
+                              onClick={handleAddBookChapter}
+                              title={language === 'es' ? 'Añadir capítulo' : 'Add chapter'}
+                              style={{
+                                width: '26px',
+                                height: '26px',
+                                borderRadius: '6px',
+                                border: 'none',
+                                background: chAccent,
+                                color: isManga ? '#ffffff' : '#0f172a',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                              }}
+                            >
+                              <Plus size={13} />
+                            </button>
+                          </div>
+                          <label
+                            style={{
+                              width: '100%',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              fontSize: '0.74rem',
+                              color: isFinalCh ? chAccent : 'var(--text-secondary)',
+                              cursor: 'pointer',
+                              userSelect: 'none',
+                              marginTop: '0.1rem',
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isFinalCh}
+                              onChange={(e) => setBookCompletesByBook((prev) => ({ ...prev, [media.external_id]: e.target.checked }))}
+                              style={{ accentColor: chAccent, cursor: 'pointer', margin: 0 }}
+                            />
+                            <span>
+                              {isManga
+                                ? (language === 'es' ? 'Último capítulo (completa el manga)' : 'Final chapter (completes the manga)')
+                                : (language === 'es' ? 'Último capítulo (completa el libro)' : 'Final chapter (completes the book)')}
+                            </span>
+                          </label>
+                        </div>
+                      );
+                    })()}
 
                     {expandedSeriesId === media.external_id && expandedKind === 'comic' && (
                       <div
@@ -833,28 +1139,23 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                                         release_date: issue.air_date || media.release_date,
                                         creator: media.creator,
                                       })}
+                                      title={isIssueAdded ? (language === 'es' ? 'Añadido' : 'Added') : (language === 'es' ? 'Añadir número' : 'Add issue')}
                                       style={{
-                                        padding: '0.26rem 0.58rem',
-                                        fontSize: '0.71rem',
-                                        fontWeight: 600,
-                                        borderRadius: '7px',
+                                        width: '26px',
+                                        height: '26px',
+                                        borderRadius: '6px',
                                         display: 'inline-flex',
                                         alignItems: 'center',
-                                        gap: '0.22rem',
+                                        justifyContent: 'center',
                                         cursor: 'pointer',
                                         flexShrink: 0,
-                                        background: isIssueAdded
-                                          ? 'rgba(16, 185, 129, 0.15)'
-                                          : 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
-                                        color: isIssueAdded ? '#10b981' : 'var(--accent-primary)',
-                                        border: isIssueAdded
-                                          ? '1px solid rgba(16, 185, 129, 0.45)'
-                                          : '1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent)',
+                                        background: isIssueAdded ? 'transparent' : 'var(--color-comic, #f87171)',
+                                        color: isIssueAdded ? 'var(--color-comic, #f87171)' : '#0f172a',
+                                        border: isIssueAdded ? '1px solid var(--color-comic, #f87171)' : 'none',
                                         transition: 'all 0.15s ease',
                                       }}
                                     >
-                                      {isIssueAdded ? <Check size={12} /> : <Plus size={12} />}
-                                      <span>{isIssueAdded ? (language === 'es' ? 'Añadido' : 'Added') : (language === 'es' ? 'Añadir' : 'Add')}</span>
+                                      {isIssueAdded ? <Check size={13} /> : <Plus size={13} />}
                                     </button>
                                   </div>
                                 );
@@ -1069,28 +1370,23 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                                           image_url: image_url,
                                           description: ep.overview
                                         })}
+                                        title={isEpAdded ? (language === 'es' ? 'Añadido' : 'Added') : (language === 'es' ? 'Añadir episodio' : 'Add episode')}
                                         style={{
-                                          padding: '0.26rem 0.58rem',
-                                          fontSize: '0.71rem',
-                                          fontWeight: 600,
-                                          borderRadius: '7px',
+                                          width: '26px',
+                                          height: '26px',
+                                          borderRadius: '6px',
                                           display: 'inline-flex',
                                           alignItems: 'center',
-                                          gap: '0.22rem',
+                                          justifyContent: 'center',
                                           cursor: 'pointer',
                                           flexShrink: 0,
-                                          background: isEpAdded
-                                            ? 'rgba(16, 185, 129, 0.15)'
-                                            : 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
-                                          color: isEpAdded ? '#10b981' : 'var(--accent-primary)',
-                                          border: isEpAdded
-                                            ? '1px solid rgba(16, 185, 129, 0.45)'
-                                            : '1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent)',
+                                          background: isEpAdded ? 'transparent' : getCategoryColor(media.item_type),
+                                          color: isEpAdded ? getCategoryColor(media.item_type) : '#0f172a',
+                                          border: isEpAdded ? `1px solid ${getCategoryColor(media.item_type)}` : 'none',
                                           transition: 'all 0.15s ease',
                                         }}
                                       >
-                                        {isEpAdded ? <Check size={12} /> : <Plus size={12} />}
-                                        <span>{isEpAdded ? (language === 'es' ? 'Añadido' : 'Added') : (language === 'es' ? 'Añadir' : 'Add')}</span>
+                                        {isEpAdded ? <Check size={13} /> : <Plus size={13} />}
                                       </button>
                                     </div>
                                   );

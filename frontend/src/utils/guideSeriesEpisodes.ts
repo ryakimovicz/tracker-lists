@@ -2,16 +2,43 @@ import { apiClient } from '../api/client';
 import { getCachedSeries, setCachedSeries } from './seriesCache';
 import { sortComicIssues } from './comicOrder';
 
+export interface BookGuideChapter {
+  number: number;
+  title?: string;
+  external_id: string;
+}
+
 export interface GuideSeriesTarget {
-  kind: 'series' | 'season' | 'extras' | 'comic_volume';
+  kind: 'series' | 'season' | 'extras' | 'comic_volume' | 'book_chapters';
   seriesId: string;
   seasonNumber?: number;
+  bookChapters?: BookGuideChapter[];
+  completesBook?: boolean;
 }
 
 export interface GuideEpisodeConfig {
   include_extras?: boolean;
   excluded_seasons?: number[];
   excluded_episode_ids?: string[];
+  book_chapters?: BookGuideChapter[];
+  completes_book?: boolean;
+}
+
+export function getBookChapterExternalId(workExternalId: string, chapterNum: number | string, itemType?: string): string {
+  const prefix = String(itemType || '').toLowerCase() === 'manga' ? 'manga-ch' : 'book-ch';
+  return `${prefix}-${String(workExternalId).trim()}-${String(chapterNum).trim()}`;
+}
+
+export function bookChaptersToGuideEpisodes(chapters: BookGuideChapter[]): GuideEpisode[] {
+  return [...chapters]
+    .sort((a, b) => Number(a.number) - Number(b.number))
+    .map((ch) => ({
+      id: ch.external_id,
+      external_id: ch.external_id,
+      season_number: 1,
+      episode_number: Number(ch.number),
+      name: ch.title || '',
+    }));
 }
 
 export interface GuideEpisode {
@@ -82,6 +109,24 @@ export function parseGuideSeriesTarget(item: any): GuideSeriesTarget | null {
       kind: 'comic_volume',
       seriesId: extId,
     };
+  }
+
+  // Book or Manga with optional chapter breakdown
+  if (itemType === 'book' || itemType === 'manga') {
+    const rawChapters = Array.isArray(item.book_chapters)
+      ? item.book_chapters
+      : Array.isArray(item.episode_config?.book_chapters)
+        ? item.episode_config.book_chapters
+        : [];
+    if (rawChapters.length > 0) {
+      return {
+        kind: 'book_chapters',
+        seriesId: extId,
+        bookChapters: rawChapters,
+        completesBook: Boolean(item.completes_book ?? item.episode_config?.completes_book),
+      };
+    }
+    return null;
   }
 
   return null;

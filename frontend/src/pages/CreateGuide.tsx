@@ -3030,6 +3030,8 @@ export const CreateGuide: React.FC = () => {
         targetImportance = media.importance_rank;
       }
 
+      const reqInsertIdx = searchTarget.insertIndex;
+
       const creatorPart = typeof media.creator === 'string' ? media.creator.trim() : '';
       const rawDate = media.release_date != null ? String(media.release_date).trim() : '';
       const yearMatch = rawDate.match(/\b(19|20)\d{2}\b/);
@@ -3050,7 +3052,12 @@ export const CreateGuide: React.FC = () => {
         order_index: 0
       });
 
-      const newItem = { ...response.data, importance_rank: targetImportance, metadata_label: response.data.metadata_label ?? metadataLabel };
+      const newItem = {
+        ...response.data,
+        importance_rank: targetImportance,
+        metadata_label: response.data.metadata_label ?? metadataLabel,
+        ...(media?.completes_book ? { completes_book: true } : {}),
+      };
 
       const insertAt = <T,>(arr: T[], val: T, idx?: number): T[] => {
         if (typeof idx === 'number' && idx >= 0 && idx <= arr.length) {
@@ -3058,39 +3065,65 @@ export const CreateGuide: React.FC = () => {
         }
         return [...arr, val];
       };
-      const reqInsertIdx = searchTarget.insertIndex;
 
       // Insert item into the correct block/subblock/post-subblock in docFlow state
+      const newChMatch = String(newItem.external_id || '').match(/^(book|manga)-ch-(.+)-(\d+(?:\.\d+)?)$/);
+      const newChParentKey = newChMatch ? `${newChMatch[1]}:${newChMatch[2]}` : null;
+      const newChNum = newChMatch ? parseFloat(newChMatch[3]) : NaN;
+      const clearStaleCompletes = (list?: any[]) => {
+        if (!Array.isArray(list)) return list || [];
+        if (!newChParentKey || !Number.isFinite(newChNum)) return list;
+        return list.map(it => {
+          const m = String(it?.external_id || '').match(/^(book|manga)-ch-(.+)-(\d+(?:\.\d+)?)$/);
+          if (m && `${m[1]}:${m[2]}` === newChParentKey && parseFloat(m[3]) < newChNum && it.completes_book) {
+            return { ...it, completes_book: false };
+          }
+          return it;
+        });
+      };
+
       setDocFlow(prev => prev.map(el => {
-        if (actualSubId) {
-          if (el.id === searchTarget.elementId && el.type === 'block') {
-            return {
-              ...el,
-              subblocks: (el.subblocks || []).map(sub => {
-                if (sub.id === actualSubId) {
-                  if (isAfterSub) {
-                    return {
-                      ...sub,
-                      after_items: insertAt(sub.after_items || [], newItem, reqInsertIdx)
-                    };
-                  }
+        if (el.type !== 'block') return el;
+        const baseItems = clearStaleCompletes(el.items);
+        const baseSubblocks = (el.subblocks || []).map(sub => ({
+          ...sub,
+          items: clearStaleCompletes(sub.items),
+          after_items: clearStaleCompletes(sub.after_items),
+        }));
+        if (actualSubId && el.id === searchTarget.elementId) {
+          return {
+            ...el,
+            items: baseItems,
+            subblocks: baseSubblocks.map(sub => {
+              if (sub.id === actualSubId) {
+                if (isAfterSub) {
                   return {
                     ...sub,
-                    items: insertAt(sub.items || [], newItem, reqInsertIdx)
+                    after_items: insertAt(sub.after_items || [], newItem, reqInsertIdx)
                   };
                 }
-                return sub;
-              })
-            };
-          }
-        } else {
-          // Inside block (before subblocks)
-          if (el.id === searchTarget.elementId && el.type === 'block') {
-            return {
-              ...el,
-              items: insertAt(el.items || [], newItem, reqInsertIdx)
-            };
-          }
+                return {
+                  ...sub,
+                  items: insertAt(sub.items || [], newItem, reqInsertIdx)
+                };
+              }
+              return sub;
+            })
+          };
+        }
+        if (!actualSubId && el.id === searchTarget.elementId) {
+          return {
+            ...el,
+            items: insertAt(baseItems, newItem, reqInsertIdx),
+            subblocks: baseSubblocks,
+          };
+        }
+        if (newChParentKey) {
+          return {
+            ...el,
+            items: baseItems,
+            subblocks: baseSubblocks,
+          };
         }
         return el;
       }));
@@ -3213,6 +3246,37 @@ export const CreateGuide: React.FC = () => {
     );
   }
 
+
+  const lastChapterItemIdSet = useMemo(() => {
+    const bestByParent = new Map<string, { num: number; id: number }>();
+    const visit = (list?: any[]) => {
+      if (!Array.isArray(list)) return;
+      for (const it of list) {
+        const ext = String(it?.external_id || '');
+        const m = ext.match(/^(book|manga)-ch-(.+)-(\d+(?:\.\d+)?)$/);
+        if (!m) continue;
+        const parentKey = `${m[1]}:${m[2]}`;
+        const num = parseFloat(m[3]);
+        if (!Number.isFinite(num)) continue;
+        const prev = bestByParent.get(parentKey);
+        if (!prev || num >= prev.num) {
+          bestByParent.set(parentKey, { num, id: it.id });
+        }
+      }
+    };
+    for (const el of docFlow) {
+      if (el.type === 'block') {
+        visit(el.items);
+        for (const sub of el.subblocks || []) {
+          visit(sub.items);
+          visit(sub.after_items);
+        }
+      }
+    }
+    const ids = new Set<number>();
+    bestByParent.forEach((v) => ids.add(v.id));
+    return ids;
+  }, [docFlow]);
 
   const activeGuideAccentVars = getProfileTheme(
     (accentColor && canCustomizeColor(currentUser)) ? accentColor : 'turquoise',
@@ -4888,6 +4952,7 @@ export const CreateGuide: React.FC = () => {
                                   item={item}
                                   mode="editor"
                                   language={language}
+                                  isLastChapterOfParent={lastChapterItemIdSet.has(item.id)}
                                   onUpdateConfig={(cfg) => updateMediaItemConfig(element.id, item.id, cfg)}
                                 />
                               </div>
@@ -5361,6 +5426,7 @@ export const CreateGuide: React.FC = () => {
                                       item={item}
                                       mode="editor"
                                       language={language}
+                                      isLastChapterOfParent={lastChapterItemIdSet.has(item.id)}
                                       onUpdateConfig={(cfg) => updateMediaItemConfig(element.id, item.id, cfg, sub.id)}
                                     />
                                   </div>
@@ -5718,6 +5784,7 @@ export const CreateGuide: React.FC = () => {
                                             item={item}
                                             mode="editor"
                                             language={language}
+                                            isLastChapterOfParent={lastChapterItemIdSet.has(item.id)}
                                             onUpdateConfig={(cfg) => updateMediaItemConfig(element.id, item.id, cfg, afterKey)}
                                           />
                                         </div>
