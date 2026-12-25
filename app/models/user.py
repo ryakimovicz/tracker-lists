@@ -25,6 +25,7 @@ class User(Base):
     is_private = Column(Boolean, default=False, nullable=False)
     show_nsfw = Column(Boolean, default=False, nullable=False)
     blur_unwatched_episodes = Column(Boolean, default=False, nullable=False)
+    notify_releases = Column(Boolean, default=True, nullable=False)
     is_pro = Column(Boolean, default=False, nullable=False)
     is_pro_cancelled = Column(Boolean, default=False, nullable=False)
     plan_tier = Column(String(30), default="free", nullable=False)  # 'free', 'streaming', 'reading', 'premium'
@@ -49,6 +50,7 @@ class User(Base):
     photo_position = Column(String(50), nullable=True)
     banner_category = Column(String(50), nullable=True)
     background_category = Column(String(50), nullable=True)
+    notifications_seen_at = Column(DateTime(timezone=True), nullable=True)
 
     # Relationships
 

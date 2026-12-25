@@ -535,6 +535,7 @@ async def get_user_dashboard(
             preferred_language=getattr(current_user, 'preferred_language', 'es') or 'es',
             is_private=bool(getattr(current_user, 'is_private', False)),
             blur_unwatched_episodes=eff["blur_unwatched_episodes"],
+            notify_releases=bool(getattr(current_user, 'notify_releases', True)),
             followers_count=followers_count,
             following_count=following_count,
             is_following=False,
@@ -1449,6 +1450,7 @@ class UserSettingsUpdate(BaseModel):
     is_pro: bool | None = None
     is_private: bool | None = None
     blur_unwatched_episodes: bool | None = None
+    notify_releases: bool | None = None
 
 @router.put("/me", response_model=UserResponse)
 def update_user_settings(
@@ -1461,6 +1463,9 @@ def update_user_settings(
     
     if req.is_private is not None:
         current_user.is_private = req.is_private
+
+    if req.notify_releases is not None:
+        current_user.notify_releases = req.notify_releases
 
     if req.blur_unwatched_episodes is not None:
         if not check_user_is_pro(current_user):
@@ -1738,6 +1743,7 @@ def get_any_user_profile(
         lastfm_username=user.lastfm_username if not is_private_locked else None,
         is_private=is_user_private,
         blur_unwatched_episodes=eff["blur_unwatched_episodes"],
+        notify_releases=bool(getattr(user, 'notify_releases', True)),
         followers_count=followers_count,
         following_count=following_count,
         is_following=is_following,

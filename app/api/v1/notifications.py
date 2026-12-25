@@ -16,11 +16,25 @@ def get_unread_notification_count(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    unread_count = db.query(Notification).filter(
+    from app.services.release_notifications import schedule_release_check_for_user
+    schedule_release_check_for_user(current_user.id)
+    query = db.query(Notification).filter(
         Notification.recipient_id == current_user.id,
         Notification.is_read.is_(None)
-    ).count()
+    )
+    if current_user.notifications_seen_at is not None:
+        query = query.filter(Notification.created_at > current_user.notifications_seen_at)
+    unread_count = query.count()
     return {"unread": unread_count}
+
+@router.put("/mark-seen", status_code=status.HTTP_200_OK)
+def mark_notifications_as_seen(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    current_user.notifications_seen_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"unread": 0}
 
 @router.get("/", response_model=List[NotificationResponse])
 def get_notifications(

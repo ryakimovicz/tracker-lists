@@ -7,6 +7,7 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 
 import { 
   User, 
+  Bell,
   Lock, 
   Eye, 
   ShieldAlert, 
@@ -310,6 +311,11 @@ export const SettingsPage: React.FC = () => {
   const [blurLoading, setBlurLoading] = useState(false);
   const [blurMsg, setBlurMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // Release notifications state (available for all users)
+  const [notifyReleases, setNotifyReleases] = useState<boolean>(user?.notify_releases !== false);
+  const [notifyReleasesLoading, setNotifyReleasesLoading] = useState(false);
+  const [notifyReleasesMsg, setNotifyReleasesMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
   useEffect(() => {
     refreshProfile();
   }, []);
@@ -318,9 +324,33 @@ export const SettingsPage: React.FC = () => {
     if (user) {
       setIsPrivate(Boolean((user as any)?.is_private));
       setBlurUnwatched(Boolean(user?.is_pro && user?.blur_unwatched_episodes));
+      setNotifyReleases(user?.notify_releases !== false);
       setUsername(user.username || '');
     }
   }, [user]);
+
+  const handleToggleNotifyReleases = async (newVal: boolean) => {
+    setNotifyReleasesLoading(true);
+    setNotifyReleasesMsg(null);
+    try {
+      await apiClient.put('/users/me', { notify_releases: newVal });
+      setNotifyReleases(newVal);
+      await refreshProfile();
+      setNotifyReleasesMsg({
+        type: 'success',
+        text: isEs
+          ? (newVal ? 'Notificaciones de estrenos activadas.' : 'Notificaciones de estrenos desactivadas.')
+          : (newVal ? 'Release notifications enabled.' : 'Release notifications disabled.')
+      });
+    } catch (err: any) {
+      setNotifyReleasesMsg({
+        type: 'error',
+        text: err.response?.data?.detail || (isEs ? 'Error al actualizar preferencia.' : 'Error updating preference.')
+      });
+    } finally {
+      setNotifyReleasesLoading(false);
+    }
+  };
 
   const handleToggleBlurUnwatched = async (newVal: boolean) => {
     if (!user?.is_pro) {
@@ -713,6 +743,111 @@ export const SettingsPage: React.FC = () => {
                     : 'Your reviews and comments in public spaces will remain visible.'}
                 </span>
               </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Release Notifications (all users) */}
+        <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.5rem' }}>
+            <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
+              <Bell size={20} color="var(--accent-primary)" />
+              {isEs ? 'Notificaciones de estrenos y nuevos episodios' : 'Release & New Episode Notifications'}
+            </h2>
+            <span
+              style={{
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                padding: '0.25rem 0.65rem',
+                borderRadius: '12px',
+                background: notifyReleases ? 'rgba(16, 185, 129, 0.15)' : 'rgba(148, 163, 184, 0.15)',
+                color: notifyReleases ? '#10b981' : 'var(--text-secondary)',
+                border: `1px solid ${notifyReleases ? 'rgba(16, 185, 129, 0.3)' : 'var(--border-color)'}`
+              }}
+            >
+              {notifyReleases ? (isEs ? 'Activadas' : 'Enabled') : (isEs ? 'Desactivadas' : 'Disabled')}
+            </span>
+          </div>
+
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1.25rem', lineHeight: 1.5 }}>
+            {isEs
+              ? 'Recibe avisos cuando se estrenen películas, juegos, libros o mangas de tu estantería, y cuando salgan nuevos episodios de series/animes o nuevos números de cómics que sigues.'
+              : 'Get notified when movies, games, books, or manga on your shelf release, and when new episodes of series/anime or new comic issues come out.'}
+          </p>
+
+          {notifyReleasesMsg && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                padding: '0.75rem 1rem',
+                borderRadius: '8px',
+                marginBottom: '1rem',
+                fontSize: '0.85rem',
+                background: notifyReleasesMsg.type === 'success' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                color: notifyReleasesMsg.type === 'success' ? '#10b981' : '#ef4444',
+                border: `1px solid ${notifyReleasesMsg.type === 'success' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
+              }}
+            >
+              {notifyReleasesMsg.type === 'success' ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
+              <span>{notifyReleasesMsg.text}</span>
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '1rem' }}>
+            <div
+              onClick={() => !notifyReleasesLoading && handleToggleNotifyReleases(true)}
+              style={{
+                padding: '1.25rem',
+                borderRadius: '12px',
+                border: notifyReleases ? '2px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                background: notifyReleases ? 'var(--border-glow)' : 'var(--bg-secondary)',
+                cursor: notifyReleasesLoading ? 'not-allowed' : 'pointer',
+                transition: 'all 0.2s ease',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.5rem'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontWeight: 700, fontSize: '1rem', color: notifyReleases ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
+                  {isEs ? 'Activadas (Predeterminado)' : 'Enabled (Default)'}
+                </span>
+                {notifyReleases && <CheckCircle size={18} color="var(--accent-primary)" />}
+              </div>
+              <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                {isEs
+                  ? 'Te avisaremos en la campana sobre los estrenos y lanzamientos de tus obras seguidas.'
+                  : 'We will notify you in the bell icon about releases from your followed works.'}
+              </p>
+            </div>
+
+            <div
+              onClick={() => !notifyReleasesLoading && handleToggleNotifyReleases(false)}
+              style={{
+                padding: '1.25rem',
+                borderRadius: '12px',
+                border: !notifyReleases ? '2px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                background: !notifyReleases ? 'var(--border-glow)' : 'var(--bg-secondary)',
+                cursor: notifyReleasesLoading ? 'not-allowed' : 'pointer',
+                transition: 'all 0.2s ease',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.5rem'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontWeight: 700, fontSize: '1rem', color: !notifyReleases ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
+                  {isEs ? 'Desactivadas' : 'Disabled'}
+                </span>
+                {!notifyReleases && <CheckCircle size={18} color="var(--accent-primary)" />}
+              </div>
+              <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                {isEs
+                  ? 'Solo recibirás notificaciones sociales (me gusta, comentarios y seguidores).'
+                  : 'You will only receive social notifications (likes, comments, and followers).'}
+              </p>
             </div>
           </div>
         </div>

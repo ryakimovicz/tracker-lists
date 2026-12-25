@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, CheckCheck, Trash2, UserPlus, ThumbsUp, MessageSquare, Reply, UserCheck, X, ExternalLink, AtSign, AlertTriangle } from 'lucide-react';
+import { Bell, Calendar, Check, CheckCheck, Trash2, UserPlus, ThumbsUp, MessageSquare, Reply, UserCheck, X, ExternalLink, AtSign, AlertTriangle } from 'lucide-react';
 import { apiClient } from '../api/client';
-import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from '../context/LanguageContext';
 
 export interface NotificationItem {
@@ -36,102 +36,13 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
   const [loading, setLoading] = useState(false);
   const [processingId, setProcessingId] = useState<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const swipeWrapperRef = useRef<HTMLDivElement>(null);
-  const isProgrammaticScrollRef = useRef(false);
-  const isUserTouchingRef = useRef(false);
-  const swipeTimeoutRef = useRef<any>(null);
-  const debounceRef = useRef<any>(null);
 
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams, setSearchParams] = useSearchParams();
   const { language } = useTranslation();
   const isEs = language === 'es';
 
-  // Read active tab from URL: ?notif_tab=unread vs all (default)
-  const filter: 'all' | 'unread' = searchParams.get('notif_tab') === 'unread' ? 'unread' : 'all';
-
-  const handleSelectTab = (tab: 'all' | 'unread') => {
-    const newParams = new URLSearchParams(searchParams);
-    if (tab === 'unread') {
-      newParams.set('notif_tab', 'unread');
-    } else {
-      newParams.delete('notif_tab');
-    }
-    setSearchParams(newParams, { replace: true, state: location.state });
-
-    // Scroll swipe container smoothly on mobile
-    if (swipeWrapperRef.current) {
-      const el = swipeWrapperRef.current;
-      isProgrammaticScrollRef.current = true;
-      if (swipeTimeoutRef.current) clearTimeout(swipeTimeoutRef.current);
-
-      const maxScroll = el.scrollWidth - el.clientWidth;
-      const targetScroll = tab === 'all' ? 0 : (maxScroll > 0 ? maxScroll : el.clientWidth);
-      el.scrollTo({ left: targetScroll, behavior: 'smooth' });
-
-      swipeTimeoutRef.current = setTimeout(() => {
-        isProgrammaticScrollRef.current = false;
-      }, 500);
-    }
-  };
-
-  // Sync scroll position if tab changes via browser forward/back
-  useEffect(() => {
-    if (swipeWrapperRef.current && !isUserTouchingRef.current) {
-      const el = swipeWrapperRef.current;
-      const maxScroll = el.scrollWidth - el.clientWidth;
-      const targetScroll = filter === 'all' ? 0 : (maxScroll > 0 ? maxScroll : el.clientWidth);
-      if (Math.abs(el.scrollLeft - targetScroll) > 10) {
-        isProgrammaticScrollRef.current = true;
-        el.scrollTo({ left: targetScroll, behavior: 'smooth' });
-        setTimeout(() => {
-          isProgrammaticScrollRef.current = false;
-        }, 500);
-      }
-    }
-  }, [filter]);
-
-  // Check swipe settling on mobile
-  const checkSwipeSettled = () => {
-    if (!swipeWrapperRef.current) return;
-    if (isProgrammaticScrollRef.current) return;
-    if (isUserTouchingRef.current) return;
-    const el = swipeWrapperRef.current;
-    const scrollPos = el.scrollLeft;
-    const maxScroll = el.scrollWidth - el.clientWidth;
-    if (maxScroll <= 0) return;
-
-    const scrollFraction = scrollPos / maxScroll;
-    if (scrollFraction > 0.25 && scrollFraction < 0.75) {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => {
-        checkSwipeSettled();
-      }, 100);
-      return;
-    }
-
-    const newTab: 'all' | 'unread' = scrollFraction >= 0.5 ? 'unread' : 'all';
-    if (newTab !== filter) {
-      const newParams = new URLSearchParams(searchParams);
-      if (newTab === 'unread') {
-        newParams.set('notif_tab', 'unread');
-      } else {
-        newParams.delete('notif_tab');
-      }
-      setSearchParams(newParams, { replace: true, state: location.state });
-    }
-  };
-
-  const handleSwipeScroll = () => {
-    if (isProgrammaticScrollRef.current) return;
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      checkSwipeSettled();
-    }, 80);
-  };
-
-  // Fetch all notifications (or unread)
+  // Fetch all notifications
   const fetchNotifications = async () => {
     try {
       setLoading(true);
@@ -150,6 +61,8 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      if (onUnreadCountChange) onUnreadCountChange(0);
+      apiClient.put('/notifications/mark-seen').catch(() => {});
       fetchNotifications();
     }
   }, [isOpen]);
@@ -187,15 +100,9 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
   const handleMarkAsRead = async (notifId: number) => {
     try {
       await apiClient.put(`/notifications/${notifId}/read`);
-      let unread = 0;
-      setNotifications(prev => {
-        const next = prev.map(n => (n.id === notifId ? { ...n, is_read: new Date().toISOString() } : n));
-        unread = next.filter(n => !n.is_read).length;
-        return next;
-      });
-      if (onUnreadCountChange) {
-        onUnreadCountChange(unread);
-      }
+      setNotifications(prev =>
+        prev.map(n => (n.id === notifId ? { ...n, is_read: new Date().toISOString() } : n))
+      );
     } catch (err) {
       console.error('Error marking as read:', err);
     }
@@ -217,15 +124,7 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
     e.stopPropagation();
     try {
       await apiClient.delete(`/notifications/${notifId}`);
-      let unread = 0;
-      setNotifications(prev => {
-        const next = prev.filter(n => n.id !== notifId);
-        unread = next.filter(n => !n.is_read).length;
-        return next;
-      });
-      if (onUnreadCountChange) {
-        onUnreadCountChange(unread);
-      }
+      setNotifications(prev => prev.filter(n => n.id !== notifId));
     } catch (err) {
       console.error('Error deleting notification:', err);
     }
@@ -331,6 +230,8 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
         return <UserPlus size={16} color="#f59e0b" />;
       case 'mention':
         return <AtSign size={16} color="#ec4899" />;
+      case 'new_release':
+        return <Calendar size={11} color="#f59e0b" />;
       default:
         return <Bell size={16} color="var(--accent-primary)" />;
     }
@@ -483,6 +384,68 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
         );
       case 'new_follower':
         return <span>{isEs ? 'comenzó a seguirte' : 'started following you'}</span>;
+      case 'new_release': {
+        const kind = extra.release_kind;
+        const itemTitle = extra.item_title || '';
+        const itemType = String(extra.item_type || '').toLowerCase();
+        if (kind === 'season') {
+          const sNum = extra.season_number ?? 1;
+          const epCount = extra.episode_count ?? 0;
+          return (
+            <span>
+              {isEs ? (
+                <>Se estrenó la <strong>Temporada {sNum}</strong> de <strong>{itemTitle}</strong> ({epCount} episodios)</>
+              ) : (
+                <><strong>Season {sNum}</strong> of <strong>{itemTitle}</strong> is out ({epCount} episodes)</>
+              )}
+            </span>
+          );
+        }
+        if (kind === 'episode') {
+          const sNum = extra.season_number ?? 1;
+          const eNum = extra.episode_number ?? '';
+          const epName = extra.episode_name ? ` (${extra.episode_name})` : '';
+          return (
+            <span>
+              {isEs ? (
+                <>Nuevo episodio: <strong>T{sNum} | E{eNum}</strong> de <strong>{itemTitle}</strong>{epName}</>
+              ) : (
+                <>New episode: <strong>S{sNum} | E{eNum}</strong> of <strong>{itemTitle}</strong>{epName}</>
+              )}
+            </span>
+          );
+        }
+        if (kind === 'comic_issue') {
+          const issueNum = extra.issue_number ?? '';
+          const issueName = extra.issue_name ? ` (${extra.issue_name})` : '';
+          return (
+            <span>
+              {isEs ? (
+                <>Nuevo número: <strong>#{issueNum}</strong> de <strong>{itemTitle}</strong>{issueName}</>
+              ) : (
+                <>New issue: <strong>#{issueNum}</strong> of <strong>{itemTitle}</strong>{issueName}</>
+              )}
+            </span>
+          );
+        }
+        const verbEs =
+          itemType === 'movie'
+            ? '¡Se estrenó'
+            : itemType === 'game'
+              ? '¡Se lanzó'
+              : itemType === 'book' || itemType === 'manga'
+                ? '¡Se publicó'
+                : '¡Ya disponible';
+        return (
+          <span>
+            {isEs ? (
+              <>{verbEs} <strong>{itemTitle}</strong>!</>
+            ) : (
+              <><strong>{itemTitle}</strong> is out now!</>
+            )}
+          </span>
+        );
+      }
       case 'follow_request':
         return <span>{isEs ? 'solicitó seguirte' : 'requested to follow you'}</span>;
       default:
@@ -509,10 +472,9 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
     }
   };
 
-  const allItems = notifications;
-  const unreadItems = notifications.filter(n => !n.is_read);
+  const hasUnread = notifications.some(n => !n.is_read);
 
-  const renderNotificationList = (items: NotificationItem[], isUnreadTab: boolean) => {
+  const renderNotificationList = (items: NotificationItem[]) => {
     if (loading) {
       return (
         <div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
@@ -525,9 +487,7 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
         <div style={{ padding: '3rem 1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>
           <Bell size={32} style={{ opacity: 0.3, marginBottom: '0.75rem' }} />
           <p style={{ margin: 0, fontSize: '0.92rem' }}>
-            {isUnreadTab
-              ? (isEs ? 'No tienes notificaciones sin leer' : 'No unread notifications')
-              : (isEs ? 'No tienes notificaciones aún' : 'No notifications yet')}
+            {isEs ? 'No tienes notificaciones aún' : 'No notifications yet'}
           </p>
         </div>
       );
@@ -537,6 +497,11 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
         {items.map(notif => {
           const isUnread = !notif.is_read;
           const isFollowReq = notif.notification_type === 'follow_request';
+          const isRelease = notif.notification_type === 'new_release';
+          let releaseExtra: any = {};
+          if (isRelease && notif.extra_data_json) {
+            try { releaseExtra = JSON.parse(notif.extra_data_json); } catch {}
+          }
 
           return (
             <div
@@ -560,9 +525,32 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
                 e.currentTarget.style.background = isUnread ? 'rgba(245, 158, 11, 0.08)' : 'transparent';
               }}
             >
-              {/* Avatar with type badge */}
+              {/* Avatar / Release Poster with type badge */}
               <div style={{ position: 'relative', flexShrink: 0 }}>
-                {notif.actor_photo_url ? (
+                {isRelease ? (
+                  releaseExtra.image_url ? (
+                    <img
+                      src={releaseExtra.image_url}
+                      alt={releaseExtra.item_title || ''}
+                      style={{ width: '36px', height: '48px', borderRadius: '6px', objectFit: 'cover', display: 'block' }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: '36px',
+                        height: '48px',
+                        borderRadius: '6px',
+                        background: 'rgba(245, 158, 11, 0.16)',
+                        color: '#f59e0b',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}
+                    >
+                      <Calendar size={16} />
+                    </div>
+                  )
+                ) : notif.actor_photo_url ? (
                   <img
                     src={notif.actor_photo_url}
                     alt={notif.actor_username}
@@ -616,7 +604,7 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
                     color: 'var(--text-primary)'
                   }}
                 >
-                  {notif.notification_type !== 'admin_warning' && (
+                  {notif.notification_type !== 'admin_warning' && notif.notification_type !== 'new_release' && (
                     <>
                       <span style={{ fontWeight: 700, color: 'var(--accent-primary)' }}>
                         {notif.actor_username}
@@ -679,24 +667,65 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
                 )}
               </div>
 
-              {/* Delete button */}
-              <button
-                onClick={e => handleDelete(e, notif.id)}
-                title={isEs ? 'Eliminar' : 'Delete'}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-muted)',
-                  cursor: 'pointer',
-                  padding: '0.2rem',
-                  opacity: 0.6,
-                  flexShrink: 0
-                }}
-                onMouseEnter={e => (e.currentTarget.style.opacity = '1')}
-                onMouseLeave={e => (e.currentTarget.style.opacity = '0.6')}
-              >
-                <Trash2 size={13} />
-              </button>
+              {/* Row actions */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', flexShrink: 0 }}>
+                {isUnread && (
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.stopPropagation();
+                      handleMarkAsRead(notif.id);
+                    }}
+                    title={isEs ? 'Marcar como leída' : 'Mark as read'}
+                    aria-label={isEs ? 'Marcar como leída' : 'Mark as read'}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--accent-primary)',
+                      cursor: 'pointer',
+                      padding: '0.25rem',
+                      borderRadius: '6px',
+                      opacity: 0.85,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      transition: 'opacity 0.15s ease, background 0.15s ease'
+                    }}
+                    onMouseEnter={e => {
+                      e.currentTarget.style.opacity = '1';
+                      e.currentTarget.style.background = 'rgba(245, 158, 11, 0.14)';
+                    }}
+                    onMouseLeave={e => {
+                      e.currentTarget.style.opacity = '0.85';
+                      e.currentTarget.style.background = 'transparent';
+                    }}
+                  >
+                    <Check size={14} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={e => handleDelete(e, notif.id)}
+                  title={isEs ? 'Eliminar' : 'Delete'}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--text-muted)',
+                    cursor: 'pointer',
+                    padding: '0.25rem',
+                    borderRadius: '6px',
+                    opacity: 0.6,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}
+                  onMouseEnter={e => (e.currentTarget.style.opacity = '1')}
+                  onMouseLeave={e => (e.currentTarget.style.opacity = '0.6')}
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
             </div>
           );
         })}
@@ -747,12 +776,14 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
           <button
             onClick={handleMarkAllAsRead}
+            disabled={!hasUnread}
             title={isEs ? 'Marcar todas como leídas' : 'Mark all as read'}
             style={{
               background: 'transparent',
               border: 'none',
               color: 'var(--text-secondary)',
-              cursor: 'pointer',
+              cursor: hasUnread ? 'pointer' : 'default',
+              opacity: hasUnread ? 1 : 0.4,
               padding: '0.3rem',
               borderRadius: '6px',
               display: 'flex',
@@ -779,112 +810,18 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
         </div>
       </div>
 
-      {/* Desktop Filter Pills */}
+      {/* Unified Scrollable List (Always shows all notifications) */}
       <div
-        className="notification-desktop-tabs"
-        style={{
-          display: 'flex',
-          padding: '0.5rem 1rem',
-          gap: '0.5rem',
-          borderBottom: '1px solid var(--border-color)',
-          background: 'var(--bg-tertiary)',
-          flexShrink: 0
-        }}
-      >
-        <button
-          onClick={() => handleSelectTab('all')}
-          style={{
-            flex: 1,
-            padding: '0.35rem 0.6rem',
-            borderRadius: '20px',
-            border: 'none',
-            fontSize: '0.8rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-            background: filter === 'all' ? 'var(--accent-primary)' : 'transparent',
-            color: filter === 'all' ? 'var(--accent-text, #fff)' : 'var(--text-secondary)',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          {isEs ? 'Todas' : 'All'}
-        </button>
-        <button
-          onClick={() => handleSelectTab('unread')}
-          style={{
-            flex: 1,
-            padding: '0.35rem 0.6rem',
-            borderRadius: '20px',
-            border: 'none',
-            fontSize: '0.8rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-            background: filter === 'unread' ? 'var(--accent-primary)' : 'transparent',
-            color: filter === 'unread' ? 'var(--accent-text, #fff)' : 'var(--text-secondary)',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          {isEs ? 'No leídas' : 'Unread'}
-        </button>
-      </div>
-
-      {/* Mobile Top Tabs (Full Width Tab Bar style like Calendario / Por confirmar) */}
-      <div className="notification-mobile-tabs-container">
-        <button
-          type="button"
-          className={`notification-mobile-tab-btn ${filter === 'all' ? 'active' : ''}`}
-          onClick={() => handleSelectTab('all')}
-        >
-          <span>{isEs ? 'Todas' : 'All'}</span>
-          {filter === 'all' && <div className="notification-tab-indicator" />}
-        </button>
-        <button
-          type="button"
-          className={`notification-mobile-tab-btn ${filter === 'unread' ? 'active' : ''}`}
-          onClick={() => handleSelectTab('unread')}
-        >
-          <span>{isEs ? 'No leídas' : 'Unread'}</span>
-          {filter === 'unread' && <div className="notification-tab-indicator" />}
-        </button>
-      </div>
-
-      {/* Desktop List (vertical scrollable) */}
-      <div
-        className="notification-desktop-list"
+        className="notification-list-scroll"
         style={{
           flex: 1,
           overflowY: 'auto',
-          maxHeight: '440px',
+          overscrollBehavior: 'contain',
           display: 'flex',
           flexDirection: 'column'
         }}
       >
-        {renderNotificationList(filter === 'unread' ? unreadItems : allItems, filter === 'unread')}
-      </div>
-
-      {/* Mobile Swipe Container between Todas & No leídas */}
-      <div
-        ref={swipeWrapperRef}
-        onTouchStart={() => {
-          isUserTouchingRef.current = true;
-        }}
-        onTouchEnd={() => {
-          isUserTouchingRef.current = false;
-          setTimeout(() => {
-            checkSwipeSettled();
-          }, 60);
-        }}
-        onScroll={handleSwipeScroll}
-        className="notification-mobile-swipe-wrapper"
-      >
-        {/* Slide 1: Todas */}
-        <div className="notification-mobile-swipe-slide">
-          {renderNotificationList(allItems, false)}
-        </div>
-
-        {/* Slide 2: No leídas */}
-        <div className="notification-mobile-swipe-slide">
-          {renderNotificationList(unreadItems, true)}
-        </div>
+        {renderNotificationList(notifications)}
       </div>
     </div>,
     document.body

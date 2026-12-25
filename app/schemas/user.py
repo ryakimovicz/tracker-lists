@@ -38,6 +38,7 @@ class UserResponse(UserBase):
     preferred_language: str = "es"
     is_private: bool = False
     blur_unwatched_episodes: bool = False
+    notify_releases: bool = True
     followers_count: int = 0
     following_count: int = 0
     is_following: bool = False
@@ -88,6 +89,7 @@ class UserDashboardResponse(BaseModel):
     preferred_language: str = "es"
     is_private: bool = False
     blur_unwatched_episodes: bool = False
+    notify_releases: bool = True
     followers_count: int = 0
     following_count: int = 0
     is_following: bool = False

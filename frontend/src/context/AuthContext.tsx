@@ -27,6 +27,7 @@ interface UserProfile {
   lastfm_username?: string;
   is_private?: boolean;
   blur_unwatched_episodes?: boolean;
+  notify_releases?: boolean;
 }
 
 
