@@ -243,16 +243,55 @@ class CharacterService:
     def _search_metron(cls, query: str, offset: int = 0, limit: int = 4) -> List[CharacterSearchResult]:
         if not query:
             return []
-        from app.services.metron import _metron_request, _get_persistent_cache, _set_persistent_cache
+        from app.services.metron import MetronService, _metron_request, _get_persistent_cache, _set_persistent_cache
         
         q_clean = query.strip()
-        q_lower = q_clean.lower()
+        series_term, year_began, issue_num = MetronService.parse_comic_query(q_clean)
+        q_lower = series_term.lower()
         results: List[CharacterSearchResult] = []
         seen_names = set()
+        seen_images = set()
         candidates: List[dict] = []
 
+        # 0. Include comic issue covers (specific issue # / year if provided, otherwise #1 covers) on first page
+        if offset == 0:
+            target_num = issue_num if issue_num is not None else "1"
+            cover_limit = 8 if issue_num is not None else 6
+            yr_key = f"_{year_began}" if year_began is not None else ""
+            try:
+                iss_cache_key = f"metron_issue_avatars_{series_term.lower()}{yr_key}_{target_num}"
+                iss_data = _get_persistent_cache(iss_cache_key, ttl=86400 * 7)
+                if not iss_data:
+                    iss_params = {"series_name": series_term, "number": target_num, "limit": cover_limit}
+                    if year_began is not None:
+                        iss_params["series_year_began"] = year_began
+                    iss_data = _metron_request("issue/", iss_params)
+                    if iss_data:
+                        _set_persistent_cache(iss_cache_key, iss_data)
+                if iss_data and iss_data.get("results"):
+                    for iss in iss_data["results"][:cover_limit]:
+                        img_url = iss.get("image")
+                        s_info = iss.get("series") or {}
+                        s_name = s_info.get("name") or iss.get("issue") or "Comic"
+                        s_yr = s_info.get("year_began")
+                        if s_yr and f"({s_yr})" not in s_name:
+                            s_name = f"{s_name} ({s_yr})"
+                        iss_num = iss.get("number")
+                        display_name = f"{s_name} #{iss_num}" if iss_num is not None and f"#{iss_num}" not in s_name else s_name
+                        if img_url and img_url not in seen_images:
+                            seen_images.add(img_url)
+                            results.append(CharacterSearchResult(
+                                name=display_name,
+                                image_url=img_url,
+                                category="comic",
+                                origin=s_name,
+                                score=900 if issue_num is not None or year_began is not None else 500
+                            ))
+            except Exception as e:
+                print(f"Metron Issue Cover Search Error: {e}")
+
         # 1. Search primary query term and common comic alias if applicable
-        terms = [q_clean]
+        terms = [series_term]
         alter_egos = {
             "flash": ["wally west"],
             "batman": ["bruce wayne"],
@@ -287,7 +326,7 @@ class CharacterService:
                 print(f"Metron Character Search List Error: {e}")
 
         if not candidates:
-            return []
+            return results
 
         def score_candidate(ch: dict) -> int:
             name = (ch.get("name") or "").strip()
@@ -494,6 +533,10 @@ class CharacterService:
                             show = s_item.get("show", {}) or {}
                             show_id = show.get("id")
                             show_name = show.get("name") or "Series"
+                            genres = show.get("genres") or []
+                            lang = show.get("language") or ""
+                            show_type = show.get("type") or ""
+                            show_cat = "anime" if ("Anime" in genres or (lang == "Japanese" and show_type == "Animation")) else "series"
                             
                             # Add show main poster
                             s_img = show.get("image") or {}
@@ -503,18 +546,18 @@ class CharacterService:
                                 results.append(CharacterSearchResult(
                                     name=show_name,
                                     image_url=s_poster,
-                                    category="series",
+                                    category=show_cat,
                                     origin=show_name
                                 ))
                             
                             if show_id:
-                                shows_to_fetch_cast.append((show_id, show_name))
+                                shows_to_fetch_cast.append((show_id, show_name, show_cat))
             except Exception as e:
                 print(f"TVMaze Show Search Error: {e}")
 
             # Fetch casts in parallel to avoid sequential network bottleneck
             if shows_to_fetch_cast:
-                def fetch_cast(show_id: int, s_name: str):
+                def fetch_cast(show_id: int, s_name: str, s_cat: str):
                     cast_url = f"https://api.tvmaze.com/shows/{show_id}/cast"
                     req_cast = urllib.request.Request(cast_url, headers={"User-Agent": settings.USER_AGENT})
                     cast_members = []
@@ -539,7 +582,7 @@ class CharacterService:
                                         cast_members.append(CharacterSearchResult(
                                             name=display_name,
                                             image_url=img_url,
-                                            category="series",
+                                            category=s_cat,
                                             origin=s_name
                                         ))
                     except Exception:
@@ -547,7 +590,7 @@ class CharacterService:
                     return cast_members
 
                 with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(shows_to_fetch_cast))) as executor:
-                    future_casts = [executor.submit(fetch_cast, s_id, s_name) for s_id, s_name in shows_to_fetch_cast]
+                    future_casts = [executor.submit(fetch_cast, s_id, s_name, s_cat) for s_id, s_name, s_cat in shows_to_fetch_cast]
                     for f in concurrent.futures.as_completed(future_casts):
                         try:
                             cast_results = f.result()

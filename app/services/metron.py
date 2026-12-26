@@ -299,6 +299,73 @@ class MetronService:
             }
         return None
 
+    @staticmethod
+    def parse_comic_query(query: str) -> tuple[str, Optional[int], Optional[str]]:
+        """Extract (series_name, year_began, issue_number) from a comic query.
+
+        Supports:
+          - "Batman 2016" -> ("Batman", 2016, None)
+          - "Batman (2016)" -> ("Batman", 2016, None)
+          - "Batman (2016) #42" -> ("Batman", 2016, "42")
+          - "Batman 2016 42" -> ("Batman", 2016, "42")
+          - "Spider-Man 2099" -> ("Spider-Man 2099", None, None)
+          - "Spider-Man 2099 (2014) #1" -> ("Spider-Man 2099", 2014, "1")
+          - "Action Comics #1000" -> ("Action Comics", None, "1000")
+        """
+        q = " ".join((query or "").strip().split())
+        if not q:
+            return "", None, None
+
+        issue_number: Optional[str] = None
+        year_began: Optional[int] = None
+
+        # 1. Explicit #issue at end
+        m_hash = re.match(r"^(.*?)\s*#\s*(\d+(?:\.\d+)?)\s*$", q)
+        if m_hash and m_hash.group(1).strip():
+            q = m_hash.group(1).strip()
+            issue_number = m_hash.group(2)
+
+        # 2. Year in parentheses anywhere, e.g. "(2016)"
+        m_paren = re.search(r"\s*\((\d{4})\)\s*", q)
+        if m_paren:
+            yr = int(m_paren.group(1))
+            if 1930 <= yr <= 2035:
+                year_began = yr
+                q = (q[:m_paren.start()] + " " + q[m_paren.end():]).strip()
+
+        # 3. Bare trailing 1-3 digit issue number (if no #issue yet)
+        if issue_number is None:
+            m_bare_iss = re.match(r"^(.*?)\s+(\d{1,3}(?:\.\d+)?)\s*$", q)
+            if m_bare_iss and m_bare_iss.group(1).strip():
+                candidate_prefix = m_bare_iss.group(1).strip()
+                # Check if prefix ends with a year (e.g. "Batman 2016 42")
+                m_prev_yr = re.match(r"^(.*?)\s+(\d{4})$", candidate_prefix)
+                if m_prev_yr and m_prev_yr.group(1).strip():
+                    yr = int(m_prev_yr.group(2))
+                    if 1930 <= yr <= 2035:
+                        year_began = yr
+                        q = m_prev_yr.group(1).strip()
+                        issue_number = m_bare_iss.group(2)
+                    else:
+                        q = candidate_prefix
+                        issue_number = m_bare_iss.group(2)
+                else:
+                    q = candidate_prefix
+                    issue_number = m_bare_iss.group(2)
+
+        # 4. Standalone trailing 4-digit year (e.g. "Batman 2016")
+        if year_began is None:
+            m_yr = re.match(r"^(.*?)\s+(\d{4})$", q)
+            if m_yr and m_yr.group(1).strip():
+                yr = int(m_yr.group(2))
+                if 1930 <= yr <= 2035:
+                    year_began = yr
+                    q = m_yr.group(1).strip()
+
+        q = " ".join(q.split())
+        q = re.sub(r"^the\s+", "", q, flags=re.IGNORECASE).strip() or q
+        return q, year_began, issue_number
+
     @classmethod
     def search_comics(cls, query: str) -> List[SearchResultItem]:
         if not query or not query.strip():
@@ -328,76 +395,92 @@ class MetronService:
         results: List[SearchResultItem] = []
         seen_ids = set()
 
-        # Check if query ends with an issue number (e.g. "Batman 1" or "Spider-Man #300")
-        issue_number_match = re.search(r'^(.*?)\s*#?\s*(\d+)$', cleaned_query)
-        if issue_number_match:
-            series_name = issue_number_match.group(1).strip()
-            issue_number = issue_number_match.group(2).strip()
+        series_name, year_began, issue_number = cls.parse_comic_query(query)
+        series_name = re.sub(r"[,;.\-–—!?]+", " ", series_name)
+        series_name = " ".join(series_name.split()) or cleaned_query
 
-            if series_name:
-                # 1. Search specific issue directly (1 single call)
-                issue_data = _metron_request("issue/", {
-                    "series_name": series_name,
-                    "number": issue_number,
-                    "limit": 15
-                })
-                if issue_data:
-                    for iss in issue_data.get("results", []):
-                        iss_id = iss.get("id")
-                        if not iss_id or iss_id in seen_ids:
-                            continue
-                        seen_ids.add(iss_id)
+        if issue_number is not None and series_name:
+            # 1. Search specific issue directly (1 single call)
+            iss_params = {
+                "series_name": series_name,
+                "number": issue_number,
+                "limit": 15
+            }
+            if year_began is not None:
+                iss_params["series_year_began"] = year_began
+            issue_data = _metron_request("issue/", iss_params)
+            if issue_data:
+                for iss in issue_data.get("results", []):
+                    iss_id = iss.get("id")
+                    if not iss_id or iss_id in seen_ids:
+                        continue
+                    seen_ids.add(iss_id)
 
-                        iss_title = iss.get("issue") or f"{series_name} #{issue_number}"
-                        img_url = iss.get("image")
-                        desc = iss.get("desc") or f"Issue #{issue_number} of {series_name}"
-                        if not is_safe_media_item(iss_title, desc):
-                            continue
+                    iss_title = iss.get("issue") or f"{series_name} #{issue_number}"
+                    img_url = iss.get("image")
+                    desc = iss.get("desc") or f"Issue #{issue_number} of {series_name}"
+                    if not is_safe_media_item(iss_title, desc):
+                        continue
 
-                        cv_id = iss.get("cv_id")
-                        ext_id = f"cv_issue_{cv_id}" if cv_id else f"metron_issue_{iss_id}"
+                    cv_id = iss.get("cv_id")
+                    ext_id = f"cv_issue_{cv_id}" if cv_id else f"metron_issue_{iss_id}"
 
-                        # Retrieve publisher for issue's series
-                        s_info = iss.get("series") if isinstance(iss.get("series"), dict) else {}
-                        s_id = s_info.get("id")
-                        pub_name = None
-                        if s_id:
-                            cached_pub = _get_persistent_cache(f"series_pub_{s_id}", _CACHE_TTL_SERIES)
-                            if cached_pub is not None:
-                                pub_name = cached_pub if cached_pub else None
-                            else:
-                                try:
-                                    s_detail = _metron_request(f"series/{s_id}/")
-                                    if s_detail and isinstance(s_detail, dict):
-                                        p_obj = s_detail.get("publisher")
-                                        if isinstance(p_obj, dict) and p_obj.get("name"):
-                                            pub_name = p_obj["name"]
-                                    _set_persistent_cache(f"series_pub_{s_id}", pub_name or "")
-                                except Exception:
-                                    pass
+                    # Retrieve publisher for issue's series
+                    s_info = iss.get("series") if isinstance(iss.get("series"), dict) else {}
+                    s_id = s_info.get("id")
+                    pub_name = None
+                    if s_id:
+                        cached_pub = _get_persistent_cache(f"series_pub_{s_id}", _CACHE_TTL_SERIES)
+                        if cached_pub is not None:
+                            pub_name = cached_pub if cached_pub else None
+                        else:
+                            try:
+                                s_detail = _metron_request(f"series/{s_id}/")
+                                if s_detail and isinstance(s_detail, dict):
+                                    p_obj = s_detail.get("publisher")
+                                    if isinstance(p_obj, dict) and p_obj.get("name"):
+                                        pub_name = p_obj["name"]
+                                _set_persistent_cache(f"series_pub_{s_id}", pub_name or "")
+                            except Exception:
+                                pass
 
-                        results.append(SearchResultItem(
-                            external_id=ext_id,
-                            title=iss_title,
-                            image_url=img_url,
-                            description=desc,
-                            item_type="comic",
-                            badge=f"#{issue_number}",
-                            creator=pub_name,
-                            release_date=iss.get("store_date") or iss.get("cover_date")
-                        ))
+                    results.append(SearchResultItem(
+                        external_id=ext_id,
+                        title=iss_title,
+                        image_url=img_url,
+                        description=desc,
+                        item_type="comic",
+                        badge=f"#{issue_number}",
+                        creator=pub_name,
+                        release_date=iss.get("store_date") or iss.get("cover_date")
+                    ))
 
         # 2. General series search: fetch issue #1 (for covers) AND series (for issue_count) in 2 list calls
         if not results:
-            issue1_data = _metron_request("issue/", {
-                "series_name": cleaned_query,
+            iss1_params = {
+                "series_name": series_name if year_began is not None else cleaned_query,
                 "number": "1",
                 "limit": 30
-            })
-            series_data = _metron_request("series/", {
-                "name": cleaned_query,
+            }
+            ser_params = {
+                "name": series_name if year_began is not None else cleaned_query,
                 "limit": 30
-            })
+            }
+            if year_began is not None:
+                iss1_params["series_year_began"] = year_began
+                ser_params["year_began"] = year_began
+            issue1_data = _metron_request("issue/", iss1_params)
+            series_data = _metron_request("series/", ser_params)
+            if year_began is not None and not (issue1_data and issue1_data.get("results")) and not (series_data and series_data.get("results")):
+                issue1_data = _metron_request("issue/", {
+                    "series_name": cleaned_query,
+                    "number": "1",
+                    "limit": 30
+                })
+                series_data = _metron_request("series/", {
+                    "name": cleaned_query,
+                    "limit": 30
+                })
 
             series_counts_map = {}
             series_cv_map = {}

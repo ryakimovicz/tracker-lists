@@ -427,6 +427,25 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
             </span>
           );
         }
+        if (kind === 'episodes') {
+          const sNum = extra.season_number ?? 1;
+          const epCount = extra.episode_count ?? 2;
+          const firstEp = extra.first_episode;
+          const lastEp = extra.last_episode;
+          const rangeLabel =
+            firstEp != null && lastEp != null
+              ? ` (${isEs ? 'T' : 'S'}${sNum} E${firstEp}–E${lastEp})`
+              : '';
+          return (
+            <span>
+              {isEs ? (
+                <>Salieron <strong>{epCount} nuevos episodios</strong> de <strong>{itemTitle}</strong>{rangeLabel}</>
+              ) : (
+                <><strong>{epCount} new episodes</strong> of <strong>{itemTitle}</strong> are out{rangeLabel}</>
+              )}
+            </span>
+          );
+        }
         if (kind === 'episode') {
           const sNum = extra.season_number ?? 1;
           const eNum = extra.episode_number ?? '';

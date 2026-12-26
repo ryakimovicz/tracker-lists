@@ -224,15 +224,19 @@ class BannerService:
                             if show_id and show_id not in seen_show_ids:
                                 seen_show_ids.add(show_id)
                                 sname = show.get("name") or "Series"
+                                genres = show.get("genres") or []
+                                lang = show.get("language") or ""
+                                show_type = show.get("type") or ""
+                                show_cat = "anime" if ("Anime" in genres or (lang == "Japanese" and show_type == "Animation")) else "series"
                                 externals = show.get("externals", {}) or {}
                                 thetvdb_id = externals.get("thetvdb")
                                 imdb_id = externals.get("imdb")
-                                shows_to_process.append((show_id, sname, thetvdb_id, imdb_id))
+                                shows_to_process.append((show_id, sname, thetvdb_id, imdb_id, show_cat))
             except Exception:
                 pass
 
         def process_show_images(show_tuple):
-            show_id, sname, thetvdb_id, imdb_id = show_tuple
+            show_id, sname, thetvdb_id, imdb_id, show_cat = show_tuple
             show_res = []
 
             # 1. Fanart.tv Series Backgrounds
@@ -248,7 +252,7 @@ class BannerService:
                                 show_res.append(BannerSearchResult(
                                     title=sname,
                                     image_url=bg_url,
-                                    category="series",
+                                    category=show_cat,
                                     origin=sname,
                                     kind="wallpaper"
                                 ))
@@ -258,7 +262,7 @@ class BannerService:
                                 show_res.append(BannerSearchResult(
                                     title=sname,
                                     image_url=tb_url,
-                                    category="series",
+                                    category=show_cat,
                                     origin=sname,
                                     kind="banner"
                                 ))
@@ -282,7 +286,7 @@ class BannerService:
                                         show_res.append(BannerSearchResult(
                                             title=sname,
                                             image_url=orig,
-                                            category="series",
+                                            category=show_cat,
                                             origin=sname,
                                             kind="banner" if im_type == "banner" else "wallpaper"
                                         ))
@@ -308,23 +312,40 @@ class BannerService:
     def _search_metron(cls, query: str) -> List[BannerSearchResult]:
         if not query:
             return []
-        from app.services.metron import _metron_request
-        
+        from app.services.metron import MetronService, _metron_request, _get_persistent_cache, _set_persistent_cache
+
         results = []
         seen_images = set()
-        variants = cls._generate_query_variants(query)[:2]
+        series_term, year_began, issue_num = MetronService.parse_comic_query(query)
+        target_num = issue_num if issue_num is not None else "1"
+        variants = cls._generate_query_variants(series_term)[:2]
 
         for term in variants:
             try:
-                data = _metron_request("issue/", {"series_name": term, "number": "1", "limit": 8})
+                yr_key = f"_{year_began}" if year_began is not None else ""
+                cache_key = f"metron_issue_banners_{term.lower()}{yr_key}_{target_num}"
+                data = _get_persistent_cache(cache_key, ttl=86400 * 7)
+                if not data:
+                    params = {"series_name": term, "number": target_num, "limit": 10 if issue_num is not None else 8}
+                    if year_began is not None:
+                        params["series_year_began"] = year_began
+                    data = _metron_request("issue/", params)
+                    if data:
+                        _set_persistent_cache(cache_key, data)
                 if data and data.get("results"):
                     for iss in data["results"]:
                         img_url = iss.get("image")
-                        s_name = iss.get("series", {}).get("name") or iss.get("issue") or "Comic"
+                        s_info = iss.get("series") or {}
+                        s_name = s_info.get("name") or iss.get("issue") or "Comic"
+                        s_yr = s_info.get("year_began")
+                        if s_yr and f"({s_yr})" not in s_name:
+                            s_name = f"{s_name} ({s_yr})"
+                        iss_num = iss.get("number")
+                        display_title = f"{s_name} #{iss_num}" if iss_num is not None and f"#{iss_num}" not in s_name else s_name
                         if img_url and img_url not in seen_images:
                             seen_images.add(img_url)
                             results.append(BannerSearchResult(
-                                title=s_name,
+                                title=display_title,
                                 image_url=img_url,
                                 category="comic",
                                 origin=s_name,
@@ -335,6 +356,37 @@ class BannerService:
 
             if len(results) >= 8:
                 break
+
+        # If a bare trailing number/year returned nothing, fall back to searching the full string for #1
+        if not results and (issue_num is not None or year_began is not None):
+            try:
+                fallback_key = f"metron_issue_banners_{query.strip().lower()}_1"
+                data = _get_persistent_cache(fallback_key, ttl=86400 * 7)
+                if not data:
+                    data = _metron_request("issue/", {"series_name": query.strip(), "number": "1", "limit": 8})
+                    if data:
+                        _set_persistent_cache(fallback_key, data)
+                if data and data.get("results"):
+                    for iss in data["results"]:
+                        img_url = iss.get("image")
+                        s_info = iss.get("series") or {}
+                        s_name = s_info.get("name") or iss.get("issue") or "Comic"
+                        s_yr = s_info.get("year_began")
+                        if s_yr and f"({s_yr})" not in s_name:
+                            s_name = f"{s_name} ({s_yr})"
+                        iss_num = iss.get("number")
+                        display_title = f"{s_name} #{iss_num}" if iss_num is not None and f"#{iss_num}" not in s_name else s_name
+                        if img_url and img_url not in seen_images:
+                            seen_images.add(img_url)
+                            results.append(BannerSearchResult(
+                                title=display_title,
+                                image_url=img_url,
+                                category="comic",
+                                origin=s_name,
+                                kind="comic"
+                            ))
+            except Exception as e:
+                print(f"Metron Banner Fallback Error: {e}")
 
         return results
 

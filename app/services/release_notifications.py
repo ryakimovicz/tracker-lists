@@ -168,9 +168,12 @@ def check_user_releases(user_id: int) -> int:
                 except Exception:
                     continue
                 grouped = defaultdict(list)
+                season_totals = defaultdict(int)
                 for ep in episodes:
                     if ep.get("is_extra"):
                         continue
+                    s_num_total = int(ep.get("season_number") or 1)
+                    season_totals[s_num_total] += 1
                     air_date = str(ep.get("air_date") or "").strip()[:10]
                     if len(air_date) == 10 and start_str <= air_date <= today_str:
                         if added_dt is not None:
@@ -190,7 +193,7 @@ def check_user_releases(user_id: int) -> int:
                         s_num = int(ep.get("season_number") or 1)
                         grouped[(s_num, air_date)].append(ep)
                 for (s_num, air_date), group_eps in grouped.items():
-                    if len(group_eps) >= 3:
+                    if len(group_eps) >= 3 and (len(group_eps) >= season_totals.get(s_num, 0) or len(group_eps) >= 5):
                         _emit(
                             f"season:{ext_id}:{s_num}:{air_date}",
                             t,
@@ -199,6 +202,30 @@ def check_user_releases(user_id: int) -> int:
                                 "release_kind": "season",
                                 "season_number": s_num,
                                 "episode_count": len(group_eps),
+                                "item_type": t,
+                                "item_title": item.title,
+                                "image_url": item.image_url,
+                                "release_date": air_date,
+                            },
+                        )
+                    elif len(group_eps) >= 2:
+                        ep_nums = sorted(
+                            int(ep.get("episode_number"))
+                            for ep in group_eps
+                            if ep.get("episode_number") is not None
+                        )
+                        first_ep = ep_nums[0] if ep_nums else None
+                        last_ep = ep_nums[-1] if ep_nums else None
+                        _emit(
+                            f"eps:{ext_id}:{s_num}:{first_ep}-{last_ep}:{air_date}",
+                            t,
+                            ext_id,
+                            {
+                                "release_kind": "episodes",
+                                "season_number": s_num,
+                                "episode_count": len(group_eps),
+                                "first_episode": first_ep,
+                                "last_episode": last_ep,
                                 "item_type": t,
                                 "item_title": item.title,
                                 "image_url": item.image_url,
