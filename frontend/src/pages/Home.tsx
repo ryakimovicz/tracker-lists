@@ -3016,12 +3016,12 @@ const ActiveItemCard = ({ item, onUpdate, language, onOpenItem, themeColor, them
         </div>
       </div>
       
-      <button 
+      <div className="card-actions-wrap" style={{ position: "absolute", bottom: "0.5rem", right: "0.5rem", zIndex: 2 }}>
+        <button 
           onClick={handleMarkSeen}
           disabled={isLoading}
           className="btn-check-seen"
           style={{
-            position: "absolute", bottom: "0.5rem", right: "0.5rem",
             width: "32px", height: "32px", borderRadius: "50%",
             background: "var(--bg-tertiary)", border: `2px solid ${themeColor || "var(--text-muted)"}`,
             display: "flex", alignItems: "center", justifyContent: "center",
@@ -3033,6 +3033,7 @@ const ActiveItemCard = ({ item, onUpdate, language, onOpenItem, themeColor, them
         >
           <Check size={16} />
         </button>
+      </div>
     </div>
   );
 };

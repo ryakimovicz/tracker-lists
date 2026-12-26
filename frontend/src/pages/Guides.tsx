@@ -14,7 +14,9 @@ import {
   ArrowUpDown,
   Bookmark,
   BookOpen,
+  Clock,
   Compass,
+  Flame,
   Lock,
   Pencil,
   Plus,
@@ -416,32 +418,13 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
         <div
           className="guide-owner-actions-bar"
           onClick={(e) => e.stopPropagation()}
-          style={{
-            display: 'flex',
-            gap: '0.45rem',
-            alignItems: 'center',
-            width: '100%',
-            padding: '0 0.85rem 0.65rem',
-            boxSizing: 'border-box',
-          }}
         >
           <button
             type="button"
             onClick={() => onEdit?.(guide)}
-            className="btn-secondary"
+            className="guide-owner-action-btn is-edit"
             style={{
-              flex: 1,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '0.35rem',
-              height: '32px',
-              padding: '0 0.6rem',
-              borderRadius: '8px',
-              fontSize: '0.78rem',
-              fontWeight: 600,
               color: guide.can_edit === false ? '#f59e0b' : 'var(--text-secondary)',
-              borderColor: guide.can_edit === false ? 'rgba(245, 158, 11, 0.3)' : 'var(--border-color)',
             }}
             title={language === 'es' ? 'Editar' : 'Edit'}
           >
@@ -451,20 +434,9 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
           <button
             type="button"
             onClick={() => onDelete?.(guide)}
-            className="btn-secondary"
+            className="guide-owner-action-btn is-delete"
             style={{
-              flex: 1,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '0.35rem',
-              height: '32px',
-              padding: '0 0.6rem',
-              borderRadius: '8px',
-              fontSize: '0.78rem',
-              fontWeight: 600,
               color: '#ef4444',
-              borderColor: 'rgba(239, 68, 68, 0.25)',
             }}
             title={language === 'es' ? 'Eliminar' : 'Delete'}
           >
@@ -803,7 +775,6 @@ export const Guides: React.FC = () => {
           gap: '1.75rem',
           borderBottom: '1px solid var(--border-color)',
           paddingBottom: '0.75rem',
-          paddingTop: '0.25rem',
           position: 'relative',
           '--tab-progress': String(currentStep),
           '--explore-tab-count': '2',
@@ -961,7 +932,7 @@ export const Guides: React.FC = () => {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               {/* Filter pills: All / Created / Saved */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              <div className="guides-my-filter-bar" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                 {([
                   { id: 'all' as const, label: language === 'es' ? 'Todas' : 'All', count: allMyGuides.length },
                   { id: 'created' as const, label: language === 'es' ? 'Creadas' : 'Created', count: createdGuides.length },
@@ -972,6 +943,7 @@ export const Guides: React.FC = () => {
                     <button
                       key={f.id}
                       type="button"
+                      className={`guides-my-filter-btn ${active ? 'active' : ''}`}
                       onClick={() => setMyGuidesFilter(f.id)}
                       style={{
                         padding: '0.28rem 0.78rem',
@@ -1083,6 +1055,7 @@ export const Guides: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             {/* Period filter (left) & Sort bar (right) — matches Social layout */}
             <div
+              className="guides-discover-controls"
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -1091,41 +1064,42 @@ export const Guides: React.FC = () => {
                 gap: '0.6rem',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                {discoverSort === 'popular' && (
-                  <>
-                    {([
-                      { id: 'all' as const, label: language === 'es' ? 'Siempre' : 'All time' },
-                      { id: '30d' as const, label: language === 'es' ? '30 días' : '30 days' },
-                      { id: '7d' as const, label: language === 'es' ? '7 días' : '7 days' },
-                    ]).map((p) => {
-                      const active = popularPeriod === p.id;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => handlePopularPeriodChange(p.id)}
-                          style={{
-                            padding: '0.24rem 0.68rem',
-                            borderRadius: '999px',
-                            fontSize: '0.78rem',
-                            fontWeight: active ? 700 : 500,
-                            cursor: 'pointer',
-                            border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
-                            background: active ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
-                            color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                            transition: 'all 0.15s ease',
-                          }}
-                        >
-                          {p.label}
-                        </button>
-                      );
-                    })}
-                  </>
-                )}
-              </div>
+              {discoverSort === 'popular' ? (
+                <div className="guides-period-filters" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  {([
+                    { id: 'all' as const, label: language === 'es' ? 'Siempre' : 'All time' },
+                    { id: '30d' as const, label: language === 'es' ? '30 días' : '30 days' },
+                    { id: '7d' as const, label: language === 'es' ? '7 días' : '7 days' },
+                  ]).map((p) => {
+                    const active = popularPeriod === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={`guides-period-btn ${active ? 'active' : ''}`}
+                        onClick={() => handlePopularPeriodChange(p.id)}
+                        style={{
+                          padding: '0.24rem 0.68rem',
+                          borderRadius: '999px',
+                          fontSize: '0.78rem',
+                          fontWeight: active ? 700 : 500,
+                          cursor: 'pointer',
+                          border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                          background: active ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
+                          color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                          transition: 'all 0.15s ease',
+                        }}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="home-desktop-only" />
+              )}
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginLeft: 'auto' }}>
+              <div className="guides-discover-sort-desktop home-desktop-only" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginLeft: 'auto' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem', color: 'var(--text-muted)', marginRight: '0.1rem' }}>
                   <ArrowUpDown size={12} />
                   {language === 'es' ? 'Ordenar:' : 'Sort:'}
@@ -1153,6 +1127,26 @@ export const Guides: React.FC = () => {
                       }}
                     >
                       {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="social-sort-segmented home-mobile-only">
+                {([
+                  { id: 'popular' as const, label: language === 'es' ? 'Populares' : 'Popular', icon: <Flame size={14} /> },
+                  { id: 'new' as const, label: language === 'es' ? 'Más recientes' : 'Newest', icon: <Clock size={14} /> },
+                ]).map((opt) => {
+                  const active = discoverSort === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`social-sort-seg-btn ${active ? 'active' : ''}`}
+                      onClick={() => setDiscoverSort(opt.id)}
+                    >
+                      {opt.icon}
+                      <span>{opt.label}</span>
                     </button>
                   );
                 })}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Users, Compass, Star, User, RefreshCw, ArrowUpDown } from 'lucide-react';
+import { Users, Compass, Star, User, RefreshCw, ArrowUpDown, Flame, Clock } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
@@ -1014,18 +1014,58 @@ export const Social: React.FC = () => {
     triggerTabRefetch('reviews');
   };
 
-  const renderFeedControls = (tab: SocialTab) => {
-    if (tab === 'me') return null;
+  const getSortForTab = (tab: 'following' | 'discover' | 'reviews') =>
+    tab === 'following' ? followingSort : tab === 'discover' ? discoverSort : reviewsSort;
 
-    const currentSort = tab === 'following'
-      ? followingSort
-      : tab === 'discover'
-      ? discoverSort
-      : reviewsSort;
-
+  const renderSortPills = (tab: 'following' | 'discover' | 'reviews') => {
+    const currentSort = getSortForTab(tab);
     const sortOptions: Array<{ id: 'popular' | 'newest'; label: string }> = [
       { id: 'popular', label: isEs ? 'Populares' : 'Popular' },
       { id: 'newest', label: isEs ? 'Más recientes' : 'Newest' },
+    ];
+
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'nowrap' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem', color: 'var(--text-muted)', marginRight: '0.1rem' }}>
+          <ArrowUpDown size={12} />
+          {isEs ? 'Ordenar:' : 'Sort:'}
+        </span>
+        {sortOptions.map((opt) => {
+          const active = currentSort === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => handleSortChange(tab, opt.id)}
+              style={{
+                padding: '0.24rem 0.68rem',
+                borderRadius: '999px',
+                fontSize: '0.78rem',
+                fontWeight: active ? 700 : 500,
+                cursor: 'pointer',
+                border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                background: active ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
+                color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                transition: 'all 0.15s ease',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderFeedControls = (tab: SocialTab) => {
+    if (tab === 'me') return null;
+
+    const currentSort = getSortForTab(tab);
+
+    const sortOptions: Array<{ id: 'popular' | 'newest'; label: string; icon: React.ReactNode }> = [
+      { id: 'popular', label: isEs ? 'Populares' : 'Popular', icon: <Flame size={14} /> },
+      { id: 'newest', label: isEs ? 'Más recientes' : 'Newest', icon: <Clock size={14} /> },
     ];
 
     const bandTooltips: Record<1 | 2 | 3 | 4 | 5, string> = {
@@ -1037,20 +1077,12 @@ export const Social: React.FC = () => {
     };
 
     return (
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: tab === 'reviews' ? 'space-between' : 'flex-end',
-          flexWrap: 'wrap',
-          gap: '0.6rem',
-          marginBottom: '1rem',
-        }}
-      >
+      <div className={`social-feed-controls ${tab === 'reviews' ? 'is-reviews' : 'is-sort-only'}`}>
         {tab === 'reviews' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+          <div className="social-star-filters">
             <button
               type="button"
+              className={`social-star-filter-btn is-all ${reviewsStarFilter === 'all' ? 'active' : ''}`}
               onClick={() => handleReviewsStarFilterChange('all')}
               style={{
                 padding: '0.24rem 0.68rem',
@@ -1072,6 +1104,7 @@ export const Social: React.FC = () => {
                 <button
                   key={band}
                   type="button"
+                  className={`social-star-filter-btn ${active ? 'active' : ''}`}
                   onClick={() => handleReviewsStarFilterChange(band)}
                   title={bandTooltips[band]}
                   style={{
@@ -1097,31 +1130,22 @@ export const Social: React.FC = () => {
           </div>
         )}
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem', color: 'var(--text-muted)', marginRight: '0.1rem' }}>
-            <ArrowUpDown size={12} />
-            {isEs ? 'Ordenar:' : 'Sort:'}
-          </span>
+        <div className="social-sort-desktop home-desktop-only">
+          {renderSortPills(tab)}
+        </div>
+
+        <div className="social-sort-segmented home-mobile-only">
           {sortOptions.map((opt) => {
             const active = currentSort === opt.id;
             return (
               <button
                 key={opt.id}
                 type="button"
+                className={`social-sort-seg-btn ${active ? 'active' : ''}`}
                 onClick={() => handleSortChange(tab, opt.id)}
-                style={{
-                  padding: '0.24rem 0.68rem',
-                  borderRadius: '999px',
-                  fontSize: '0.78rem',
-                  fontWeight: active ? 700 : 500,
-                  cursor: 'pointer',
-                  border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
-                  background: active ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
-                  color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                  transition: 'all 0.15s ease',
-                }}
               >
-                {opt.label}
+                {opt.icon}
+                <span>{opt.label}</span>
               </button>
             );
           })}
@@ -1277,7 +1301,7 @@ export const Social: React.FC = () => {
   };
 
   return (
-    <div style={{ maxWidth: '1200px', width: '100%', minWidth: 0, margin: '0 auto', display: 'flex', flexDirection: 'column', flex: '1 0 auto', gap: '2rem' }}>
+    <div className="social-page-container" style={{ maxWidth: '1200px', width: '100%', minWidth: 0, margin: '0 auto', display: 'flex', flexDirection: 'column', flex: '1 0 auto', gap: '0.85rem' }}>
       {/* Unified Underline Tabs Bar */}
       <div
         ref={socialTabsContainerRef}
@@ -1288,10 +1312,11 @@ export const Social: React.FC = () => {
         }}
         style={{
           display: 'flex',
+          alignItems: 'center',
           gap: '1.75rem',
           borderBottom: '1px solid var(--border-color)',
           paddingBottom: '0.75rem',
-          marginBottom: '0.75rem',
+          marginBottom: 0,
           position: 'sticky',
           top: 0,
           zIndex: 20,

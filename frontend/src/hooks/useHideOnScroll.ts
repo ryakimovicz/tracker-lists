@@ -29,11 +29,11 @@ export function useHideOnScroll(options: UseHideOnScrollOptions = {}) {
   const {
     mobileMaxWidth = 768,
     disabledRef,
-    minScrollableRange = 360,
-    hideOffsetY = 96,
-    hideThreshold = 48,
-    showThreshold = 40,
-    transitionCooldownMs = 550,
+    minScrollableRange = 120,
+    hideOffsetY = 48,
+    hideThreshold = 28,
+    showThreshold = 20,
+    transitionCooldownMs = 240,
   } = options;
 
   const [isVisible, setIsVisible] = useState<boolean>(true);
@@ -41,11 +41,9 @@ export function useHideOnScroll(options: UseHideOnScrollOptions = {}) {
   const lastScrollYRef = useRef<number>(0);
   const accumulatorRef = useRef<number>(0);
   const lockUntilRef = useRef<number>(0);
-  const needsResyncRef = useRef<boolean>(false);
 
-  // Track real finger swipe direction on touchscreens so synthetic scroll events
-  // from filter-bar layout collapse or Android Chrome's address bar can NEVER
-  // flip visibility in the opposite direction of the user's gesture.
+  // Track real finger swipe direction on touchscreens while actively touching
+  // so touch drags can never flip visibility opposite to the user's finger.
   const isTouchingRef = useRef<boolean>(false);
   const lastTouchYRef = useRef<number>(0);
   const touchIntentRef = useRef<'down' | 'up' | null>(null);
@@ -55,7 +53,6 @@ export function useHideOnScroll(options: UseHideOnScrollOptions = {}) {
     setIsVisible(next);
     accumulatorRef.current = 0;
     lockUntilRef.current = Date.now() + lockMs;
-    needsResyncRef.current = true;
     if (typeof window !== 'undefined') {
       lastScrollYRef.current = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
     }
@@ -67,7 +64,6 @@ export function useHideOnScroll(options: UseHideOnScrollOptions = {}) {
     accumulatorRef.current = 0;
     lastScrollYRef.current = 0;
     lockUntilRef.current = Date.now() + transitionCooldownMs;
-    needsResyncRef.current = true;
     touchIntentRef.current = null;
   }, [transitionCooldownMs]);
 
@@ -100,7 +96,7 @@ export function useHideOnScroll(options: UseHideOnScrollOptions = {}) {
 
     const handleTouchEnd = () => {
       isTouchingRef.current = false;
-      // Keep touchIntentRef briefly so momentum scroll right after lift still respects gesture direction
+      touchIntentRef.current = null;
     };
 
     const processScroll = () => {
@@ -122,7 +118,7 @@ export function useHideOnScroll(options: UseHideOnScrollOptions = {}) {
 
       // Always show when genuinely back at the very top of the page (unless actively dragging down)
       if (currentScrollY <= 12) {
-        if (!isVisibleRef.current && touchIntentRef.current !== 'down') {
+        if (!isVisibleRef.current && !(isTouchingRef.current && touchIntentRef.current === 'down')) {
           setVisible(true);
         } else {
           accumulatorRef.current = 0;
@@ -131,16 +127,8 @@ export function useHideOnScroll(options: UseHideOnScrollOptions = {}) {
         return;
       }
 
-      // During transition cooldown, swallow synthetic scroll events caused by the bar collapsing/expanding
-      // and keep lastScrollY synced so the first post-cooldown event never sees a huge fake delta.
+      // During brief cooldown, ignore spurious scroll events and keep lastScrollY synced
       if (now < lockUntilRef.current) {
-        lastScrollYRef.current = currentScrollY;
-        accumulatorRef.current = 0;
-        return;
-      }
-
-      if (needsResyncRef.current) {
-        needsResyncRef.current = false;
         lastScrollYRef.current = currentScrollY;
         accumulatorRef.current = 0;
         return;
@@ -149,8 +137,8 @@ export function useHideOnScroll(options: UseHideOnScrollOptions = {}) {
       const delta = currentScrollY - lastScrollYRef.current;
       lastScrollYRef.current = currentScrollY;
 
-      // Ignore iOS/Android rubber-band overscroll bounce at the very bottom of the page
-      const isAtBottomBounce = currentScrollY >= maxScroll - 16;
+      // Ignore iOS/Android rubber-band overscroll bounce at the very bottom when scrolling down
+      const isAtBottomBounce = currentScrollY > maxScroll || (maxScroll > 0 && currentScrollY >= maxScroll - 4 && delta > 0);
       if (isAtBottomBounce) {
         accumulatorRef.current = 0;
         return;
@@ -167,25 +155,18 @@ export function useHideOnScroll(options: UseHideOnScrollOptions = {}) {
       accumulatorRef.current += delta;
 
       if (isVisibleRef.current) {
-        // Only hide if:
-        // 1. Page has enough scrollable room AFTER collapsing (~110px bar + ~60px browser chrome),
-        // 2. User is well past top,
-        // 3. Accumulated downward scroll exceeds threshold,
-        // 4. Touch gesture isn't actively dragging UP.
         if (
           maxScroll >= minScrollableRange &&
           currentScrollY > hideOffsetY &&
           accumulatorRef.current > hideThreshold &&
-          touchIntentRef.current !== 'up'
+          !(isTouchingRef.current && touchIntentRef.current === 'up')
         ) {
           setVisible(false);
         }
       } else {
-        // Never force-reopen due to maxScroll shrinking after collapse!
-        // Only show when user genuinely scrolls UP and finger isn't dragging DOWN.
         if (
           accumulatorRef.current < -showThreshold &&
-          touchIntentRef.current !== 'down'
+          !(isTouchingRef.current && touchIntentRef.current === 'down')
         ) {
           setVisible(true);
         }

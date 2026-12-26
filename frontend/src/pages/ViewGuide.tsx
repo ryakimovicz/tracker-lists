@@ -11,6 +11,7 @@ import { getGuideImportanceStyle } from '../utils/guideImportance';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
 import { GuideSeriesAccordion } from '../components/GuideSeriesAccordion';
 import { GuideScrollFab } from '../components/GuideScrollFab';
+import { GuideMediaTypeBar } from '../components/GuideMediaTypeBar';
 import {
   parseGuideSeriesTarget,
   fetchGuideSeriesEpisodes,
@@ -1298,6 +1299,20 @@ export const ViewGuide: React.FC = () => {
     };
   };
 
+  const guideMediaTypeCounts = useMemo<Record<string, number>>(() => {
+    const rawCounts = guide?.media_type_counts;
+    if (rawCounts && typeof rawCounts === 'object' && Object.keys(rawCounts).length > 0) {
+      return rawCounts;
+    }
+    const tally: Record<string, number> = {};
+    for (const it of (guide?.items || [])) {
+      const t = String(it?.item_type || '').toLowerCase().trim();
+      if (!t) continue;
+      tally[t] = (tally[t] || 0) + 1;
+    }
+    return tally;
+  }, [guide?.media_type_counts, guide?.items]);
+
   const guideProgressStats = useMemo(() => {
     if (!guide) {
       return { total_count: 0, completed_count: 0, skipped_count: 0, progress_percentage: 0 };
@@ -2520,6 +2535,14 @@ export const ViewGuide: React.FC = () => {
             )}
           </div>
         </div>
+        )}
+
+        {!previewExtension && (
+          <GuideMediaTypeBar
+            mediaTypeCounts={guideMediaTypeCounts}
+            language={language}
+            variant="full"
+          />
         )}
 
         {/* Main Guide / Reviews / Comments Tabs */}

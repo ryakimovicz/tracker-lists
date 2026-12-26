@@ -236,7 +236,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         triggerAdhdScatter();
         break;
       case 'hd': {
-        const enabled = toggleLowResMode();
+        const enabled = toggleLowResMode(isEs);
         setToastState({
           variant: 'hd',
           message: enabled

@@ -18,7 +18,7 @@ export type EasterEggId =
   | 'tdah'
   | 'hd';
 
-export function toggleLowResMode(): boolean {
+export function toggleLowResMode(isEs = true): boolean {
   if (!document.getElementById('easter-pixelate-svg')) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.id = 'easter-pixelate-svg';
@@ -41,7 +41,26 @@ export function toggleLowResMode(): boolean {
     `;
     document.body.appendChild(svg);
   }
-  return document.documentElement.classList.toggle('easter-low-res');
+  const enabled = document.documentElement.classList.toggle('easter-low-res');
+  const existingPill = document.getElementById('easter-lowres-indicator');
+  if (enabled) {
+    if (!existingPill) {
+      const pill = document.createElement('button');
+      pill.id = 'easter-lowres-indicator';
+      pill.type = 'button';
+      pill.className = 'easter-lowres-pill';
+      pill.innerHTML = isEs
+        ? '<span class="easter-lowres-badge">144p</span><span>Pasá por <strong>H-D</strong> o tocá acá para volver a HD</span>'
+        : '<span class="easter-lowres-badge">144p</span><span>Hover <strong>H-D</strong> again or click here for HD</span>';
+      pill.addEventListener('click', () => {
+        toggleLowResMode(isEs);
+      });
+      document.body.appendChild(pill);
+    }
+  } else if (existingPill) {
+    existingPill.remove();
+  }
+  return enabled;
 }
 
 let activeAdhdCleanup: (() => void) | null = null;
