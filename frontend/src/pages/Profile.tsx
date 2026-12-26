@@ -3805,6 +3805,7 @@ export const Profile: React.FC = () => {
     return libraryItems.filter((item: LibraryItem) => {
       if (!item || !item.id) return false;
       if (item.item_type === 'music') return false;
+      if (item.item_type === 'app') return false;
       if (item.external_id?.startsWith('cv_issue_')) return false;
       const isLooseType = item.item_type === 'episode' || item.item_type === 'season' || item.external_id?.startsWith('tvm-ep-');
       if (!isLooseType) return true;
@@ -4055,6 +4056,7 @@ export const Profile: React.FC = () => {
       .filter((item: LibraryItem) => {
         if (!item || !item.id) return false;
         if (item.item_type === 'music') return false;
+        if (item.item_type === 'app' && !isOwnProfile) return false;
         if (item.external_id?.startsWith('cv_issue_')) return false;
         let matchesMedia = false;
         if (mediaFilter === 'all') matchesMedia = true;
@@ -4120,7 +4122,7 @@ export const Profile: React.FC = () => {
         const dateB = new Date(b.completed_at || b.updated_at || 0).getTime();
         return dateB - dateA;
       });
-  }, [libraryItems, mediaFilter, shelfSearchQuery, translatedShelfQuery, shelfStatusFilter, getItemShelfStatus]);
+  }, [libraryItems, mediaFilter, shelfSearchQuery, translatedShelfQuery, shelfStatusFilter, getItemShelfStatus, isOwnProfile]);
 
   const categoryItemCounts = useMemo(() => {
     const counts: Record<string, number> = {

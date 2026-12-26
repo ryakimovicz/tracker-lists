@@ -1064,6 +1064,8 @@ def get_library(
     query = db.query(UserLibraryItem).filter(
         UserLibraryItem.user_id == target_user_id
     )
+    if target_user_id != current_user.id:
+        query = query.filter(UserLibraryItem.item_type != "app")
     if status:
         query = query.filter(UserLibraryItem.status == status)
     
