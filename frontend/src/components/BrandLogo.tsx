@@ -11,6 +11,8 @@ import {
   TakeOnMeFilter,
   EasterToast,
   ComicAhhBubble,
+  triggerAdhdScatter,
+  toggleLowResMode,
   type EasterEggId,
 } from './BrandLogoEasterEggs';
 
@@ -33,6 +35,8 @@ const EASTER_SEQUENCES: EasterEggId[] = [
   'haha',
   'tada',
   'data',
+  'adhd',
+  'tdah',
   'pat',
   'dad',
   'hat',
@@ -41,6 +45,7 @@ const EASTER_SEQUENCES: EasterEggId[] = [
   'php',
   'app',
   'ahh',
+  'hd',
 ];
 
 interface BrandLogoProps {
@@ -88,7 +93,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   const [confettiOrigin, setConfettiOrigin] = useState<{ x: number; y: number } | null>(null);
   const [showTakeOnMe, setShowTakeOnMe] = useState<boolean>(false);
   const [showMatrix, setShowMatrix] = useState<boolean>(false);
-  const [toastState, setToastState] = useState<{ variant: 'dad' | 'php' | 'app' | 'add'; message: string; key: number } | null>(null);
+  const [toastState, setToastState] = useState<{ variant: 'dad' | 'php' | 'app' | 'add' | 'hd'; message: string; key: number } | null>(null);
   const [comicAnchor, setComicAnchor] = useState<{ x: number; y: number; key: number } | null>(null);
 
   const clearAllTimeouts = () => {
@@ -203,7 +208,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         setToastState({
           variant: 'php',
           message: isEs
-            ? '¡Cuidado! Territorio Python, aléjate con eso.'
+            ? '¡Cuidado! Territorio de Python, aléjate con eso.'
             : 'Caution! Python territory, step back with that.',
           key: Date.now(),
         });
@@ -226,8 +231,24 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         setComicAnchor({ x: rect ? rect.right : center.x, y: rect ? rect.top : center.y, key: Date.now() });
         scheduleEggTimer('ahh', () => setComicAnchor(null), 2600);
         break;
+      case 'adhd':
+      case 'tdah':
+        triggerAdhdScatter();
+        break;
+      case 'hd': {
+        const enabled = toggleLowResMode();
+        setToastState({
+          variant: 'hd',
+          message: enabled
+            ? (isEs ? 'Calidad: 144p' : 'Quality: 144p')
+            : (isEs ? 'Calidad: HD' : 'Quality: HD'),
+          key: Date.now(),
+        });
+        scheduleEggTimer('toast', () => setToastState(null), 2200);
+        break;
+      }
     }
-  }, [isEs, scheduleEggTimer]);
+  }, [isEs, scheduleEggTimer, user]);
 
   const recordLetterInput = useCallback((char: string) => {
     if (!enableEasterEggs) return;

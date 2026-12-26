@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
-import { AlertTriangle, Smartphone, Gamepad2, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, Smartphone, Gamepad2, CheckCircle2, Monitor } from 'lucide-react';
 
 export type EasterEggId =
   | 'pat'
@@ -13,7 +13,265 @@ export type EasterEggId =
   | 'php'
   | 'app'
   | 'data'
-  | 'ahh';
+  | 'ahh'
+  | 'adhd'
+  | 'tdah'
+  | 'hd';
+
+export function toggleLowResMode(): boolean {
+  if (!document.getElementById('easter-pixelate-svg')) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.id = 'easter-pixelate-svg';
+    svg.setAttribute('width', '0');
+    svg.setAttribute('height', '0');
+    svg.style.position = 'fixed';
+    svg.style.pointerEvents = 'none';
+    svg.style.width = '0';
+    svg.style.height = '0';
+    svg.innerHTML = `
+      <defs>
+        <filter id="easter-pixelate-filter" x="0" y="0" width="100%" height="100%">
+          <feFlood x="0" y="0" height="1" width="1" />
+          <feComposite width="2" height="2" />
+          <feTile result="a" />
+          <feComposite in="SourceGraphic" in2="a" operator="in" />
+          <feMorphology operator="dilate" radius="1" />
+        </filter>
+      </defs>
+    `;
+    document.body.appendChild(svg);
+  }
+  return document.documentElement.classList.toggle('easter-low-res');
+}
+
+let activeAdhdCleanup: (() => void) | null = null;
+
+export function triggerAdhdScatter(): () => void {
+  if (activeAdhdCleanup) {
+    activeAdhdCleanup();
+    activeAdhdCleanup = null;
+  }
+
+  const root = document.querySelector<HTMLElement>('main.main-content');
+  if (!root) {
+    return () => {};
+  }
+
+  const cardSelector = '.activity-card, .social-feed-card, .guide-explore-card, .glass-card, .shelf-list-item-row, .guide-card, .social-activity-card';
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const selected: HTMLElement[] = [];
+  const hiddenSlides: { el: HTMLElement; opacity: string; opacityP: string }[] = [];
+
+  const walk = (el: HTMLElement) => {
+    if (selected.length >= 220) return;
+    if (el.classList.contains('brand-logo-text') || el.closest('.brand-logo-text')) return;
+    if (el.style.display === 'none' || el.style.visibility === 'hidden') return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    if (el.classList.contains('swipe-pager-slide') && (rect.right <= 2 || rect.left >= vw - 2)) {
+      hiddenSlides.push({
+        el,
+        opacity: el.style.getPropertyValue('opacity'),
+        opacityP: el.style.getPropertyPriority('opacity'),
+      });
+      el.style.setProperty('opacity', '0', 'important');
+      return;
+    }
+
+    const hasNestedCard = Boolean(el.querySelector(cardSelector));
+    const posterCount = el.querySelectorAll('img, .media-poster-placeholder').length;
+    const isCard =
+      (el.matches('.activity-card, .social-feed-card, .guide-explore-card, .shelf-list-item-row, .guide-card, .social-activity-card') && !hasNestedCard) ||
+      (el.matches('.glass-card, article') && !hasNestedCard && posterCount <= 1 && rect.height <= vh * 0.65);
+    const isMediaTile =
+      posterCount === 1 &&
+      rect.width >= 60 &&
+      rect.width <= Math.min(360, window.innerWidth * 0.92) &&
+      rect.height >= 70 &&
+      rect.height <= 460 &&
+      !hasNestedCard;
+    const isControlOrHeading = el.matches('h1, h2, h3, button, input, select, textarea, [role="tab"], [class*="-tab-item"]');
+
+    if (isCard || isMediaTile || isControlOrHeading) {
+      if (rect.right > -40 && rect.left < vw + 80) {
+        selected.push(el);
+      }
+      return;
+    }
+
+    for (const child of Array.from(el.children)) {
+      if (child instanceof HTMLElement) {
+        walk(child);
+      }
+      if (selected.length >= 220) return;
+    }
+  };
+
+  for (const child of Array.from(root.children)) {
+    if (child instanceof HTMLElement) {
+      walk(child);
+    }
+    if (selected.length >= 220) break;
+  }
+
+  const restoreProp = (el: HTMLElement, prop: string, val: string, priority: string) => {
+    if (val) {
+      el.style.setProperty(prop, val, priority);
+    } else {
+      el.style.removeProperty(prop);
+    }
+  };
+
+  // Temporarily unclip ancestors up to root so tabs/carousels/panels never clip moving items
+  const ancestorSet = new Set<HTMLElement>();
+  for (const el of selected) {
+    let parent = el.parentElement;
+    while (parent && parent !== root && parent !== document.body) {
+      ancestorSet.add(parent);
+      parent = parent.parentElement;
+    }
+  }
+  ancestorSet.add(root);
+  const isScrollContainer = (el: HTMLElement) => {
+    if (el.classList.contains('swipe-pager-container')) return true;
+    if (el.scrollTop > 0 || el.scrollLeft > 0) return true;
+    const oy = getComputedStyle(el).overflowY;
+    return (oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 2;
+  };
+  const savedAncestors = Array.from(ancestorSet)
+    .filter((el) => !isScrollContainer(el))
+    .map((el) => ({
+      el,
+      overflow: el.style.getPropertyValue('overflow'),
+      overflowP: el.style.getPropertyPriority('overflow'),
+      overflowX: el.style.getPropertyValue('overflow-x'),
+      overflowXP: el.style.getPropertyPriority('overflow-x'),
+      overflowY: el.style.getPropertyValue('overflow-y'),
+      overflowYP: el.style.getPropertyPriority('overflow-y'),
+    }));
+  for (const a of savedAncestors) {
+    a.el.style.setProperty('overflow', 'visible', 'important');
+    a.el.style.setProperty('overflow-x', 'visible', 'important');
+    a.el.style.setProperty('overflow-y', 'visible', 'important');
+  }
+
+  const saved = selected.map((el) => {
+    const r = el.getBoundingClientRect();
+    return {
+      el,
+      originX: r.left + r.width / 2,
+      originY: r.top + r.height / 2,
+      transform: el.style.getPropertyValue('transform'),
+      transformP: el.style.getPropertyPriority('transform'),
+      transition: el.style.getPropertyValue('transition'),
+      transitionP: el.style.getPropertyPriority('transition'),
+      willChange: el.style.getPropertyValue('will-change'),
+      willChangeP: el.style.getPropertyPriority('will-change'),
+    };
+  });
+  const prevHtmlOverflowX = document.documentElement.style.getPropertyValue('overflow-x');
+  const prevHtmlOverflowXP = document.documentElement.style.getPropertyPriority('overflow-x');
+  const prevBodyOverflowX = document.body.style.getPropertyValue('overflow-x');
+  const prevBodyOverflowXP = document.body.style.getPropertyPriority('overflow-x');
+  document.documentElement.style.setProperty('overflow-x', 'clip', 'important');
+  document.body.style.setProperty('overflow-x', 'clip', 'important');
+
+  const tempStyle = document.createElement('style');
+  tempStyle.id = 'easter-adhd-style';
+  tempStyle.textContent = `
+    .explore-sticky-header-wrapper,
+    .home-tabs-container,
+    .social-tabs-container,
+    .profile-sticky-header-wrapper {
+      background: transparent !important;
+      z-index: auto !important;
+    }
+    main.main-content * {
+      mask-image: none !important;
+      -webkit-mask-image: none !important;
+      clip-path: none !important;
+    }
+  `;
+  document.head.appendChild(tempStyle);
+
+  const applyRandomHop = () => {
+    for (let i = 0; i < saved.length; i++) {
+      const item = saved[i];
+      let dx = 0;
+      let dy = 0;
+
+      if (saved.length > 1 && Math.random() < 0.65) {
+        const nearby = saved.filter(
+          (other, idx) => idx !== i && Math.abs(other.originY - item.originY) <= 500
+        );
+        if (nearby.length > 0) {
+          const partner = nearby[Math.floor(Math.random() * nearby.length)];
+          const jitterX = Math.round((Math.random() * 2 - 1) * 32);
+          const jitterY = Math.round((Math.random() * 2 - 1) * 24);
+          dx = Math.round(partner.originX - item.originX + jitterX);
+          dy = Math.round(partner.originY - item.originY + jitterY);
+        } else {
+          dx = Math.round((Math.random() * 2 - 1) * 140);
+          dy = Math.round((Math.random() * 2 - 1) * 100);
+        }
+      } else {
+        dx = Math.round((Math.random() * 2 - 1) * 140);
+        dy = Math.round((Math.random() * 2 - 1) * 100);
+      }
+
+      const rot = (Math.random() * 2 - 1) * 20;
+      const sc = 0.9 + Math.random() * 0.2;
+      const dur = 300 + Math.round(Math.random() * 160);
+      item.el.style.setProperty('transition', `transform ${dur}ms cubic-bezier(0.34, 1.56, 0.64, 1)`, 'important');
+      item.el.style.setProperty('transform', `translate(${dx}px, ${dy}px) rotate(${rot.toFixed(1)}deg) scale(${sc.toFixed(2)})`, 'important');
+    }
+  };
+
+  const restoreSmooth = () => {
+    for (const item of saved) {
+      item.el.style.setProperty('transition', 'transform 0.6s cubic-bezier(0.22, 1, 0.36, 1)', 'important');
+      item.el.style.setProperty('transform', item.transform || 'none', 'important');
+    }
+  };
+
+  const restoreImmediate = () => {
+    for (const item of saved) {
+      restoreProp(item.el, 'transform', item.transform, item.transformP);
+      restoreProp(item.el, 'transition', item.transition, item.transitionP);
+      restoreProp(item.el, 'will-change', item.willChange, item.willChangeP);
+    }
+    for (const a of savedAncestors) {
+      restoreProp(a.el, 'overflow', a.overflow, a.overflowP);
+      restoreProp(a.el, 'overflow-x', a.overflowX, a.overflowXP);
+      restoreProp(a.el, 'overflow-y', a.overflowY, a.overflowYP);
+    }
+    for (const s of hiddenSlides) {
+      restoreProp(s.el, 'opacity', s.opacity, s.opacityP);
+    }
+    tempStyle.remove();
+    restoreProp(document.documentElement, 'overflow-x', prevHtmlOverflowX, prevHtmlOverflowXP);
+    restoreProp(document.body, 'overflow-x', prevBodyOverflowX, prevBodyOverflowXP);
+  };
+
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  applyRandomHop();
+  for (let hop = 1; hop < 7; hop++) {
+    timers.push(setTimeout(applyRandomHop, hop * 420));
+  }
+  timers.push(setTimeout(restoreSmooth, 3200));
+  timers.push(setTimeout(() => {
+    restoreImmediate();
+    activeAdhdCleanup = null;
+  }, 3850));
+
+  const cleanup = () => {
+    timers.forEach((t) => clearTimeout(t));
+    restoreImmediate();
+  };
+  activeAdhdCleanup = cleanup;
+  return cleanup;
+}
 
 interface ConfettiOverlayProps {
   origin: { x: number; y: number };
@@ -133,7 +391,8 @@ export const MatrixOverlay: React.FC<MatrixOverlayProps> = ({ onDone }) => {
     const h = (canvas.height = window.innerHeight);
     const fontSize = 16;
     const cols = Math.ceil(w / fontSize);
-    const drops = Array.from({ length: cols }, () => Math.floor(Math.random() * -20));
+    const maxStartDelay = 14;
+    const drops = Array.from({ length: cols }, () => Math.floor(Math.random() * -maxStartDelay));
     const chars = 'アイウエオカキクケコサシスセソタチツテトナニヌネノ01PATHD9876543210';
 
     ctx.fillStyle = '#000000';
@@ -141,8 +400,12 @@ export const MatrixOverlay: React.FC<MatrixOverlayProps> = ({ onDone }) => {
 
     let rafId = 0;
     let lastDraw = 0;
+    const stepMs = 32;
+    const rows = Math.ceil(h / fontSize);
+    const fadeTailSteps = 16;
+    const duration = Math.ceil(((rows + maxStartDelay + fadeTailSteps) * stepMs) / 0.88);
+    canvas.style.animationDuration = `${duration}ms`;
     const start = performance.now();
-    const duration = 4200;
 
     const tick = (now: number) => {
       const elapsed = now - start;
@@ -151,7 +414,7 @@ export const MatrixOverlay: React.FC<MatrixOverlayProps> = ({ onDone }) => {
         return;
       }
 
-      if (now - lastDraw >= 42) {
+      if (now - lastDraw >= stepMs) {
         lastDraw = now;
         ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
         ctx.fillRect(0, 0, w, h);
@@ -162,13 +425,12 @@ export const MatrixOverlay: React.FC<MatrixOverlayProps> = ({ onDone }) => {
           const x = i * fontSize;
           const y = drops[i] * fontSize;
 
-          // Bright white-green head, classic Matrix green body
-          ctx.fillStyle = Math.random() > 0.85 ? '#d9ffe6' : '#00ff41';
-          ctx.fillText(text, x, y);
-
-          if (y > h && Math.random() > 0.96) {
-            drops[i] = 0;
+          if (y >= 0 && y <= h + fontSize) {
+            // Bright white-green head, classic Matrix green body
+            ctx.fillStyle = Math.random() > 0.85 ? '#d9ffe6' : '#00ff41';
+            ctx.fillText(text, x, y);
           }
+
           drops[i]++;
         }
       }
@@ -266,7 +528,7 @@ export const TakeOnMeFilter: React.FC<TakeOnMeFilterProps> = ({ onDismiss }) => 
 
 interface EasterToastProps {
   message: string;
-  variant: 'dad' | 'php' | 'app' | 'add';
+  variant: 'dad' | 'php' | 'app' | 'add' | 'hd';
 }
 
 export const EasterToast: React.FC<EasterToastProps> = ({ message, variant }) => {
@@ -275,6 +537,8 @@ export const EasterToast: React.FC<EasterToastProps> = ({ message, variant }) =>
       ? { bg: '#2a1215', border: '#ef4444', color: '#fecaca', icon: <AlertTriangle size={16} color="#f87171" /> }
       : variant === 'app'
       ? { bg: '#0f1f38', border: '#38bdf8', color: '#e0f2fe', icon: <Smartphone size={16} color="#38bdf8" /> }
+      : variant === 'hd'
+      ? { bg: '#0f172a', border: '#38bdf8', color: '#e0f2fe', icon: <Monitor size={16} color="#38bdf8" /> }
       : variant === 'add'
       ? { bg: '#0f2922', border: '#10b981', color: '#d1fae5', icon: <CheckCircle2 size={16} color="#34d399" /> }
       : { bg: '#1e1b2e', border: '#f59e0b', color: '#fef3c7', icon: <Gamepad2 size={16} color="#fbbf24" /> };
