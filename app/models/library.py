@@ -32,6 +32,7 @@ class UserLibraryItem(Base):
     favorite_order = Column(Integer, default=0, nullable=True)
     is_hundred_percent = Column(Boolean, default=False, nullable=False)
     completed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=True)
     updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     last_seen_episode = Column(String(250), nullable=True)
     custom_badge = Column(String(50), nullable=True)

@@ -231,7 +231,7 @@ export const Sidebar: React.FC = () => {
         {isUserLoggedIn ? (
 
           <>
-            {user && !(user.is_admin || user.is_vip || (user.is_pro && (!user.plan_tier || String(user.plan_tier).toLowerCase() === 'premium'))) && (() => {
+            {user && !(user.is_admin || user.is_vip || (user.is_pro && user.has_active_subscription && (!user.plan_tier || String(user.plan_tier).toLowerCase() === 'premium'))) && (() => {
               const hasLowerPack = Boolean(user.is_pro && user.plan_tier && ['streaming', 'reading'].includes(String(user.plan_tier).toLowerCase()));
               return (
               <button

@@ -129,6 +129,10 @@ def check_user_releases(user_id: int) -> int:
             if not ext_id:
                 continue
             t = (item.item_type or "").lower().strip()
+            added_dt = getattr(item, "created_at", None)
+            if added_dt is not None and added_dt.tzinfo is None:
+                added_dt = added_dt.replace(tzinfo=timezone.utc)
+            added_date_str = added_dt.date().isoformat() if added_dt else None
 
             # 1. Movies, Games, Books, Mangas: release date check
             if t in ("movie", "game", "book", "manga"):
@@ -136,6 +140,8 @@ def check_user_releases(user_id: int) -> int:
                     continue
                 rel = str(item.release_date or "").strip()[:10]
                 if len(rel) == 10 and start_str <= rel <= today_str:
+                    if added_date_str and rel <= added_date_str:
+                        continue
                     _emit(
                         f"work:{t}:{ext_id}:{rel}",
                         t,
@@ -167,6 +173,20 @@ def check_user_releases(user_id: int) -> int:
                         continue
                     air_date = str(ep.get("air_date") or "").strip()[:10]
                     if len(air_date) == 10 and start_str <= air_date <= today_str:
+                        if added_dt is not None:
+                            astamp = ep.get("airstamp")
+                            if astamp:
+                                try:
+                                    ep_dt = datetime.fromisoformat(str(astamp).replace("Z", "+00:00"))
+                                    if ep_dt.tzinfo is None:
+                                        ep_dt = ep_dt.replace(tzinfo=timezone.utc)
+                                    if ep_dt <= added_dt:
+                                        continue
+                                except Exception:
+                                    if added_date_str and air_date <= added_date_str:
+                                        continue
+                            elif added_date_str and air_date <= added_date_str:
+                                continue
                         s_num = int(ep.get("season_number") or 1)
                         grouped[(s_num, air_date)].append(ep)
                 for (s_num, air_date), group_eps in grouped.items():
@@ -228,6 +248,8 @@ def check_user_releases(user_id: int) -> int:
                 for iss in issues:
                     d_str = str(iss.get("store_date") or iss.get("cover_date") or "").strip()[:10]
                     if len(d_str) == 10 and start_str <= d_str <= today_str:
+                        if added_date_str and d_str <= added_date_str:
+                            continue
                         issue_num = str(iss.get("issue_number") or iss.get("number") or "").strip()
                         if not issue_num:
                             continue

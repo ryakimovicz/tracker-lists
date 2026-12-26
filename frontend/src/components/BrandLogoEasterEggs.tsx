@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
-import { AlertTriangle, Smartphone, Gamepad2 } from 'lucide-react';
+import { AlertTriangle, Smartphone, Gamepad2, CheckCircle2 } from 'lucide-react';
 
 export type EasterEggId =
   | 'pat'
@@ -266,7 +266,7 @@ export const TakeOnMeFilter: React.FC<TakeOnMeFilterProps> = ({ onDismiss }) => 
 
 interface EasterToastProps {
   message: string;
-  variant: 'dad' | 'php' | 'app';
+  variant: 'dad' | 'php' | 'app' | 'add';
 }
 
 export const EasterToast: React.FC<EasterToastProps> = ({ message, variant }) => {
@@ -275,6 +275,8 @@ export const EasterToast: React.FC<EasterToastProps> = ({ message, variant }) =>
       ? { bg: '#2a1215', border: '#ef4444', color: '#fecaca', icon: <AlertTriangle size={16} color="#f87171" /> }
       : variant === 'app'
       ? { bg: '#0f1f38', border: '#38bdf8', color: '#e0f2fe', icon: <Smartphone size={16} color="#38bdf8" /> }
+      : variant === 'add'
+      ? { bg: '#0f2922', border: '#10b981', color: '#d1fae5', icon: <CheckCircle2 size={16} color="#34d399" /> }
       : { bg: '#1e1b2e', border: '#f59e0b', color: '#fef3c7', icon: <Gamepad2 size={16} color="#fbbf24" /> };
 
   return ReactDOM.createPortal(

@@ -27,7 +27,7 @@ from app.schemas.user import UserResponse, UserDashboardResponse
 from app.schemas.list import ReadingListResponse
 from app.schemas.social import UpNextResponse, UpNextItemResponse
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from app.schemas.auth import PasswordChangeRequest, UsernameUpdateRequest
 
 logger = logging.getLogger(__name__)
@@ -526,6 +526,7 @@ async def get_user_dashboard(
             plan_tier=eff["plan_tier"],
             billing_cycle=current_user.billing_cycle,
             is_vip=bool(current_user.is_vip),
+            claimed_easter_egg_premium=bool(getattr(current_user, 'claimed_easter_egg_premium', False)),
             has_active_subscription=bool(current_user.dodo_subscription_id and not current_user.is_pro_cancelled),
             pro_expires_at=current_user.pro_expires_at,
             is_suspended=bool(current_user.is_suspended),
@@ -551,6 +552,59 @@ async def get_user_dashboard(
         )
 
     return await run_in_threadpool(_build_dashboard)
+
+
+@router.post("/me/claim-pathd-gift")
+def claim_pathd_easter_egg_gift(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    from app.models.review import MediaReview
+
+    if getattr(current_user, "claimed_easter_egg_premium", False):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ya canjeaste tu mes de regalo de Pathd Premium."
+        )
+
+    if check_user_is_pro(current_user) or current_user.is_admin or current_user.is_vip:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ya tienes Pathd Premium activo."
+        )
+
+    review = db.query(MediaReview).filter(
+        MediaReview.user_id == current_user.id,
+        MediaReview.item_type == "app",
+        MediaReview.external_id == "pathd",
+        MediaReview.parent_id.is_(None),
+        MediaReview.is_deleted == False,
+        MediaReview.rating.isnot(None),
+        MediaReview.rating > 2.5
+    ).first()
+
+    if not review:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Califica Pathd con más de 2.5 estrellas para canjear el regalo."
+        )
+
+    now = datetime.now(timezone.utc)
+    current_user.pro_expires_at = now + timedelta(days=30)
+    current_user.is_pro = True
+    current_user.is_pro_cancelled = False
+    current_user.plan_tier = "premium"
+    current_user.claimed_easter_egg_premium = True
+    db.commit()
+    db.refresh(current_user)
+
+    return {
+        "message": "¡1 mes de regalo de Pathd Premium activado!",
+        "pro_expires_at": current_user.pro_expires_at,
+        "plan_tier": current_user.plan_tier,
+        "is_pro": True,
+        "claimed_easter_egg_premium": True,
+    }
 
 
 

@@ -133,7 +133,7 @@ export const MobileHeader: React.FC = () => {
               )}
             </>
           )}
-          {isUserLoggedIn && !(user?.is_admin || user?.is_vip || (user?.is_pro && (!user?.plan_tier || String(user.plan_tier).toLowerCase() === 'premium'))) && (() => {
+          {isUserLoggedIn && !(user?.is_admin || user?.is_vip || (user?.is_pro && user?.has_active_subscription && (!user?.plan_tier || String(user.plan_tier).toLowerCase() === 'premium'))) && (() => {
             const hasLowerPack = Boolean(user?.is_pro && user?.plan_tier && ['streaming', 'reading'].includes(String(user.plan_tier).toLowerCase()));
             const upgradeLabel = hasLowerPack
               ? (language === 'es' ? 'Mejorar a Premium' : 'Upgrade to Premium')

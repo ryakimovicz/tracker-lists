@@ -26,6 +26,7 @@ class UserResponse(UserBase):
     plan_tier: str = "free"
     billing_cycle: str | None = None
     is_vip: bool = False
+    claimed_easter_egg_premium: bool = False
     has_active_subscription: bool = False
     pro_expires_at: datetime | None = None
     is_suspended: bool = False
@@ -78,6 +79,7 @@ class UserDashboardResponse(BaseModel):
     plan_tier: str = "free"
     billing_cycle: str | None = None
     is_vip: bool = False
+    claimed_easter_egg_premium: bool = False
     has_active_subscription: bool = False
     pro_expires_at: datetime | None = None
     is_suspended: bool = False

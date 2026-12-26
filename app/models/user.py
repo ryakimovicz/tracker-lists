@@ -32,6 +32,7 @@ class User(Base):
     plan_tier = Column(String(30), default="free", nullable=False)  # 'free', 'streaming', 'reading', 'premium'
     billing_cycle = Column(String(20), nullable=True)  # 'monthly', 'annual'
     is_vip = Column(Boolean, default=False, nullable=False)
+    claimed_easter_egg_premium = Column(Boolean, default=False, nullable=False)
     pro_expires_at = Column(DateTime(timezone=True), nullable=True)
     is_suspended = Column(Boolean, default=False, nullable=False)
     suspended_until = Column(DateTime(timezone=True), nullable=True)

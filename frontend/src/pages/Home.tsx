@@ -4476,7 +4476,7 @@ export const Home: React.FC = () => {
     : gameFilter;
 
   const getItemsForTab = (targetTab: "watching" | "plan_to_watch" | "completed" | "dropped") => {
-    const activeLib = libraryItems.filter(i => i.custom_badge !== 'from_guide');
+    const activeLib = libraryItems.filter(i => i.custom_badge !== 'from_guide' && i.item_type !== 'app');
     if (targetTab === "watching") {
       return activeLib.filter(i => {
       if (i.item_type === "custom") return false;

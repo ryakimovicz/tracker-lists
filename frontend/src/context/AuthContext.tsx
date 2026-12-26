@@ -16,6 +16,7 @@ interface UserProfile {
   plan_tier?: string;
   billing_cycle?: string | null;
   is_vip?: boolean;
+  claimed_easter_egg_premium?: boolean;
   has_active_subscription?: boolean;
   pro_expires_at?: string;
   is_suspended?: boolean;

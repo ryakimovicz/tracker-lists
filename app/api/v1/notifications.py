@@ -1,15 +1,60 @@
 from typing import List, Optional
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import logging
+import threading
+import time
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, SessionLocal
 from app.api.deps import get_current_user
 from app.models.user import User
 from app.models.social import Notification
 from app.schemas.social import NotificationResponse
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
+
+_PRUNE_LOCK = threading.Lock()
+_LAST_PRUNE_TS: float = 0.0
+_PRUNE_INTERVAL_SECONDS = 24 * 3600
+_PRUNE_RETENTION_DAYS = 90
+
+
+def _schedule_old_notifications_prune() -> None:
+    global _LAST_PRUNE_TS
+    now_ts = time.time()
+    with _PRUNE_LOCK:
+        if now_ts - _LAST_PRUNE_TS < _PRUNE_INTERVAL_SECONDS:
+            return
+        _LAST_PRUNE_TS = now_ts
+
+    def _runner():
+        db = SessionLocal()
+        try:
+            cutoff = datetime.now(timezone.utc) - timedelta(days=_PRUNE_RETENTION_DAYS)
+            deleted = (
+                db.query(Notification)
+                .filter(
+                    Notification.created_at < cutoff,
+                    or_(
+                        Notification.notification_type != "follow_request",
+                        Notification.is_read.isnot(None),
+                    ),
+                )
+                .delete(synchronize_session=False)
+            )
+            if deleted:
+                db.commit()
+                logger.info(f"Pruned {deleted} notifications older than {_PRUNE_RETENTION_DAYS} days")
+        except Exception as e:
+            db.rollback()
+            logger.warning(f"Failed to prune old notifications: {e}")
+        finally:
+            db.close()
+
+    threading.Thread(target=_runner, daemon=True).start()
 
 @router.get("/unread-count")
 def get_unread_notification_count(
@@ -44,6 +89,7 @@ def get_notifications(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    _schedule_old_notifications_prune()
     query = db.query(Notification).filter(Notification.recipient_id == current_user.id)
     if unread_only:
         query = query.filter(Notification.is_read.is_(None))

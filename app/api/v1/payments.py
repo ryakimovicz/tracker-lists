@@ -192,8 +192,9 @@ async def create_checkout_session(
         if exp.tzinfo is None:
             exp = exp.replace(tzinfo=timezone.utc)
         if exp > now:
+            import math
             remaining_seconds = (exp - now).total_seconds()
-            trial_days = max(1, int(remaining_seconds // 86400))
+            trial_days = max(1, math.ceil(remaining_seconds / 86400))
             subscription_data["trial_period_days"] = trial_days
 
     checkout_payload: dict = {

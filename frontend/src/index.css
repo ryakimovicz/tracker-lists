@@ -6672,20 +6672,23 @@ button.glass-card:hover,
    Pathd Brand Logo Easter Eggs
    ========================================================================= */
 @keyframes easterPatHand {
-  0%   { transform: translate(-50%, -18px) rotate(-14deg) scale(0.8); opacity: 0; }
-  12%  { transform: translate(-50%, -10px) rotate(-10deg) scale(1); opacity: 1; }
-  24%  { transform: translate(-50%, 1px) rotate(6deg) scale(1.04); opacity: 1; }
-  38%  { transform: translate(-50%, -11px) rotate(-10deg) scale(1); opacity: 1; }
-  52%  { transform: translate(-50%, 1px) rotate(6deg) scale(1.04); opacity: 1; }
-  66%  { transform: translate(-50%, -11px) rotate(-10deg) scale(1); opacity: 1; }
-  80%  { transform: translate(-50%, 1px) rotate(6deg) scale(1.04); opacity: 1; }
-  92%  { transform: translate(-50%, -14px) rotate(-12deg) scale(0.95); opacity: 0.9; }
-  100% { transform: translate(-50%, -22px) rotate(-16deg) scale(0.75); opacity: 0; }
+  0%   { transform: translate(-72%, -18px) rotate(-20deg) scale(0.75); opacity: 0; }
+  10%  { transform: translate(-58%, -6px) rotate(-14deg) scale(0.98, 1.03); opacity: 1; }
+  20%  { transform: translate(-44%, 11px) rotate(12deg) scale(1.09, 0.9); opacity: 1; }
+  30%  { transform: translate(-58%, -6px) rotate(-14deg) scale(0.98, 1.03); opacity: 1; }
+  40%  { transform: translate(-44%, 11px) rotate(12deg) scale(1.09, 0.9); opacity: 1; }
+  50%  { transform: translate(-58%, -6px) rotate(-14deg) scale(0.98, 1.03); opacity: 1; }
+  60%  { transform: translate(-44%, 11px) rotate(12deg) scale(1.09, 0.9); opacity: 1; }
+  70%  { transform: translate(-58%, -6px) rotate(-14deg) scale(0.98, 1.03); opacity: 1; }
+  80%  { transform: translate(-44%, 11px) rotate(12deg) scale(1.09, 0.9); opacity: 1; }
+  90%  { transform: translate(-60%, -12px) rotate(-16deg) scale(0.94); opacity: 0.9; }
+  100% { transform: translate(-70%, -22px) rotate(-22deg) scale(0.75); opacity: 0; }
 }
 
 @keyframes easterPatSquish {
-  0%, 14%, 38%, 66%, 94%, 100% { transform: scaleX(1) scaleY(1); }
-  24%, 52%, 80% { transform: scaleX(1.07) scaleY(0.84) translateY(2px); }
+  0%, 10%, 100% { transform: scaleX(1) scaleY(1) translateY(0); }
+  20%, 40%, 60%, 80% { transform: scaleX(1.13) scaleY(0.76) translateY(3px); }
+  30%, 50%, 70%, 90% { transform: scaleX(0.97) scaleY(1.04) translateY(-1px); }
 }
 
 @keyframes easterHatPop {
@@ -6727,12 +6730,12 @@ button.glass-card:hover,
 }
 
 .easter-pat-hand {
-  animation: easterPatHand 2.2s ease-in-out forwards;
+  animation: easterPatHand 2.2s cubic-bezier(0.36, 0, 0.66, 1) forwards;
 }
 
 .easter-pat-title {
   transform-origin: center bottom;
-  animation: easterPatSquish 2.2s ease-in-out forwards;
+  animation: easterPatSquish 2.2s cubic-bezier(0.36, 0, 0.66, 1) forwards;
 }
 
 .easter-hat-svg {

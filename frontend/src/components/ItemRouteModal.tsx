@@ -155,6 +155,19 @@ export const ItemRouteModal: React.FC<ItemRouteModalProps> = ({ onClose, onUpdat
       return;
     }
 
+    if (type === 'app' && id === 'pathd') {
+      const shelfPathd = {
+        ...(matchesCurrentId(navItem) ? navItem : {}),
+        item_type: 'app',
+        external_id: 'pathd',
+        title: 'Pathd',
+        image_url: '/pathd-poster.svg',
+      };
+      setItem(shelfPathd);
+      setLoading(false);
+      return;
+    }
+
     const hasPreviewItem = Boolean(
       (matchesCurrentId(navItem) && navItem?.title) ||
       (item && matchesCurrentId(item) && item?.title)

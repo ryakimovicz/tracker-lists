@@ -32,8 +32,11 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
   onUnreadCountChange,
   ignoreRef
 }) => {
+  const PAGE_SIZE = 30;
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [processingId, setProcessingId] = useState<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -42,20 +45,43 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
   const { language } = useTranslation();
   const isEs = language === 'es';
 
-  // Fetch all notifications
+  // Fetch initial page of notifications
   const fetchNotifications = async () => {
     try {
       setLoading(true);
       const res = await apiClient.get('/notifications/', {
-        params: { limit: 60 }
+        params: { skip: 0, limit: PAGE_SIZE }
       });
       if (Array.isArray(res.data)) {
         setNotifications(res.data);
+        setHasMore(res.data.length === PAGE_SIZE);
       }
     } catch (err) {
       console.error('Error fetching notifications:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleLoadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    try {
+      setLoadingMore(true);
+      const res = await apiClient.get('/notifications/', {
+        params: { skip: notifications.length, limit: PAGE_SIZE }
+      });
+      if (Array.isArray(res.data)) {
+        setNotifications(prev => {
+          const existingIds = new Set(prev.map(n => n.id));
+          const uniqueNew = res.data.filter((n: NotificationItem) => !existingIds.has(n.id));
+          return [...prev, ...uniqueNew];
+        });
+        setHasMore(res.data.length === PAGE_SIZE);
+      }
+    } catch (err) {
+      console.error('Error loading more notifications:', err);
+    } finally {
+      setLoadingMore(false);
     }
   };
 
@@ -729,6 +755,36 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
             </div>
           );
         })}
+        {hasMore && (
+          <button
+            type="button"
+            onClick={handleLoadMore}
+            disabled={loadingMore}
+            style={{
+              width: '100%',
+              padding: '0.75rem',
+              border: 'none',
+              borderTop: '1px solid var(--border-color)',
+              background: 'transparent',
+              color: 'var(--accent-primary)',
+              fontSize: '0.84rem',
+              fontWeight: 600,
+              cursor: loadingMore ? 'wait' : 'pointer',
+              opacity: loadingMore ? 0.65 : 1,
+              transition: 'background 0.15s ease',
+            }}
+            onMouseEnter={e => {
+              if (!loadingMore) e.currentTarget.style.background = 'rgba(245, 158, 11, 0.08)';
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.background = 'transparent';
+            }}
+          >
+            {loadingMore
+              ? (isEs ? 'Cargando...' : 'Loading...')
+              : (isEs ? 'Mostrar más' : 'Show more')}
+          </button>
+        )}
       </div>
     );
   };

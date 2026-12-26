@@ -26,6 +26,7 @@ import { MobileProgressPickerModal } from './MobileProgressPickerModal';
 import { sortComicIssues } from '../utils/comicOrder';
 import { AutoResizeCommentInput } from './AutoResizeCommentInput';
 import { MangaChaptersSection } from './MangaChaptersSection';
+import { CopyEmailButton } from './CopyEmailButton';
 
 
 
@@ -1590,7 +1591,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   }, [rawOnUpdate]);
   const { t, language } = useTranslation();
   const { resolvedTheme } = useTheme();
-  const { user } = useAuth();
+  const { user, refreshProfile } = useAuth();
   const isLight = resolvedTheme === 'light';
   const effectiveColor = profileColor || user?.profile_color;
   const isProActive = Boolean(user?.is_pro || (profileId && profileId === user?.id && user?.is_pro));
@@ -1716,6 +1717,23 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   };
 
   const [selectedItem, setSelectedItem] = useState<any>(() => resolveItemForCurrentUser(initialItem, isFavorite || undefined));
+  const isPathdApp = Boolean(selectedItem?.item_type === 'app' && selectedItem?.external_id === 'pathd');
+  const [pathdGiftClaimed, setPathdGiftClaimed] = useState(false);
+  const [pathdGiftLoading, setPathdGiftLoading] = useState(false);
+  const [pathdGiftError, setPathdGiftError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isPathdApp) return;
+    const handlePathdAdded = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      const updated = detail?.item;
+      if (updated && updated.item_type === 'app' && updated.external_id === 'pathd') {
+        setSelectedItem((prev: any) => (prev ? { ...prev, ...updated, image_url: '/pathd-poster.svg' } : updated));
+      }
+    };
+    window.addEventListener('library-updated', handlePathdAdded);
+    return () => window.removeEventListener('library-updated', handlePathdAdded);
+  }, [isPathdApp]);
 
   useEffect(() => {
     if (isFavorite !== undefined) {
@@ -4870,7 +4888,9 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
       const descCacheKey = `desc_${item.item_type}_${item.external_id}`;
       const cachedDesc = getCachedSeries(descCacheKey);
-      if (cachedDesc) {
+      if (item.item_type === 'app' && item.external_id === 'pathd') {
+        setIsLoadingMetadata(false);
+      } else if (cachedDesc) {
         setIsLoadingMetadata(false);
         setSelectedItem((prev: any) => {
           if (!prev) return null;
@@ -7553,11 +7573,22 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     const token = categoryTokens[cat] || categoryTokens.movie;
     const isLightMode = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light';
 
+    // For Pathd easter egg app modal, use the user's interface theme color
+    const userProfileTheme = cat === 'app' ? getProfileTheme(effectiveColor) : null;
+    const getContrastText = (hex: string): string => {
+      const clean = hex.replace('#', '');
+      if (clean.length !== 6) return '#0f172a';
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.58 ? '#0f172a' : '#ffffff';
+    };
+
     // In light mode: use refined, subtle tint with high contrast border and soft studio shadow
     // In dark mode: use immersive neon glow with deep charcoal card
-    const accentVar = `var(${token.colorVar})`;
-    const textVar = `var(${token.textVar})`;
-    const activeHex = isLightMode ? token.lightHex : token.darkHex;
+    const accentVar = userProfileTheme ? userProfileTheme.accent : `var(${token.colorVar})`;
+    const textVar = userProfileTheme ? getContrastText(userProfileTheme.accent) : `var(${token.textVar})`;
+    const activeHex = userProfileTheme ? userProfileTheme.accent : (isLightMode ? token.lightHex : token.darkHex);
 
     const bgGradient = isLightMode
       ? `linear-gradient(180deg, color-mix(in srgb, ${activeHex} 14%, #ffffff) 0%, #ffffff 260px)`
@@ -7785,8 +7816,26 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700 }}>{selectedItem.title}</h2>
                       <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap', marginTop: '0.3rem' }}>
                         {selectedItem?.item_type !== 'episode' && (
-                          <span className={`tag-badge tag-${selectedItem?.item_type || 'movie'}`} style={{ fontSize: '0.7rem' }}>
-                            {selectedItem?.item_type === 'comic' ? (language === 'es' ? 'Cómic' : 'Comic') : selectedItem?.item_type === 'manga' ? 'Manga' : t('media' + (selectedItem?.item_type || 'movie').charAt(0).toUpperCase() + (selectedItem?.item_type || 'movie').slice(1))}
+                          <span
+                            className={selectedItem?.item_type === 'app' ? 'tag-badge' : `tag-badge tag-${selectedItem?.item_type || 'movie'}`}
+                            style={{
+                              fontSize: '0.7rem',
+                              ...(selectedItem?.item_type === 'app'
+                                ? {
+                                    background: `color-mix(in srgb, ${modalTheme.accent} 16%, transparent)`,
+                                    color: modalTheme.accent,
+                                    border: `1px solid color-mix(in srgb, ${modalTheme.accent} 38%, transparent)`,
+                                  }
+                                : {}),
+                            }}
+                          >
+                            {selectedItem?.item_type === 'app'
+                              ? 'App'
+                              : selectedItem?.item_type === 'comic'
+                              ? (language === 'es' ? 'Cómic' : 'Comic')
+                              : selectedItem?.item_type === 'manga'
+                              ? 'Manga'
+                              : t('media' + (selectedItem?.item_type || 'movie').charAt(0).toUpperCase() + (selectedItem?.item_type || 'movie').slice(1))}
                           </span>
                         )}
 
@@ -7811,7 +7860,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
                 <div className="item-details-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                   {/* Report Media Button */}
-                  {user && !isEpisode && (
+                  {user && !isEpisode && !isPathdApp && (
                     <button
                       type="button"
                       onClick={() => openSubModal('report')}
@@ -7840,7 +7889,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   )}
 
                   {/* Favorite button for all items */}
-                  {user && selectedItem?.id && !isEpisode && (() => {
+                  {user && selectedItem?.id && !isEpisode && !isPathdApp && (() => {
                     const isDlcOrExpansion = selectedItem?.item_type === 'game' && ['dlc', 'expansion'].includes(selectedItem?.badge || selectedItem?.custom_badge);
                     const isUnconsumed = !isDlcOrExpansion && ['plan_to_watch', 'plan_to_read', 'plan_to_play'].includes(selectedItem?.status);
                     const itemIsFavorite = Boolean(selectedItem?.is_favorite ?? isFavorite);
@@ -7884,6 +7933,10 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                         type="button"
                         onClick={async () => {
                           if (isExplicitlyAdded) {
+                            if (isPathdApp) {
+                              await handleRemoveFromShelf(false);
+                              return;
+                            }
                             const hasProgress = (selectedItem.status !== 'plan_to_watch' && 
                                                 selectedItem.status !== 'plan_to_play' && 
                                                 selectedItem.status !== 'plan_to_read' && 
@@ -7916,9 +7969,9 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           justifyContent: 'center',
                           flexShrink: 0,
                           border: '1px solid',
-                          background: isExplicitlyAdded ? `var(--color-${selectedItem.item_type || 'movie'})` : 'var(--bg-tertiary)',
-                          borderColor: isExplicitlyAdded ? `var(--color-${selectedItem.item_type || 'movie'})` : 'var(--border-color)',
-                          color: isExplicitlyAdded ? `var(--color-text-${selectedItem.item_type || 'movie'})` : 'var(--text-primary)',
+                          background: isExplicitlyAdded ? (isPathdApp ? modalTheme.accent : `var(--color-${selectedItem.item_type || 'movie'})`) : 'var(--bg-tertiary)',
+                          borderColor: isExplicitlyAdded ? (isPathdApp ? modalTheme.accent : `var(--color-${selectedItem.item_type || 'movie'})`) : 'var(--border-color)',
+                          color: isExplicitlyAdded ? (isPathdApp ? modalTheme.text : `var(--color-text-${selectedItem.item_type || 'movie'})`) : 'var(--text-primary)',
                           cursor: 'pointer',
                           transition: 'all 0.2s ease'
                         }}
@@ -7959,20 +8012,31 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
               {/* Modal Body Info */}
               <div className="item-details-body-layout" style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap' }}>
                 {selectedItem.image_url && (
-                    <div className="item-details-cover-container" style={{ position: 'relative', width: '130px', height: '190px', borderRadius: '8px', overflow: 'hidden' }}>
+                    <div
+                      className="item-details-cover-container"
+                      style={{
+                        position: 'relative',
+                        width: '130px',
+                        height: '190px',
+                        borderRadius: '8px',
+                        overflow: 'hidden'
+                      }}
+                    >
                       <img
-                        src={selectedItem.image_url}
+                        src={isPathdApp ? '/pathd-poster.svg' : selectedItem.image_url}
                         alt={selectedItem.title}
                         onError={(e) => { e.currentTarget.style.display = 'none'; }}
                         onClick={() => {
                           if (shouldBlurEpisodeCover) {
                             setIsEpisodeCoverRevealed(true);
                           } else {
-                            setZoomedImage(selectedItem.image_url);
+                            setZoomedImage(isPathdApp ? '/pathd-poster.svg' : selectedItem.image_url);
                           }
                         }}
                         style={{ 
-                          width: '100%', height: '100%', objectFit: 'cover', borderRadius: '8px', 
+                          width: '100%', height: '100%',
+                          objectFit: 'cover',
+                          borderRadius: '8px', 
                           cursor: shouldBlurEpisodeCover ? 'pointer' : 'zoom-in', 
                           boxShadow: '0 5px 15px rgba(0,0,0,0.3)',
                           filter: shouldBlurEpisodeCover ? 'blur(16px)' : 'none',
@@ -8087,14 +8151,18 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     }
 
                     const notes = parseNotes(selectedItem.custom_notes || '');
-                    const rawOriginalDesc = stripHtml(notes.description || selectedItem.description || initialItem.description || '');
+                    const rawOriginalDesc = isPathdApp
+                      ? (language === 'es'
+                          ? 'Pathd es tu espacio para organizar, seguir y descubrir películas, series, anime, libros, cómics, mangas y videojuegos, además de crear y explorar guías de la comunidad. ¡Muchas gracias por usar Pathd y ser parte de esto!'
+                          : 'Pathd is your space to organize, track, and discover movies, TV shows, anime, books, comics, manga, and video games, plus create and explore community guides. Thank you so much for using Pathd and being part of this!')
+                      : stripHtml(notes.description || selectedItem.description || initialItem.description || '');
                     let cleanText = rawOriginalDesc;
                     const isTranslatedView = !showOriginalDesc && translatedDesc;
                     if (isTranslatedView) {
                       cleanText = stripHtml(translatedDesc);
                     }
                     
-                    const shouldTruncate = cleanText.length > 180;
+                    const shouldTruncate = cleanText.length > 180 && !(isPathdApp && (typeof window === 'undefined' || window.innerWidth > 768));
                     const displayedText = shouldTruncate && !descExpanded
                       ? cleanText.slice(0, 180).replace(/\.\.\.$/, '') + '...'
                       : cleanText;
@@ -8128,7 +8196,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                               )}
                             </p>
                             
-                            {user && (!showOriginalDesc || shouldShowTranslateButton(rawOriginalDesc, language)) && (
+                            {user && !isPathdApp && (!showOriginalDesc || shouldShowTranslateButton(rawOriginalDesc, language)) && (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -8217,7 +8285,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   })()}
 
                   {/* Unified Review section (Stars + optional text commentary + Guardar) */}
-                  {user && (isItemTracked || Boolean((itemReviews || []).some((r: any) => r.user_id === user?.id && !r.parent_id && r.rating !== null && r.rating !== undefined))) && (
+                  {user && (isItemTracked || isPathdApp || Boolean((itemReviews || []).some((r: any) => r.user_id === user?.id && !r.parent_id && r.rating !== null && r.rating !== undefined))) && (
                     <div>
                       {(() => {
                         const myRootReview = (itemReviews || []).find((r: any) => r.user_id === user?.id && !r.parent_id && r.rating !== null && r.rating !== undefined);
@@ -8232,11 +8300,176 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                             onDelete={handleDeleteComment}
                             hasExistingReview={hasExistingReview}
                             isSaving={isSavingReview}
-                            isItemTracked={isItemTracked}
+                            isItemTracked={isItemTracked || isPathdApp}
                             isEpisode={isEpisode}
                             user={user}
                             language={language}
                           />
+                        );
+                      })()}
+
+                      {/* Pathd Easter Egg rating feedback / gift */}
+                      {isPathdApp && userRating > 0 && (() => {
+                        const suggestionsCard = (
+                          <div style={{
+                            marginTop: '0.75rem',
+                            padding: '0.85rem 1rem',
+                            borderRadius: '10px',
+                            background: 'rgba(245, 158, 11, 0.08)',
+                            border: '1px solid rgba(245, 158, 11, 0.28)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.35rem',
+                            fontSize: '0.85rem',
+                            color: 'var(--text-primary)',
+                          }}>
+                            <span style={{ fontWeight: 600 }}>
+                              {language === 'es'
+                                ? '¿Qué podemos mejorar? Nos encantaría leer tu sugerencia:'
+                                : 'What can we improve? We would love to hear your feedback:'}
+                            </span>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                              <a
+                                href="mailto:support@pathd.net"
+                                style={{ color: 'var(--accent-primary, #f59e0b)', fontWeight: 600, textDecoration: 'none' }}
+                              >
+                                support@pathd.net
+                              </a>
+                              <CopyEmailButton email="support@pathd.net" />
+                            </div>
+                          </div>
+                        );
+
+                        if (userRating <= 2.5) {
+                          return suggestionsCard;
+                        }
+
+                        const isAlreadyPremium = Boolean(user.is_pro || user.is_vip || user.is_admin);
+                        const alreadyClaimed = Boolean(user.claimed_easter_egg_premium || pathdGiftClaimed);
+
+                        if (alreadyClaimed) {
+                          return (
+                            <>
+                              <div style={{
+                                marginTop: '0.75rem',
+                                padding: '0.8rem 1rem',
+                                borderRadius: '10px',
+                                background: 'rgba(16, 185, 129, 0.1)',
+                                border: '1px solid rgba(16, 185, 129, 0.3)',
+                                fontSize: '0.85rem',
+                                color: '#34d399',
+                                fontWeight: 600,
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.45rem',
+                              }}>
+                                <CheckCircle size={16} />
+                                <span>
+                                  {language === 'es'
+                                    ? 'Ya canjeaste tu mes de regalo de Pathd Premium.'
+                                    : 'You already claimed your free month of Pathd Premium.'}
+                                </span>
+                              </div>
+                              {suggestionsCard}
+                            </>
+                          );
+                        }
+
+                        if (isAlreadyPremium) {
+                          return (
+                            <>
+                              <div style={{
+                                marginTop: '0.75rem',
+                                padding: '0.8rem 1rem',
+                                borderRadius: '10px',
+                                background: 'rgba(245, 158, 11, 0.08)',
+                                border: '1px solid rgba(245, 158, 11, 0.25)',
+                                fontSize: '0.85rem',
+                                color: 'var(--text-secondary)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.45rem',
+                              }}>
+                                <Crown size={15} color="#f59e0b" />
+                                <span>
+                                  {language === 'es'
+                                    ? '¡Gracias por apoyarnos siendo Premium!'
+                                    : 'Thank you for supporting us as a Premium member!'}
+                                </span>
+                              </div>
+                              {suggestionsCard}
+                            </>
+                          );
+                        }
+
+                        return (
+                          <>
+                            <div style={{
+                              marginTop: '0.75rem',
+                              padding: '0.9rem 1rem',
+                              borderRadius: '10px',
+                              background: 'rgba(245, 158, 11, 0.1)',
+                              border: '1px solid rgba(245, 158, 11, 0.35)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '0.6rem',
+                            }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
+                                <Sparkles size={16} color="#f59e0b" />
+                                <span>
+                                  {language === 'es'
+                                    ? '¡Gracias por tu apoyo! Tenés 1 mes de Pathd Premium de regalo.'
+                                    : 'Thanks for your support! You unlocked 1 free month of Pathd Premium.'}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={pathdGiftLoading}
+                                onClick={async () => {
+                                  setPathdGiftLoading(true);
+                                  setPathdGiftError(null);
+                                  try {
+                                    await apiClient.post('/users/me/claim-pathd-gift');
+                                    setPathdGiftClaimed(true);
+                                    await refreshProfile();
+                                  } catch (err: any) {
+                                    setPathdGiftError(
+                                      err?.response?.data?.detail ||
+                                        (language === 'es' ? 'No se pudo activar el regalo.' : 'Could not claim gift.')
+                                    );
+                                  } finally {
+                                    setPathdGiftLoading(false);
+                                  }
+                                }}
+                                style={{
+                                  alignSelf: 'flex-start',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.45rem',
+                                  padding: '0.5rem 1rem',
+                                  borderRadius: '8px',
+                                  border: 'none',
+                                  background: '#f59e0b',
+                                  color: '#111827',
+                                  fontWeight: 700,
+                                  fontSize: '0.84rem',
+                                  cursor: pathdGiftLoading ? 'wait' : 'pointer',
+                                  opacity: pathdGiftLoading ? 0.7 : 1,
+                                }}
+                              >
+                                {pathdGiftLoading ? <Loader2 size={15} className="spin" /> : <Crown size={15} />}
+                                <span>
+                                  {language === 'es'
+                                    ? 'Canjear 1 mes de regalo de Premium'
+                                    : 'Claim 1 free month of Premium'}
+                                </span>
+                              </button>
+                              {pathdGiftError && (
+                                <span style={{ fontSize: '0.78rem', color: '#f87171' }}>{pathdGiftError}</span>
+                              )}
+                            </div>
+                            {suggestionsCard}
+                          </>
                         );
                       })()}
                     </div>
@@ -8825,7 +9058,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
 
                   {/* Completion / Status Buttons */}
-                  {user && !isCosmeticDlc && (
+                  {user && !isCosmeticDlc && !isPathdApp && (
                     <div style={{ marginTop: '0.75rem' }}>
                       {selectedItem?.item_type === 'game' ? (
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.4rem' }}>
@@ -13138,6 +13371,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
               {/* Floating Modal 3: Remove from Shelf Confirmation Dialog */}
               {showRemoveShelfModal && (
                 <div
+                  className="confirm-modal-overlay"
                   style={{
                     position: 'fixed',
                     inset: 0,

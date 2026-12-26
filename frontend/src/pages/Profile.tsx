@@ -194,6 +194,7 @@ const ShelfCardItem = React.memo<ShelfCardItemProps>(({
   formatDate
 }) => {
   const isGame = item.item_type === 'game';
+  const isPathdApp = item.item_type === 'app';
   const rawBadge = (item.custom_badge || '').toLowerCase();
 
   const getGameBadgeLabel = (b: string) => {
@@ -253,6 +254,8 @@ const ShelfCardItem = React.memo<ShelfCardItemProps>(({
               ? (language === 'es' ? 'Serie' : 'TV Show')
               : item.item_type === 'season'
               ? (language === 'es' ? 'Temporada' : 'Season')
+              : item.item_type === 'app'
+              ? 'App'
               : item.item_type === 'comic' ? (language === 'es' ? 'Cómic' : 'Comic') : item.item_type === 'manga' ? 'Manga' : t('media' + item.item_type.charAt(0).toUpperCase() + item.item_type.slice(1));
 
             return (
@@ -289,6 +292,7 @@ const ShelfCardItem = React.memo<ShelfCardItemProps>(({
         })()}
 
         {/* Favorite Heart Button (Unified Pink) */}
+        {!isPathdApp && (
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -314,6 +318,7 @@ const ShelfCardItem = React.memo<ShelfCardItemProps>(({
         >
           <Heart size={16} fill={isEffectiveFav ? 'var(--color-user, #F472B6)' : 'none'} />
         </button>
+        )}
       </div>
 
       <div style={{ flex: 1, textAlign: 'left', cursor: 'pointer' }} onClick={() => onOpenDetails(item)}>
@@ -616,6 +621,7 @@ const ShelfListItemRow = React.memo<ShelfListItemRowProps>(({
       </div>
 
       {/* Right: Favorite Heart button */}
+      {item.item_type !== 'app' && (
       <div style={{ flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
@@ -638,6 +644,7 @@ const ShelfListItemRow = React.memo<ShelfListItemRowProps>(({
           <Heart size={16} fill={isEffectiveFav ? 'var(--color-user, #F472B6)' : 'none'} />
         </button>
       </div>
+      )}
     </div>
   );
 });
@@ -6681,7 +6688,9 @@ export const Profile: React.FC = () => {
                   const hasEverCompleted = (item.times_completed && item.times_completed > 0) || !!item.completed_at;
                   const badges = [];
 
-                  if (item.status === 'dropped') {
+                  if (item.item_type === 'app') {
+                    badges.push({ text: 'App', color: 'var(--accent-primary, #f59e0b)', bg: 'rgba(245, 158, 11, 0.14)' });
+                  } else if (item.status === 'dropped') {
                     badges.push({ text: language === 'es' ? 'Abandonado' : 'Dropped', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.15)' });
                   } else if (item.status === 'endless') {
                     badges.push({ text: language === 'es' ? 'Infinito' : 'Endless', color: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.15)' });
@@ -7490,7 +7499,9 @@ export const Profile: React.FC = () => {
                                       ? (language === 'es' ? 'Serie' : 'TV Show')
                                       : item.item_type === 'season'
                                       ? (language === 'es' ? 'Temporada' : 'Season')
-                                      : item.item_type === 'comic' ? (language === 'es' ? 'Cómic' : 'Comic') : item.item_type === 'manga' ? 'Manga' : t('media' + item.item_type.charAt(0).toUpperCase() + item.item_type.slice(1));
+                                      : item.item_type === 'app'
+              ? 'App'
+              : item.item_type === 'comic' ? (language === 'es' ? 'Cómic' : 'Comic') : item.item_type === 'manga' ? 'Manga' : t('media' + item.item_type.charAt(0).toUpperCase() + item.item_type.slice(1));
                                     return (
                                       <div
                                         className={getTagClass(normType)}

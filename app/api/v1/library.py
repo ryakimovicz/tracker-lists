@@ -629,8 +629,8 @@ def add_to_library(
             title=item_in.title,
             image_url=item_in.image_url,
             status=status_val,
-            is_favorite=item_in.is_favorite if item_in.is_favorite is not None else False,
-            favorited_at=datetime.now(timezone.utc) if item_in.is_favorite else None,
+            is_favorite=False if item_in.item_type == "app" else (item_in.is_favorite if item_in.is_favorite is not None else False),
+            favorited_at=None if item_in.item_type == "app" else (datetime.now(timezone.utc) if item_in.is_favorite else None),
             favorite_order=0 if item_in.is_favorite else 0,
             is_hundred_percent=item_in.is_hundred_percent if item_in.is_hundred_percent is not None else False,
             completed_at=completed_at_val,
@@ -689,7 +689,7 @@ def add_to_library(
     t_str = item_in.item_type.value if hasattr(item_in.item_type, "value") else str(item_in.item_type)
     stat_str = item_in.status.value if hasattr(item_in.status, "value") else str(item_in.status)
 
-    if t_str != "music":
+    if t_str not in ("music", "app"):
         ActivityService.record_activity(
             db=db,
             user_id=current_user.id,
@@ -1496,6 +1496,12 @@ def update_library_item(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Library item not found"
+        )
+
+    if lib_item.item_type == "app" and item_in.is_favorite:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Pathd cannot be added to favorites"
         )
         
     if item_in.status is not None:

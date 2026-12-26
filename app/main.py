@@ -191,6 +191,7 @@ def auto_migrate_schema():
                 ("notify_releases", "BOOLEAN DEFAULT TRUE"),
                 ("blur_unread_comics", "BOOLEAN DEFAULT FALSE"),
                 ("is_vip", "BOOLEAN DEFAULT FALSE"),
+                ("claimed_easter_egg_premium", "BOOLEAN DEFAULT FALSE"),
                 ("pro_expires_at", "TIMESTAMP"),
                 ("is_suspended", "BOOLEAN DEFAULT FALSE"),
                 ("suspended_until", "TIMESTAMP"),
@@ -235,6 +236,7 @@ def auto_migrate_schema():
                 ("imdb_id", "VARCHAR(100)"),
                 ("favorited_at", "TIMESTAMP"),
                 ("favorite_order", "INTEGER DEFAULT 0"),
+                ("created_at", "TIMESTAMP"),
             ]
             for col_name, col_type in lib_cols_to_add:
                 if col_name not in existing_lib_cols:

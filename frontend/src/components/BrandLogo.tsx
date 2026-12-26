@@ -2,6 +2,9 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Hand } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
+import { apiClient } from '../api/client';
+import { updateCachedShelfItem } from '../utils/shelfCache';
 import {
   ConfettiOverlay,
   MatrixOverlay,
@@ -59,6 +62,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   enableEasterEggs = false,
 }) => {
   const { language } = useTranslation();
+  const { user } = useAuth();
   const location = useLocation();
   const isEs = language === 'es';
 
@@ -79,13 +83,12 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   const [patKey, setPatKey] = useState<number>(0);
   const [showPat, setShowPat] = useState<boolean>(false);
   const [showHat, setShowHat] = useState<boolean>(false);
-  const [showAddGhost, setShowAddGhost] = useState<boolean>(false);
   const [showHaha, setShowHaha] = useState<boolean>(false);
   const [hahaKey, setHahaKey] = useState<number>(0);
   const [confettiOrigin, setConfettiOrigin] = useState<{ x: number; y: number } | null>(null);
   const [showTakeOnMe, setShowTakeOnMe] = useState<boolean>(false);
   const [showMatrix, setShowMatrix] = useState<boolean>(false);
-  const [toastState, setToastState] = useState<{ variant: 'dad' | 'php' | 'app'; message: string; key: number } | null>(null);
+  const [toastState, setToastState] = useState<{ variant: 'dad' | 'php' | 'app' | 'add'; message: string; key: number } | null>(null);
   const [comicAnchor, setComicAnchor] = useState<{ x: number; y: number; key: number } | null>(null);
 
   const clearAllTimeouts = () => {
@@ -114,7 +117,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         scheduleEggTimer('pat', () => setShowPat(false), 2250);
         break;
       case 'dad':
-        setToastState({ variant: 'dad', message: 'Are you winning son?', key: Date.now() });
+        setToastState({ variant: 'dad', message: 'Are you winning, son?', key: Date.now() });
         scheduleEggTimer('toast', () => setToastState(null), 3400);
         break;
       case 'hat':
@@ -129,9 +132,61 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         });
         break;
       case 'add':
-        // Only add 1 offset duplicate; cannot stack more
-        setShowAddGhost(true);
-        scheduleEggTimer('add', () => setShowAddGhost(false), 7500);
+        if (!user) {
+          setToastState({
+            variant: 'add',
+            message: isEs
+              ? 'Inicia sesión para agregar Pathd a tu estantería'
+              : 'Sign in to add Pathd to your shelf',
+            key: Date.now(),
+          });
+          scheduleEggTimer('toast', () => setToastState(null), 3400);
+          break;
+        }
+        apiClient.get('/library/lookup', {
+          params: { item_type: 'app', external_id: 'pathd' },
+        }).then((lookupRes) => {
+          if (lookupRes.data?.item?.id) {
+            setToastState({
+              variant: 'add',
+              message: isEs
+                ? 'Pathd ya está en tu estantería'
+                : 'Pathd is already on your shelf',
+              key: Date.now(),
+            });
+            scheduleEggTimer('toast', () => setToastState(null), 3400);
+            return;
+          }
+          return apiClient.post('/library/', {
+            item_type: 'app',
+            external_id: 'pathd',
+            title: 'Pathd',
+            image_url: '/pathd-poster.svg',
+            status: 'watching',
+          }).then((res) => {
+            if (res.data) {
+              updateCachedShelfItem(res.data);
+            }
+            setToastState({
+              variant: 'add',
+              message: isEs
+                ? '¡Pathd agregado a tu estantería!'
+                : 'Pathd added to your shelf!',
+              key: Date.now(),
+            });
+            scheduleEggTimer('toast', () => setToastState(null), 3600);
+            window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: res.data } }));
+          });
+        }).catch(() => {
+          setToastState({
+            variant: 'add',
+            message: isEs
+              ? 'Pathd ya está en tu estantería'
+              : 'Pathd is already on your shelf',
+            key: Date.now(),
+          });
+          scheduleEggTimer('toast', () => setToastState(null), 3400);
+        });
         break;
       case 'haha':
         setShowHaha(true);
@@ -541,32 +596,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         overflow: 'visible',
       }}
     >
-      {/* a-d-d: Single offset non-interactive duplicate behind the main logo */}
-      {showAddGhost && (
-        <span
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            left: '6px',
-            top: '5px',
-            display: 'inline-flex',
-            alignItems: 'center',
-            fontSize,
-            fontWeight: 800,
-            letterSpacing: '-0.5px',
-            lineHeight: 1,
-            opacity: 0.38,
-            pointerEvents: 'none',
-            userSelect: 'none',
-            zIndex: 1,
-            color: 'var(--text-primary)',
-          }}
-        >
-          <span>Path</span>
-          <span style={{ color: 'var(--color-anime)' }}>d</span>
-        </span>
-      )}
-
       {/* p-a-t: Cute patting hand SVG above the title */}
       {showPat && (
         <span
@@ -575,7 +604,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           aria-hidden="true"
           style={{
             position: 'absolute',
-            top: '-22px',
+            top: '-8px',
             left: '50%',
             display: 'inline-flex',
             alignItems: 'center',

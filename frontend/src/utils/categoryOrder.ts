@@ -1,5 +1,5 @@
 import React from 'react';
-import { Film, Tv, BookOpen, Gamepad2, Book, MessageSquare, MessageCircle, Users, Layers, Music } from 'lucide-react';
+import { Film, Tv, BookOpen, Gamepad2, Book, MessageSquare, MessageCircle, Users, Layers, Music, Sparkles } from 'lucide-react';
 import { AnimeVeinIcon } from '../components/AnimeVeinIcon';
 
 export const DEFAULT_CATEGORY_ORDER = [
@@ -188,6 +188,7 @@ export function getCategoryIcon(
     guide: 'var(--color-guide)',
     user: 'var(--color-user, #ec4899)',
     music: 'var(--color-music, #1DB954)',
+    app: 'var(--accent-primary, #f59e0b)',
     all: 'currentColor'
   };
 
@@ -218,6 +219,8 @@ export function getCategoryIcon(
       return React.createElement(Users, props);
     case 'music':
       return React.createElement(Music, props);
+    case 'app':
+      return React.createElement(Sparkles, props);
     case 'all':
       return React.createElement(Layers, props);
     default:
