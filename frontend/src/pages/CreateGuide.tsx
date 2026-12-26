@@ -17,11 +17,12 @@ import { ProfileBackgroundRepositionModal } from '../components/ProfileArtworkRe
 import { resolveResponsivePosition } from '../utils/artworkPosition';
 import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
-import { canCustomizeColor } from '../utils/planPermissions';
+import { canCustomizeColor, shouldBlurGuideItemCover } from '../utils/planPermissions';
 import { getGuideImportanceStyle } from '../utils/guideImportance';
 import {
   ArrowRight,
   PlusCircle,
+  EyeOff,
   AlertCircle,
   CheckCircle,
   FolderPlus,
@@ -634,6 +635,64 @@ const SubblockInsertZone = ({
 export const CreateGuide: React.FC = () => {
   const { t, language } = useTranslation();
   const { user: currentUser } = useAuth();
+  const [revealedCovers, setRevealedCovers] = useState<Record<string, boolean>>({});
+  const renderEditorItemThumb = (item: any, width = 36, height = 52, radius = 4, zoomable = true) => {
+    const revealKey = String(item?.id || item?.external_id || item?.image_url);
+    const isBlurred = shouldBlurGuideItemCover(currentUser, item, false) && !revealedCovers[revealKey];
+    return (
+      <div
+        onClick={(e) => {
+          if (isBlurred) {
+            e.stopPropagation();
+            setRevealedCovers((prev) => ({ ...prev, [revealKey]: true }));
+          } else if (zoomable) {
+            setZoomedImage(item.image_url);
+          }
+        }}
+        title={isBlurred ? (language === 'es' ? 'Clic para revelar portada' : 'Click to reveal cover') : undefined}
+        style={{
+          position: 'relative',
+          width: `${width}px`,
+          height: `${height}px`,
+          borderRadius: `${radius}px`,
+          overflow: 'hidden',
+          flexShrink: 0,
+          cursor: isBlurred ? 'pointer' : (zoomable ? 'zoom-in' : 'default'),
+        }}
+      >
+        <img
+          src={item.image_url}
+          alt={item.title}
+          loading="lazy"
+          decoding="async"
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            display: 'block',
+            filter: isBlurred ? 'blur(9px)' : 'none',
+            transform: isBlurred ? 'scale(1.12)' : 'scale(1)',
+            transition: 'filter 0.2s ease, transform 0.2s ease',
+          }}
+        />
+        {isBlurred && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: 'rgba(0, 0, 0, 0.22)',
+              pointerEvents: 'none',
+            }}
+          >
+            <EyeOff size={13} color="#ffffff" />
+          </div>
+        )}
+      </div>
+    );
+  };
 
   // Step 1: Create Guide state
   const [guide, setGuide] = useState<CreatedGuide | null>(null);
@@ -4912,16 +4971,7 @@ export const CreateGuide: React.FC = () => {
                                     <Menu size={18} />
                                   </div>
 
-                                  {item.image_url && (
-                                    <img
-                                      src={item.image_url}
-                                      alt={item.title}
-                                      loading="lazy"
-                                      decoding="async"
-                                      onClick={() => setZoomedImage(item.image_url)}
-                                      style={{ width: '36px', height: '52px', objectFit: 'cover', borderRadius: '4px', cursor: 'zoom-in', flexShrink: 0 }}
-                                    />
-                                  )}
+                                  {item.image_url && renderEditorItemThumb(item, 36, 52, 4, true)}
 
                                   <div style={{ flex: 1, minWidth: 0 }}>
                                     {(() => {
@@ -5386,16 +5436,7 @@ export const CreateGuide: React.FC = () => {
                                         <Menu size={16} />
                                       </div>
 
-                                      {item.image_url && (
-                                        <img
-                                          src={item.image_url}
-                                          alt={item.title}
-                                          loading="lazy"
-                                          decoding="async"
-                                          onClick={() => setZoomedImage(item.image_url)}
-                                          style={{ width: '28px', height: '40px', objectFit: 'cover', borderRadius: '3px', cursor: 'zoom-in', flexShrink: 0 }}
-                                        />
-                                      )}
+                                      {item.image_url && renderEditorItemThumb(item, 28, 40, 3, true)}
 
                                       <div style={{ flex: 1, minWidth: 0 }}>
                                         {(() => {
@@ -5747,13 +5788,7 @@ export const CreateGuide: React.FC = () => {
                                               <Menu size={18} />
                                             </div>
 
-                                            {item.image_url && (
-                                              <img
-                                                src={item.image_url}
-                                                alt={item.title}
-                                                style={{ width: '36px', height: '54px', objectFit: 'cover', borderRadius: '4px', flexShrink: 0 }}
-                                              />
-                                            )}
+                                            {item.image_url && renderEditorItemThumb(item, 36, 54, 4, false)}
 
                                             <div style={{ flex: 1, minWidth: 0 }}>
                                               {(() => {
@@ -6331,9 +6366,24 @@ export const CreateGuide: React.FC = () => {
             </>
           ) : (
             <>
-              {pointerDrag.item.image_url && (
-                <img src={pointerDrag.item.image_url} alt="" style={{ width: '28px', height: '40px', objectFit: 'cover', borderRadius: '4px', flexShrink: 0 }} />
-              )}
+              {pointerDrag.item.image_url && (() => {
+                const ghostKey = String(pointerDrag.item.id || pointerDrag.item.external_id || pointerDrag.item.image_url);
+                const ghostBlurred = shouldBlurGuideItemCover(currentUser, pointerDrag.item, false) && !revealedCovers[ghostKey];
+                return (
+                  <img
+                    src={pointerDrag.item.image_url}
+                    alt=""
+                    style={{
+                      width: '28px',
+                      height: '40px',
+                      objectFit: 'cover',
+                      borderRadius: '4px',
+                      flexShrink: 0,
+                      filter: ghostBlurred ? 'blur(7px)' : 'none',
+                    }}
+                  />
+                );
+              })()}
               <div style={{ overflow: 'hidden', flex: 1 }}>
                 {(() => {
                   const match = (pointerDrag.item.title || '').match(/^(.*?)\s*-\s*S(\d+)E(\d+)(.*)$/i);

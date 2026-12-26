@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { sortFilterTabs, getCategoryIcon, getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 import { fetchGuideSeriesEpisodes, getBookChapterExternalId } from '../utils/guideSeriesEpisodes';
 import { getGuideImportanceStyle } from '../utils/guideImportance';
+import { canUseComicAntiSpoiler } from '../utils/planPermissions';
 
 interface SearchPanelProps {
   id: string;
@@ -33,6 +34,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   importance, onChangeImportance, onOpenMobileImportanceSheet, importanceLabels, isMobileView
 }) => {
   const { user } = useAuth();
+  const [revealedIssueCovers, setRevealedIssueCovers] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -1085,14 +1087,44 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                                       borderBottom: idx < expandedEpisodes.length - 1 ? '1px solid var(--border-color)' : 'none',
                                     }}
                                   >
-                                    {issue.still_path && (
-                                      <img
-                                        src={issue.still_path}
-                                        alt=""
-                                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                                        style={{ width: '24px', height: '36px', objectFit: 'cover', borderRadius: '3px', flexShrink: 0 }}
-                                      />
-                                    )}
+                                    {issue.still_path && (() => {
+                                      const issueKey = String(issue.id || issue.external_id || issue.still_path);
+                                      const issueBlurred = Boolean(canUseComicAntiSpoiler(user) && user?.blur_unread_comics && !revealedIssueCovers[issueKey]);
+                                      return (
+                                        <div
+                                          onClick={(e) => {
+                                            if (issueBlurred) {
+                                              e.stopPropagation();
+                                              setRevealedIssueCovers((prev) => ({ ...prev, [issueKey]: true }));
+                                            }
+                                          }}
+                                          title={issueBlurred ? (language === 'es' ? 'Clic para revelar portada' : 'Click to reveal cover') : undefined}
+                                          style={{
+                                            width: '24px',
+                                            height: '36px',
+                                            borderRadius: '3px',
+                                            overflow: 'hidden',
+                                            flexShrink: 0,
+                                            cursor: issueBlurred ? 'pointer' : 'default',
+                                          }}
+                                        >
+                                          <img
+                                            src={issue.still_path}
+                                            alt=""
+                                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                            style={{
+                                              width: '100%',
+                                              height: '100%',
+                                              objectFit: 'cover',
+                                              display: 'block',
+                                              filter: issueBlurred ? 'blur(6px)' : 'none',
+                                              transform: issueBlurred ? 'scale(1.15)' : 'scale(1)',
+                                              transition: 'filter 0.2s ease, transform 0.2s ease',
+                                            }}
+                                          />
+                                        </div>
+                                      );
+                                    })()}
                                     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.12rem' }}>
                                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0 }}>
                                         <span

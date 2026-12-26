@@ -795,15 +795,27 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
     )
   );
 
+  const isComicIssueActivity = Boolean(
+    (activity.item_type || meta.item_type) === 'comic' && (
+      String(activity.external_id || '').startsWith('cv_issue_') ||
+      String(activity.external_id || '').startsWith('metron_issue_') ||
+      meta.issue_number != null ||
+      meta.is_range
+    )
+  );
+
   const shouldBlurCardCover = Boolean(
     (user?.is_pro || user?.is_admin || user?.is_vip) &&
-    user?.blur_unwatched_episodes &&
-    isEpisodeActivity &&
+    (
+      (user?.blur_unwatched_episodes && isEpisodeActivity) ||
+      (user?.blur_unread_comics && isComicIssueActivity)
+    ) &&
     !isCoverRevealed &&
     !(isOwnActivity && (
       activity.activity_type === 'item_completed' ||
       meta.status === 'completed' ||
-      meta.status === 'watched'
+      meta.status === 'watched' ||
+      meta.status === 'read'
     ))
   );
 

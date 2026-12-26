@@ -27,6 +27,7 @@ interface UserProfile {
   lastfm_username?: string;
   is_private?: boolean;
   blur_unwatched_episodes?: boolean;
+  blur_unread_comics?: boolean;
   notify_releases?: boolean;
 }
 
@@ -57,7 +58,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return {
         ...parsed,
         is_pro: isPro,
-        blur_unwatched_episodes: isPro ? Boolean(parsed.blur_unwatched_episodes) : false
+        blur_unwatched_episodes: isPro ? Boolean(parsed.blur_unwatched_episodes) : false,
+        blur_unread_comics: isPro ? Boolean(parsed.blur_unread_comics) : false
       };
     } catch {
       return null;
@@ -83,7 +85,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const userData = {
         ...resp.data,
         is_pro: isPro,
-        blur_unwatched_episodes: isPro ? Boolean(resp.data.blur_unwatched_episodes) : false
+        blur_unwatched_episodes: isPro ? Boolean(resp.data.blur_unwatched_episodes) : false,
+        blur_unread_comics: isPro ? Boolean(resp.data.blur_unread_comics) : false
       };
       setUser(userData);
       try {

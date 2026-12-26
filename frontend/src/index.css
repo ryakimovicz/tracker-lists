@@ -312,6 +312,24 @@ body {
     left: 250px;
     right: var(--main-content-margin-right, 0px);
   }
+
+  body:has(.sidebar) .settings-floating-toast-wrap {
+    left: 250px !important;
+    right: var(--main-content-margin-right, 0px) !important;
+  }
+}
+
+.settings-floating-toast-wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  z-index: 10050;
+  display: flex;
+  justify-content: center;
+  padding: 0 1rem;
+  pointer-events: none;
+  box-sizing: border-box;
 }
 
 .guide-comments-composer-bar {
@@ -346,7 +364,20 @@ body {
 }
 
 @media (max-width: 768px) {
-  .guide-comments-composer-bar {
+  .settings-floating-toast-wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  z-index: 10050;
+  display: flex;
+  justify-content: center;
+  padding: 0 1rem;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.guide-comments-composer-bar {
     bottom: calc(60px + env(safe-area-inset-bottom, 0px));
     padding: 0 1rem;
   }

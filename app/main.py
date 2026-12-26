@@ -189,6 +189,7 @@ def auto_migrate_schema():
                 ("photo_position", "VARCHAR(50)"),
                 ("notifications_seen_at", "TIMESTAMP"),
                 ("notify_releases", "BOOLEAN DEFAULT TRUE"),
+                ("blur_unread_comics", "BOOLEAN DEFAULT FALSE"),
                 ("is_vip", "BOOLEAN DEFAULT FALSE"),
                 ("pro_expires_at", "TIMESTAMP"),
                 ("is_suspended", "BOOLEAN DEFAULT FALSE"),

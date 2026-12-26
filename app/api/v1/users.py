@@ -147,6 +147,7 @@ def get_effective_customizations(user: User) -> dict:
         "profile_color": user.profile_color if tier == "premium" else None,
         "category_order": get_effective_category_order(user),
         "blur_unwatched_episodes": bool(getattr(user, 'blur_unwatched_episodes', False)) if tier in ("premium", "streaming") else False,
+        "blur_unread_comics": bool(getattr(user, 'blur_unread_comics', False)) if tier in ("premium", "reading") else False,
     }
 
 
@@ -163,6 +164,7 @@ def downgrade_user_to_free(user: User, db: Session) -> None:
     user.dodo_subscription_id = None
     user.pro_expires_at = None
     user.blur_unwatched_episodes = False
+    user.blur_unread_comics = False
     trim_downgraded_user_favorites(db, user.id)
 
 
@@ -230,8 +232,9 @@ async def reconcile_user_subscription(user: User, db: Session) -> bool:
             logger.warning(f"Failed to reconcile subscription {user.dodo_subscription_id} with Dodo: {e}")
 
     # Auto-disable blur_unwatched_episodes if user is not pro
-    if not check_user_is_pro(user) and getattr(user, 'blur_unwatched_episodes', False):
+    if not check_user_is_pro(user) and (getattr(user, 'blur_unwatched_episodes', False) or getattr(user, 'blur_unread_comics', False)):
         user.blur_unwatched_episodes = False
+        user.blur_unread_comics = False
         db.commit()
 
     return bool(user.is_pro)
@@ -535,6 +538,7 @@ async def get_user_dashboard(
             preferred_language=getattr(current_user, 'preferred_language', 'es') or 'es',
             is_private=bool(getattr(current_user, 'is_private', False)),
             blur_unwatched_episodes=eff["blur_unwatched_episodes"],
+            blur_unread_comics=eff["blur_unread_comics"],
             notify_releases=bool(getattr(current_user, 'notify_releases', True)),
             followers_count=followers_count,
             following_count=following_count,
@@ -1450,6 +1454,7 @@ class UserSettingsUpdate(BaseModel):
     is_pro: bool | None = None
     is_private: bool | None = None
     blur_unwatched_episodes: bool | None = None
+    blur_unread_comics: bool | None = None
     notify_releases: bool | None = None
 
 @router.put("/me", response_model=UserResponse)
@@ -1472,11 +1477,17 @@ def update_user_settings(
             raise HTTPException(status_code=403, detail="This feature requires a Premium membership.")
         current_user.blur_unwatched_episodes = req.blur_unwatched_episodes
 
+    if req.blur_unread_comics is not None:
+        if not check_user_is_pro(current_user):
+            raise HTTPException(status_code=403, detail="This feature requires a Premium membership.")
+        current_user.blur_unread_comics = req.blur_unread_comics
+
     if req.is_pro is not None:
         was_pro = current_user.is_pro
         current_user.is_pro = req.is_pro
         if was_pro and not req.is_pro:
             current_user.blur_unwatched_episodes = False
+            current_user.blur_unread_comics = False
             trim_downgraded_user_favorites(db, current_user.id)
         
     db.commit()
@@ -1743,6 +1754,7 @@ def get_any_user_profile(
         lastfm_username=user.lastfm_username if not is_private_locked else None,
         is_private=is_user_private,
         blur_unwatched_episodes=eff["blur_unwatched_episodes"],
+        blur_unread_comics=eff["blur_unread_comics"],
         notify_releases=bool(getattr(user, 'notify_releases', True)),
         followers_count=followers_count,
         following_count=following_count,

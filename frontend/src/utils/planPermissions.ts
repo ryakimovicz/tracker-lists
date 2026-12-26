@@ -37,6 +37,30 @@ export function canUseAntiSpoiler(user: any): boolean {
   return tier === 'premium' || tier === 'streaming';
 }
 
+export function canUseComicAntiSpoiler(user: any): boolean {
+  const tier = getUserPlanTier(user);
+  return tier === 'premium' || tier === 'reading';
+}
+
+export function shouldBlurGuideItemCover(user: any, item: any, isCompleted = false): boolean {
+  if (!item || isCompleted) return false;
+  const type = String(item.item_type || '').toLowerCase();
+  const extId = String(item.external_id || '');
+  const title = String(item.title || '');
+  const isEpisode = type === 'episode' || extId.startsWith('tvm-ep-') || /S\d+E\d+/i.test(title);
+  if (isEpisode) {
+    return Boolean(canUseAntiSpoiler(user) && user?.blur_unwatched_episodes);
+  }
+  const isComicIssue =
+    extId.startsWith('cv_issue_') ||
+    extId.startsWith('metron_issue_') ||
+    (type === 'comic' && /#\d+/.test(title));
+  if (isComicIssue) {
+    return Boolean(canUseComicAntiSpoiler(user) && user?.blur_unread_comics);
+  }
+  return false;
+}
+
 export function canUseReconsumptionHistory(user: any, itemType?: string | null): boolean {
   return isCategoryInPlan(user, itemType);
 }

@@ -25,7 +25,7 @@ import { PathdLoader } from '../components/PathdLoader';
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronsDown, Check, Play, BookOpen, Bookmark, CheckCircle, XCircle, Calendar, Sparkles, Eye, SkipForward, Compass, Upload } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getOrderedCategories, getCategoryLabel, getCategoryIcon, sortFilterTabs } from '../utils/categoryOrder';
-import { getMaxFavoritesForCategory, canUseAntiSpoiler } from '../utils/planPermissions';
+import { getMaxFavoritesForCategory, canUseAntiSpoiler, canUseComicAntiSpoiler } from '../utils/planPermissions';
 import { prefetchMediaDetails } from '../utils/prefetch';
 import { useContinuousScroll } from '../hooks/useContinuousScroll';
 import { useHideOnScroll } from '../hooks/useHideOnScroll';
@@ -2016,13 +2016,15 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
 
   const isPoster = variant === 'poster';
   const canBlurSetting = !user || (canUseAntiSpoiler(user) && user?.blur_unwatched_episodes);
+  const canBlurComicSetting = !user || (canUseComicAntiSpoiler(user) && user?.blur_unread_comics);
   const shouldBlurEpisodeCover = Boolean(
-    canBlurSetting &&
     !isPoster &&
-    !isComic &&
-    (item.item_type === 'series' || item.item_type === 'anime') &&
     Boolean(nextEp) &&
-    !isCoverRevealed
+    !isCoverRevealed &&
+    (
+      (!isComic && (item.item_type === 'series' || item.item_type === 'anime') && canBlurSetting) ||
+      (isComic && canBlurComicSetting)
+    )
   );
 
   let seasonText = '';
@@ -3255,13 +3257,24 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     String(g.external_id || '').startsWith('tvm-ep-') ||
     /S(\d+)E(\d+)/i.test(g.title || '')
   );
+  const isGuideComicIssue = Boolean(
+    g.item_type === 'comic' && (
+      String(g.external_id || '').startsWith('cv_issue_') ||
+      String(g.external_id || '').startsWith('metron_issue_') ||
+      /#\d+/.test(g.title || '')
+    )
+  );
   const canBlurGuideSetting =
     !currentUser || (canUseAntiSpoiler(currentUser) && currentUser?.blur_unwatched_episodes);
+  const canBlurGuideComicSetting =
+    !currentUser || (canUseComicAntiSpoiler(currentUser) && currentUser?.blur_unread_comics);
   const shouldBlurGuide = Boolean(
-    canBlurGuideSetting &&
-    isGuideEpisode &&
     !g.is_completed &&
-    !revealedGuides[revealKey]
+    !revealedGuides[revealKey] &&
+    (
+      (isGuideEpisode && canBlurGuideSetting) ||
+      (isGuideComicIssue && canBlurGuideComicSetting)
+    )
   );
 
   const gTheme = g.accent_color ? getProfileTheme(g.accent_color, isLight) : null;

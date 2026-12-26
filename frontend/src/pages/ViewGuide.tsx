@@ -5,7 +5,7 @@ import { useTranslation } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiClient } from '../api/client';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
-import { getUserPlanTier, canCustomizeColor, canCreatePrivateGuides } from '../utils/planPermissions';
+import { getUserPlanTier, canCustomizeColor, canCreatePrivateGuides, shouldBlurGuideItemCover } from '../utils/planPermissions';
 import { getProfileTheme } from '../utils/profileThemes';
 import { getGuideImportanceStyle } from '../utils/guideImportance';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
@@ -438,6 +438,64 @@ export const ViewGuide: React.FC = () => {
   };
 
   const { isAuthenticated } = useAuth();
+  const [revealedCovers, setRevealedCovers] = useState<Record<string, boolean>>({});
+  const renderGuideItemThumb = (item: any, width = 36, height = 54, radius = 4) => {
+    const revealKey = String(item?.id || item?.external_id || item?.image_url);
+    const isBlurred = shouldBlurGuideItemCover(currentUser, item, Boolean(item?.is_completed)) && !revealedCovers[revealKey];
+    return (
+      <div
+        onClick={(e) => {
+          e.stopPropagation();
+          if (isBlurred) {
+            setRevealedCovers((prev) => ({ ...prev, [revealKey]: true }));
+          } else {
+            setZoomedImage(item.image_url);
+          }
+        }}
+        title={isBlurred ? (language === 'es' ? 'Clic para revelar portada' : 'Click to reveal cover') : undefined}
+        style={{
+          position: 'relative',
+          width: `${width}px`,
+          height: `${height}px`,
+          borderRadius: `${radius}px`,
+          overflow: 'hidden',
+          flexShrink: 0,
+          cursor: isBlurred ? 'pointer' : 'zoom-in',
+        }}
+      >
+        <img
+          src={item.image_url}
+          alt={item.title}
+          loading="lazy"
+          decoding="async"
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            display: 'block',
+            filter: isBlurred ? 'blur(9px)' : 'none',
+            transform: isBlurred ? 'scale(1.12)' : 'scale(1)',
+            transition: 'filter 0.2s ease, transform 0.2s ease',
+          }}
+        />
+        {isBlurred && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: 'rgba(0, 0, 0, 0.22)',
+              pointerEvents: 'none',
+            }}
+          >
+            <EyeOff size={13} color="#ffffff" />
+          </div>
+        )}
+      </div>
+    );
+  };
   const [showShareModal, setShowShareModal] = useState(false);
   const [showDeleteGuideConfirm, setShowDeleteGuideConfirm] = useState(false);
   const [deletingGuide, setDeletingGuide] = useState(false);
@@ -3122,16 +3180,7 @@ export const ViewGuide: React.FC = () => {
                         style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
                       >
                         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                          {item.image_url && (
-                            <img
-                              src={item.image_url}
-                              alt={item.title}
-                              loading="lazy"
-                              decoding="async"
-                              onClick={(e) => { e.stopPropagation(); setZoomedImage(item.image_url); }}
-                              style={{ width: '36px', height: '54px', objectFit: 'cover', borderRadius: '4px', cursor: 'zoom-in', flexShrink: 0 }}
-                            />
-                          )}
+                          {item.image_url && renderGuideItemThumb(item, 36, 54, 4)}
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <h5 style={{ margin: 0, fontSize: '0.95rem' }}>{tGuide(item.title)}</h5>
                             {item.metadata_label && (
@@ -3604,16 +3653,7 @@ export const ViewGuide: React.FC = () => {
                                 style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
                               >
                                 <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                                  {item.image_url && (
-                                    <img
-                                      src={item.image_url}
-                                      alt={item.title}
-                                      loading="lazy"
-                                      decoding="async"
-                                      onClick={(e) => { e.stopPropagation(); setZoomedImage(item.image_url); }}
-                                      style={{ width: '32px', height: '48px', objectFit: 'cover', borderRadius: '4px', cursor: 'zoom-in', flexShrink: 0 }}
-                                    />
-                                  )}
+                                  {item.image_url && renderGuideItemThumb(item, 32, 48, 4)}
                                   <div style={{ flex: 1, minWidth: 0 }}>
                                     {(() => {
                                       const match = (item.title || '').match(/^(.*?)\s*-\s*S(\d+)E(\d+)(.*)$/i);
@@ -3804,16 +3844,7 @@ export const ViewGuide: React.FC = () => {
                                         style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.45rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '4px', border: '1px solid var(--border-color)', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
                                       >
                                         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                                          {item.image_url && (
-                                            <img
-                                              src={item.image_url}
-                                              alt={item.title}
-                                              loading="lazy"
-                                              decoding="async"
-                                              onClick={(e) => { e.stopPropagation(); setZoomedImage(item.image_url); }}
-                                              style={{ width: '24px', height: '36px', objectFit: 'cover', borderRadius: '3px', cursor: 'zoom-in', flexShrink: 0 }}
-                                            />
-                                          )}
+                                          {item.image_url && renderGuideItemThumb(item, 24, 36, 3)}
                                           <div style={{ flex: 1, minWidth: 0 }}>
                                             {(() => {
                                               const match = (item.title || '').match(/^(.*?)\s*-\s*S(\d+)E(\d+)(.*)$/i);
@@ -3918,16 +3949,7 @@ export const ViewGuide: React.FC = () => {
                                       style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.85rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
                                     >
                                       <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                                        {item.image_url && (
-                                          <img
-                                            src={item.image_url}
-                                            alt={item.title}
-                                            loading="lazy"
-                                            decoding="async"
-                                            onClick={(e) => { e.stopPropagation(); setZoomedImage(item.image_url); }}
-                                            style={{ width: '32px', height: '48px', objectFit: 'cover', borderRadius: '4px', cursor: 'zoom-in', flexShrink: 0 }}
-                                          />
-                                        )}
+                                        {item.image_url && renderGuideItemThumb(item, 32, 48, 4)}
                                         <div style={{ flex: 1, minWidth: 0 }}>
                                           {(() => {
                                             const match = (item.title || '').match(/^(.*?)\s*-\s*S(\d+)E(\d+)(.*)$/i);

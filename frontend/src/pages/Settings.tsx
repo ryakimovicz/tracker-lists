@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 
 import { ProModal } from '../components/ProModal';
-import { getUserPlanTier } from '../utils/planPermissions';
+import { getUserPlanTier, canUseAntiSpoiler, canUseComicAntiSpoiler } from '../utils/planPermissions';
 import { ConfirmModal } from '../components/ConfirmModal';
 
 export const SettingsPage: React.FC = () => {
@@ -45,10 +45,16 @@ export const SettingsPage: React.FC = () => {
   const isBackdropMouseDownRef = useRef(false);
 
   // Modal state handled via history.state (keeps URL clean without ?modal=...)
-  type SettingsModalName = 'delete' | 'cancel_subscription' | 'logout';
+  type SettingsModalName = 'delete' | 'cancel_subscription' | 'logout' | 'edit_username' | 'change_password';
   const [activeModal, setActiveModal] = useState<SettingsModalName | null>(() => {
     const legacy = searchParams.get('modal');
-    if (legacy === 'delete' || legacy === 'cancel_subscription' || legacy === 'logout') return legacy;
+    if (
+      legacy === 'delete' ||
+      legacy === 'cancel_subscription' ||
+      legacy === 'logout' ||
+      legacy === 'edit_username' ||
+      legacy === 'change_password'
+    ) return legacy;
     return null;
   });
   const modalPushedHistoryRef = useRef(false);
@@ -99,17 +105,19 @@ export const SettingsPage: React.FC = () => {
   const showDeleteModal = modalParam === 'delete';
   const showCancelSubModal = modalParam === 'cancel_subscription';
   const showLogoutModal = modalParam === 'logout';
+  const showEditUsernameModal = modalParam === 'edit_username';
+  const showChangePasswordModal = modalParam === 'change_password';
   const [showProModal, setShowProModal] = useState(false);
 
   useEffect(() => {
-    if (showDeleteModal || showCancelSubModal || showLogoutModal) {
+    if (showDeleteModal || showCancelSubModal || showLogoutModal || showEditUsernameModal || showChangePasswordModal) {
       const originalStyle = window.getComputedStyle(document.body).overflow;
       document.body.style.overflow = 'hidden';
       return () => {
         document.body.style.overflow = originalStyle;
       };
     }
-  }, [showDeleteModal, showCancelSubModal, showLogoutModal]);
+  }, [showDeleteModal, showCancelSubModal, showLogoutModal, showEditUsernameModal, showChangePasswordModal]);
 
   // Subscription management
   const [cancelSubLoading, setCancelSubLoading] = useState(false);
@@ -261,7 +269,6 @@ export const SettingsPage: React.FC = () => {
 
   // Username form state
   const [username, setUsername] = useState(user?.username || '');
-  const [usernameMsg, setUsernameMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isUpdatingUsername, setIsUpdatingUsername] = useState(false);
 
   // Password form state
@@ -271,7 +278,6 @@ export const SettingsPage: React.FC = () => {
   const [showCurrentPass, setShowCurrentPass] = useState(false);
   const [showNewPass, setShowNewPass] = useState(false);
   const [showConfirmPass, setShowConfirmPass] = useState(false);
-  const [passwordMsg, setPasswordMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
   // Delete account modal state
@@ -279,23 +285,38 @@ export const SettingsPage: React.FC = () => {
   const [deleteError, setDeleteError] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const translateSettingsError = (rawDetail: any, fallback: string): string => {
+    if (!rawDetail || typeof rawDetail !== 'string') return fallback;
+    if (isEs) {
+      if (/username already taken/i.test(rawDetail)) return 'Ese nombre de usuario ya está en uso.';
+      if (/incorrect current password/i.test(rawDetail)) return 'La contraseña actual es incorrecta.';
+      if (/at least 3/i.test(rawDetail)) return 'El nombre de usuario debe tener al menos 3 caracteres.';
+      if (/at most 50/i.test(rawDetail)) return 'El nombre de usuario no puede superar los 50 caracteres.';
+      if (/only contain|invalid characters/i.test(rawDetail)) return 'El nombre de usuario contiene caracteres no permitidos.';
+    }
+    return rawDetail;
+  };
+
   const handleUpdateUsername = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username.trim() || username === user?.username) return;
     setIsUpdatingUsername(true);
-    setUsernameMsg(null);
     try {
       await apiClient.put('/users/me/username', { username: username.trim() });
       await refreshProfile();
-      setUsernameMsg({
-        type: 'success',
-        text: isEs ? 'Nombre de usuario actualizado con éxito.' : 'Username updated successfully.',
-      });
+      closeModal();
+      showSettingsToast(
+        'success',
+        isEs ? 'Nombre de usuario actualizado con éxito.' : 'Username updated successfully.'
+      );
     } catch (err: any) {
-      setUsernameMsg({
-        type: 'error',
-        text: err.response?.data?.detail || (isEs ? 'Error al actualizar nombre de usuario.' : 'Failed to update username.'),
-      });
+      showSettingsToast(
+        'error',
+        translateSettingsError(
+          err.response?.data?.detail,
+          isEs ? 'Error al actualizar el nombre de usuario.' : 'Failed to update username.'
+        )
+      );
     } finally {
       setIsUpdatingUsername(false);
     }
@@ -306,10 +327,23 @@ export const SettingsPage: React.FC = () => {
   const [privacyLoading, setPrivacyLoading] = useState(false);
   const [privacyMsg, setPrivacyMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Anti-spoilers state (Blur unwatched episode thumbnails)
+  // Anti-spoilers state (Blur unwatched episode thumbnails & unread comic covers)
   const [blurUnwatched, setBlurUnwatched] = useState<boolean>(Boolean(user?.is_pro && user?.blur_unwatched_episodes));
+  const [blurUnreadComics, setBlurUnreadComics] = useState<boolean>(Boolean(user?.is_pro && user?.blur_unread_comics));
   const [blurLoading, setBlurLoading] = useState(false);
-  const [blurMsg, setBlurMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [settingsToast, setSettingsToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const toastTimeoutRef = useRef<number | null>(null);
+
+  const showSettingsToast = (type: 'success' | 'error', text: string) => {
+    setSettingsToast({ type, text });
+    if (toastTimeoutRef.current) {
+      window.clearTimeout(toastTimeoutRef.current);
+    }
+    toastTimeoutRef.current = window.setTimeout(() => {
+      setSettingsToast(null);
+      toastTimeoutRef.current = null;
+    }, 3400);
+  };
 
   // Release notifications state (available for all users)
   const [notifyReleases, setNotifyReleases] = useState<boolean>(user?.notify_releases !== false);
@@ -324,6 +358,7 @@ export const SettingsPage: React.FC = () => {
     if (user) {
       setIsPrivate(Boolean((user as any)?.is_private));
       setBlurUnwatched(Boolean(user?.is_pro && user?.blur_unwatched_episodes));
+      setBlurUnreadComics(Boolean(user?.is_pro && user?.blur_unread_comics));
       setNotifyReleases(user?.notify_releases !== false);
       setUsername(user.username || '');
     }
@@ -352,30 +387,160 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  const isAntiSpoilerEnabled = blurUnwatched || blurUnreadComics;
+
+  const formatGiftTimeRemaining = (expiresAt: string): string => {
+    const diffMs = new Date(expiresAt).getTime() - Date.now();
+    if (Number.isNaN(diffMs) || diffMs <= 0) {
+      return isEs ? 'Vence hoy' : 'Expires today';
+    }
+    const totalHours = Math.ceil(diffMs / 3600000);
+    const totalDays = Math.ceil(diffMs / 86400000);
+    if (totalDays >= 365) {
+      const years = Math.floor(totalDays / 365);
+      const months = Math.floor((totalDays % 365) / 30);
+      if (isEs) {
+        const yPart = years === 1 ? '1 año' : `${years} años`;
+        const mPart = months > 0 ? (months === 1 ? ' y 1 mes' : ` y ${months} meses`) : '';
+        return `${years === 1 ? 'Queda' : 'Quedan'} ${yPart}${mPart}`;
+      }
+      const yPart = years === 1 ? '1 year' : `${years} years`;
+      const mPart = months > 0 ? (months === 1 ? ', 1 month' : `, ${months} months`) : '';
+      return `${yPart}${mPart} left`;
+    }
+    if (totalDays >= 60) {
+      const months = Math.floor(totalDays / 30);
+      return isEs ? `Quedan ${months} meses` : `${months} months left`;
+    }
+    if (totalDays >= 2) {
+      return isEs ? `Quedan ${totalDays} días` : `${totalDays} days left`;
+    }
+    if (totalDays === 1) {
+      return isEs ? 'Queda 1 día' : '1 day left';
+    }
+    if (totalHours >= 2) {
+      return isEs ? `Quedan ${totalHours} horas` : `${totalHours} hours left`;
+    }
+    return isEs ? 'Menos de 1 hora' : 'Less than 1 hour';
+  };
+
+  const handleToggleAntiSpoilerMaster = async (enable: boolean) => {
+    if (!enable) {
+      if (!isAntiSpoilerEnabled) return;
+      setBlurLoading(true);
+      try {
+        await apiClient.put('/users/me', { blur_unwatched_episodes: false, blur_unread_comics: false });
+        setBlurUnwatched(false);
+        setBlurUnreadComics(false);
+        await refreshProfile();
+        showSettingsToast(
+          'success',
+          isEs ? 'Anti-spoilers desactivado.' : 'Anti-spoilers disabled.'
+        );
+      } catch (err: any) {
+        showSettingsToast(
+          'error',
+          err.response?.data?.detail || (isEs ? 'Error al actualizar la preferencia.' : 'Failed to update setting.')
+        );
+      } finally {
+        setBlurLoading(false);
+      }
+      return;
+    }
+
+    if (isAntiSpoilerEnabled) return;
+    if (canUseAntiSpoiler(user)) {
+      setBlurLoading(true);
+      try {
+        await apiClient.put('/users/me', { blur_unwatched_episodes: true });
+        setBlurUnwatched(true);
+        await refreshProfile();
+        showSettingsToast(
+          'success',
+          isEs ? 'Anti-spoilers activado (solo episodios).' : 'Anti-spoilers enabled (episodes only).'
+        );
+      } catch (err: any) {
+        showSettingsToast(
+          'error',
+          err.response?.data?.detail || (isEs ? 'Error al actualizar la preferencia.' : 'Failed to update setting.')
+        );
+      } finally {
+        setBlurLoading(false);
+      }
+    } else if (canUseComicAntiSpoiler(user)) {
+      setBlurLoading(true);
+      try {
+        await apiClient.put('/users/me', { blur_unread_comics: true });
+        setBlurUnreadComics(true);
+        await refreshProfile();
+        showSettingsToast(
+          'success',
+          isEs ? 'Anti-spoilers activado (solo cómics).' : 'Anti-spoilers enabled (comics only).'
+        );
+      } catch (err: any) {
+        showSettingsToast(
+          'error',
+          err.response?.data?.detail || (isEs ? 'Error al actualizar la preferencia.' : 'Failed to update setting.')
+        );
+      } finally {
+        setBlurLoading(false);
+      }
+    } else {
+      setShowProModal(true);
+    }
+  };
+
   const handleToggleBlurUnwatched = async (newVal: boolean) => {
-    if (!user?.is_pro) {
+    if (!canUseAntiSpoiler(user)) {
       if (newVal) {
         setShowProModal(true);
       }
       return;
     }
     setBlurLoading(true);
-    setBlurMsg(null);
     try {
       await apiClient.put('/users/me', { blur_unwatched_episodes: newVal });
       setBlurUnwatched(newVal);
       await refreshProfile();
-      setBlurMsg({
-        type: 'success',
-        text: isEs
-          ? (newVal ? 'Anti-spoilers activado: las miniaturas de episodios no vistos estarán desenfocadas.' : 'Anti-spoilers desactivado.')
-          : (newVal ? 'Anti-spoilers enabled: unwatched episode covers will be blurred.' : 'Anti-spoilers disabled.')
-      });
+      showSettingsToast(
+        'success',
+        isEs
+          ? (newVal ? 'Anti-spoilers de episodios activado.' : 'Anti-spoilers de episodios desactivado.')
+          : (newVal ? 'Episode anti-spoilers enabled.' : 'Episode anti-spoilers disabled.')
+      );
     } catch (err: any) {
-      setBlurMsg({
-        type: 'error',
-        text: err.response?.data?.detail || (isEs ? 'Error al actualizar la preferencia.' : 'Failed to update setting.')
-      });
+      showSettingsToast(
+        'error',
+        err.response?.data?.detail || (isEs ? 'Error al actualizar la preferencia.' : 'Failed to update setting.')
+      );
+    } finally {
+      setBlurLoading(false);
+    }
+  };
+
+  const handleToggleBlurUnreadComics = async (newVal: boolean) => {
+    if (!canUseComicAntiSpoiler(user)) {
+      if (newVal) {
+        setShowProModal(true);
+      }
+      return;
+    }
+    setBlurLoading(true);
+    try {
+      await apiClient.put('/users/me', { blur_unread_comics: newVal });
+      setBlurUnreadComics(newVal);
+      await refreshProfile();
+      showSettingsToast(
+        'success',
+        isEs
+          ? (newVal ? 'Anti-spoilers de cómics activado.' : 'Anti-spoilers de cómics desactivado.')
+          : (newVal ? 'Comic anti-spoilers enabled.' : 'Comic anti-spoilers disabled.')
+      );
+    } catch (err: any) {
+      showSettingsToast(
+        'error',
+        err.response?.data?.detail || (isEs ? 'Error al actualizar la preferencia.' : 'Failed to update setting.')
+      );
     } finally {
       setBlurLoading(false);
     }
@@ -408,21 +573,20 @@ export const SettingsPage: React.FC = () => {
     e.preventDefault();
     if (!currentPassword || !newPassword) return;
     if (newPassword.length < 6) {
-      setPasswordMsg({
-        type: 'error',
-        text: isEs ? 'La nueva contraseña debe tener al menos 6 caracteres.' : 'New password must be at least 6 characters long.',
-      });
+      showSettingsToast(
+        'error',
+        isEs ? 'La nueva contraseña debe tener al menos 6 caracteres.' : 'New password must be at least 6 characters long.'
+      );
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPasswordMsg({
-        type: 'error',
-        text: isEs ? 'Las contraseñas no coinciden.' : 'Passwords do not match.',
-      });
+      showSettingsToast(
+        'error',
+        isEs ? 'Las contraseñas no coinciden.' : 'Passwords do not match.'
+      );
       return;
     }
     setIsUpdatingPassword(true);
-    setPasswordMsg(null);
     try {
       await apiClient.put('/users/me/password', {
         current_password: currentPassword,
@@ -431,15 +595,19 @@ export const SettingsPage: React.FC = () => {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setPasswordMsg({
-        type: 'success',
-        text: isEs ? 'Contraseña actualizada correctamente.' : 'Password updated successfully.',
-      });
+      closeModal();
+      showSettingsToast(
+        'success',
+        isEs ? 'Contraseña actualizada correctamente.' : 'Password updated successfully.'
+      );
     } catch (err: any) {
-      setPasswordMsg({
-        type: 'error',
-        text: err.response?.data?.detail || (isEs ? 'Contraseña actual incorrecta.' : 'Current password is incorrect.'),
-      });
+      showSettingsToast(
+        'error',
+        translateSettingsError(
+          err.response?.data?.detail,
+          isEs ? 'Contraseña actual incorrecta.' : 'Current password is incorrect.'
+        )
+      );
     } finally {
       setIsUpdatingPassword(false);
     }
@@ -553,7 +721,7 @@ export const SettingsPage: React.FC = () => {
               : 'Customize the visual scheme of the interface to your preference.'}
           </p>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem', maxWidth: '360px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem', width: '100%' }}>
             {[
               { id: 'light', label: isEs ? 'Claro' : 'Light', icon: Sun },
               { id: 'system', label: isEs ? 'Sistema' : 'System', icon: Monitor },
@@ -858,7 +1026,7 @@ export const SettingsPage: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
               <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
                 <EyeOff size={20} color="var(--accent-primary)" />
-                {isEs ? 'Anti-Spoilers: Desenfocar Episodios' : 'Anti-Spoilers: Blur Episodes'}
+                {isEs ? 'Anti-Spoilers: Desenfocar Portadas' : 'Anti-Spoilers: Blur Covers'}
               </h2>
               <span
                 style={{
@@ -878,84 +1046,48 @@ export const SettingsPage: React.FC = () => {
                 PREMIUM
               </span>
             </div>
-            <span
-              style={{
-                fontSize: '0.78rem',
-                padding: '0.2rem 0.65rem',
-                borderRadius: '12px',
-                background: blurUnwatched ? 'rgba(16, 185, 129, 0.15)' : 'rgba(148, 163, 184, 0.15)',
-                color: blurUnwatched ? '#10b981' : 'var(--text-muted)',
-                border: `1px solid ${blurUnwatched ? 'rgba(16, 185, 129, 0.3)' : 'var(--border-color)'}`,
-                fontWeight: 700
-              }}
-            >
-              {blurUnwatched ? (isEs ? 'Activado' : 'Enabled') : (isEs ? 'Desactivado' : 'Disabled')}
-            </span>
+            {(() => {
+              const anyBlurOn = blurUnwatched || blurUnreadComics;
+              const badgeLabel = blurUnwatched && blurUnreadComics
+                ? (isEs ? 'Episodios y cómics' : 'Episodes & comics')
+                : blurUnwatched
+                  ? (isEs ? 'Solo episodios' : 'Episodes only')
+                  : blurUnreadComics
+                    ? (isEs ? 'Solo cómics' : 'Comics only')
+                    : (isEs ? 'Desactivado' : 'Disabled');
+              return (
+                <span
+                  style={{
+                    fontSize: '0.78rem',
+                    padding: '0.2rem 0.65rem',
+                    borderRadius: '12px',
+                    background: anyBlurOn ? 'rgba(16, 185, 129, 0.15)' : 'rgba(148, 163, 184, 0.15)',
+                    color: anyBlurOn ? '#10b981' : 'var(--text-muted)',
+                    border: `1px solid ${anyBlurOn ? 'rgba(16, 185, 129, 0.3)' : 'var(--border-color)'}`,
+                    fontWeight: 700
+                  }}
+                >
+                  {badgeLabel}
+                </span>
+              );
+            })()}
           </div>
 
           <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1.25rem', lineHeight: 1.5 }}>
             {isEs
-              ? 'Desenfoca las portadas y miniaturas de los episodios que aún no has marcado como vistos para evitar spoilers. Al hacer clic sobre una portada desenfocada podrás revelarla individualmente.'
-              : 'Blurs the posters and thumbnails of episodes you have not yet marked as watched to prevent spoilers. Clicking any blurred poster will reveal it individually.'}
+              ? 'Elige qué portadas desenfocar para evitar spoilers en lo que aún no viste o leíste. Al hacer clic sobre una portada desenfocada podrás revelarla individualmente.'
+              : 'Choose which covers to blur to avoid spoilers for unwatched or unread items. Clicking any blurred cover will reveal it individually.'}
           </p>
 
-          {blurMsg && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.75rem 1rem',
-                borderRadius: '8px',
-                marginBottom: '1rem',
-                fontSize: '0.85rem',
-                background: blurMsg.type === 'success' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-                color: blurMsg.type === 'success' ? '#10b981' : '#ef4444',
-                border: `1px solid ${blurMsg.type === 'success' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
-              }}
-            >
-              {blurMsg.type === 'success' ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
-              <span>{blurMsg.text}</span>
-            </div>
-          )}
-
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '1rem' }}>
-            {/* Enabled Option */}
-            <div
-              onClick={() => !blurLoading && handleToggleBlurUnwatched(true)}
-              style={{
-                padding: '1.25rem',
-                borderRadius: '12px',
-                border: blurUnwatched ? '2px solid var(--accent-primary)' : '1px solid var(--border-color)',
-                background: blurUnwatched ? 'var(--border-glow)' : 'var(--bg-secondary)',
-                cursor: blurLoading ? 'not-allowed' : 'pointer',
-                transition: 'all 0.2s ease',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.5rem'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontWeight: 700, fontSize: '1rem', color: blurUnwatched ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
-                  {isEs ? 'Desenfocar miniaturas' : 'Blur thumbnails'}
-                </span>
-                {blurUnwatched && <CheckCircle size={18} color="var(--accent-primary)" />}
-              </div>
-              <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                {isEs
-                  ? 'Aplica un filtro de desenfoque a todos los episodios no vistos. Haz clic para revelar cuando quieras.'
-                  : 'Applies a blur filter to all unwatched episodes. Click any cover to reveal it whenever you want.'}
-              </p>
-            </div>
-
             {/* Disabled Option */}
             <div
-              onClick={() => !blurLoading && handleToggleBlurUnwatched(false)}
+              onClick={() => !blurLoading && handleToggleAntiSpoilerMaster(false)}
               style={{
                 padding: '1.25rem',
                 borderRadius: '12px',
-                border: !blurUnwatched ? '2px solid var(--accent-primary)' : '1px solid var(--border-color)',
-                background: !blurUnwatched ? 'var(--border-glow)' : 'var(--bg-secondary)',
+                border: !isAntiSpoilerEnabled ? '2px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                background: !isAntiSpoilerEnabled ? 'var(--border-glow)' : 'var(--bg-secondary)',
                 cursor: blurLoading ? 'not-allowed' : 'pointer',
                 transition: 'all 0.2s ease',
                 display: 'flex',
@@ -964,36 +1096,174 @@ export const SettingsPage: React.FC = () => {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontWeight: 700, fontSize: '1rem', color: !blurUnwatched ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
+                <span style={{ fontWeight: 700, fontSize: '1rem', color: !isAntiSpoilerEnabled ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
                   {isEs ? 'Mostrar nítidas (Predeterminado)' : 'Show sharp (Default)'}
                 </span>
-                {!blurUnwatched && <CheckCircle size={18} color="var(--accent-primary)" />}
+                {!isAntiSpoilerEnabled && <CheckCircle size={18} color="var(--accent-primary)" />}
               </div>
               <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
                 {isEs
-                  ? 'Todas las miniaturas de los episodios se verán con normalidad sin importar si fueron vistos o no.'
-                  : 'All episode thumbnails are displayed normally regardless of whether they have been watched.'}
+                  ? 'Todas las miniaturas y portadas se verán con normalidad sin importar si fueron vistas o leídas.'
+                  : 'All thumbnails and covers are displayed normally regardless of whether they were watched or read.'}
               </p>
             </div>
+
+            {/* Enabled Option */}
+            <div
+              onClick={() => !blurLoading && handleToggleAntiSpoilerMaster(true)}
+              style={{
+                padding: '1.25rem',
+                borderRadius: '12px',
+                border: isAntiSpoilerEnabled ? '2px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                background: isAntiSpoilerEnabled ? 'var(--border-glow)' : 'var(--bg-secondary)',
+                cursor: blurLoading ? 'not-allowed' : 'pointer',
+                transition: 'all 0.2s ease',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.5rem'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontWeight: 700, fontSize: '1rem', color: isAntiSpoilerEnabled ? 'var(--accent-primary)' : 'var(--text-primary)' }}>
+                  {isEs ? 'Desenfocar portadas' : 'Blur covers'}
+                </span>
+                {isAntiSpoilerEnabled && <CheckCircle size={18} color="var(--accent-primary)" />}
+              </div>
+              <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                {isEs
+                  ? 'Aplica un filtro de desenfoque a lo que aún no viste o leíste. Haz clic para revelar cuando quieras.'
+                  : 'Applies a blur filter to unwatched or unread items. Click any cover to reveal it whenever you want.'}
+              </p>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'flex-end',
+              gap: '0.75rem',
+              marginTop: '0.85rem',
+              opacity: isAntiSpoilerEnabled ? 1 : 0.45,
+              transition: 'opacity 0.2s ease',
+            }}
+          >
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                padding: '0.5rem 0.9rem',
+                borderRadius: '10px',
+                border: blurUnwatched && isAntiSpoilerEnabled ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                background: blurUnwatched && isAntiSpoilerEnabled ? 'var(--border-glow)' : 'var(--bg-secondary)',
+                color: 'var(--text-primary)',
+                fontSize: '0.86rem',
+                fontWeight: 600,
+                cursor: !isAntiSpoilerEnabled || blurLoading ? 'not-allowed' : 'pointer',
+                userSelect: 'none',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={blurUnwatched}
+                disabled={!isAntiSpoilerEnabled || blurLoading}
+                onChange={(e) => handleToggleBlurUnwatched(e.target.checked)}
+                style={{ accentColor: 'var(--accent-primary)', cursor: !isAntiSpoilerEnabled || blurLoading ? 'not-allowed' : 'pointer', margin: 0 }}
+              />
+              <span>{isEs ? 'Episodios (Series y Animes)' : 'Episodes (Series & Anime)'}</span>
+            </label>
+
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                padding: '0.5rem 0.9rem',
+                borderRadius: '10px',
+                border: blurUnreadComics && isAntiSpoilerEnabled ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                background: blurUnreadComics && isAntiSpoilerEnabled ? 'var(--border-glow)' : 'var(--bg-secondary)',
+                color: 'var(--text-primary)',
+                fontSize: '0.86rem',
+                fontWeight: 600,
+                cursor: !isAntiSpoilerEnabled || blurLoading ? 'not-allowed' : 'pointer',
+                userSelect: 'none',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={blurUnreadComics}
+                disabled={!isAntiSpoilerEnabled || blurLoading}
+                onChange={(e) => handleToggleBlurUnreadComics(e.target.checked)}
+                style={{ accentColor: 'var(--accent-primary)', cursor: !isAntiSpoilerEnabled || blurLoading ? 'not-allowed' : 'pointer', margin: 0 }}
+              />
+              <span>{isEs ? 'Números de cómics' : 'Comic issues'}</span>
+            </label>
           </div>
         </div>
 
         {/* Section 4.5: Import Library */}
         <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
-          <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: 0 }}>
-            <Upload size={20} color="var(--accent-primary)" />
-            {isEs ? 'Importar biblioteca' : 'Import Library'}
-          </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.5rem' }}>
+            <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
+              <Upload size={20} color="var(--accent-primary)" />
+              {isEs ? 'Importar biblioteca' : 'Import Library'}
+            </h2>
+            <span
+              style={{
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                padding: '0.25rem 0.65rem',
+                borderRadius: '12px',
+                background: 'rgba(16, 185, 129, 0.15)',
+                color: '#10b981',
+                border: '1px solid rgba(16, 185, 129, 0.3)',
+              }}
+            >
+              {isEs ? 'Gratis' : 'Free'}
+            </span>
+          </div>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '0 0 1rem', lineHeight: 1.5 }}>
             {isEs
-              ? 'Migra gratis tu historial desde TV Time, Trakt, Letterboxd, IMDb, MyAnimeList, AniList, Goodreads, Cómics o Juegos (CSV/JSON/XML/ZIP).'
-              : 'Import your history for free from TV Time, Trakt, Letterboxd, IMDb, MyAnimeList, AniList, Goodreads, Comics, or Games (CSV/JSON/XML/ZIP).'}
+              ? 'Migra tu historial y calificaciones desde otras plataformas en segundos.'
+              : 'Migrate your history and ratings from other platforms in seconds.'}
           </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '1.15rem' }}>
+            {['TV Time', 'Trakt', 'Letterboxd', 'IMDb', 'MyAnimeList', 'AniList', 'Goodreads', 'CSV / JSON / XML / ZIP'].map((label) => (
+              <span
+                key={label}
+                style={{
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                  padding: '0.24rem 0.6rem',
+                  borderRadius: '8px',
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-color)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {label}
+              </span>
+            ))}
+          </div>
           <button
             type="button"
             onClick={() => navigate('/import')}
-            className="btn-primary"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.85rem', padding: '0.6rem 1.1rem', cursor: 'pointer' }}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.5rem',
+              padding: '0.78rem 1.25rem',
+              borderRadius: '10px',
+              fontSize: '0.92rem',
+              fontWeight: 700,
+              background: 'var(--accent-primary)',
+              color: 'var(--accent-text, #0f172a)',
+              border: 'none',
+              cursor: 'pointer',
+            }}
           >
             <Upload size={16} /> {isEs ? 'Importar datos' : 'Import data'}
           </button>
@@ -1003,8 +1273,8 @@ export const SettingsPage: React.FC = () => {
         <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem', marginBottom: '1rem' }}>
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0, color: 'var(--text-primary)' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.45rem' }}>
+                <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0, color: 'var(--text-primary)', lineHeight: 1.25 }}>
                   <Crown size={20} color="#f59e0b" />
                   {(() => {
                     if (!user?.is_pro && !user?.is_admin && !user?.is_vip) {
@@ -1134,27 +1404,25 @@ export const SettingsPage: React.FC = () => {
                     >
                       {isEs ? 'Acceso de regalo' : 'Gifted Access'}
                     </span>
-                    {user?.pro_expires_at && (
-                      <span
-                        style={{
-                          fontSize: '0.75rem',
-                          padding: '0.2rem 0.55rem',
-                          borderRadius: '6px',
-                          background: 'rgba(245, 158, 11, 0.08)',
-                          color: '#f59e0b',
-                          border: '1px solid rgba(245, 158, 11, 0.25)',
-                          fontWeight: 500,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.3rem'
-                        }}
-                      >
-                        <Clock size={12} />
-                        {isEs
-                          ? `Vence: ${new Date(user.pro_expires_at).toLocaleDateString()}`
-                          : `Expires: ${new Date(user.pro_expires_at).toLocaleDateString()}`}
-                      </span>
-                    )}
+                    <span
+                      style={{
+                        fontSize: '0.75rem',
+                        padding: '0.2rem 0.55rem',
+                        borderRadius: '6px',
+                        background: 'rgba(245, 158, 11, 0.08)',
+                        color: '#f59e0b',
+                        border: '1px solid rgba(245, 158, 11, 0.25)',
+                        fontWeight: 500,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.3rem'
+                      }}
+                    >
+                      <Clock size={12} />
+                      {user?.pro_expires_at
+                        ? `${formatGiftTimeRemaining(user.pro_expires_at)} · ${new Date(user.pro_expires_at).toLocaleDateString()}`
+                        : (isEs ? 'Sin vencimiento' : 'No expiration')}
+                    </span>
                   </div>
                 ) : (
                   <span
@@ -1172,7 +1440,7 @@ export const SettingsPage: React.FC = () => {
                   </span>
                 )}
               </div>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', margin: '0.4rem 0 0', lineHeight: 1.45 }}>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', margin: '0.6rem 0 0', lineHeight: 1.45 }}>
                 {user?.is_admin
                   ? (isEs
                     ? 'Tienes acceso vitalicio e ilimitado a todas las funcionalidades y beneficios de Pathd Premium como Administrador de la plataforma.'
@@ -1199,9 +1467,13 @@ export const SettingsPage: React.FC = () => {
                     ? `La renovación automática está desactivada. Mantienes todos tus beneficios Premium hasta el ${user?.pro_expires_at ? new Date(user.pro_expires_at).toLocaleDateString() : 'final de tu período'} y luego pasarás al plan Gratuito sin cobros adicionales.`
                     : `Auto-renewal is turned off. You retain all Premium benefits until ${user?.pro_expires_at ? new Date(user.pro_expires_at).toLocaleDateString() : 'the end of your period'}, after which your account transitions to the Free plan with no further charges.`)
                   : user?.is_pro
-                  ? (isEs
-                    ? `Tienes acceso de regalo activo hasta el ${user?.pro_expires_at ? new Date(user.pro_expires_at).toLocaleDateString() : 'fin del período'}. Puedes activar tu suscripción ahora y el primer cobro se realizará recién al vencer el regalo.`
-                    : `You have gifted access active until ${user?.pro_expires_at ? new Date(user.pro_expires_at).toLocaleDateString() : 'end of period'}. You can subscribe now and your first billing will occur only after the gift expires.`)
+                  ? (user?.pro_expires_at
+                    ? (isEs
+                      ? `Tienes acceso de regalo activo (${formatGiftTimeRemaining(user.pro_expires_at)}, hasta el ${new Date(user.pro_expires_at).toLocaleDateString()}). Puedes activar tu suscripción ahora y el primer cobro se realizará recién al vencer el regalo.`
+                      : `You have gifted access active (${formatGiftTimeRemaining(user.pro_expires_at)}, until ${new Date(user.pro_expires_at).toLocaleDateString()}). You can subscribe now and your first billing will occur only after the gift expires.`)
+                    : (isEs
+                      ? 'Tienes acceso de regalo activo sin fecha de vencimiento.'
+                      : 'You have gifted access active with no expiration date.'))
                   : (isEs
                     ? 'Activa Pathd Premium ($3.99/mes o $29.99/año con prueba gratis de 7 días) para desbloquear hasta 10 favoritos por categoría, personalización, estadísticas avanzadas, anti-spoiler e historial en las 7 categorías.'
                     : 'Activate Pathd Premium ($3.99/mo or $29.99/yr with a 7-day free trial) to unlock up to 10 favorites per category, customization, advanced statistics, anti-spoiler blur, and full history across all 7 categories.')}
@@ -1282,27 +1554,39 @@ export const SettingsPage: React.FC = () => {
                 </>
               )}
 
-              {(!user?.is_pro || (!user?.has_active_subscription && !(user?.is_pro_cancelled && liveSubStatus?.has_subscription) && !user?.is_admin && !user?.is_vip)) && (
+              {(!user?.is_pro || (!user?.has_active_subscription && Boolean(user?.pro_expires_at) && !(user?.is_pro_cancelled && liveSubStatus?.has_subscription) && !user?.is_admin && !user?.is_vip)) && (
                 <button
                   type="button"
                   onClick={() => setShowProModal(true)}
-                  className="btn-primary"
                   style={{
                     background: 'var(--accent-primary)',
                     border: 'none',
+                    borderRadius: '10px',
                     color: 'var(--accent-text, #0f172a)',
-                    fontSize: '0.85rem',
-                    padding: '0.55rem 1.1rem',
+                    fontSize: '0.86rem',
+                    fontWeight: 700,
+                    padding: '0.62rem 1.2rem',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '0.4rem',
-                    boxShadow: '0 2px 10px rgba(245, 158, 11, 0.3)',
-                    cursor: 'pointer'
+                    justifyContent: 'center',
+                    gap: '0.45rem',
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 4px 14px rgba(245, 158, 11, 0.22)',
+                    cursor: 'pointer',
+                    transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = 'translateY(-1px)';
+                    e.currentTarget.style.boxShadow = '0 6px 18px rgba(245, 158, 11, 0.32)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.boxShadow = '0 4px 14px rgba(245, 158, 11, 0.22)';
                   }}
                 >
                   <Crown size={15} />
                   {user?.is_pro
-                    ? (isEs ? 'Mantener suscripción' : 'Keep subscription')
+                    ? (isEs ? 'Activar suscripción' : 'Activate subscription')
                     : (isEs ? 'Ver planes' : 'View plans')}
                 </button>
               )}
@@ -1396,249 +1680,224 @@ export const SettingsPage: React.FC = () => {
           )}
         </div>
 
-        {/* Section 6: Username */}
+        {/* Section 6: Account & Security (compact rows opening modals) */}
         <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
-          <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: 0 }}>
-            <User size={20} color="var(--accent-primary)" />
-            {isEs ? 'Nombre de usuario' : 'Username'}
+          <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: '0 0 0.35rem' }}>
+            <Shield size={20} color="var(--accent-primary)" />
+            {isEs ? 'Cuenta y seguridad' : 'Account & Security'}
           </h2>
-
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1.25rem' }}>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '0 0 1.25rem' }}>
             {isEs
-              ? 'Este es tu identificador público en tus guías, comentarios y perfil.'
-              : 'This is your public identifier across your guides, comments, and profile.'}
+              ? 'Gestiona tu identificador público y el acceso a tu cuenta.'
+              : 'Manage your public identifier and account access.'}
           </p>
 
-          {usernameMsg && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            {/* Username Row */}
             <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                setUsername(user?.username || '');
+                openModal('edit_username');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setUsername(user?.username || '');
+                  openModal('edit_username');
+                }
+              }}
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.75rem 1rem',
-                borderRadius: '8px',
-                marginBottom: '1rem',
-                fontSize: '0.85rem',
-                background: usernameMsg.type === 'success' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-                color: usernameMsg.type === 'success' ? '#10b981' : '#ef4444',
-                border: `1px solid ${usernameMsg.type === 'success' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
+                justifyContent: 'space-between',
+                gap: '1rem',
+                flexWrap: 'wrap',
+                padding: '0.95rem 1.1rem',
+                borderRadius: '12px',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
+                cursor: 'pointer',
+                transition: 'border-color 0.2s ease, transform 0.2s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = 'var(--accent-primary)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = 'var(--border-color)';
               }}
             >
-              {usernameMsg.type === 'success' ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
-              <span>{usernameMsg.text}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
+                <User size={18} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                    {isEs ? 'Nombre de usuario' : 'Username'}
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    @{user?.username}
+                  </div>
+                </div>
+              </div>
+              <span
+                className="btn-secondary"
+                style={{ padding: '0.48rem 1rem', fontSize: '0.84rem', borderRadius: '8px', flexShrink: 0, pointerEvents: 'none' }}
+              >
+                {isEs ? 'Editar' : 'Edit'}
+              </span>
             </div>
-          )}
 
-          <form onSubmit={handleUpdateUsername} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <input
-              type="text"
-              required
-              className="input-field"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              style={{ flex: '1 1 180px', minWidth: 0 }}
-            />
-            <button
-              type="submit"
-              disabled={isUpdatingUsername || !username.trim() || username === user?.username}
-              className="btn-primary"
-              style={{ padding: '0.65rem 1.25rem' }}
-            >
-              {isUpdatingUsername ? (isEs ? 'Guardando...' : 'Saving...') : isEs ? 'Actualizar' : 'Update'}
-            </button>
-          </form>
-        </div>
-
-        {/* Section 7: Password Change */}
-        <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
-          <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: 0 }}>
-            <Lock size={20} color="var(--accent-primary)" />
-            {isEs ? 'Cambiar contraseña' : 'Change Password'}
-          </h2>
-
-          {passwordMsg && (
+            {/* Password Row */}
             <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                setCurrentPassword('');
+                setNewPassword('');
+                setConfirmPassword('');
+                openModal('change_password');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setCurrentPassword('');
+                  setNewPassword('');
+                  setConfirmPassword('');
+                  openModal('change_password');
+                }
+              }}
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.75rem 1rem',
-                borderRadius: '8px',
-                marginBottom: '1rem',
-                fontSize: '0.85rem',
-                background: passwordMsg.type === 'success' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-                color: passwordMsg.type === 'success' ? '#10b981' : '#ef4444',
-                border: `1px solid ${passwordMsg.type === 'success' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
+                justifyContent: 'space-between',
+                gap: '1rem',
+                flexWrap: 'wrap',
+                padding: '0.95rem 1.1rem',
+                borderRadius: '12px',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
+                cursor: 'pointer',
+                transition: 'border-color 0.2s ease, transform 0.2s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = 'var(--accent-primary)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = 'var(--border-color)';
               }}
             >
-              {passwordMsg.type === 'success' ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
-              <span>{passwordMsg.text}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <div>
-              <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '0.35rem' }}>
-                {isEs ? 'Contraseña actual' : 'Current password'}
-              </label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type={showCurrentPass ? 'text' : 'password'}
-                  required
-                  className="input-field"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  style={{ width: '100%', paddingRight: '2.5rem' }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowCurrentPass(!showCurrentPass)}
-                  style={{
-                    position: 'absolute',
-                    right: '0.75rem',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--text-muted)',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '0.25rem',
-                  }}
-                  title={showCurrentPass ? t('authHidePassword') : t('authShowPassword')}
-                >
-                  {showCurrentPass ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
-            </div>
-            <div className="settings-password-grid">
-              <div>
-                <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '0.35rem' }}>
-                  {isEs ? 'Nueva contraseña' : 'New password'}
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    type={showNewPass ? 'text' : 'password'}
-                    required
-                    className="input-field"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    style={{ width: '100%', paddingRight: '2.5rem' }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowNewPass(!showNewPass)}
-                    style={{
-                      position: 'absolute',
-                      right: '0.75rem',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      background: 'transparent',
-                      border: 'none',
-                      color: 'var(--text-muted)',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      padding: '0.25rem',
-                    }}
-                    title={showNewPass ? t('authHidePassword') : t('authShowPassword')}
-                  >
-                    {showNewPass ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
+                <Lock size={18} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                    {isEs ? 'Contraseña' : 'Password'}
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', letterSpacing: '0.12em' }}>
+                    ••••••••
+                  </div>
                 </div>
               </div>
-              <div>
-                <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '0.35rem' }}>
-                  {isEs ? 'Confirmar nueva contraseña' : 'Confirm new password'}
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    type={showConfirmPass ? 'text' : 'password'}
-                    required
-                    className="input-field"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    style={{ width: '100%', paddingRight: '2.5rem' }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPass(!showConfirmPass)}
-                    style={{
-                      position: 'absolute',
-                      right: '0.75rem',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      background: 'transparent',
-                      border: 'none',
-                      color: 'var(--text-muted)',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      padding: '0.25rem',
-                    }}
-                    title={showConfirmPass ? t('authHidePassword') : t('authShowPassword')}
-                  >
-                    {showConfirmPass ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-              </div>
+              <span
+                className="btn-secondary"
+                style={{ padding: '0.48rem 1rem', fontSize: '0.84rem', borderRadius: '8px', flexShrink: 0, pointerEvents: 'none' }}
+              >
+                {isEs ? 'Editar' : 'Edit'}
+              </span>
             </div>
-
-            <button
-              type="submit"
-              disabled={isUpdatingPassword || !currentPassword || !newPassword}
-              className="btn-primary"
-              style={{ alignSelf: 'flex-start', padding: '0.65rem 1.25rem', marginTop: '0.5rem' }}
-            >
-              {isUpdatingPassword ? (isEs ? 'Actualizando...' : 'Updating...') : isEs ? 'Cambiar contraseña' : 'Update Password'}
-            </button>
-          </form>
+          </div>
         </div>
 
         {/* Section 8: Legal & Policies */}
         <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
-          <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: 0 }}>
+          <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: '0 0 0.35rem' }}>
             <FileText size={20} color="var(--accent-primary)" />
             {isEs ? 'Legal y términos' : 'Legal & Policies'}
           </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1rem' }}>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '0 0 1.15rem' }}>
             {isEs ? 'Información sobre privacidad, términos de uso y APIs externas.' : 'Information regarding privacy, terms of use, and third-party APIs.'}
           </p>
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '0.75rem' }}>
             <button
               type="button"
               onClick={() => navigate('/privacy')}
-              className="btn-secondary"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.6rem 1rem', cursor: 'pointer' }}
+              style={{
+                padding: '0.9rem 1.05rem',
+                borderRadius: '12px',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
+                color: 'var(--text-primary)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                fontSize: '0.88rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                transition: 'border-color 0.2s ease',
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--accent-primary)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border-color)'; }}
             >
-              <Shield size={16} /> {isEs ? 'Política de privacidad' : 'Privacy Policy'}
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem' }}>
+                <Shield size={17} color="var(--accent-primary)" />
+                {isEs ? 'Política de privacidad' : 'Privacy Policy'}
+              </span>
+              <ExternalLink size={14} color="var(--text-muted)" />
             </button>
             <button
               type="button"
               onClick={() => navigate('/terms')}
-              className="btn-secondary"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', padding: '0.6rem 1rem', cursor: 'pointer' }}
+              style={{
+                padding: '0.9rem 1.05rem',
+                borderRadius: '12px',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
+                color: 'var(--text-primary)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                fontSize: '0.88rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                transition: 'border-color 0.2s ease',
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--accent-primary)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border-color)'; }}
             >
-              <FileText size={16} /> {isEs ? 'Términos de servicio y APIs' : 'Terms of Service & APIs'}
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem' }}>
+                <FileText size={17} color="var(--accent-primary)" />
+                {isEs ? 'Términos de servicio y APIs' : 'Terms of Service & APIs'}
+              </span>
+              <ExternalLink size={14} color="var(--text-muted)" />
             </button>
           </div>
         </div>
 
         {/* Section 9: Session (Log Out) */}
-        <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
-          <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: 0 }}>
-            <LogOut size={20} color="var(--accent-primary)" />
-            {isEs ? 'Sesión' : 'Session'}
-          </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1.25rem' }}>
-            {isEs
-              ? 'Finaliza tu sesión actual en este dispositivo de forma segura.'
-              : 'Safely end your current session on this device.'}
-          </p>
+        <div
+          className="glass-card"
+          style={{
+            padding: '1.6rem 2rem',
+            borderRadius: '16px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '1rem',
+          }}
+        >
+          <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+            <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: '0 0 0.3rem' }}>
+              <LogOut size={20} color="var(--accent-primary)" />
+              {isEs ? 'Sesión' : 'Session'}
+            </h2>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0 }}>
+              {isEs
+                ? 'Finaliza tu sesión actual en este dispositivo de forma segura.'
+                : 'Safely end your current session on this device.'}
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => openModal('logout')}
@@ -1647,9 +1906,12 @@ export const SettingsPage: React.FC = () => {
               display: 'inline-flex',
               alignItems: 'center',
               gap: '0.5rem',
-              padding: '0.65rem 1.25rem',
-              fontSize: '0.9rem',
+              padding: '0.62rem 1.2rem',
+              borderRadius: '10px',
+              fontSize: '0.88rem',
               fontWeight: 600,
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
               cursor: 'pointer'
             }}
           >
@@ -1662,23 +1924,30 @@ export const SettingsPage: React.FC = () => {
         <div
           className="glass-card"
           style={{
-            padding: '2rem',
+            padding: '1.6rem 2rem',
             borderRadius: '16px',
             border: '1px solid rgba(239, 68, 68, 0.3)',
             background: 'rgba(239, 68, 68, 0.03)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '1rem',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#ef4444', marginBottom: '0.5rem' }}>
-            <ShieldAlert size={22} />
-            <h2 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0 }}>
-              {isEs ? 'Zona de peligro' : 'Danger Zone'}
-            </h2>
+          <div style={{ flex: '1 1 280px', minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#ef4444', marginBottom: '0.3rem' }}>
+              <ShieldAlert size={20} />
+              <h2 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0 }}>
+                {isEs ? 'Zona de peligro' : 'Danger Zone'}
+              </h2>
+            </div>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', margin: 0 }}>
+              {isEs
+                ? 'Una vez eliminada tu cuenta, no hay vuelta atrás. Se borrarán irreversiblemente todas tus listas, progreso, comentarios y reseñas.'
+                : 'Once you delete your account, there is no going back. All your lists, progress, comments, and reviews will be permanently deleted.'}
+            </p>
           </div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
-            {isEs
-              ? 'Una vez eliminada tu cuenta, no hay vuelta atrás. Se borrarán irreversiblemente todas tus listas, progreso, comentarios y reseñas.'
-              : 'Once you delete your account, there is no going back. All your lists, progress, comments, and reviews will be permanently deleted.'}
-          </p>
           <button
             onClick={() => {
               setDeleteConfirmText('');
@@ -1689,15 +1958,20 @@ export const SettingsPage: React.FC = () => {
               background: '#ef4444',
               color: '#fff',
               border: 'none',
-              borderRadius: '8px',
-              padding: '0.7rem 1.25rem',
+              borderRadius: '10px',
+              padding: '0.65rem 1.2rem',
               fontWeight: 600,
-              fontSize: '0.9rem',
+              fontSize: '0.88rem',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
               cursor: 'pointer',
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
               gap: '0.5rem',
+              transition: 'background 0.15s ease',
             }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#dc2626'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#ef4444'; }}
           >
             <Trash2 size={16} /> {isEs ? 'Eliminar mi cuenta' : 'Delete my account'}
           </button>
@@ -1950,6 +2224,246 @@ export const SettingsPage: React.FC = () => {
                   : (isEs ? 'Confirmar cancelación' : 'Confirm Cancellation')}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {settingsToast && (
+        <div className="settings-floating-toast-wrap">
+          <div
+            style={{
+              pointerEvents: 'auto',
+              maxWidth: 'calc(100vw - 2rem)',
+              width: 'max-content',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.65rem',
+              padding: '0.75rem 1rem',
+              borderRadius: '12px',
+              background: settingsToast.type === 'error' ? 'rgba(24, 16, 18, 0.94)' : 'rgba(14, 24, 20, 0.94)',
+              border: settingsToast.type === 'error' ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid rgba(16, 185, 129, 0.45)',
+              color: settingsToast.type === 'error' ? '#f87171' : '#34d399',
+              boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
+              backdropFilter: 'blur(12px)',
+              fontSize: '0.88rem',
+              fontWeight: 500,
+              lineHeight: 1.35
+            }}
+          >
+            {settingsToast.type === 'error' ? (
+              <AlertCircle size={18} style={{ flexShrink: 0, color: '#ef4444' }} />
+            ) : (
+              <CheckCircle size={18} style={{ flexShrink: 0, color: '#10b981' }} />
+            )}
+            <span style={{ color: 'var(--text-primary, #f3f4f6)', maxWidth: '340px' }}>
+              {settingsToast.text}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Username Modal */}
+      {showEditUsernameModal && (
+        <div
+          className="confirm-modal-overlay"
+          onClick={() => { if (!isUpdatingUsername) closeModal(); }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10040,
+            background: 'rgba(0, 0, 0, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+          }}
+        >
+          <div
+            className="glass-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '440px',
+              padding: '1.5rem',
+              borderRadius: '16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1rem',
+            }}
+          >
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                {isEs ? 'Editar nombre de usuario' : 'Edit username'}
+              </h3>
+              <p style={{ margin: '0.3rem 0 0', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                {isEs
+                  ? 'Este es tu identificador público en tus guías, comentarios y perfil.'
+                  : 'This is your public identifier across your guides, comments, and profile.'}
+              </p>
+            </div>
+
+            <form onSubmit={handleUpdateUsername} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <input
+                type="text"
+                required
+                autoFocus
+                className="input-field"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                style={{ width: '100%' }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={isUpdatingUsername}
+                  onClick={closeModal}
+                  style={{ padding: '0.55rem 1rem', fontSize: '0.85rem', borderRadius: '8px' }}
+                >
+                  {isEs ? 'Cancelar' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isUpdatingUsername || !username.trim() || username === user?.username}
+                  className="btn-primary"
+                  style={{ padding: '0.55rem 1.15rem', fontSize: '0.85rem', borderRadius: '8px' }}
+                >
+                  {isUpdatingUsername ? (isEs ? 'Guardando...' : 'Saving...') : (isEs ? 'Guardar' : 'Save')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Change Password Modal */}
+      {showChangePasswordModal && (
+        <div
+          className="confirm-modal-overlay"
+          onClick={() => { if (!isUpdatingPassword) closeModal(); }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10040,
+            background: 'rgba(0, 0, 0, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+          }}
+        >
+          <div
+            className="glass-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '440px',
+              padding: '1.5rem',
+              borderRadius: '16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1rem',
+            }}
+          >
+            <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              {isEs ? 'Cambiar contraseña' : 'Change password'}
+            </h3>
+
+            <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+              <div>
+                <label style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '0.3rem' }}>
+                  {isEs ? 'Contraseña actual' : 'Current password'}
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showCurrentPass ? 'text' : 'password'}
+                    required
+                    className="input-field"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    style={{ width: '100%', paddingRight: '2.5rem' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPass(!showCurrentPass)}
+                    style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', padding: '0.25rem' }}
+                    title={showCurrentPass ? t('authHidePassword') : t('authShowPassword')}
+                  >
+                    {showCurrentPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '0.3rem' }}>
+                  {isEs ? 'Nueva contraseña' : 'New password'}
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showNewPass ? 'text' : 'password'}
+                    required
+                    className="input-field"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    style={{ width: '100%', paddingRight: '2.5rem' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPass(!showNewPass)}
+                    style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', padding: '0.25rem' }}
+                    title={showNewPass ? t('authHidePassword') : t('authShowPassword')}
+                  >
+                    {showNewPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '0.3rem' }}>
+                  {isEs ? 'Confirmar nueva contraseña' : 'Confirm new password'}
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showConfirmPass ? 'text' : 'password'}
+                    required
+                    className="input-field"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    style={{ width: '100%', paddingRight: '2.5rem' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPass(!showConfirmPass)}
+                    style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', padding: '0.25rem' }}
+                    title={showConfirmPass ? t('authHidePassword') : t('authShowPassword')}
+                  >
+                    {showConfirmPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.25rem' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={isUpdatingPassword}
+                  onClick={closeModal}
+                  style={{ padding: '0.55rem 1rem', fontSize: '0.85rem', borderRadius: '8px' }}
+                >
+                  {isEs ? 'Cancelar' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isUpdatingPassword || !currentPassword || !newPassword}
+                  className="btn-primary"
+                  style={{ padding: '0.55rem 1.15rem', fontSize: '0.85rem', borderRadius: '8px' }}
+                >
+                  {isUpdatingPassword ? (isEs ? 'Actualizando...' : 'Updating...') : (isEs ? 'Cambiar contraseña' : 'Update password')}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

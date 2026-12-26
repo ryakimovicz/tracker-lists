@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from '../context/LanguageContext';
-import { canUseAntiSpoiler, canUseReconsumptionHistory } from '../utils/planPermissions';
+import { canUseAntiSpoiler, canUseComicAntiSpoiler, canUseReconsumptionHistory } from '../utils/planPermissions';
 import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
@@ -5436,12 +5436,13 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   );
 
   const shouldBlurEpisodeCover = Boolean(
-    canUseAntiSpoiler(user) &&
-    user?.blur_unwatched_episodes &&
     isEpisode &&
-    !isComicOrIssue &&
     !isEpisodeCompleted &&
-    !isEpisodeCoverRevealed
+    !isEpisodeCoverRevealed &&
+    (
+      (!isComicOrIssue && canUseAntiSpoiler(user) && user?.blur_unwatched_episodes) ||
+      (isComicIssue && canUseComicAntiSpoiler(user) && user?.blur_unread_comics)
+    )
   );
 
   const handleSaveReview = async (ratingVal: number, customContent?: string, customIsSpoiler?: boolean) => {

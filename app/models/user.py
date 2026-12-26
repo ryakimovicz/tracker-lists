@@ -25,6 +25,7 @@ class User(Base):
     is_private = Column(Boolean, default=False, nullable=False)
     show_nsfw = Column(Boolean, default=False, nullable=False)
     blur_unwatched_episodes = Column(Boolean, default=False, nullable=False)
+    blur_unread_comics = Column(Boolean, default=False, nullable=False)
     notify_releases = Column(Boolean, default=True, nullable=False)
     is_pro = Column(Boolean, default=False, nullable=False)
     is_pro_cancelled = Column(Boolean, default=False, nullable=False)
