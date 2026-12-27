@@ -21,11 +21,15 @@ class ActivityService:
         details: Optional[str] = None,
         entity_id: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
-    ) -> UserActivityLog:
+    ) -> Optional[UserActivityLog]:
         """
         Records an activity log. If it's a repetitive consecutive progress event for the same work
         within 24 hours, aggregates it into the existing record instead of creating a new one.
         """
+        # Never create Social activity events for the Pathd app easter egg
+        if (item_type or "").strip().lower() == "app" or (external_id or "").strip().lower() == "pathd":
+            return None
+
         now = datetime.now(timezone.utc)
         meta_dict = metadata or {}
 

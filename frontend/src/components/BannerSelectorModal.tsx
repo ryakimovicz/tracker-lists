@@ -264,13 +264,7 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
                 </span>
               </h2>
               <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                {mode === 'guide'
-                  ? (isEs
-                    ? 'Elige una imagen panorámica de alta definición para la portada de tu guía'
-                    : 'Choose a high-definition panoramic wallpaper for your guide cover')
-                  : (isEs
-                    ? 'Elige una imagen panorámica de alta definición para el encabezado de tu perfil'
-                    : 'Choose a high-definition panoramic wallpaper for your profile header')}
+                {isEs ? 'Elige una imagen panorámica' : 'Choose a panoramic image'}
               </span>
             </div>
           </div>
@@ -288,133 +282,6 @@ export const BannerSelectorModal: React.FC<BannerSelectorModalProps> = ({
             <X size={20} />
           </button>
         </div>
-
-        {/* Live Preview of Selected Banner (Matches Profile Header 1:1) */}
-        {mode === 'profile' && (
-        <div
-          className="banner-preview-box customize-modal-preview"
-          style={{
-            position: 'relative',
-            width: '100%',
-            height: '175px',
-            borderRadius: '16px',
-            overflow: 'hidden',
-            background: 'var(--surface-color)',
-            border: selectedUrl 
-              ? (isLight ? '1px solid rgba(0, 0, 0, 0.1)' : '1px solid rgba(255, 255, 255, 0.12)') 
-              : '1px solid var(--border-color)',
-            boxShadow: isLight ? '0 8px 24px rgba(0,0,0,0.08)' : '0 8px 24px rgba(0,0,0,0.35)',
-            display: 'flex',
-            alignItems: 'center',
-            padding: '1.5rem 1.75rem',
-            gap: '1.25rem',
-          }}
-        >
-          {selectedUrl && (
-            <>
-              {/* Banner Image Layer */}
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  backgroundImage: `url(${selectedUrl})`,
-                  backgroundPosition: 'center',
-                  backgroundSize: 'cover',
-                  backgroundRepeat: 'no-repeat',
-                  zIndex: 0,
-                }}
-              />
-              {/* Atmospheric Gradient overlay */}
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  background: isLight
-                    ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, rgba(241, 245, 249, 0.78) 55%, rgba(241, 245, 249, 0.94) 100%)'
-                    : 'linear-gradient(180deg, rgba(15, 15, 20, 0.4) 0%, rgba(15, 15, 20, 0.85) 55%, rgba(15, 15, 20, 0.98) 100%)',
-                  zIndex: 1,
-                }}
-              />
-            </>
-          )}
-
-          {/* Avatar simulation */}
-          <div style={{ position: 'relative', zIndex: 2, flexShrink: 0 }}>
-
-            {user?.photo_url ? (
-              <img
-                src={user.photo_url}
-                alt={user.username}
-                className="banner-preview-avatar"
-                style={{
-                  width: 68,
-                  height: 68,
-                  borderRadius: '50%',
-                  objectFit: 'cover',
-                  objectPosition: user.photo_position || '50% 50%',
-                  border: '2.5px solid var(--accent-primary)',
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
-                }}
-              />
-            ) : (
-              <div
-                className="banner-preview-avatar"
-                style={{
-                  width: 68,
-                  height: 68,
-                  borderRadius: '50%',
-                  border: '2.5px solid var(--accent-primary)',
-                  background: 'linear-gradient(135deg, var(--accent-primary), #4f46e5)',
-                  color: 'white',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '1.5rem',
-                  fontWeight: 800,
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
-                }}
-              >
-                {user?.username?.charAt(0).toUpperCase() || 'U'}
-              </div>
-            )}
-          </div>
-
-          {/* User info simulation */}
-          <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <span style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                {user?.username || 'Username'}
-              </span>
-              {hasPremiumBadge(user) && (
-              <span
-                style={{
-                  fontSize: '0.65rem',
-                  background: 'rgba(245, 158, 11, 0.15)',
-                  color: '#f59e0b',
-                  padding: '0.1rem 0.35rem',
-                  borderRadius: '3px',
-                  fontWeight: 700,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.2rem',
-                }}
-              >
-                <Crown size={12} />
-                PREMIUM
-              </span>
-              )}
-            </div>
-            <span style={{ fontSize: '0.75rem', color: selectedUrl ? (isLight ? 'var(--text-secondary)' : 'rgba(255,255,255,0.75)') : 'var(--text-muted)' }}>
-              {selectedUrl
-                ? (isEs ? 'Vista previa de cómo se verá en tu perfil' : 'Live preview of your profile header')
-                : (isEs ? 'Sin portada' : 'No banner')}
-            </span>
-          </div>
-        </div>
-        )}
-
-
-
 
         {/* Search Input & Submit Button */}
         <form className="customize-modal-search" onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: '0.75rem', width: '100%' }}>

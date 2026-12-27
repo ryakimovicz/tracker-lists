@@ -3411,7 +3411,7 @@ export const CreateGuide: React.FC = () => {
       )}
       {/* STEP 1: CREATE GUIDE DETAILS FORM */}
       {!guide ? (
-        <form onSubmit={handleCreateGuideSubmit} className="glass-card create-guide-form" style={{ transform: 'none' }}>
+        <form onSubmit={handleCreateGuideSubmit} className="create-guide-form">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)' }}>
               {language === 'es' ? 'Crear nueva guía' : 'Create New Guide'}

@@ -293,9 +293,7 @@ export const AvatarSelectorModal: React.FC<AvatarSelectorModalProps> = ({
                 {isEs ? 'Imagen de perfil' : 'Profile Picture'}
               </h2>
               <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                {isEs
-                  ? 'Elige tu personaje favorito para tu imagen de perfil'
-                  : 'Choose your favorite character for your profile picture'}
+                {isEs ? 'Elige tu personaje favorito' : 'Choose your favorite character'}
               </span>
             </div>
           </div>

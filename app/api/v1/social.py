@@ -657,6 +657,9 @@ def get_user_following(
 # --- 4. Helper for Activity Serialisation ---
 
 def _format_activity_item(r: UserActivityLog, db: Session, current_user_id: Optional[int], client_lang: str, client_country: str) -> Optional[ActivityFeedItemResponse]:
+    # Never show Pathd app easter egg events in Social feed
+    if (r.item_type or '').strip().lower() == 'app' or (r.external_id or '').strip().lower() == 'pathd':
+        return None
     # Do not show abandoned/dropped events in Social feed
     if (r.details or '').lower() == 'dropped':
         return None
@@ -910,11 +913,21 @@ _SOCIAL_FEED_ONLY_EXCLUDED_TYPES = [
 ]
 _COMPLETED_STATUS_VALUES = ["completed", "read", "watched"]
 
+def _social_exclude_pathd_filter():
+    from sqlalchemy import and_, or_, func
+    return and_(
+        or_(UserActivityLog.item_type.is_(None), func.lower(UserActivityLog.item_type) != "app"),
+        or_(UserActivityLog.external_id.is_(None), func.lower(UserActivityLog.external_id) != "pathd"),
+    )
+
 def _social_completion_filter():
-    from sqlalchemy import or_, func
-    return or_(
-        ~UserActivityLog.activity_type.in_(["item_status_changed", "shelf_status"]),
-        func.lower(UserActivityLog.details).in_(_COMPLETED_STATUS_VALUES)
+    from sqlalchemy import and_, or_, func
+    return and_(
+        or_(
+            ~UserActivityLog.activity_type.in_(["item_status_changed", "shelf_status"]),
+            func.lower(UserActivityLog.details).in_(_COMPLETED_STATUS_VALUES)
+        ),
+        _social_exclude_pathd_filter()
     )
 
 def _extract_activity_rating(r: UserActivityLog) -> Optional[float]:
@@ -1236,7 +1249,8 @@ def get_reviews_feed(
     filters = [
         UserActivityLog.user_id.in_(public_users_query),
         UserActivityLog.is_hidden == False,
-        UserActivityLog.activity_type.in_(review_types)
+        UserActivityLog.activity_type.in_(review_types),
+        _social_exclude_pathd_filter()
     ]
     if current_user:
         filters.append(UserActivityLog.user_id != current_user.id)

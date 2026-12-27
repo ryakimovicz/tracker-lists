@@ -1769,6 +1769,24 @@ button.glass-card:hover,
   font-size: 0.76rem;
 }
 
+/* Image selector modal category filters (Avatar, Banner, Background): equal-width rows spanning full modal width */
+.customize-modal-categories {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 0.45rem !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.customize-modal-categories button {
+  width: 100% !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
 .explore-subtabs-container {
   width: 100%;
   background: transparent;
@@ -1832,7 +1850,7 @@ button.glass-card:hover,
   max-width: 720px;
   width: 100%;
   margin: 0 auto;
-  padding: 2rem;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 1.35rem;
@@ -1903,7 +1921,6 @@ button.glass-card:hover,
   background: color-mix(in srgb, var(--accent-primary) 6%, var(--bg-primary));
 }
 
-[data-theme="light"] .create-guide-form,
 [data-theme="light"] .create-guide-canvas,
 [data-theme="light"] .view-guide-card {
   background: rgba(255, 255, 255, 0.65) !important;
@@ -2686,9 +2703,8 @@ button.glass-card:hover,
   }
 
   .create-guide-form {
-    padding: 1.15rem !important;
+    padding: 0 !important;
     gap: 1.1rem !important;
-    border-radius: 12px !important;
   }
 
   .create-guide-cover-slot {
@@ -5510,13 +5526,30 @@ button.glass-card:hover,
   }
 
   .customize-modal-categories {
+    display: grid !important;
+    grid-template-columns: none !important;
+    grid-auto-flow: column !important;
+    grid-auto-columns: 104px !important;
     flex-shrink: 0 !important;
-    gap: 0.35rem !important;
+    gap: 0.4rem !important;
+    width: 100% !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+    padding-bottom: 2px !important;
+  }
+
+  .customize-modal-categories::-webkit-scrollbar {
+    display: none !important;
   }
 
   .customize-modal-categories button {
-    padding: 0.25rem 0.55rem !important;
-    font-size: 0.74rem !important;
+    padding: 0.35rem 0.5rem !important;
+    font-size: 0.78rem !important;
+    width: 100% !important;
+    justify-content: center !important;
   }
 
   /* Compact Previews on Mobile for Banner & Background */
@@ -5568,14 +5601,42 @@ button.glass-card:hover,
   /* Footer Actions: Fixed at bottom of modal card */
   .customize-modal-footer {
     flex-shrink: 0 !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
     padding-top: 0.85rem !important;
     border-top: 1px solid var(--border-color) !important;
-    gap: 0.5rem !important;
+    gap: 0.55rem !important;
+    width: 100% !important;
   }
 
-  .customize-modal-footer button {
+  .customize-modal-footer > div:empty {
+    display: none !important;
+  }
+
+  .customize-modal-footer > button {
+    width: 100% !important;
+    min-height: 38px !important;
     padding: 0.45rem 0.85rem !important;
-    font-size: 0.82rem !important;
+    font-size: 0.84rem !important;
+    justify-content: center !important;
+    border-radius: 10px !important;
+  }
+
+  .customize-modal-footer > div:not(:empty) {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 0.6rem !important;
+    width: 100% !important;
+    margin-left: 0 !important;
+  }
+
+  .customize-modal-footer > div:not(:empty) button {
+    width: 100% !important;
+    min-height: 42px !important;
+    padding: 0.55rem 0.75rem !important;
+    font-size: 0.9rem !important;
+    justify-content: center !important;
+    border-radius: 10px !important;
   }
 
   /* Fullscreen mobile modals for other overlay types without side margins or rounded corners */
