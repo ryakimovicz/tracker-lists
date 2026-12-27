@@ -25,6 +25,7 @@ export const CommentSortBar: React.FC<CommentSortBarProps> = ({
 
   return (
     <div
+      className="comment-sort-bar"
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -34,6 +35,7 @@ export const CommentSortBar: React.FC<CommentSortBarProps> = ({
       }}
     >
       <span
+        className="comment-sort-label"
         style={{
           display: 'inline-flex',
           alignItems: 'center',

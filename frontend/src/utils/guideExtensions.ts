@@ -101,6 +101,8 @@ export interface ExtensionComment {
   audio_url?: string | null;
   is_spoiler?: boolean;
   is_deleted: boolean;
+  votes_count?: number;
+  is_voted_by_me?: boolean;
   created_at: string;
   replies: ExtensionComment[];
 }
@@ -463,8 +465,17 @@ export function describeExtensionPlacements(
   language: 'es' | 'en'
 ): string[] {
   const byId = new Map<string, any>();
+  const sectionOwnerById = new Map<string, any>();
+  let currentSection: any = null;
   for (const el of baseFlow || []) {
-    byId.set(String(el.id), el);
+    const id = String(el.id);
+    byId.set(id, el);
+    if (el.type === 'section') {
+      currentSection = el;
+      sectionOwnerById.set(id, el);
+    } else if (currentSection) {
+      sectionOwnerById.set(id, currentSection);
+    }
   }
 
   const lines = (ext.flow_patches || []).map((patch) => {
@@ -494,7 +505,15 @@ export function describeExtensionPlacements(
     }
 
     const target = patch.anchor_id ? byId.get(String(patch.anchor_id)) : null;
-    const targetTitle = target?.title || patch.anchor_fallback_label || (language === 'es' ? 'otra sección' : 'another section');
+    const ownerSection =
+      patch.element?.type === 'section' && patch.anchor_id
+        ? sectionOwnerById.get(String(patch.anchor_id))
+        : null;
+    const targetTitle =
+      target?.title ||
+      ownerSection?.title ||
+      patch.anchor_fallback_label ||
+      (language === 'es' ? 'otra sección' : 'another section');
     return language === 'es' ? `Después de «${targetTitle}»` : `After "${targetTitle}"`;
   });
 

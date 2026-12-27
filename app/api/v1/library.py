@@ -394,6 +394,28 @@ def remove_latest_consumption(
                         ItemProgress.user_id == current_user.id,
                         ItemProgress.list_item_id.in_(guide_item_ids)
                     ).update({"is_completed": False, "completed_at": None}, synchronize_session=False)
+                if item.item_type == 'manga':
+                    item.pages_read = 0
+                    item.last_seen_episode = None
+                    ch_prefix = f"manga-ch-{item.external_id}-%"
+                    ch_guide_ids = [
+                        r[0] for r in db.query(ListItem.id).filter(
+                            ListItem.external_id.like(ch_prefix)
+                        ).all()
+                    ]
+                    db.query(ItemProgress).filter(
+                        ItemProgress.user_id == current_user.id,
+                        ItemProgress.external_id.like(ch_prefix)
+                    ).update({"is_completed": False, "completed_at": None}, synchronize_session=False)
+                    if ch_guide_ids:
+                        db.query(ItemProgress).filter(
+                            ItemProgress.user_id == current_user.id,
+                            ItemProgress.list_item_id.in_(ch_guide_ids)
+                        ).update({"is_completed": False, "completed_at": None}, synchronize_session=False)
+                    db.query(ConsumptionHistory).filter(
+                        ConsumptionHistory.user_id == current_user.id,
+                        ConsumptionHistory.external_id.like(ch_prefix)
+                    ).delete(synchronize_session=False)
                 ActivityService.hide_activity(db=db, user_id=current_user.id, activity_types=["item_status_changed", "item_completed"], external_id=item.external_id)
     else:
         # No history entries -> uncomplete
@@ -422,6 +444,28 @@ def remove_latest_consumption(
                     ItemProgress.user_id == current_user.id,
                     ItemProgress.list_item_id.in_(guide_item_ids)
                 ).update({"is_completed": False, "completed_at": None}, synchronize_session=False)
+            if item.item_type == 'manga':
+                item.pages_read = 0
+                item.last_seen_episode = None
+                ch_prefix = f"manga-ch-{item.external_id}-%"
+                ch_guide_ids = [
+                    r[0] for r in db.query(ListItem.id).filter(
+                        ListItem.external_id.like(ch_prefix)
+                    ).all()
+                ]
+                db.query(ItemProgress).filter(
+                    ItemProgress.user_id == current_user.id,
+                    ItemProgress.external_id.like(ch_prefix)
+                ).update({"is_completed": False, "completed_at": None}, synchronize_session=False)
+                if ch_guide_ids:
+                    db.query(ItemProgress).filter(
+                        ItemProgress.user_id == current_user.id,
+                        ItemProgress.list_item_id.in_(ch_guide_ids)
+                    ).update({"is_completed": False, "completed_at": None}, synchronize_session=False)
+                db.query(ConsumptionHistory).filter(
+                    ConsumptionHistory.user_id == current_user.id,
+                    ConsumptionHistory.external_id.like(ch_prefix)
+                ).delete(synchronize_session=False)
             ActivityService.hide_activity(db=db, user_id=current_user.id, activity_types=["item_status_changed", "item_completed"], external_id=item.external_id)
             
     db.commit()

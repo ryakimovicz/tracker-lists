@@ -400,7 +400,6 @@ def create_or_update_review(
     act_meta = {}
     if review_in.metadata_json:
         try:
-            import json
             act_meta = json.loads(review_in.metadata_json) if isinstance(review_in.metadata_json, str) else dict(review_in.metadata_json)
         except Exception:
             pass
@@ -419,7 +418,7 @@ def create_or_update_review(
 
     # If still not resolved and it's an episode or comic issue, check ListItem
     if not resolved_title or not resolved_image:
-        from app.models.list import ListItem
+        from app.models.list_item import ListItem
         li = db.query(ListItem).filter(ListItem.external_id.in_(candidates)).first()
         if li:
             if not resolved_title:

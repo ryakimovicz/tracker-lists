@@ -18,7 +18,7 @@ import {
   Scissors,
   ClipboardPaste,
   Check,
-  Menu,
+  GripVertical,
 } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
@@ -193,26 +193,77 @@ export const InlineExtensionTopBar: React.FC<TopBarProps> = ({
   const isEs = language === 'es';
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  return createPortal(
+  if (isRelocating) {
+    return (
+      <div
+        className="ext-composer-bar is-relocating"
+        style={{
+          width: '100%',
+          boxSizing: 'border-box',
+          padding: '0.75rem 0.95rem',
+          borderRadius: 14,
+          background: 'color-mix(in srgb, var(--bg-secondary) 96%, transparent)',
+          backdropFilter: 'blur(12px)',
+          WebkitBackdropFilter: 'blur(12px)',
+          border: '1.5px solid var(--accent-primary)',
+          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '0.65rem',
+          flexWrap: 'wrap',
+        }}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.84rem', color: 'var(--accent-primary)', fontWeight: 600, minWidth: 0, flex: '1 1 200px' }}>
+          <MapPin size={16} style={{ flexShrink: 0 }} />
+          <span>
+            {isEs
+              ? 'Elige la nueva ubicación abajo en la guía (tu contenido se conserva)'
+              : 'Pick the new location in the guide below (your content is preserved)'}
+          </span>
+        </span>
+        <button
+          type="button"
+          className="btn-secondary ext-relocate-cancel-btn"
+          onClick={onToggleRelocate}
+          style={{
+            fontSize: '0.8rem',
+            padding: '0.4rem 0.85rem',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.32rem',
+            borderColor: 'var(--accent-primary)',
+            color: 'var(--accent-primary)',
+            flexShrink: 0,
+          }}
+        >
+          <X size={14} />
+          {isEs ? 'Cancelar reubicación' : 'Cancel move'}
+        </button>
+      </div>
+    );
+  }
+
+  return (
     <div
-      className="ext-composer-floating-bar"
+      className="ext-composer-bar"
       style={{
-        position: 'fixed',
-        top: '0.75rem',
-        zIndex: 950,
-        padding: isCollapsed ? '0.65rem 0.9rem' : '1rem 1.1rem',
+        width: '100%',
+        boxSizing: 'border-box',
+        padding: isCollapsed ? '0.7rem 0.95rem' : '1rem 1.1rem',
         borderRadius: 16,
         background: 'color-mix(in srgb, var(--bg-secondary) 94%, transparent)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
+        backdropFilter: 'blur(14px)',
+        WebkitBackdropFilter: 'blur(14px)',
         border: '1.5px solid var(--accent-primary)',
-        boxShadow: '0 12px 34px rgba(0, 0, 0, 0.45)',
+        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
         display: 'flex',
         flexDirection: 'column',
         gap: isCollapsed ? '0.45rem' : '0.8rem',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
+      <div className="ext-topbar-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
         <button
           type="button"
           onClick={() => setIsCollapsed((v) => !v)}
@@ -244,55 +295,6 @@ export const InlineExtensionTopBar: React.FC<TopBarProps> = ({
             {isCollapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
           </span>
         </button>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-          {patch && (
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={onToggleRelocate}
-              style={{
-                fontSize: '0.76rem',
-                padding: '0.34rem 0.65rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.28rem',
-                ...(isRelocating ? { borderColor: 'var(--accent-primary)', color: 'var(--accent-primary)' } : {}),
-              }}
-            >
-              <MapPin size={13} />
-              {isRelocating
-                ? isEs ? 'Cancelar reubicación' : 'Cancel move'
-                : isEs ? 'Cambiar ubicación' : 'Move'}
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={onCancel}
-            style={{ fontSize: '0.78rem', padding: '0.36rem 0.68rem', display: 'inline-flex', alignItems: 'center', gap: '0.28rem' }}
-          >
-            <X size={14} />
-            {isEs ? 'Cancelar' : 'Cancel'}
-          </button>
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={saving}
-            onMouseDown={() => {
-              if (document.activeElement instanceof HTMLElement) {
-                document.activeElement.blur();
-              }
-            }}
-            onClick={onSave}
-            style={{ fontSize: '0.8rem', padding: '0.38rem 0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.32rem' }}
-          >
-            {saving ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
-            {isEditMode
-              ? isEs ? 'Guardar' : 'Save'
-              : isEs ? 'Publicar' : 'Publish'}
-          </button>
-        </div>
       </div>
 
       {errorMsg && (
@@ -304,12 +306,12 @@ export const InlineExtensionTopBar: React.FC<TopBarProps> = ({
       {!isCollapsed && (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.6rem' }}>
-            <BufferedInput
+            <input
               type="text"
               className="input-field"
               value={title}
-              onCommit={setTitle}
-              maxLength={150}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={60}
               placeholder={isEs ? 'Título de la extensión * (ej. Cómics tie-in)' : 'Extension title * (e.g., Tie-in comics)'}
               style={{ width: '100%', fontSize: '0.86rem' }}
             />
@@ -318,13 +320,14 @@ export const InlineExtensionTopBar: React.FC<TopBarProps> = ({
               className="input-field"
               value={description}
               onCommit={setDescription}
+              maxLength={240}
               placeholder={isEs ? 'Descripción breve (opcional)...' : 'Short description (optional)...'}
               style={{ width: '100%', fontSize: '0.84rem' }}
             />
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
-            <div style={{ display: 'inline-flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+          <div className="ext-topbar-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <div className="ext-topbar-vis-group" style={{ display: 'inline-flex', gap: '0.35rem', flexWrap: 'wrap' }}>
               {[
                 { val: 'public' as const, icon: <Globe size={13} />, label: isEs ? 'Pública' : 'Public', disabled: false, premiumLocked: false },
                 {
@@ -381,13 +384,9 @@ export const InlineExtensionTopBar: React.FC<TopBarProps> = ({
               })}
             </div>
 
-            {(!patch || isRelocating) && (
+            {!patch && (
               <span style={{ fontSize: '0.78rem', color: 'var(--accent-primary)', fontWeight: 600 }}>
-                {isRelocating
-                  ? isEs
-                    ? '↓ Elige la nueva ubicación abajo en la guía (tu contenido se conserva)'
-                    : '↓ Pick the new location in the guide below (your content is preserved)'
-                  : isEs
+                {isEs
                   ? '↓ Elige un punto abajo en la guía para insertar tu extensión'
                   : '↓ Pick a spot in the guide below to insert your extension'}
               </span>
@@ -395,8 +394,71 @@ export const InlineExtensionTopBar: React.FC<TopBarProps> = ({
           </div>
         </>
       )}
-    </div>,
-    document.body
+
+      <div className="ext-topbar-actions" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.5rem', flexWrap: 'wrap', paddingTop: isCollapsed ? 0 : '0.2rem', borderTop: isCollapsed ? 'none' : '1px solid var(--border-color)' }}>
+        {patch && (
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={onToggleRelocate}
+            style={{
+              fontSize: '0.78rem',
+              padding: '0.38rem 0.75rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.3rem',
+            }}
+          >
+            <MapPin size={14} />
+            {isEs ? 'Cambiar ubicación' : 'Move'}
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={onCancel}
+          style={{
+            fontSize: '0.78rem',
+            padding: '0.38rem 0.75rem',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.3rem',
+          }}
+        >
+          <X size={14} />
+          {isEs ? 'Cancelar' : 'Cancel'}
+        </button>
+        <button
+          type="button"
+          className="btn-primary ext-topbar-save-btn"
+          disabled={saving || !title.trim()}
+          title={!title.trim() ? (isEs ? 'Escribe un título para publicar' : 'Enter a title to publish') : undefined}
+          onMouseDown={() => {
+            if (document.activeElement instanceof HTMLElement) {
+              document.activeElement.blur();
+            }
+          }}
+          onClick={onSave}
+          style={{
+            fontSize: '0.82rem',
+            padding: '0.4rem 0.95rem',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.35rem',
+            opacity: (saving || !title.trim()) ? 0.45 : 1,
+            cursor: (saving || !title.trim()) ? 'not-allowed' : 'pointer',
+          }}
+        >
+          {saving ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+          {isEditMode
+            ? isEs ? 'Guardar' : 'Save'
+            : isEs ? 'Publicar' : 'Publish'}
+        </button>
+      </div>
+    </div>
   );
 };
 
@@ -786,7 +848,7 @@ export const InlineExtensionPatchEditor: React.FC<PatchEditorProps> = ({
       className={`create-guide-importance-wrap${isItem ? ' create-guide-item-importance-wrap' : ''}`}
       style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}
     >
-      <span className={isItem ? 'create-guide-importance-label-desktop' : undefined} style={{ fontSize: isItem ? '0.72rem' : '0.8rem', color: 'var(--text-secondary)' }}>
+      <span className="create-guide-importance-label-desktop" style={{ fontSize: isItem ? '0.72rem' : '0.8rem', color: 'var(--text-secondary)' }}>
         {isEs ? 'Importancia:' : 'Importance:'}
       </span>
       <select
@@ -952,7 +1014,7 @@ export const InlineExtensionPatchEditor: React.FC<PatchEditorProps> = ({
                       touchAction: 'none',
                     }}
                   >
-                    <Menu size={18} />
+                    <GripVertical size={18} />
                   </div>
 
                   {item.image_url ? (
@@ -981,7 +1043,7 @@ export const InlineExtensionPatchEditor: React.FC<PatchEditorProps> = ({
                         )}
                       </div>
                     ) : (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      <div className="ext-topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                         <h5 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 600 }}>{item.title}</h5>
                         {isDup && (
                           <span style={{ fontSize: '0.67rem', padding: '0.08rem 0.4rem', borderRadius: 99, background: 'rgba(245,158,11,0.16)', color: '#f59e0b', fontWeight: 600 }}>
@@ -1132,7 +1194,7 @@ export const InlineExtensionPatchEditor: React.FC<PatchEditorProps> = ({
                       title={isEs ? 'Arrastrar para reordenar segmento' : 'Drag to reorder segment'}
                       style={{ cursor: 'grab', color: 'var(--text-secondary)', opacity: 0.7, display: 'flex', alignItems: 'center', padding: '0.2rem', touchAction: 'none', flexShrink: 0 }}
                     >
-                      <Menu size={16} />
+                      <GripVertical size={16} />
                     </div>
                     <BufferedInput
                       type="text"
@@ -1170,7 +1232,7 @@ export const InlineExtensionPatchEditor: React.FC<PatchEditorProps> = ({
           );
         })}
 
-        <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: '0.45rem', flexWrap: 'wrap', width: '100%' }}>
           <button
             type="button"
             className="ext-insert-btn"
@@ -1439,7 +1501,7 @@ export const InlineExtensionPatchEditor: React.FC<PatchEditorProps> = ({
                         title={isEs ? 'Arrastrar para reordenar bloque' : 'Drag to reorder block'}
                         style={{ cursor: 'grab', color: 'var(--text-secondary)', opacity: 0.7, display: 'flex', alignItems: 'center', padding: '0.2rem', touchAction: 'none', flexShrink: 0 }}
                       >
-                        <Menu size={18} />
+                        <GripVertical size={18} />
                       </div>
                       <BufferedInput
                         type="text"

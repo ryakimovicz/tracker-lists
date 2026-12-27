@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Image as ImageIcon, Move, Crown, Trash2 } from 'lucide-react';
+import { Image as ImageIcon, Move, Crown, Trash2, Check, RotateCcw, X } from 'lucide-react';
 import { BannerSelectorModal } from './BannerSelectorModal';
 import { RepositionableBanner } from './RepositionableBanner';
+import { ConfirmModal } from './ConfirmModal';
 
 interface GuideBannerPickerProps {
   bannerUrl: string | null;
@@ -16,6 +17,7 @@ interface GuideBannerPickerProps {
   onToggleReposition?: () => void;
   accentColor?: string;
   showLabel?: boolean;
+  hidePremiumBadge?: boolean;
 }
 
 export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
@@ -29,10 +31,13 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
   onToggleReposition,
   accentColor,
   showLabel = false,
+  hidePremiumBadge = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [localRepositioning, setLocalRepositioning] = useState(false);
+  const [showConfirmRemove, setShowConfirmRemove] = useState(false);
   const pushedHistoryRef = useRef(false);
+  const initialBannerPosRef = useRef<string>('50% 50%');
 
   const openModal = () => {
     if (!isOpen) {
@@ -64,6 +69,9 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
 
   const activeRepositioning = onToggleReposition ? isRepositioning : localRepositioning;
   const toggleReposition = () => {
+    if (!activeRepositioning) {
+      initialBannerPosRef.current = bannerPosition || '50% 50%';
+    }
     if (onToggleReposition) {
       onToggleReposition();
     } else {
@@ -78,6 +86,27 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
     }
   };
 
+  const confirmRemoveModal = (
+    <ConfirmModal
+      isOpen={showConfirmRemove}
+      type="danger"
+      title={language === 'es' ? 'Quitar portada' : 'Remove cover'}
+      message={
+        language === 'es'
+          ? '¿Seguro que quieres quitar la portada de la guía? Se perderá el encuadre actual.'
+          : 'Are you sure you want to remove the guide cover? The current framing will be lost.'
+      }
+      confirmText={language === 'es' ? 'Quitar' : 'Remove'}
+      cancelText={language === 'es' ? 'Cancelar' : 'Cancel'}
+      onConfirm={() => {
+        setShowConfirmRemove(false);
+        finishReposition();
+        onChange(null, null);
+      }}
+      onClose={() => setShowConfirmRemove(false)}
+    />
+  );
+
   if (variant === 'cover') {
     return (
       <div style={{ width: '100%' }}>
@@ -89,19 +118,111 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
             tabIndex={0}
             onKeyDown={(e) => { if (!activeRepositioning && (e.key === 'Enter' || e.key === ' ')) openModal(); }}
           >
-            <RepositionableBanner
-              src={bannerUrl}
-              alt="Guide banner"
-              position={bannerPosition}
-              isRepositioning={activeRepositioning}
-              onChangePosition={(pos) => onPositionChange?.(pos)}
-              onDone={finishReposition}
-              language={language}
-              accentColor={accentColor || '#8b5cf6'}
-              style={{ width: '100%', height: '100%' }}
-            />
+            <div className="create-guide-cover-media" style={{ width: '100%', height: '100%', position: 'relative' }}>
+              <RepositionableBanner
+                src={bannerUrl}
+                alt="Guide banner"
+                position={bannerPosition}
+                isRepositioning={activeRepositioning}
+                onChangePosition={(pos) => onPositionChange?.(pos)}
+                onDone={finishReposition}
+                onCancel={() => {
+                  onPositionChange?.(initialBannerPosRef.current);
+                  finishReposition();
+                }}
+                hideOverlayControls
+                language={language}
+                accentColor={accentColor || '#8b5cf6'}
+                style={{ width: '100%', height: '100%' }}
+              />
+            </div>
+            {activeRepositioning && (
+              <div
+                className="guide-cover-actions-bar is-repositioning"
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  position: 'absolute',
+                  bottom: '0.6rem',
+                  right: '0.6rem',
+                  display: 'flex',
+                  gap: '0.4rem',
+                  zIndex: 2,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    onPositionChange?.(initialBannerPosRef.current);
+                    finishReposition();
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.35rem',
+                    padding: '0.35rem 0.7rem',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(255, 255, 255, 0.22)',
+                    background: 'rgba(15, 23, 42, 0.85)',
+                    backdropFilter: 'blur(6px)',
+                    color: '#f1f5f9',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <X size={13} />
+                  {language === 'es' ? 'Cancelar' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPositionChange?.('50% 50%')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.35rem',
+                    padding: '0.35rem 0.7rem',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(255, 255, 255, 0.22)',
+                    background: 'rgba(15, 23, 42, 0.85)',
+                    backdropFilter: 'blur(6px)',
+                    color: '#f1f5f9',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <RotateCcw size={13} />
+                  {language === 'es' ? 'Centrar' : 'Reset'}
+                </button>
+                <button
+                  type="button"
+                  className="is-primary"
+                  onClick={finishReposition}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.35rem',
+                    padding: '0.35rem 0.8rem',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(255, 255, 255, 0.22)',
+                    background: accentColor || '#8b5cf6',
+                    color: '#ffffff',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Check size={13} />
+                  {language === 'es' ? 'Listo' : 'Done'}
+                </button>
+              </div>
+            )}
             {!activeRepositioning && (
               <div
+                className="guide-cover-actions-bar"
                 onClick={(e) => e.stopPropagation()}
                 style={{
                   position: 'absolute',
@@ -160,7 +281,8 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => { finishReposition(); onChange(null, null); }}
+                  className="is-delete"
+                  onClick={() => setShowConfirmRemove(true)}
                   aria-label={language === 'es' ? 'Quitar portada' : 'Remove cover'}
                   title={language === 'es' ? 'Quitar portada' : 'Remove cover'}
                   style={{
@@ -194,10 +316,12 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
               <span style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                 {language === 'es' ? 'Portada' : 'Cover'}
               </span>
-              <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.15rem 0.4rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
-                <Crown size={13} />
-                PREMIUM
-              </span>
+              {!hidePremiumBadge && (
+                <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.15rem 0.4rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                  <Crown size={13} />
+                  PREMIUM
+                </span>
+              )}
             </div>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
               {language === 'es' ? 'Opcional · Puedes cambiarla en cualquier momento' : 'Optional · You can change it anytime'}
@@ -215,12 +339,13 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
           />,
           document.body
         )}
+        {confirmRemoveModal}
       </div>
     );
   }
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+    <div className="guide-banner-picker-wrapper" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
       <div
         className="guide-bg-picker-group"
         style={{
@@ -283,6 +408,7 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
               alignItems: 'center',
               justifyContent: 'center',
               width: '38px',
+              flexShrink: 0,
               height: '100%',
               padding: 0,
               color: activeRepositioning ? '#ffffff' : 'var(--text-primary)',
@@ -307,6 +433,7 @@ export const GuideBannerPicker: React.FC<GuideBannerPickerProps> = ({
               alignItems: 'center',
               justifyContent: 'center',
               width: '38px',
+              flexShrink: 0,
               height: '100%',
               padding: 0,
               color: '#ef4444',

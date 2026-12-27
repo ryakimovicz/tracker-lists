@@ -919,73 +919,75 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
             padding: '14px',
           }}
         >
-          {/* Outer frame (current device) */}
-          <div
-            style={{
-              position: 'absolute',
-              inset: isMobileLayout ? '10px' : '14px',
-              border: isMobileLayout
-                ? `2px dashed ${accentColor}`
-                : '1.5px dashed rgba(255, 255, 255, 0.45)',
-              borderRadius: '16px',
-            }}
-          >
-            <span
-              style={{
-                position: 'absolute',
-                top: '10px',
-                left: '12px',
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                color: '#f8fafc',
-                background: isMobileLayout ? accentColor : 'rgba(15, 23, 42, 0.78)',
-                border: isMobileLayout ? 'none' : '1px solid rgba(255, 255, 255, 0.18)',
-                padding: '0.2rem 0.55rem',
-                borderRadius: '8px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-              }}
-            >
-              {isMobileLayout ? <Smartphone size={13} /> : <Monitor size={13} />}
-              {isMobileLayout ? (isEs ? 'Móvil' : 'Mobile') : 'Desktop'}
-            </span>
-          </div>
+          {/* Mobile guides only; on desktop only the draggable Mobile (9:20) frame is shown */}
+          {isMobileLayout && (
+            <>
+              {/* Outer frame (current device) */}
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: '10px',
+                  border: `2px dashed ${accentColor}`,
+                  borderRadius: '16px',
+                }}
+              >
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '10px',
+                    left: '12px',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    color: '#f8fafc',
+                    background: accentColor,
+                    padding: '0.2rem 0.55rem',
+                    borderRadius: '8px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                  }}
+                >
+                  <Smartphone size={13} />
+                  {isEs ? 'Móvil' : 'Mobile'}
+                </span>
+              </div>
 
-          {/* Profile Panels Coverage Guide (measured directly from real profile card layout) */}
-          <div
-            style={{
-              position: 'fixed',
-              top: isMobileLayout ? 'calc(56px + env(safe-area-inset-top, 0px) + 16px)' : '28px',
-              bottom: isMobileLayout ? 'calc(60px + env(safe-area-inset-bottom, 0px) + 16px)' : '28px',
-              left: measuredPanelsRect ? `${measuredPanelsRect.left}px` : '50%',
-              transform: measuredPanelsRect ? undefined : 'translateX(-50%)',
-              width: measuredPanelsRect
-                ? `${measuredPanelsRect.width}px`
-                : (isMobileLayout ? 'calc(100% - 2rem)' : 'min(1168px, calc(100% - 250px - 5rem))'),
-              border: '1.5px dashed rgba(255, 255, 255, 0.28)',
-              borderRadius: '18px',
-              background: isLight ? 'rgba(241, 245, 249, 0.18)' : 'rgba(9, 13, 22, 0.26)',
-              pointerEvents: 'none',
-            }}
-          >
-            <span
-              style={{
-                position: 'absolute',
-                bottom: '10px',
-                left: '12px',
-                fontSize: '0.7rem',
-                fontWeight: 600,
-                color: 'rgba(248, 250, 252, 0.85)',
-                background: 'rgba(15, 23, 42, 0.72)',
-                border: '1px solid rgba(255, 255, 255, 0.14)',
-                padding: '0.18rem 0.5rem',
-                borderRadius: '7px',
-              }}
-            >
-              {panelsLabel || (isEs ? 'Área de paneles del perfil' : 'Profile panels area')}
-            </span>
-          </div>
+              {/* Profile Panels Coverage Guide (measured directly from real profile card layout) */}
+              <div
+                style={{
+                  position: 'fixed',
+                  top: 'calc(56px + env(safe-area-inset-top, 0px) + 16px)',
+                  bottom: 'calc(60px + env(safe-area-inset-bottom, 0px) + 16px)',
+                  left: measuredPanelsRect ? `${measuredPanelsRect.left}px` : '50%',
+                  transform: measuredPanelsRect ? undefined : 'translateX(-50%)',
+                  width: measuredPanelsRect
+                    ? `${measuredPanelsRect.width}px`
+                    : 'calc(100% - 2rem)',
+                  border: '1.5px dashed rgba(255, 255, 255, 0.28)',
+                  borderRadius: '18px',
+                  background: isLight ? 'rgba(241, 245, 249, 0.18)' : 'rgba(9, 13, 22, 0.26)',
+                  pointerEvents: 'none',
+                }}
+              >
+                <span
+                  style={{
+                    position: 'absolute',
+                    bottom: '10px',
+                    left: '12px',
+                    fontSize: '0.7rem',
+                    fontWeight: 600,
+                    color: 'rgba(248, 250, 252, 0.85)',
+                    background: 'rgba(15, 23, 42, 0.72)',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    padding: '0.18rem 0.5rem',
+                    borderRadius: '7px',
+                  }}
+                >
+                  {panelsLabel || (isEs ? 'Área de paneles del perfil' : 'Profile panels area')}
+                </span>
+              </div>
+            </>
+          )}
 
           {/* Inner draggable Mobile (9:20) frame — desktop only */}
           {!isMobileLayout && !isPortraitViewport && (
@@ -1143,13 +1145,12 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          flexWrap: 'wrap',
-          gap: '0.6rem',
-          padding: '0.6rem 0.85rem',
-          borderRadius: '14px',
-          background: 'rgba(15, 23, 42, 0.72)',
-          border: '1px solid rgba(255, 255, 255, 0.14)',
-          backdropFilter: 'blur(10px)',
+          flexWrap: 'nowrap',
+          gap: isMobileLayout ? '0.45rem' : '0.6rem',
+          width: isMobileLayout ? 'calc(100% - 0.5rem)' : 'auto',
+          maxWidth: isMobileLayout ? '460px' : 'none',
+          padding: 0,
+          boxSizing: 'border-box',
         }}
       >
         {!isMobileLayout && (
@@ -1164,46 +1165,20 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
               minHeight: '40px',
               padding: '0.5rem 1rem',
               borderRadius: '10px',
-              border: '1px solid rgba(255, 255, 255, 0.24)',
+              border: showGuides ? `1px solid ${accentColor}` : '1px solid rgba(255, 255, 255, 0.24)',
               background: 'rgba(15, 23, 42, 0.9)',
+              backdropFilter: 'blur(8px)',
+              boxShadow: '0 4px 14px rgba(0, 0, 0, 0.45)',
               color: '#f1f5f9',
+              opacity: showGuides ? 1 : 0.7,
               fontSize: '0.88rem',
               fontWeight: 600,
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
             }}
           >
-            {showGuides ? <EyeOff size={16} /> : <Eye size={16} />}
-            {isEs ? 'Guías' : 'Guides'}
-          </button>
-        )}
-
-        {!isCentered && (
-          <button
-            type="button"
-            onClick={() => {
-              applyPosition('50% 50%');
-              setCommittedPos('50% 50%');
-              applyMobileZoneX(50);
-              setMobileZoneX(50);
-            }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '0.4rem',
-              minHeight: '40px',
-              padding: '0.5rem 1rem',
-              borderRadius: '10px',
-              border: '1px solid rgba(255, 255, 255, 0.24)',
-              background: 'rgba(15, 23, 42, 0.9)',
-              color: '#f1f5f9',
-              fontSize: '0.88rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            <RotateCcw size={16} />
-            {isEs ? 'Centrar' : 'Reset'}
+            <Smartphone size={15} />
+            {isEs ? 'Guía' : 'Guide'}
           </button>
         )}
 
@@ -1218,20 +1193,60 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '0.4rem',
+            gap: '0.35rem',
+            flex: isMobileLayout ? '1 1 0' : undefined,
+            minWidth: 0,
             minHeight: '40px',
-            padding: '0.5rem 1rem',
+            padding: isMobileLayout ? '0.5rem 0.5rem' : '0.5rem 1rem',
             borderRadius: '10px',
             border: '1px solid rgba(255, 255, 255, 0.24)',
             background: 'rgba(15, 23, 42, 0.9)',
+            backdropFilter: 'blur(8px)',
+            boxShadow: '0 4px 14px rgba(0, 0, 0, 0.45)',
             color: '#cbd5e1',
-            fontSize: '0.88rem',
+            fontSize: isMobileLayout ? '0.84rem' : '0.88rem',
             fontWeight: 600,
             cursor: 'pointer',
+            whiteSpace: 'nowrap',
           }}
         >
-          <X size={16} />
+          <X size={15} />
           {isEs ? 'Cancelar' : 'Cancel'}
+        </button>
+
+        <button
+          type="button"
+          disabled={isCentered}
+          onClick={() => {
+            applyPosition('50% 50%');
+            setCommittedPos('50% 50%');
+            applyMobileZoneX(50);
+            setMobileZoneX(50);
+          }}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.35rem',
+            flex: isMobileLayout ? '1 1 0' : undefined,
+            minWidth: 0,
+            minHeight: '40px',
+            padding: isMobileLayout ? '0.5rem 0.5rem' : '0.5rem 1rem',
+            borderRadius: '10px',
+            border: '1px solid rgba(255, 255, 255, 0.24)',
+            background: 'rgba(15, 23, 42, 0.9)',
+            backdropFilter: 'blur(8px)',
+            boxShadow: '0 4px 14px rgba(0, 0, 0, 0.45)',
+            color: '#f1f5f9',
+            fontSize: isMobileLayout ? '0.84rem' : '0.88rem',
+            fontWeight: 600,
+            cursor: isCentered ? 'default' : 'pointer',
+            opacity: isCentered ? 0.5 : 1,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <RotateCcw size={15} />
+          {isEs ? 'Centrar' : 'Reset'}
         </button>
 
         <button
@@ -1242,14 +1257,18 @@ export const ProfileBackgroundRepositionModal: React.FC<ProfileBackgroundReposit
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '0.4rem',
+            gap: '0.35rem',
+            flex: isMobileLayout ? '1 1 0' : undefined,
+            minWidth: 0,
             minHeight: '40px',
-            padding: '0.5rem 1.25rem',
+            padding: isMobileLayout ? '0.5rem 0.5rem' : '0.5rem 1.25rem',
             borderRadius: '10px',
             border: '1px solid rgba(255, 255, 255, 0.25)',
+            backdropFilter: 'blur(8px)',
+            whiteSpace: 'nowrap',
             background: accentColor,
             color: '#ffffff',
-            fontSize: '0.9rem',
+            fontSize: isMobileLayout ? '0.84rem' : '0.9rem',
             fontWeight: 700,
             cursor: isSaving ? 'wait' : 'pointer',
             boxShadow: '0 4px 14px rgba(0, 0, 0, 0.45)',

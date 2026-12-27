@@ -36,7 +36,7 @@ import {
   Scissors,
   ClipboardPaste,
   Copy,
-  Menu,
+  GripVertical,
   Eye,
   Crown,
   Sparkles,
@@ -1166,10 +1166,12 @@ export const CreateGuide: React.FC = () => {
     }
   }, [searchParams]);
   const editId = searchParams.get('edit') || searchParams.get('id');
+  const [isLoadingEditGuide, setIsLoadingEditGuide] = useState<boolean>(() => Boolean(editId));
 
   // Load existing guide if editing (fetch the draft state)
   useEffect(() => {
     if (editId) {
+      setIsLoadingEditGuide(true);
       setIsSubmitting(true);
       setErrorMsg('');
       apiClient.get(`/lists/${editId}`, { params: { draft: true } })
@@ -1183,7 +1185,10 @@ export const CreateGuide: React.FC = () => {
         })
         .finally(() => {
           setIsSubmitting(false);
+          setIsLoadingEditGuide(false);
         });
+    } else {
+      setIsLoadingEditGuide(false);
     }
   }, [editId]);
 
@@ -1425,6 +1430,10 @@ export const CreateGuide: React.FC = () => {
       };
       setGuide(createdGuide);
       setDocFlow(initialFlow);
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      });
       try { sessionStorage.removeItem('pathd_me_cache'); } catch (_) {}
       window.dispatchEvent(new CustomEvent('guides-updated'));
       setSuccessMsg(language === 'es' ? '¡Guía creada con éxito en modo borrador!' : 'Guide created successfully as Draft!');
@@ -1438,6 +1447,10 @@ export const CreateGuide: React.FC = () => {
 
   const handlePublishGuide = async () => {
     if (!guide) return;
+    if (!title.trim()) {
+      setErrorMsg(language === 'es' ? 'La guía necesita un título para poder publicarse.' : 'The guide needs a title before publishing.');
+      return;
+    }
     setIsSubmitting(true);
     setErrorMsg('');
     setSuccessMsg('');
@@ -2448,10 +2461,54 @@ export const CreateGuide: React.FC = () => {
       }
     };
 
+    const latestPointer = {
+      x: pointerDragRef.current?.currentX ?? 0,
+      y: pointerDragRef.current?.currentY ?? 0,
+    };
+
     const handlePointerMove = (e: PointerEvent) => {
+      latestPointer.x = e.clientX;
+      latestPointer.y = e.clientY;
       setPointerDrag(prev => prev ? { ...prev, currentX: e.clientX, currentY: e.clientY } : null);
       updateTarget(e.clientX, e.clientY);
     };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (pointerDragRef.current) {
+        e.preventDefault();
+      }
+    };
+
+    let autoScrollRaf = 0;
+    let lastFrameTime = performance.now();
+    const autoScrollStep = (now: number) => {
+      const dt = Math.min(40, now - lastFrameTime);
+      lastFrameTime = now;
+      if (pointerDragRef.current) {
+        const isMobile = window.innerWidth <= 768;
+        const topEdge = isMobile ? 125 : 95;
+        const bottomEdge = window.innerHeight - (isMobile ? 135 : 95);
+        const ramp = isMobile ? 80 : 95;
+        const scale = dt / 16.67;
+        let deltaY = 0;
+
+        if (latestPointer.y < topEdge) {
+          deltaY = -Math.max(3, Math.min(1, (topEdge - latestPointer.y) / ramp) * 16) * scale;
+        } else if (latestPointer.y > bottomEdge) {
+          deltaY = Math.max(3, Math.min(1, (latestPointer.y - bottomEdge) / ramp) * 16) * scale;
+        }
+
+        if (deltaY !== 0) {
+          const prevY = window.scrollY;
+          window.scrollBy(0, deltaY);
+          if (window.scrollY !== prevY) {
+            updateTarget(latestPointer.x, latestPointer.y);
+          }
+        }
+      }
+      autoScrollRaf = requestAnimationFrame(autoScrollStep);
+    };
+    autoScrollRaf = requestAnimationFrame(autoScrollStep);
 
     const handleWheel = () => {
       requestAnimationFrame(() => {
@@ -2511,11 +2568,16 @@ export const CreateGuide: React.FC = () => {
 
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('touchmove', handleTouchMove, { passive: false });
     window.addEventListener('wheel', handleWheel, { passive: true });
 
     return () => {
+      cancelAnimationFrame(autoScrollRaf);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('touchmove', handleTouchMove);
       window.removeEventListener('wheel', handleWheel);
       document.body.style.userSelect = '';
       document.body.style.cursor = '';
@@ -3350,7 +3412,7 @@ export const CreateGuide: React.FC = () => {
   ).cssVariables;
 
   return (
-    <div className="create-guide-page" style={{ ...(activeGuideAccentVars || {}) }}>
+    <div className={`create-guide-page ${guide ? 'is-editor' : ''}`} style={{ ...(activeGuideAccentVars || {}) }}>
 
       
       {errorMsg && (
@@ -3410,46 +3472,31 @@ export const CreateGuide: React.FC = () => {
         />
       )}
       {/* STEP 1: CREATE GUIDE DETAILS FORM */}
-      {!guide ? (
+      {!guide && (isLoadingEditGuide || (Boolean(editId) && !errorMsg)) ? (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '5rem 1rem', color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
+          {language === 'es' ? 'Cargando guía...' : 'Loading guide...'}
+        </div>
+      ) : !guide ? (
         <form onSubmit={handleCreateGuideSubmit} className="create-guide-form">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)' }}>
               {language === 'es' ? 'Crear nueva guía' : 'Create New Guide'}
             </h2>
-            <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-              {language === 'es'
-                ? 'Elige una portada, título y apariencia básica. Después podrás agregar secciones, bloques y obras.'
-                : 'Choose a cover, title, and basic appearance. Next you can add sections, blocks, and media items.'}
-            </p>
           </div>
-
-          <GuideBannerPicker
-            bannerUrl={bannerUrl}
-            bannerPosition={bannerPosition}
-            onPositionChange={setBannerPosition}
-            onChange={(url, itemType) => {
-              setBannerUrl(url);
-              setBannerPosition('50% 50%');
-              setBannerItemType(itemType || null);
-            }}
-            currentUser={currentUser}
-            language={language}
-            variant="cover"
-          />
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
               <label style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                 {language === 'es' ? 'Título de la guía' : 'Guide Title'}
               </label>
-              <span style={{ fontSize: '0.75rem', color: title.length > 105 ? '#f59e0b' : 'var(--text-muted)' }}>
-                {title.length}/120
+              <span style={{ fontSize: '0.75rem', color: title.length > 68 ? '#f59e0b' : 'var(--text-muted)' }}>
+                {title.length}/80
               </span>
             </div>
             <input
               type="text"
               required
-              maxLength={120}
+              maxLength={80}
               className="input-field"
               style={{ fontSize: '1rem', padding: '0.7rem 0.9rem' }}
               placeholder={language === 'es' ? 'Ej. Batman: Orden de lectura completo...' : 'e.g. Batman complete reading order...'}
@@ -3483,67 +3530,93 @@ export const CreateGuide: React.FC = () => {
             />
           </div>
 
-          <div className="create-guide-two-col-pickers">
-            <GuideBackgroundPicker
-              backgroundUrl={backgroundUrl}
-              onChange={(url) => {
-                setBackgroundUrl(url);
-                setBackgroundPosition('50% 50%');
-              }}
-              onReposition={openBackgroundReposition}
-              currentUser={currentUser}
-              language={language}
-              variant="card"
-            />
-            <GuideAccentColorPicker
-              accentColor={accentColor}
-              onChange={(colorId) => {
-                hasUserPickedAccentRef.current = true;
-                setAccentColor(colorId);
-              }}
-              currentUser={currentUser}
-              language={language}
-              variant="card"
-              onRequirePro={() => setShowProModal(true)}
-            />
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <label style={{ fontSize: '0.9rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--text-primary)' }}>
-              {language === 'es' ? 'Visibilidad' : 'Visibility'}
+          {/* Unified Premium Section */}
+          <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1.15rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <span style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                {language === 'es' ? 'Personalización y privacidad' : 'Customization & Privacy'}
+              </span>
               <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
                 <Crown size={13} />
                 PREMIUM
               </span>
-            </label>
-            <div className="create-guide-visibility-grid">
-              {[
-                { value: 'public', label: language === 'es' ? 'Pública' : 'Public', locked: false },
-                { value: 'unlisted', label: language === 'es' ? 'No Listada' : 'Unlisted', locked: !canCreatePrivateGuides(currentUser) },
-                { value: 'private', label: language === 'es' ? 'Privada' : 'Private', locked: !canCreatePrivateGuides(currentUser) },
-              ].map((opt) => {
-                const isSelected = visibility === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      if (opt.locked) {
-                        setShowProModal(true);
-                        return;
-                      }
-                      setVisibility(opt.value as any);
-                    }}
-                    className={`create-guide-visibility-option ${isSelected ? 'active' : ''}`}
-                    style={{
-                      opacity: opt.locked ? 0.65 : 1,
-                    }}
-                  >
-                    {opt.locked && <Lock size={13} />}
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
+            </div>
+
+            <GuideBannerPicker
+              bannerUrl={bannerUrl}
+              bannerPosition={bannerPosition}
+              onPositionChange={setBannerPosition}
+              onChange={(url, itemType) => {
+                setBannerUrl(url);
+                setBannerPosition('50% 50%');
+                setBannerItemType(itemType || null);
+              }}
+              currentUser={currentUser}
+              language={language}
+              variant="cover"
+              hidePremiumBadge
+            />
+
+            <div className="create-guide-two-col-pickers">
+              <GuideBackgroundPicker
+                backgroundUrl={backgroundUrl}
+                onChange={(url) => {
+                  setBackgroundUrl(url);
+                  setBackgroundPosition('50% 50%');
+                }}
+                onReposition={openBackgroundReposition}
+                currentUser={currentUser}
+                language={language}
+                variant="card"
+                hidePremiumBadge
+              />
+              <GuideAccentColorPicker
+                accentColor={accentColor}
+                onChange={(colorId) => {
+                  hasUserPickedAccentRef.current = true;
+                  setAccentColor(colorId);
+                }}
+                currentUser={currentUser}
+                language={language}
+                variant="card"
+                onRequirePro={() => setShowProModal(true)}
+                hidePremiumBadge
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <label style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                {language === 'es' ? 'Visibilidad' : 'Visibility'}
+              </label>
+              <div className="create-guide-visibility-grid">
+                {[
+                  { value: 'public', label: language === 'es' ? 'Pública' : 'Public', locked: false },
+                  { value: 'unlisted', label: language === 'es' ? 'No Listada' : 'Unlisted', locked: !canCreatePrivateGuides(currentUser) },
+                  { value: 'private', label: language === 'es' ? 'Privada' : 'Private', locked: !canCreatePrivateGuides(currentUser) },
+                ].map((opt) => {
+                  const isSelected = visibility === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        if (opt.locked) {
+                          setShowProModal(true);
+                          return;
+                        }
+                        setVisibility(opt.value as any);
+                      }}
+                      className={`create-guide-visibility-option ${isSelected ? 'active' : ''}`}
+                      style={{
+                        opacity: opt.locked ? 0.65 : 1,
+                      }}
+                    >
+                      {opt.locked && <Lock size={13} />}
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -3593,7 +3666,7 @@ export const CreateGuide: React.FC = () => {
 
           {/* Editor Header Tools */}
           <div
-            className="glass-card create-guide-toolbar"
+            className="create-guide-toolbar"
             style={{
               opacity: isRepositioningBackground ? 0 : ((pointerDrag || guide?.can_edit === false) ? 0.75 : 1),
               pointerEvents: (isRepositioningBackground || pointerDrag || guide?.can_edit === false) ? 'none' : 'auto',
@@ -3601,10 +3674,11 @@ export const CreateGuide: React.FC = () => {
               transition: 'opacity 0.2s ease'
             }}
           >
+            <div className="create-guide-toolbar-inner">
 
-            {/* Mobile Compact 1-Row Bar */}
+            {/* Mobile Compact Bar */}
             <div className="create-guide-toolbar-mobile-bar">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0, flex: 1 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', width: '100%' }}>
                 <button
                   type="button"
                   onClick={() => setMobileSettingsOpen(true)}
@@ -3624,105 +3698,109 @@ export const CreateGuide: React.FC = () => {
                 >
                   <SlidersHorizontal size={17} />
                 </button>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {isAutoSaving
-                    ? (language === 'es' ? 'Guardando...' : 'Saving...')
-                    : lastSavedTime
-                      ? (language === 'es' ? `Guardado ${lastSavedTime}` : `Saved ${lastSavedTime}`)
-                      : null}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                  {guide && (
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/guide/${guide.id}`)}
+                      className="btn-secondary"
+                      title={language === 'es' ? 'Ver guía' : 'View guide'}
+                      aria-label={language === 'es' ? 'Ver guía' : 'View guide'}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '38px',
+                        height: '38px',
+                        padding: 0,
+                        borderRadius: '10px',
+                      }}
+                    >
+                      <Eye size={17} />
+                    </button>
+                  )}
+                  {guide && (
+                    <button
+                      type="button"
+                      onClick={handleRequestDeleteGuide}
+                      disabled={isSubmitting}
+                      className="btn-secondary"
+                      title={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
+                      aria-label={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '38px',
+                        height: '38px',
+                        padding: 0,
+                        borderRadius: '10px',
+                        color: '#ef4444',
+                        borderColor: 'rgba(239, 68, 68, 0.32)',
+                      }}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
+                  {guide && guide.visibility !== 'draft' && hasPublishableChanges && (
+                    <button
+                      type="button"
+                      onClick={handleRequestDiscardChanges}
+                      disabled={isSubmitting}
+                      className="btn-secondary"
+                      title={language === 'es' ? 'Descartar cambios' : 'Discard changes'}
+                      aria-label={language === 'es' ? 'Descartar cambios' : 'Discard changes'}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '38px',
+                        height: '38px',
+                        padding: 0,
+                        borderRadius: '10px',
+                        color: '#f59e0b',
+                        borderColor: 'rgba(245, 158, 11, 0.35)',
+                      }}
+                    >
+                      <RotateCcw size={16} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handlePublishGuide}
+                    disabled={isSubmitting || !hasPublishableChanges || !title.trim()}
+                    title={!title.trim()
+                      ? (language === 'es' ? 'Escribe un título para publicar' : 'Enter a title to publish')
+                      : !hasPublishableChanges
+                        ? (language === 'es' ? 'No hay cambios para publicar' : 'No changes to publish')
+                        : undefined}
+                    className="btn-primary create-guide-mobile-publish-btn"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.4rem',
+                      height: '38px',
+                      padding: '0 1rem',
+                      borderRadius: '10px',
+                      fontSize: '0.86rem',
+                      fontWeight: 600,
+                      opacity: (!hasPublishableChanges || !title.trim()) ? 0.45 : 1,
+                      cursor: isSubmitting || !hasPublishableChanges || !title.trim() ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    <Save size={15} />
+                    <span>{isSubmitting ? '...' : language === 'es' ? 'Publicar' : 'Publish'}</span>
+                  </button>
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
-                {guide && (
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/guide/${guide.id}`)}
-                    className="btn-secondary"
-                    title={language === 'es' ? 'Ver guía' : 'View guide'}
-                    aria-label={language === 'es' ? 'Ver guía' : 'View guide'}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      width: '38px',
-                      height: '38px',
-                      padding: 0,
-                      borderRadius: '10px',
-                    }}
-                  >
-                    <Eye size={17} />
-                  </button>
-                )}
-                {guide && (
-                  <button
-                    type="button"
-                    onClick={handleRequestDeleteGuide}
-                    disabled={isSubmitting}
-                    className="btn-secondary"
-                    title={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
-                    aria-label={language === 'es' ? 'Eliminar guía' : 'Delete guide'}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      width: '38px',
-                      height: '38px',
-                      padding: 0,
-                      borderRadius: '10px',
-                      color: '#ef4444',
-                      borderColor: 'rgba(239, 68, 68, 0.32)',
-                    }}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                )}
-                {guide && guide.visibility !== 'draft' && hasPublishableChanges && (
-                  <button
-                    type="button"
-                    onClick={handleRequestDiscardChanges}
-                    disabled={isSubmitting}
-                    className="btn-secondary"
-                    title={language === 'es' ? 'Descartar cambios' : 'Discard changes'}
-                    aria-label={language === 'es' ? 'Descartar cambios' : 'Discard changes'}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      width: '38px',
-                      height: '38px',
-                      padding: 0,
-                      borderRadius: '10px',
-                      color: '#f59e0b',
-                      borderColor: 'rgba(245, 158, 11, 0.35)',
-                    }}
-                  >
-                    <RotateCcw size={16} />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handlePublishGuide}
-                  disabled={isSubmitting || !hasPublishableChanges}
-                  title={!hasPublishableChanges ? (language === 'es' ? 'No hay cambios para publicar' : 'No changes to publish') : undefined}
-                  className="btn-primary create-guide-mobile-publish-btn"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '0.4rem',
-                    height: '38px',
-                    padding: '0 1rem',
-                    borderRadius: '10px',
-                    fontSize: '0.86rem',
-                    fontWeight: 600,
-                    opacity: !hasPublishableChanges ? 0.45 : 1,
-                    cursor: isSubmitting || !hasPublishableChanges ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  <Save size={15} />
-                  <span>{isSubmitting ? '...' : language === 'es' ? 'Publicar' : 'Publish'}</span>
-                </button>
-              </div>
+              {(isAutoSaving || lastSavedTime) && (
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', paddingLeft: '0.15rem', lineHeight: 1.2 }}>
+                  {isAutoSaving
+                    ? (language === 'es' ? 'Guardando...' : 'Saving...')
+                    : (language === 'es' ? `Guardado ${lastSavedTime}` : `Saved ${lastSavedTime}`)}
+                </div>
+              )}
             </div>
 
             {/* Top Row (Desktop): Auto-save status & Main Actions (Appearance, Visibility, View Guide, Publish Changes) */}
@@ -3813,8 +3891,12 @@ export const CreateGuide: React.FC = () => {
                   )}
                   <button
                     onClick={handlePublishGuide}
-                    disabled={isSubmitting || !hasPublishableChanges}
-                    title={!hasPublishableChanges ? (language === 'es' ? 'No hay cambios para publicar' : 'No changes to publish') : undefined}
+                    disabled={isSubmitting || !hasPublishableChanges || !title.trim()}
+                    title={!title.trim()
+                      ? (language === 'es' ? 'Escribe un título para publicar' : 'Enter a title to publish')
+                      : !hasPublishableChanges
+                        ? (language === 'es' ? 'No hay cambios para publicar' : 'No changes to publish')
+                        : undefined}
                     className="btn-primary create-guide-publish-btn"
                     style={{
                       display: 'flex',
@@ -3847,15 +3929,16 @@ export const CreateGuide: React.FC = () => {
                 </div>
               </div>
             )}
+            </div>
           </div>
 
           {/* Document Canvas Container */}
-          <div ref={guideCanvasRef} className="glass-card create-guide-canvas" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '14px', transform: 'none' }}>
+          <div ref={guideCanvasRef} className="create-guide-canvas" style={{ transform: 'none' }}>
             
             {/* Title Block */}
             <div style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '1.25rem', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <div style={{ marginBottom: '0.25rem', display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                <div className="create-guide-title-pickers" style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
                   <GuideBannerPicker
                     bannerUrl={bannerUrl}
                     bannerPosition={bannerPosition}
@@ -3951,7 +4034,7 @@ export const CreateGuide: React.FC = () => {
                   return (
                     <div
                       ref={visibilityMenuRef}
-                      className="create-guide-visibility-select"
+                      className="create-guide-visibility-select home-desktop-only"
                       style={{ position: 'relative' }}
                     >
                       <button
@@ -4060,7 +4143,7 @@ export const CreateGuide: React.FC = () => {
               )}
               <AutoResizeTextarea
                 minRows={1}
-                maxLength={120}
+                maxLength={80}
                 value={title}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
@@ -4152,7 +4235,7 @@ export const CreateGuide: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2.5rem' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                 {!pointerDrag && !clipboard && (
                   <InsertZone
                     onAddSection={() => addSection(0)}
@@ -4160,8 +4243,31 @@ export const CreateGuide: React.FC = () => {
                     language={language}
                   />
                 )}
-                {docFlow.map((element, index) => {
-                  const rootPasteZone = (
+                {(() => {
+                  type IndexedElement = { element: DocElement; index: number };
+                  type EditorBucket =
+                    | { kind: 'orphan'; blocks: IndexedElement[] }
+                    | { kind: 'section'; section: IndexedElement; blocks: IndexedElement[] };
+
+                  const editorBuckets: EditorBucket[] = [];
+                  let currentBucket: EditorBucket | null = null;
+                  docFlow.forEach((el, idx) => {
+                    if (el.type === 'section') {
+                      currentBucket = { kind: 'section', section: { element: el, index: idx }, blocks: [] };
+                      editorBuckets.push(currentBucket);
+                    } else if (el.type === 'block') {
+                      if (!currentBucket) {
+                        currentBucket = { kind: 'orphan', blocks: [] };
+                        editorBuckets.push(currentBucket);
+                      }
+                      currentBucket.blocks.push({ element: el, index: idx });
+                    }
+                  });
+
+                  const isSectionCutting = Boolean(clipboard && clipboard.action === 'cut' && clipboard.type === 'section');
+
+                  const renderFlowItem = (element: DocElement, index: number, renderTrailingInsertZone = true) => {
+                    const rootPasteZone = (
                     <PasteZone 
                       type={element.type === 'section' ? 'section' : 'block'} 
                       actionTargetType="root" 
@@ -4235,25 +4341,24 @@ export const CreateGuide: React.FC = () => {
                         <div 
                           data-root-element-id={element.id}
                           data-root-index={index}
-                          data-section-element-id={element.id}
-                          data-guide-section="true"
                           className="document-section-block create-guide-section" 
                           style={{ 
-                            background: isSectionCut ? 'rgba(245, 158, 11, 0.08)' : 'rgba(124,58,237,0.03)', 
-                            borderLeft: isSectionCut ? '4px dashed #f59e0b' : '4px solid var(--accent-primary)', 
-                            border: isSectionCut ? '1px dashed #f59e0b' : undefined,
+                            background: 'transparent',
+                            borderLeft: 'none',
+                            borderBottom: (isSectionCollapsed || pointerDrag?.dragType === 'section' || isSectionCutting) ? 'none' : '1px solid var(--border-color)',
                             position: 'relative', 
                             display: 'flex', 
                             flexDirection: 'column', 
                             gap: '0.75rem', 
-                            borderRadius: '0 8px 8px 0',
-                            opacity: (pointerDrag?.item.id === element.id || isSectionCut) ? 0.35 : 1,
+                            borderRadius: 0,
+                            padding: 0,
+                            paddingBottom: (isSectionCollapsed || pointerDrag?.dragType === 'section' || isSectionCutting) ? 0 : '0.85rem',
                             transition: 'opacity 0.2s ease'
                           }}
                         >
                         
                         {/* Top row: Left-aligned control actions */}
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: '0.5rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'nowrap', gap: '0.4rem' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                             <ElementActionBar
                               checked={selectedElements.type === 'section' && selectedElements.ids.includes(element.id)}
@@ -4295,11 +4400,6 @@ export const CreateGuide: React.FC = () => {
                                 </button>
                               </>
                             )}
-                            {isSectionCollapsed && sectionBlockCount > 0 && (
-                              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '999px', padding: '0.12rem 0.5rem', whiteSpace: 'nowrap' }}>
-                                {sectionBlockCount} {sectionBlockCount === 1 ? (language === 'es' ? 'bloque' : 'block') : (language === 'es' ? 'bloques' : 'blocks')}
-                              </span>
-                            )}
                             <button
                               type="button"
                               onClick={() => toggleCollapse(element.id)}
@@ -4311,6 +4411,12 @@ export const CreateGuide: React.FC = () => {
                             </button>
                           </div>
                         </div>
+
+                        {isSectionCollapsed && sectionBlockCount > 0 && (
+                          <span style={{ alignSelf: 'flex-start', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '999px', padding: '0.12rem 0.5rem', whiteSpace: 'nowrap' }}>
+                            {sectionBlockCount} {sectionBlockCount === 1 ? (language === 'es' ? 'bloque' : 'block') : (language === 'es' ? 'bloques' : 'blocks')}
+                          </span>
+                        )}
 
                         {!isSectionCollapsed && (
                         <>
@@ -4463,7 +4569,7 @@ export const CreateGuide: React.FC = () => {
                             onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.opacity = '1'; (e.currentTarget as HTMLElement).style.color = 'var(--accent-primary)'; }}
                             onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.opacity = '0.7'; (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'; }}
                           >
-                            <Menu size={18} />
+                            <GripVertical size={18} />
                           </div>
                           <input
                             type="text"
@@ -4507,7 +4613,7 @@ export const CreateGuide: React.FC = () => {
                           <span>{language === 'es' ? '⬇ Soltar sección aquí' : '⬇ Drop section here'}</span>
                         </div>
                       )}
-                      {!pointerDrag && !clipboard && (
+                      {renderTrailingInsertZone && !pointerDrag && !clipboard && (
                         <InsertZone
                           onAddSection={() => addSection(index + 1)}
                           onAddBlock={() => addBlock(index + 1)}
@@ -4588,7 +4694,7 @@ export const CreateGuide: React.FC = () => {
                           >
                             
                             {/* Top row: Left-aligned control actions */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: '0.4rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'nowrap', gap: '0.4rem' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                                 <ElementActionBar
                                   checked={selectedElements.type === 'block' && selectedElements.ids.includes(element.id)}
@@ -4616,11 +4722,6 @@ export const CreateGuide: React.FC = () => {
                                     {language === 'es' ? 'Bloque cortado' : 'Block cut'}
                                   </span>
                                 )}
-                                {isBlockCollapsed && blockTotalWorks > 0 && (
-                                  <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '999px', padding: '0.12rem 0.5rem', whiteSpace: 'nowrap' }}>
-                                    {blockTotalWorks} {blockTotalWorks === 1 ? (language === 'es' ? 'obra' : 'item') : (language === 'es' ? 'obras' : 'items')}
-                                  </span>
-                                )}
                                 <button
                                   type="button"
                                   onClick={() => toggleCollapse(element.id)}
@@ -4632,6 +4733,12 @@ export const CreateGuide: React.FC = () => {
                                 </button>
                               </div>
                             </div>
+
+                            {isBlockCollapsed && blockTotalWorks > 0 && (
+                              <span style={{ alignSelf: 'flex-start', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '999px', padding: '0.12rem 0.5rem', whiteSpace: 'nowrap' }}>
+                                {blockTotalWorks} {blockTotalWorks === 1 ? (language === 'es' ? 'obra' : 'item') : (language === 'es' ? 'obras' : 'items')}
+                              </span>
+                            )}
 
                          {/* Title Row with Drag Handle at Left */}
                         <div className="create-guide-title-row">
@@ -4667,7 +4774,7 @@ export const CreateGuide: React.FC = () => {
                               onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.opacity = '1'; (e.currentTarget as HTMLElement).style.color = 'var(--accent-primary)'; }}
                               onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.opacity = '0.7'; (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'; }}
                             >
-                              <Menu size={18} />
+                              <GripVertical size={18} />
                             </div>
                             <input
                               type="text"
@@ -4681,7 +4788,7 @@ export const CreateGuide: React.FC = () => {
 
                           {/* Importance scale */}
                           <div className="create-guide-importance-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
-                            <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Importancia:' : 'Importance:'}</span>
+                            <span className="create-guide-importance-label-desktop" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Importancia:' : 'Importance:'}</span>
                             <select
                               className="create-guide-importance-select"
                               value={element.importance_rank || ''}
@@ -4968,7 +5075,7 @@ export const CreateGuide: React.FC = () => {
                                     onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.opacity = '1'; (e.currentTarget as HTMLElement).style.color = 'var(--accent-primary)'; }}
                                     onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.opacity = '0.6'; (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'; }}
                                   >
-                                    <Menu size={18} />
+                                    <GripVertical size={18} />
                                   </div>
 
                                   {item.image_url && renderEditorItemThumb(item, 36, 52, 4, true)}
@@ -5122,7 +5229,7 @@ export const CreateGuide: React.FC = () => {
                                 }}
                               >
                                 {/* Subblock Top row: Left-aligned control actions */}
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: '0.4rem' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'nowrap', gap: '0.4rem' }}>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                                     <ElementActionBar
                                       checked={selectedElements.type === 'subblock' && selectedElements.ids.includes(sub.id)}
@@ -5150,11 +5257,6 @@ export const CreateGuide: React.FC = () => {
                                         {language === 'es' ? 'Segmento cortado' : 'Segment cut'}
                                       </span>
                                     )}
-                                    {isSubCollapsed && subItemsCount > 0 && (
-                                      <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-secondary)', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '999px', padding: '0.1rem 0.45rem', whiteSpace: 'nowrap' }}>
-                                        {subItemsCount} {subItemsCount === 1 ? (language === 'es' ? 'obra' : 'item') : (language === 'es' ? 'obras' : 'items')}
-                                      </span>
-                                    )}
                                     <button
                                       type="button"
                                       onClick={() => toggleCollapse(sub.id)}
@@ -5166,6 +5268,12 @@ export const CreateGuide: React.FC = () => {
                                     </button>
                                   </div>
                                 </div>
+
+                                {isSubCollapsed && subItemsCount > 0 && (
+                                  <span style={{ alignSelf: 'flex-start', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-secondary)', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '999px', padding: '0.1rem 0.45rem', whiteSpace: 'nowrap' }}>
+                                    {subItemsCount} {subItemsCount === 1 ? (language === 'es' ? 'obra' : 'item') : (language === 'es' ? 'obras' : 'items')}
+                                  </span>
+                                )}
 
                             {/* Subblock Title and importance */}
                             <div className="create-guide-title-row">
@@ -5179,7 +5287,7 @@ export const CreateGuide: React.FC = () => {
                               />
 
                               <div className="create-guide-importance-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
-                                <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Importancia:' : 'Importance:'}</span>
+                                <span className="create-guide-importance-label-desktop" style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Importancia:' : 'Importance:'}</span>
                                 <select
                                   className="create-guide-importance-select"
                                   value={sub.importance_rank || ''}
@@ -5433,7 +5541,7 @@ export const CreateGuide: React.FC = () => {
                                         onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.opacity = '1'; (e.currentTarget as HTMLElement).style.color = 'var(--accent-primary)'; }}
                                         onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.opacity = '0.6'; (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'; }}
                                       >
-                                        <Menu size={16} />
+                                        <GripVertical size={16} />
                                       </div>
 
                                       {item.image_url && renderEditorItemThumb(item, 28, 40, 3, true)}
@@ -5785,7 +5893,7 @@ export const CreateGuide: React.FC = () => {
                                               style={{ cursor: 'grab', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', padding: '0.25rem', touchAction: 'none' }}
                                               title={language === 'es' ? 'Mantén presionado para mover y desplazar' : 'Hold to drag and scroll'}
                                             >
-                                              <Menu size={18} />
+                                              <GripVertical size={18} />
                                             </div>
 
                                             {item.image_url && renderEditorItemThumb(item, 36, 54, 4, false)}
@@ -5908,7 +6016,7 @@ export const CreateGuide: React.FC = () => {
                         </div>
                       );
                     })()}
-                    {!pointerDrag && !clipboard && (
+                    {renderTrailingInsertZone && !pointerDrag && !clipboard && (
                       <InsertZone
                         onAddSection={() => addSection(index + 1)}
                         onAddBlock={() => addBlock(index + 1)}
@@ -5920,7 +6028,71 @@ export const CreateGuide: React.FC = () => {
                     }
 
                     return null;
-                  })}
+                  };
+
+                  return editorBuckets.map((bucket) => {
+                    if (bucket.kind === 'orphan') {
+                      return (
+                        <React.Fragment key={`orphan_${bucket.blocks[0]?.element.id || 'empty'}`}>
+                          {bucket.blocks.map((b) => renderFlowItem(b.element, b.index, true))}
+                        </React.Fragment>
+                      );
+                    }
+
+                    const secEl = bucket.section.element;
+                    const secIdx = bucket.section.index;
+                    const isSectionCut = Boolean(
+                      clipboard && clipboard.action === 'cut' && clipboard.type === 'section' &&
+                      clipboard.items.some((i: any) => i.sourceId === secEl.id || i.id === secEl.id || i.data?.id === secEl.id || (i.sourceIds && i.sourceIds.includes(secEl.id)))
+                    );
+                    const isSecCollapsed = collapsedIds.has(secEl.id);
+                    const hideBody = isSecCollapsed || pointerDrag?.dragType === 'section' || isSectionCutting;
+                    const lastItemIndex = bucket.blocks.length > 0 ? bucket.blocks[bucket.blocks.length - 1].index : secIdx;
+
+                    return (
+                      <React.Fragment key={`sec_bucket_${secEl.id}`}>
+                        <section
+                          data-section-element-id={secEl.id}
+                          data-guide-section="true"
+                          className="create-guide-section-card"
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: hideBody ? '0' : '1rem',
+                            padding: hideBody
+                              ? '0.85rem clamp(0.85rem, 2.2vw, 1.25rem)'
+                              : 'clamp(0.95rem, 2.2vw, 1.25rem) clamp(0.85rem, 2.2vw, 1.25rem) clamp(1.1rem, 2.5vw, 1.4rem)',
+                            borderRadius: '14px',
+                            border: isSectionCut ? '1px dashed #f59e0b' : '1px solid color-mix(in srgb, var(--border-color) 82%, var(--accent-primary) 18%)',
+                            borderLeft: isSectionCut ? '4px dashed #f59e0b' : '3px solid color-mix(in srgb, var(--accent-primary) 55%, var(--border-color))',
+                            background: isSectionCut ? 'rgba(245, 158, 11, 0.08)' : 'color-mix(in srgb, var(--bg-secondary) 72%, transparent)',
+                            backdropFilter: 'blur(8px)',
+                            boxShadow: '0 2px 10px rgba(0, 0, 0, 0.05)',
+                            opacity: (pointerDrag?.item.id === secEl.id || isSectionCut) ? 0.35 : 1,
+                            transition: 'opacity 0.2s ease',
+                          }}
+                        >
+                          {renderFlowItem(secEl, secIdx, false)}
+                          {!hideBody && !pointerDrag && !clipboard && (
+                            <InsertZone
+                              onAddSection={() => addSection(secIdx + 1)}
+                              onAddBlock={() => addBlock(secIdx + 1)}
+                              language={language}
+                            />
+                          )}
+                          {!hideBody && bucket.blocks.map((b, bIdx) => renderFlowItem(b.element, b.index, bIdx < bucket.blocks.length - 1))}
+                        </section>
+                        {!pointerDrag && !clipboard && (
+                          <InsertZone
+                            onAddSection={() => addSection(lastItemIndex + 1)}
+                            onAddBlock={() => addBlock(lastItemIndex + 1)}
+                            language={language}
+                          />
+                        )}
+                      </React.Fragment>
+                    );
+                  });
+                })()}
 
                   {/* Animated Drop Slot at bottom of docFlow when dragging block */}
                   {pointerDrag?.dragType === 'block' && dragOverTarget?.parentId === 'root' && dragOverTarget.index === docFlow.length && (() => {
@@ -6266,7 +6438,7 @@ export const CreateGuide: React.FC = () => {
       )}
 
       {/* Floating Scroll Navigation FAB */}
-      <GuideScrollFab language={language} />
+      {Boolean(guide) && !isRepositioningBackground && !mobileSettingsOpen && <GuideScrollFab language={language} />}
 
       {/* Image Zoom Modal */}
       {zoomedImage && (
@@ -6429,25 +6601,6 @@ export const CreateGuide: React.FC = () => {
             <span style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
               {language === 'es' ? 'Ajustes de la guía' : 'Guide settings'}
             </span>
-            <button
-              type="button"
-              onClick={() => setMobileSettingsOpen(false)}
-              aria-label={language === 'es' ? 'Cerrar' : 'Close'}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '32px',
-                height: '32px',
-                borderRadius: '8px',
-                border: '1px solid var(--border-color)',
-                background: 'var(--bg-tertiary)',
-                color: 'var(--text-primary)',
-                cursor: 'pointer',
-              }}
-            >
-              <X size={16} />
-            </button>
           </div>
 
           {/* Apariencia */}

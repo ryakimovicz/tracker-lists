@@ -62,6 +62,7 @@ class ReadingListUpdate(BaseModel):
     section_descriptions: Optional[dict] = None
 
 class ReadingListResponse(ReadingListBase):
+    title: str = Field("", max_length=150)
     id: int
     creator_id: Optional[int] = None
     created_at: datetime

@@ -87,7 +87,10 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
       const response = tabValue === 'all'
         ? await apiClient.get('/search/all', { params: { q: cleanQ } })
         : await apiClient.get('/search/', { params: { q: cleanQ, type: tabValue } });
-      const data = Array.isArray(response.data) ? response.data : [];
+      const ALLOWED_WORK_TYPES = new Set(['movie', 'series', 'anime', 'book', 'comic', 'manga', 'game']);
+      const data = (Array.isArray(response.data) ? response.data : []).filter(
+        (item: any) => item && ALLOWED_WORK_TYPES.has(item.item_type)
+      );
       setSearchResults(data);
       if (tabValue === 'all') {
         cachedAllResultsRef.current = { query: cleanQ, items: data, hasAll: true };

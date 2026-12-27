@@ -4865,7 +4865,7 @@ export const Home: React.FC = () => {
   const renderUpcomingSection = (subMode?: "calendar" | "tba") => {
     const activeSubMode = subMode || upcomingFilter;
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: "1rem", width: "100%" }}>
+      <div className="upcoming-section-content" style={{ display: "flex", flexDirection: "column", gap: "1rem", width: "100%" }}>
         {/* View content */}
         <div style={{ width: "100%" }}>
           {activeSubMode === "calendar" ? (
@@ -5036,38 +5036,39 @@ export const Home: React.FC = () => {
                                 />
 
                                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                    <span style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                      {uItem.title}
-                                    </span>
-                                    {isEpisodeItem && (
+                                  <span style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {uItem.title}
+                                  </span>
+                                  {isEpisodeItem && (
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
                                       <span style={{
                                         fontSize: '0.75rem',
                                         fontWeight: 700,
                                         color: uItem.themeTextColor || '#ffffff',
                                         background: uItem.themeColor || 'var(--accent-primary)',
                                         padding: '0.1rem 0.4rem',
-                                        borderRadius: '4px'
+                                        borderRadius: '4px',
+                                        flexShrink: 0
                                       }}>
                                         {epLabel}
                                       </span>
-                                    )}
-                                    {isEpisodeItem && (() => {
-                                      const displaySubName = uItem.item_type === 'comic'
-                                        ? cleanComicIssueName(uItem.name, uItem.episode_number, uItem.title)
-                                        : uItem.name;
-                                      if (!displaySubName) return null;
-                                      return (
-                                        <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontStyle: 'italic', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                          - {displaySubName}
-                                        </span>
-                                      );
-                                    })()}
-                                  </div>
+                                      {(() => {
+                                        const displaySubName = uItem.item_type === 'comic'
+                                          ? cleanComicIssueName(uItem.name, uItem.episode_number, uItem.title)
+                                          : uItem.name;
+                                        if (!displaySubName) return null;
+                                        return (
+                                          <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontStyle: 'italic', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                                            {displaySubName}
+                                          </span>
+                                        );
+                                      })()}
+                                    </div>
+                                  )}
 
-                                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                                    <span>{language === 'es' ? 'Estreno:' : 'Airs:'}</span>
-                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{formattedDate}</span>
+                                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: '0.35rem', rowGap: '0.05rem' }}>
+                                    <span style={{ whiteSpace: 'nowrap' }}>{language === 'es' ? 'Estreno:' : 'Airs:'}</span>
+                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>{formattedDate}</span>
                                   </div>
                                 </div>
 
@@ -5220,7 +5221,7 @@ export const Home: React.FC = () => {
 
   const renderGuidesSection = () => {
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: "1rem", width: "100%" }}>
+      <div className="upcoming-section-content" style={{ display: "flex", flexDirection: "column", gap: "1rem", width: "100%" }}>
         {upNextGuides.length > 0 ? (
           <>
             {/* Mobile Vertical Stack for Guides */}

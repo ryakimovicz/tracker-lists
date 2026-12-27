@@ -389,6 +389,7 @@ export const ViewGuide: React.FC = () => {
   const [commentSortMode, setCommentSortMode] = useState<CommentSortMode>('relevance');
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [isLoadingComments, setIsLoadingComments] = useState(false);
+  const commentInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Standalone details modal states
   const [selectedItem, setSelectedItem] = useState<any | null>(null);
@@ -917,14 +918,26 @@ export const ViewGuide: React.FC = () => {
     if (!guide || (!newCommentText.trim() && !commentMedia) || isSubmittingComment) return;
     setIsSubmittingComment(true);
     try {
-      const res = await apiClient.post(`/social/lists/${guide.id}/comments`, {
+      const targetRootId = replyTarget?.rootCommentId ?? null;
+      const payload: any = {
         content: newCommentText.trim() || null,
         media_url: commentMedia?.url || null,
         media_type: commentMedia?.type || null,
         audio_url: commentMedia?.type === 'clip' ? commentMedia.url : null,
         is_spoiler: commentIsSpoiler
-      });
-      setComments(prev => [res.data, ...prev]);
+      };
+      if (targetRootId !== null) {
+        payload.parent_id = targetRootId;
+      }
+      const res = await apiClient.post(`/social/lists/${guide.id}/comments`, payload);
+      if (targetRootId !== null) {
+        setComments(prev => [...prev, res.data]);
+        setCollapsedReplies(prev => ({ ...prev, [targetRootId]: false }));
+        setVisibleRepliesCount(prev => ({ ...prev, [targetRootId]: Math.max(prev[targetRootId] || REPLIES_PAGE_SIZE, 9999) }));
+        setReplyTarget(null);
+      } else {
+        setComments(prev => [res.data, ...prev]);
+      }
       setNewCommentText('');
       setCommentMedia(null);
       setCommentIsSpoiler(false);
@@ -977,20 +990,22 @@ export const ViewGuide: React.FC = () => {
   const handleOpenReply = (rootCommentId: number, targetCommentId: number, targetUsername: string) => {
     if (replyTarget && replyTarget.targetCommentId === targetCommentId) {
       setReplyTarget(null);
-      setReplyText('');
-      setReplyMedia(null);
-      setReplyIsSpoiler(false);
+      setNewCommentText('');
     } else {
       setReplyTarget({
         rootCommentId,
         replyToUser: targetUsername,
         targetCommentId
       });
-      setReplyText(`@${targetUsername} `);
-      setReplyMedia(null);
-      setReplyIsSpoiler(false);
-      // Auto un-collapse so thread is visible
+      setNewCommentText((prev) => {
+        const trimmed = prev.trim();
+        if (!trimmed || /^@\S+$/.test(trimmed)) {
+          return `@${targetUsername} `;
+        }
+        return prev;
+      });
       setCollapsedReplies(prev => ({ ...prev, [rootCommentId]: false }));
+      setTimeout(() => commentInputRef.current?.focus(), 0);
     }
   };
 
@@ -1122,7 +1137,7 @@ export const ViewGuide: React.FC = () => {
 
   const fetchListDetails = () => {
     if (!id) return;
-    apiClient.get(`/lists/${id}`)
+    apiClient.get(`/lists/${id}`, { params: { guide_view: true } })
       .then(response => {
         setGuide(response.data);
         setIsSaved(!!response.data.is_saved_by_me);
@@ -1709,74 +1724,75 @@ export const ViewGuide: React.FC = () => {
   const renderSkipIconButton = (
     isSkipped: boolean,
     onClick: () => void,
-    size: number,
+    iconSize: number,
     title: string
   ) => {
     if (extComposer || previewExtension || !isSaved || guide?.visibility === 'draft') return null;
     return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      title={title}
-      aria-label={title}
-      style={{
-        width: `${size}px`,
-        height: `${size}px`,
-        borderRadius: '50%',
-        flexShrink: 0,
-        border: isSkipped ? '1.5px solid #94a3b8' : '1.5px solid var(--border-color)',
-        background: isSkipped ? 'rgba(148, 163, 184, 0.24)' : 'transparent',
-        color: isSkipped ? '#94a3b8' : 'var(--text-secondary)',
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        cursor: 'pointer',
-        padding: 0,
-        transition: 'all 0.2s'
-      }}
-    >
-      <SkipForward size={Math.round(size * 0.54)} />
-    </button>
+      <button
+        type="button"
+        className={`view-guide-progress-btn is-skip ${isSkipped ? 'is-active' : ''}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick();
+        }}
+        title={title}
+        aria-label={title}
+      >
+        <SkipForward size={iconSize} />
+      </button>
     );
   };
 
   const renderTickButton = (
     isCompleted: boolean,
     onClick: () => void,
-    size: number,
+    iconSize: number,
     title: string
   ) => {
     if (extComposer || previewExtension || !isSaved || guide?.visibility === 'draft') return null;
     return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      title={title}
-      aria-label={title}
-      style={{
-        width: `${size}px`,
-        height: `${size}px`,
-        borderRadius: '50%',
-        flexShrink: 0,
-        border: `2px solid ${isCompleted ? 'var(--accent-primary)' : 'var(--text-secondary)'}`,
-        background: isCompleted ? 'var(--accent-primary)' : 'transparent',
-        color: isCompleted ? '#fff' : 'var(--text-secondary)',
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        cursor: 'pointer',
-        padding: 0,
-        transition: 'all 0.2s'
-      }}
-    >
-      <Check size={Math.round(size * 0.6)} strokeWidth={3} />
-    </button>
+      <button
+        type="button"
+        className={`view-guide-progress-btn is-tick ${isCompleted ? 'is-active' : ''}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick();
+        }}
+        title={title}
+        aria-label={title}
+      >
+        <Check size={iconSize} strokeWidth={2.75} />
+      </button>
+    );
+  };
+
+  const renderProgressActions = ({
+    isSkipped,
+    onSkip,
+    skipTitle,
+    isCompleted,
+    onToggle,
+    toggleTitle,
+    iconSize = 15,
+    variant = 'header',
+  }: {
+    isSkipped: boolean;
+    onSkip: () => void;
+    skipTitle: string;
+    isCompleted: boolean;
+    onToggle: () => void;
+    toggleTitle: string;
+    iconSize?: number;
+    variant?: 'header' | 'item' | 'item-compact';
+  }) => {
+    if (extComposer || previewExtension || !isSaved || guide?.visibility === 'draft') return null;
+    const variantClass = variant === 'item' ? 'is-item' : variant === 'item-compact' ? 'is-item is-compact' : '';
+    return (
+      <div className={`view-guide-progress-actions ${variantClass}`.trim()}>
+        {renderSkipIconButton(isSkipped, onSkip, iconSize, skipTitle)}
+        {renderTickButton(isCompleted, onToggle, iconSize, toggleTitle)}
+      </div>
     );
   };
 
@@ -1867,10 +1883,13 @@ export const ViewGuide: React.FC = () => {
     setIsRelocatingExt(false);
     setExtDraftItemsMap({});
     setExtError(null);
-    handleSelectCommunityTab('guide');
-    if (!window.history.state?.extensionComposer) {
-      window.history.pushState({ ...(window.history.state || {}), extensionComposer: true }, '', window.location.href);
-    }
+    tabStackRef.current = ['guide'];
+    setCommunityTab('guide');
+    const params = new URLSearchParams(window.location.search);
+    params.delete('tab');
+    const qs = params.toString();
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+    window.history.pushState({ ...(window.history.state || {}), extensionComposer: true }, '', nextUrl);
   };
 
   const startEditExtension = (ext: GuideExtension) => {
@@ -2167,7 +2186,7 @@ export const ViewGuide: React.FC = () => {
         document.body
       )}
 
-      <div className="glass-card view-guide-card" style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', position: 'relative', zIndex: 1, backdropFilter: 'none', WebkitBackdropFilter: 'none', transform: 'none' }}>
+      <div className="view-guide-card" style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', position: 'relative', zIndex: 1, transform: 'none' }}>
         {!previewExtension && (
         <div className="view-guide-actions-bar">
           <div className="view-guide-actions-group">
@@ -2282,39 +2301,41 @@ export const ViewGuide: React.FC = () => {
                 <Flag size={17} />
               </button>
             )}
-            <button
-              type="button"
-              onClick={handleShareGuideClick}
-              title={language === 'es' ? 'Compartir guía' : 'Share guide'}
-              aria-label={language === 'es' ? 'Compartir guía' : 'Share guide'}
-              style={{
-                background: 'var(--bg-secondary)',
-                border: '1px solid var(--border-color)',
-                color: 'var(--text-secondary)',
-                width: '40px',
-                height: '40px',
-                minWidth: '40px',
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-                flexShrink: 0
-              }}
-              onMouseEnter={(e) => {
-                (e.currentTarget as HTMLElement).style.color = 'var(--accent-primary)';
-                (e.currentTarget as HTMLElement).style.borderColor = 'var(--accent-primary)';
-                (e.currentTarget as HTMLElement).style.background = 'color-mix(in srgb, var(--accent-primary) 12%, transparent)';
-              }}
-              onMouseLeave={(e) => {
-                (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)';
-                (e.currentTarget as HTMLElement).style.borderColor = 'var(--border-color)';
-                (e.currentTarget as HTMLElement).style.background = 'var(--bg-secondary)';
-              }}
-            >
-              <Share2 size={18} />
-            </button>
+            {guide.visibility !== 'private' && guide.visibility !== 'draft' && (
+              <button
+                type="button"
+                onClick={handleShareGuideClick}
+                title={language === 'es' ? 'Compartir guía' : 'Share guide'}
+                aria-label={language === 'es' ? 'Compartir guía' : 'Share guide'}
+                style={{
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-color)',
+                  color: 'var(--text-secondary)',
+                  width: '40px',
+                  height: '40px',
+                  minWidth: '40px',
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                  flexShrink: 0
+                }}
+                onMouseEnter={(e) => {
+                  (e.currentTarget as HTMLElement).style.color = 'var(--accent-primary)';
+                  (e.currentTarget as HTMLElement).style.borderColor = 'var(--accent-primary)';
+                  (e.currentTarget as HTMLElement).style.background = 'color-mix(in srgb, var(--accent-primary) 12%, transparent)';
+                }}
+                onMouseLeave={(e) => {
+                  (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)';
+                  (e.currentTarget as HTMLElement).style.borderColor = 'var(--border-color)';
+                  (e.currentTarget as HTMLElement).style.background = 'var(--bg-secondary)';
+                }}
+              >
+                <Share2 size={18} />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleToggleSaveGuide(false)}
@@ -2357,6 +2378,30 @@ export const ViewGuide: React.FC = () => {
             </button>
           </div>
         </div>
+        )}
+        {!previewExtension && guide.visibility === 'draft' && (
+          <div
+            style={{
+              background: 'rgba(245, 158, 11, 0.12)',
+              border: '1px solid rgba(245, 158, 11, 0.42)',
+              borderRadius: '12px',
+              padding: '0.7rem 0.9rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.2rem',
+              backdropFilter: 'blur(8px)',
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.9rem', fontWeight: 700, color: '#f59e0b' }}>
+              <EyeOff size={16} color="#f59e0b" style={{ flexShrink: 0 }} />
+              <span>{language === 'es' ? 'Borrador sin publicar' : 'Unpublished draft'}</span>
+            </span>
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.35 }}>
+              {language === 'es'
+                ? 'Esta guía aún no está publicada. Publicala desde el editor para tener el seguimiento desde Inicio.'
+                : 'This guide is not published yet. Publish it from the editor to track your progress from Home.'}
+            </span>
+          </div>
         )}
         {canShowGuideImages && guide.section_descriptions?.banner_url && (
           <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
@@ -2496,7 +2541,7 @@ export const ViewGuide: React.FC = () => {
           </div>
         </div>
 
-        {!previewExtension && (
+        {!previewExtension && !extComposer && (
         <div className="view-guide-stats-grid">
           <div style={{ minWidth: 0 }}>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Progreso completado:' : 'Completed Progress:'}</span>
@@ -2546,7 +2591,7 @@ export const ViewGuide: React.FC = () => {
         )}
 
         {/* Main Guide / Reviews / Comments Tabs */}
-        {!previewExtension && (
+        {!previewExtension && !extComposer && (
         <div
           className="view-guide-tabs"
           onMouseLeave={() => moveCommunityTabIndicator(communityTab)}
@@ -2887,7 +2932,7 @@ export const ViewGuide: React.FC = () => {
         )}
 
         {/* Importance Filters & Next Pending Shortcut */}
-        {!previewExtension && (
+        {!previewExtension && !extComposer && (
         <div className="view-guide-filters-row">
           <div className="view-guide-filters-pills">
             {[
@@ -3005,7 +3050,7 @@ export const ViewGuide: React.FC = () => {
                   }, 60);
                 }
               }}
-              className="btn-secondary"
+              className="btn-secondary view-guide-next-pending-btn"
               style={{ fontSize: '0.78rem', padding: '0.3rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
             >
               <ArrowDownCircle size={14} />
@@ -3222,20 +3267,18 @@ export const ViewGuide: React.FC = () => {
                               </span>
                             )}
                           </div>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
-                            {renderSkipIconButton(
-                              Boolean(item.is_skipped),
-                              () => handleToggleItemSkip(item.id),
-                              24,
-                              item.is_skipped ? (language === 'es' ? 'Dejar de saltear' : 'Unskip') : (language === 'es' ? 'Saltear obra' : 'Skip')
-                            )}
-                            {renderTickButton(
-                              Boolean(item.is_completed),
-                              () => handleToggleItemProgress(item.id),
-                              24,
-                              item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed')
-                            )}
+                          <div style={{ display: 'inline-flex', alignItems: 'stretch', gap: '0.45rem', flexShrink: 0 }}>
                             {renderAlreadyConsumedBadge(item.already_consumed)}
+                            {renderProgressActions({
+                              isSkipped: Boolean(item.is_skipped),
+                              onSkip: () => handleToggleItemSkip(item.id),
+                              skipTitle: item.is_skipped ? (language === 'es' ? 'Dejar de saltear' : 'Unskip') : (language === 'es' ? 'Saltear obra' : 'Skip'),
+                              isCompleted: Boolean(item.is_completed),
+                              onToggle: () => handleToggleItemProgress(item.id),
+                              toggleTitle: item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed'),
+                              iconSize: 15,
+                              variant: 'item',
+                            })}
                           </div>
                         </div>
                         <GuideSeriesAccordion
@@ -3548,22 +3591,16 @@ export const ViewGuide: React.FC = () => {
                       </h3>
                       {el.description && <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', fontStyle: 'italic', margin: '0.25rem 0 0 0' }}>{tGuide(el.description)}</p>}
                     </div>
-                    {sectionIds.length > 0 && (
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
-                        {renderSkipIconButton(
-                          isSectionSkipped,
-                          () => handleBulkSkip(sectionIds, !isSectionSkipped),
-                          26,
-                          isSectionSkipped ? (language === 'es' ? 'Dejar de saltear sección' : 'Unskip section') : (language === 'es' ? 'Saltear sección' : 'Skip section')
-                        )}
-                        {renderTickButton(
-                          isSectionCompleted,
-                          () => handleBulkToggle(sectionIds, !isSectionCompleted),
-                          26,
-                          isSectionCompleted ? (language === 'es' ? 'Desmarcar sección' : 'Unmark section') : (language === 'es' ? 'Completar sección' : 'Complete section')
-                        )}
-                      </div>
-                    )}
+                    {sectionIds.length > 0 && renderProgressActions({
+                      isSkipped: isSectionSkipped,
+                      onSkip: () => handleBulkSkip(sectionIds, !isSectionSkipped),
+                      skipTitle: isSectionSkipped ? (language === 'es' ? 'Dejar de saltear sección' : 'Unskip section') : (language === 'es' ? 'Saltear sección' : 'Skip section'),
+                      isCompleted: isSectionCompleted,
+                      onToggle: () => handleBulkToggle(sectionIds, !isSectionCompleted),
+                      toggleTitle: isSectionCompleted ? (language === 'es' ? 'Desmarcar sección' : 'Unmark section') : (language === 'es' ? 'Completar sección' : 'Complete section'),
+                      iconSize: 15,
+                      variant: 'header',
+                    })}
                   </div>
                   {renderInlineInsertRow('after_element', String(el.id), el.title, false)}
                   </React.Fragment>
@@ -3639,22 +3676,16 @@ export const ViewGuide: React.FC = () => {
                         </div>
                         {el.description && <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', margin: '0.25rem 0 0 0' }}>{tGuide(el.description)}</p>}
                       </div>
-                      {allBlockIds.length > 0 && (
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
-                          {renderSkipIconButton(
-                            isBlockSkipped,
-                            () => handleBulkSkip(allBlockIds, !isBlockSkipped),
-                            24,
-                            isBlockSkipped ? (language === 'es' ? 'Dejar de saltear bloque' : 'Unskip block') : (language === 'es' ? 'Saltear bloque' : 'Skip block')
-                          )}
-                          {renderTickButton(
-                            isBlockCompleted,
-                            () => handleBulkToggle(allBlockIds, !isBlockCompleted),
-                            24,
-                            isBlockCompleted ? (language === 'es' ? 'Desmarcar bloque' : 'Unmark block') : (language === 'es' ? 'Completar bloque' : 'Complete block')
-                          )}
-                        </div>
-                      )}
+                      {allBlockIds.length > 0 && renderProgressActions({
+                        isSkipped: isBlockSkipped,
+                        onSkip: () => handleBulkSkip(allBlockIds, !isBlockSkipped),
+                        skipTitle: isBlockSkipped ? (language === 'es' ? 'Dejar de saltear bloque' : 'Unskip block') : (language === 'es' ? 'Saltear bloque' : 'Skip block'),
+                        isCompleted: isBlockCompleted,
+                        onToggle: () => handleBulkToggle(allBlockIds, !isBlockCompleted),
+                        toggleTitle: isBlockCompleted ? (language === 'es' ? 'Desmarcar bloque' : 'Unmark block') : (language === 'es' ? 'Completar bloque' : 'Complete block'),
+                        iconSize: 15,
+                        variant: 'header',
+                      })}
                     </div>
 
                     {!isCollapsed && (
@@ -3673,9 +3704,9 @@ export const ViewGuide: React.FC = () => {
                               <div
                                 data-guide-item-id={item.id}
                                 onClick={() => handleOpenItemDetails(item)}
-                                style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
+                                style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', overflow: 'hidden', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
                               >
-                                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                                <div style={{ display: 'flex', gap: '1rem', alignItems: 'stretch' }}>
                                   {item.image_url && renderGuideItemThumb(item, 32, 48, 4)}
                                   <div style={{ flex: 1, minWidth: 0 }}>
                                     {(() => {
@@ -3720,20 +3751,18 @@ export const ViewGuide: React.FC = () => {
                                       </span>
                                     )}
                                   </div>
-                                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
-                                    {renderSkipIconButton(
-                                      Boolean(item.is_skipped),
-                                      () => handleToggleItemSkip(item.id),
-                                      24,
-                                      item.is_skipped ? (language === 'es' ? 'Dejar de saltear' : 'Unskip') : (language === 'es' ? 'Saltear obra' : 'Skip')
-                                    )}
-                                    {renderTickButton(
-                                      Boolean(item.is_completed),
-                                      () => handleToggleItemProgress(item.id),
-                                      24,
-                                      item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed')
-                                    )}
+                                  <div style={{ display: 'inline-flex', alignItems: 'stretch', gap: '0.45rem', flexShrink: 0 }}>
                                     {renderAlreadyConsumedBadge(item.already_consumed)}
+                                    {renderProgressActions({
+                                      isSkipped: Boolean(item.is_skipped),
+                                      onSkip: () => handleToggleItemSkip(item.id),
+                                      skipTitle: item.is_skipped ? (language === 'es' ? 'Dejar de saltear' : 'Unskip') : (language === 'es' ? 'Saltear obra' : 'Skip'),
+                                      isCompleted: Boolean(item.is_completed),
+                                      onToggle: () => handleToggleItemProgress(item.id),
+                                      toggleTitle: item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed'),
+                                      iconSize: 15,
+                                      variant: 'item',
+                                    })}
                                   </div>
                                 </div>
                                 <GuideSeriesAccordion
@@ -3831,22 +3860,16 @@ export const ViewGuide: React.FC = () => {
                                   </div>
                                   {sub.description && <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '0.2rem 0 0 0' }}>{tGuide(sub.description)}</p>}
                                 </div>
-                                {allSubblockIds.length > 0 && (
-                                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
-                                    {renderSkipIconButton(
-                                      isSubblockSkipped,
-                                      () => handleBulkSkip(allSubblockIds, !isSubblockSkipped),
-                                      22,
-                                      isSubblockSkipped ? (language === 'es' ? 'Dejar de saltear segmento' : 'Unskip segment') : (language === 'es' ? 'Saltear segmento' : 'Skip segment')
-                                    )}
-                                    {renderTickButton(
-                                      isSubblockCompleted,
-                                      () => handleBulkToggle(allSubblockIds, !isSubblockCompleted),
-                                      22,
-                                      isSubblockCompleted ? (language === 'es' ? 'Desmarcar segmento' : 'Unmark segment') : (language === 'es' ? 'Completar segmento' : 'Complete segment')
-                                    )}
-                                  </div>
-                                )}
+                                {allSubblockIds.length > 0 && renderProgressActions({
+                                  isSkipped: isSubblockSkipped,
+                                  onSkip: () => handleBulkSkip(allSubblockIds, !isSubblockSkipped),
+                                  skipTitle: isSubblockSkipped ? (language === 'es' ? 'Dejar de saltear segmento' : 'Unskip segment') : (language === 'es' ? 'Saltear segmento' : 'Skip segment'),
+                                  isCompleted: isSubblockCompleted,
+                                  onToggle: () => handleBulkToggle(allSubblockIds, !isSubblockCompleted),
+                                  toggleTitle: isSubblockCompleted ? (language === 'es' ? 'Desmarcar segmento' : 'Unmark segment') : (language === 'es' ? 'Completar segmento' : 'Complete segment'),
+                                  iconSize: 14,
+                                  variant: 'header',
+                                })}
                               </div>
 
                               {!isSubCollapsed && (
@@ -3864,9 +3887,9 @@ export const ViewGuide: React.FC = () => {
                                       <div
                                         data-guide-item-id={item.id}
                                         onClick={() => handleOpenItemDetails(item)}
-                                        style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.45rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '4px', border: '1px solid var(--border-color)', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
+                                        style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.45rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '4px', border: '1px solid var(--border-color)', overflow: 'hidden', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
                                       >
-                                        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                                        <div style={{ display: 'flex', gap: '1rem', alignItems: 'stretch' }}>
                                           {item.image_url && renderGuideItemThumb(item, 24, 36, 3)}
                                           <div style={{ flex: 1, minWidth: 0 }}>
                                             {(() => {
@@ -3911,20 +3934,18 @@ export const ViewGuide: React.FC = () => {
                                               </span>
                                             )}
                                           </div>
-                                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
-                                            {renderSkipIconButton(
-                                              Boolean(item.is_skipped),
-                                              () => handleToggleItemSkip(item.id),
-                                              22,
-                                              item.is_skipped ? (language === 'es' ? 'Dejar de saltear' : 'Unskip') : (language === 'es' ? 'Saltear obra' : 'Skip')
-                                            )}
-                                            {renderTickButton(
-                                              Boolean(item.is_completed),
-                                              () => handleToggleItemProgress(item.id),
-                                              22,
-                                              item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed')
-                                            )}
+                                          <div style={{ display: 'inline-flex', alignItems: 'stretch', gap: '0.4rem', flexShrink: 0 }}>
                                             {renderAlreadyConsumedBadge(item.already_consumed)}
+                                            {renderProgressActions({
+                                              isSkipped: Boolean(item.is_skipped),
+                                              onSkip: () => handleToggleItemSkip(item.id),
+                                              skipTitle: item.is_skipped ? (language === 'es' ? 'Dejar de saltear' : 'Unskip') : (language === 'es' ? 'Saltear obra' : 'Skip'),
+                                              isCompleted: Boolean(item.is_completed),
+                                              onToggle: () => handleToggleItemProgress(item.id),
+                                              toggleTitle: item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed'),
+                                              iconSize: 14,
+                                              variant: 'item-compact',
+                                            })}
                                           </div>
                                         </div>
                                         <GuideSeriesAccordion
@@ -4016,20 +4037,18 @@ export const ViewGuide: React.FC = () => {
                                             </span>
                                           )}
                                         </div>
-                                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
-                                          {renderSkipIconButton(
-                                            Boolean(item.is_skipped),
-                                            () => handleToggleItemSkip(item.id),
-                                            24,
-                                            item.is_skipped ? (language === 'es' ? 'Dejar de saltear' : 'Unskip') : (language === 'es' ? 'Saltear obra' : 'Skip')
-                                          )}
-                                          {renderTickButton(
-                                            Boolean(item.is_completed),
-                                            () => handleToggleItemProgress(item.id),
-                                            24,
-                                            item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed')
-                                          )}
+                                        <div style={{ display: 'inline-flex', alignItems: 'stretch', gap: '0.45rem', flexShrink: 0 }}>
                                           {renderAlreadyConsumedBadge(item.already_consumed)}
+                                          {renderProgressActions({
+                                            isSkipped: Boolean(item.is_skipped),
+                                            onSkip: () => handleToggleItemSkip(item.id),
+                                            skipTitle: item.is_skipped ? (language === 'es' ? 'Dejar de saltear' : 'Unskip') : (language === 'es' ? 'Saltear obra' : 'Skip'),
+                                            isCompleted: Boolean(item.is_completed),
+                                            onToggle: () => handleToggleItemProgress(item.id),
+                                            toggleTitle: item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed'),
+                                            iconSize: 15,
+                                            variant: 'item',
+                                          })}
                                         </div>
                                       </div>
                                       <GuideSeriesAccordion
@@ -4077,11 +4096,12 @@ export const ViewGuide: React.FC = () => {
                     )}
                   </div>
                   {elIdx < docFlowList.length - 1 &&
+                    docFlowList[elIdx + 1]?.type !== 'section' &&
                     renderInlineInsertRow(
                       'after_element',
                       String(el.id),
                       el.title,
-                      docFlowList[elIdx + 1]?.type === 'section'
+                      false
                     )}
                   </React.Fragment>
                 );
@@ -4205,9 +4225,11 @@ export const ViewGuide: React.FC = () => {
                 {sectionBuckets.map((bucket, bucketIdx) => {
                   if (bucket.isBaseSection && bucket.sectionEl) {
                     const isSecCollapsed = Boolean(collapsedNodes[bucket.sectionEl.id]);
+                    const lastRun = bucket.runs[bucket.runs.length - 1];
+                    const lastEl = lastRun?.items?.[lastRun.items.length - 1]?.el ?? bucket.sectionEl;
                     return (
+                      <React.Fragment key={`sec_bucket_${bucket.sectionEl.id}_${bucketIdx}`}>
                       <section
-                        key={`sec_bucket_${bucket.sectionEl.id}_${bucketIdx}`}
                         data-guide-section="true"
                         className="view-guide-section-card"
                         style={{
@@ -4220,7 +4242,8 @@ export const ViewGuide: React.FC = () => {
                           borderRadius: '14px',
                           border: '1px solid color-mix(in srgb, var(--border-color) 82%, var(--accent-primary) 18%)',
                           borderLeft: '3px solid color-mix(in srgb, var(--accent-primary) 55%, var(--border-color))',
-                          background: 'color-mix(in srgb, var(--bg-secondary) 42%, transparent)',
+                          background: 'color-mix(in srgb, var(--bg-secondary) 72%, transparent)',
+                          backdropFilter: 'blur(8px)',
                           boxShadow: '0 2px 10px rgba(0, 0, 0, 0.05)',
                           marginTop: bucketIdx > 0 ? '0.45rem' : 0,
                           transition: 'padding 0.2s ease, border-color 0.2s ease',
@@ -4231,6 +4254,10 @@ export const ViewGuide: React.FC = () => {
                           return renderFlowRun(run, `sec_${bucketIdx}_run_${run.extId ?? 'base'}_${runIdx}`);
                         })}
                       </section>
+                      {bucketIdx < sectionBuckets.length - 1 &&
+                        lastEl &&
+                        renderInlineInsertRow('after_element', String(lastEl.id), bucket.sectionEl.title || lastEl.title, true)}
+                      </React.Fragment>
                     );
                   }
                   return (
@@ -4405,6 +4432,7 @@ export const ViewGuide: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {/* Star band filter & sort bar */}
                 <div
+                  className="view-guide-reviews-toolbar"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -4414,7 +4442,7 @@ export const ViewGuide: React.FC = () => {
                     marginBottom: '0.45rem',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <div className="view-guide-reviews-stars" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       onClick={() => setReviewStarFilter('all')}
@@ -4466,8 +4494,8 @@ export const ViewGuide: React.FC = () => {
                   </div>
 
                   {guideReviews.length > 1 && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem', color: 'var(--text-muted)', marginRight: '0.1rem' }}>
+                    <div className="view-guide-reviews-sort" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginLeft: 'auto' }}>
+                      <span className="view-guide-sort-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem', color: 'var(--text-muted)', marginRight: '0.1rem' }}>
                         <ArrowUpDown size={12} />
                         {language === 'es' ? 'Ordenar:' : 'Sort:'}
                       </span>
@@ -4817,24 +4845,14 @@ export const ViewGuide: React.FC = () => {
                 const canVoteItem = Boolean(currentUser && !isOwnItem);
                 const canDeleteItem = Boolean(!item.is_deleted && currentUser && currentUser.id === item.user_id);
                 const canReportItem = Boolean(!item.is_deleted && currentUser && currentUser.id !== item.user_id);
-                const isStickyParent = Boolean(!isChild && collapseOptions?.hasReplies && !collapseOptions.isCollapsed);
                 const avatarSize = isChild ? '28px' : '34px';
 
                 return (
                   <div
-                    className={isStickyParent ? 'sticky-comment-parent sticky-comment-parent-page' : undefined}
                     style={{
                       display: 'flex',
                       gap: '0.75rem',
-                      padding: isStickyParent ? '0.65rem 0.85rem' : '0.65rem 0',
-                      ...(isStickyParent ? {
-                        position: 'sticky',
-                        top: 0,
-                        zIndex: 5,
-                        background: 'var(--bg-card-solid, var(--bg-secondary))',
-                        borderRadius: '10px',
-                        boxShadow: '0 4px 14px rgba(0, 0, 0, 0.24)'
-                      } : {})
+                      padding: '0.65rem 0',
                     }}
                   >
                     {/* Avatar */}
@@ -4900,6 +4918,7 @@ export const ViewGuide: React.FC = () => {
                         {canDeleteItem && (
                           <button
                             type="button"
+                            className="guide-comment-delete-btn"
                             onClick={() => handleDeleteComment(item.id)}
                             title={language === 'es' ? (isChild ? 'Eliminar respuesta' : 'Eliminar comentario') : (isChild ? 'Delete reply' : 'Delete comment')}
                             style={{
@@ -5011,7 +5030,7 @@ export const ViewGuide: React.FC = () => {
                       })()}
 
                       {/* Actions */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', marginTop: '0.15rem', flexWrap: 'wrap' }}>
+                      <div className="guide-comment-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', marginTop: '0.15rem', flexWrap: 'wrap' }}>
                         {!item.is_deleted && (
                           <button
                             type="button"
@@ -5087,33 +5106,6 @@ export const ViewGuide: React.FC = () => {
                           </button>
                         )}
 
-                        {collapseOptions?.hasReplies && (
-                          <button
-                            type="button"
-                            onClick={collapseOptions.onToggle}
-                            style={{
-                              background: 'transparent',
-                              border: 'none',
-                              color: 'var(--text-muted)',
-                              fontSize: '0.78rem',
-                              fontWeight: 500,
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.25rem',
-                              padding: 0
-                            }}
-                          >
-                            {collapseOptions.isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-                            <span>
-                              {collapseOptions.isCollapsed
-                                ? (language === 'es' ? `Mostrar ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'respuesta' : 'respuestas'}` : `Show ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'reply' : 'replies'}`)
-                                : (language === 'es' ? `Ocultar ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'respuesta' : 'respuestas'}` : `Hide ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'reply' : 'replies'}`)
-                              }
-                            </span>
-                          </button>
-                        )}
-
                         {canReportItem && (
                           <button
                             type="button"
@@ -5136,8 +5128,36 @@ export const ViewGuide: React.FC = () => {
                         )}
                       </div>
 
-                      {/* Inline Reply Form */}
-                      {renderReplyForm(rootCommentId, item.id, item.creator_username)}
+                      {collapseOptions?.hasReplies && (
+                        <div style={{ marginTop: '0.28rem' }}>
+                          <button
+                            type="button"
+                            onClick={collapseOptions.onToggle}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: 'var(--accent-primary)',
+                              fontSize: '0.78rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              padding: '0.2rem 0'
+                            }}
+                          >
+                            {collapseOptions.isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                            <span>
+                              {collapseOptions.isCollapsed
+                                ? (language === 'es' ? `Mostrar ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'respuesta' : 'respuestas'}` : `Show ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'reply' : 'replies'}`)
+                                : (language === 'es' ? `Ocultar ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'respuesta' : 'respuestas'}` : `Hide ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'reply' : 'replies'}`)
+                              }
+                            </span>
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Unified Reply composer lives in bottom bar */}
                     </div>
                   </div>
                 );
@@ -5497,7 +5517,48 @@ export const ViewGuide: React.FC = () => {
             <div className="guide-comments-composer-shell">
               <div className="guide-comments-composer-inner">
               {currentUser ? (
-                <form onSubmit={handlePostComment} style={{ margin: 0 }}>
+                <form onSubmit={handlePostComment}>
+                  {replyTarget && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        marginBottom: '0.7rem',
+                        padding: '0.38rem 0.7rem',
+                        borderRadius: '8px',
+                        background: 'color-mix(in srgb, var(--accent-primary) 12%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--accent-primary) 28%, transparent)',
+                        fontSize: '0.78rem',
+                        color: 'var(--accent-primary)',
+                      }}
+                    >
+                      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {language === 'es' ? `Respondiendo a @${replyTarget.replyToUser}` : `Replying to @${replyTarget.replyToUser}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplyTarget(null);
+                          setNewCommentText('');
+                        }}
+                        title={language === 'es' ? 'Cancelar respuesta' : 'Cancel reply'}
+                        aria-label={language === 'es' ? 'Cancelar respuesta' : 'Cancel reply'}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'inherit',
+                          cursor: 'pointer',
+                          padding: '4px',
+                          display: 'inline-flex',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  )}
                   {commentMedia && (
                     <div style={{ marginBottom: '0.65rem' }}>
                       <MediaAttachmentView
@@ -5513,17 +5574,22 @@ export const ViewGuide: React.FC = () => {
                       />
                     </div>
                   )}
-                  <div style={{ display: 'flex', gap: '0.55rem', alignItems: 'flex-end' }}>
+                  <div className={`guide-comment-input-row${(newCommentText.trim() || commentMedia || replyTarget) ? ' is-expanded' : ''}`} style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-end' }}>
                     <AutoResizeCommentInput
+                      inputRef={commentInputRef}
                       value={newCommentText}
                       onChange={setNewCommentText}
                       maxHeight={120}
                       maxLength={2000}
-                      placeholder={language === 'es' ? 'Escribe un comentario...' : 'Write a comment...'}
+                      placeholder={
+                        replyTarget
+                          ? (language === 'es' ? `Responder a @${replyTarget.replyToUser}...` : `Reply to @${replyTarget.replyToUser}...`)
+                          : (language === 'es' ? 'Escribe un comentario...' : 'Write a comment...')
+                      }
                       style={{
                         flex: 1,
                         minWidth: 0,
-                        padding: '0.55rem 0.95rem',
+                        padding: '0.5rem 0.85rem',
                         borderRadius: '20px',
                         border: '1px solid var(--border-color)',
                         background: 'var(--bg-secondary, rgba(255,255,255,0.04))',

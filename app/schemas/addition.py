@@ -54,8 +54,8 @@ class ListAdditionItemResponse(BaseModel):
 
 
 class ListAdditionCreate(BaseModel):
-    title: str = Field(..., min_length=1, max_length=150)
-    description: Optional[str] = None
+    title: str = Field(..., min_length=1, max_length=60)
+    description: Optional[str] = Field(None, max_length=240)
     visibility: str = Field("public", pattern="^(public|unlisted|private)$")
     is_shared: Optional[bool] = None
     flow_patches: List[Dict[str, Any]] = Field(default_factory=list)
@@ -63,8 +63,8 @@ class ListAdditionCreate(BaseModel):
 
 
 class ListAdditionUpdate(BaseModel):
-    title: Optional[str] = Field(None, min_length=1, max_length=150)
-    description: Optional[str] = None
+    title: Optional[str] = Field(None, min_length=1, max_length=60)
+    description: Optional[str] = Field(None, max_length=240)
     visibility: Optional[str] = Field(None, pattern="^(public|unlisted|private)$")
     flow_patches: Optional[List[Dict[str, Any]]] = None
     items: Optional[List[ListAdditionItemInput]] = None
@@ -134,6 +134,8 @@ class AdditionCommentResponse(BaseModel):
     audio_url: Optional[str] = None
     is_spoiler: bool = False
     is_deleted: bool = False
+    votes_count: int = 0
+    is_voted_by_me: bool = False
     created_at: datetime
     replies: List["AdditionCommentResponse"] = Field(default_factory=list)
 

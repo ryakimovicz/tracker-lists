@@ -107,6 +107,24 @@ function AppContent() {
   }, [isAuthenticated, isSuspended]);
 
   useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const updateKeyboardOffset = () => {
+      const layoutHeight = document.documentElement.clientHeight || window.innerHeight;
+      const offset = Math.max(0, Math.round(layoutHeight - vv.height - vv.offsetTop));
+      document.documentElement.style.setProperty('--mobile-keyboard-offset', `${offset}px`);
+    };
+    updateKeyboardOffset();
+    vv.addEventListener('resize', updateKeyboardOffset);
+    vv.addEventListener('scroll', updateKeyboardOffset);
+    return () => {
+      vv.removeEventListener('resize', updateKeyboardOffset);
+      vv.removeEventListener('scroll', updateKeyboardOffset);
+      document.documentElement.style.setProperty('--mobile-keyboard-offset', '0px');
+    };
+  }, []);
+
+  useEffect(() => {
     // Whenever navigating to a non-tab page (unless opening a modal over backgroundLocation or targeting a hash anchor), scroll to top
     if (!state?.backgroundLocation && !isMainTabActive && !location.hash) {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });

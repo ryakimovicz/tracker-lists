@@ -91,7 +91,7 @@ export const ExtensionEditor: React.FC = () => {
       try {
         const [meRes, guideRes] = await Promise.all([
           apiClient.get('/users/me'),
-          apiClient.get(`/lists/${guideIdParam}`),
+          apiClient.get(`/lists/${guideIdParam}`, { params: { guide_view: true } }),
         ]);
         if (!active) return;
         setCurrentUser(meRes.data);

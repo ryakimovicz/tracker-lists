@@ -13,6 +13,7 @@ interface GuideAccentColorPickerProps {
   compact?: boolean;
   variant?: 'default' | 'card';
   onRequirePro?: () => void;
+  hidePremiumBadge?: boolean;
 }
 
 export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
@@ -22,7 +23,8 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
   language,
   compact = false,
   variant = 'default',
-  onRequirePro
+  onRequirePro,
+  hidePremiumBadge = false,
 }) => {
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === 'light';
@@ -317,10 +319,12 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
             <span style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>
               {language === 'es' ? 'Color' : 'Color'}
             </span>
-            <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.12rem 0.4rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
-              <Crown size={13} />
-              PREMIUM
-            </span>
+            {!hidePremiumBadge && (
+              <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', padding: '0.12rem 0.4rem', borderRadius: '4px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                <Crown size={13} />
+                PREMIUM
+              </span>
+            )}
           </div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
             {selectedHex && (

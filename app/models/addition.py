@@ -98,7 +98,24 @@ class AdditionComment(Base):
     user = relationship("User")
     addition = relationship("ListAddition", back_populates="comments")
     replies = relationship("AdditionComment", cascade="all, delete-orphan")
+    votes = relationship("AdditionCommentVote", back_populates="comment", cascade="all, delete-orphan")
     reports = relationship("AdditionCommentReport", back_populates="comment", cascade="all, delete-orphan")
+
+class AdditionCommentVote(Base):
+    __tablename__ = "addition_comment_votes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    comment_id = Column(Integer, ForeignKey("addition_comments.id", ondelete="CASCADE"), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    # Relationships
+    user = relationship("User")
+    comment = relationship("AdditionComment", back_populates="votes")
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "comment_id", name="uq_user_addition_comment_vote"),
+    )
 
 class AdditionReport(Base):
     __tablename__ = "addition_reports"

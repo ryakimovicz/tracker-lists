@@ -60,6 +60,9 @@ export const AutoResizeCommentInput: React.FC<AutoResizeCommentInputProps> = ({
         fontFamily: 'inherit',
         boxSizing: 'border-box',
         overflowY: 'hidden',
+        whiteSpace: value ? 'pre-wrap' : 'nowrap',
+        overflowX: value ? undefined : 'hidden',
+        textOverflow: value ? undefined : 'ellipsis',
         ...style,
       }}
     />

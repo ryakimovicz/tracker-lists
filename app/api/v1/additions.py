@@ -18,6 +18,7 @@ from app.models.addition import (
     UserAdoptedAddition,
     AdditionVote,
     AdditionComment,
+    AdditionCommentVote,
     AdditionReport,
     AdditionCommentReport,
 )
@@ -943,6 +944,28 @@ def get_addition_comments(
         .all()
     )
 
+    comment_ids = [c.id for c in all_comments]
+    vote_counts_map: Dict[int, int] = {}
+    my_voted_comment_ids = set()
+    if comment_ids:
+        rows = (
+            db.query(AdditionCommentVote.comment_id, func.count(AdditionCommentVote.id))
+            .filter(AdditionCommentVote.comment_id.in_(comment_ids))
+            .group_by(AdditionCommentVote.comment_id)
+            .all()
+        )
+        vote_counts_map = {cid: int(cnt) for cid, cnt in rows}
+        if current_user:
+            my_rows = (
+                db.query(AdditionCommentVote.comment_id)
+                .filter(
+                    AdditionCommentVote.comment_id.in_(comment_ids),
+                    AdditionCommentVote.user_id == current_user.id,
+                )
+                .all()
+            )
+            my_voted_comment_ids = {cid for (cid,) in my_rows}
+
     by_id: Dict[int, AdditionCommentResponse] = {}
     roots: List[AdditionCommentResponse] = []
     for c in all_comments:
@@ -959,6 +982,8 @@ def get_addition_comments(
             audio_url=None if c.is_deleted else getattr(c, "audio_url", None),
             is_spoiler=False if c.is_deleted else bool(getattr(c, "is_spoiler", False)),
             is_deleted=bool(c.is_deleted),
+            votes_count=0 if c.is_deleted else vote_counts_map.get(c.id, 0),
+            is_voted_by_me=False if c.is_deleted else (c.id in my_voted_comment_ids),
             created_at=c.created_at,
             replies=[],
         )
@@ -1056,8 +1081,9 @@ def delete_addition_comment(
     if comment.user_id != current_user.id and not getattr(current_user, "is_admin", False):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to delete this comment")
 
-    # Clean up reports for this comment
+    # Clean up reports and votes for this comment
     db.query(AdditionCommentReport).filter(AdditionCommentReport.comment_id == comment_id).delete()
+    db.query(AdditionCommentVote).filter(AdditionCommentVote.comment_id == comment_id).delete()
 
     has_replies = db.query(AdditionComment.id).filter(AdditionComment.parent_id == comment_id).first() is not None
     if has_replies:
@@ -1070,6 +1096,44 @@ def delete_addition_comment(
     else:
         db.delete(comment)
     db.commit()
+
+
+@router.post("/additions/comments/{comment_id}/vote")
+def toggle_addition_comment_vote(
+    comment_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    comment = db.query(AdditionComment).filter(AdditionComment.id == comment_id).first()
+    if not comment or comment.is_deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found")
+
+    addition = db.query(ListAddition).filter(ListAddition.id == comment.addition_id).first()
+    if not addition:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extension not found")
+    _assert_addition_visible(db, addition, current_user)
+
+    if comment.user_id == current_user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot like your own comment")
+
+    existing = db.query(AdditionCommentVote).filter(
+        AdditionCommentVote.user_id == current_user.id,
+        AdditionCommentVote.comment_id == comment_id,
+    ).first()
+    if existing:
+        db.delete(existing)
+        is_voted = False
+    else:
+        db.add(AdditionCommentVote(user_id=current_user.id, comment_id=comment_id))
+        is_voted = True
+    db.commit()
+
+    votes_count = int(
+        db.query(func.count(AdditionCommentVote.id))
+        .filter(AdditionCommentVote.comment_id == comment_id)
+        .scalar() or 0
+    )
+    return {"votes_count": votes_count, "is_voted_by_me": is_voted}
 
 
 @router.post("/additions/{addition_id}/report", status_code=status.HTTP_201_CREATED)

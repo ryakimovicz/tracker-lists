@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Send, Reply, Trash2, ThumbsUp, Image as ImageIcon, Flag, ChevronDown, ChevronRight, Languages, EyeOff } from 'lucide-react';
+import { Send, Reply, Trash2, ThumbsUp, Image as ImageIcon, Flag, ChevronDown, ChevronRight, Languages, EyeOff, X } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
@@ -65,10 +65,7 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
 
   // Replying
   const [replyTarget, setReplyTarget] = useState<{ id: number; username: string } | null>(null);
-  const [replyText, setReplyText] = useState('');
-  const [replyMedia, setReplyMedia] = useState<SelectedKlipyMedia | null>(null);
-  const [replyIsSpoiler, setReplyIsSpoiler] = useState(false);
-  const [showReplyKlipy, setShowReplyKlipy] = useState(false);
+  const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({});
 
   const toggleCollapseReplies = (commentId: number) => {
@@ -120,11 +117,12 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
     e.preventDefault();
     if (!text.trim() && !selectedMedia) return;
 
+    const targetParentId = replyTarget?.id ?? null;
     try {
       setSubmitting(true);
       await apiClient.post(`/social/activity/${activityId}/comments`, {
         content: text.trim() || null,
-        parent_id: null,
+        parent_id: targetParentId,
         media_url: selectedMedia?.url || null,
         media_type: selectedMedia?.type || null,
         audio_url: (selectedMedia?.type === 'clip' ? selectedMedia.url : null),
@@ -133,49 +131,25 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
       setText('');
       setSelectedMedia(null);
       setIsSpoiler(false);
-      await fetchComments();
-    } catch (err) {
-      console.error('Error posting comment:', err);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handlePostReply = async (e: React.FormEvent, parentId: number) => {
-    e.preventDefault();
-    if (!replyText.trim() && !replyMedia) return;
-
-    try {
-      setSubmitting(true);
-      await apiClient.post(`/social/activity/${activityId}/comments`, {
-        content: replyText.trim() || null,
-        parent_id: parentId,
-        media_url: replyMedia?.url || null,
-        media_type: replyMedia?.type || null,
-        audio_url: (replyMedia?.type === 'clip' ? replyMedia.url : null),
-        is_spoiler: replyIsSpoiler
-      });
-      setReplyText('');
-      setReplyMedia(null);
-      setReplyIsSpoiler(false);
       setReplyTarget(null);
-      // Auto-expand replies on the parent comment so the user immediately sees their new reply
-      const findRootCommentId = (items: ActivityCommentItem[], targetId: number): number | null => {
-        for (const root of items) {
-          if (root.id === targetId) return root.id;
-          const desc = getAllDescendantReplies(root);
-          if (desc.some(d => d.id === targetId)) return root.id;
+      if (targetParentId) {
+        const findRootCommentId = (items: ActivityCommentItem[], targetId: number): number | null => {
+          for (const root of items) {
+            if (root.id === targetId) return root.id;
+            const desc = getAllDescendantReplies(root);
+            if (desc.some(d => d.id === targetId)) return root.id;
+          }
+          return null;
+        };
+        const rootId = findRootCommentId(comments, targetParentId);
+        if (rootId) {
+          setCollapsedReplies(prev => ({ ...prev, [rootId]: false }));
+          setVisibleRepliesCount(prev => ({ ...prev, [rootId]: Math.max(prev[rootId] || REPLIES_PAGE_SIZE, 9999) }));
         }
-        return null;
-      };
-      const rootId = findRootCommentId(comments, parentId);
-      if (rootId) {
-        setCollapsedReplies(prev => ({ ...prev, [rootId]: false }));
-        setVisibleRepliesCount(prev => ({ ...prev, [rootId]: Math.max(prev[rootId] || REPLIES_PAGE_SIZE, 9999) }));
       }
       await fetchComments();
     } catch (err) {
-      console.error('Error replying:', err);
+      console.error('Error posting comment:', err);
     } finally {
       setSubmitting(false);
     }
@@ -295,13 +269,11 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
     await apiClient.post(`/social/activity/comments/${reportCommentId}/report`, { reason });
   };
 
-  const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
-
   useEffect(() => {
-    if (replyTarget && replyInputRef.current) {
-      replyInputRef.current.focus();
-      const len = replyInputRef.current.value.length;
-      replyInputRef.current.setSelectionRange(len, len);
+    if (replyTarget && composerInputRef.current) {
+      composerInputRef.current.focus();
+      const len = composerInputRef.current.value.length;
+      composerInputRef.current.setSelectionRange(len, len);
     }
   }, [replyTarget?.id]);
 
@@ -400,6 +372,7 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
             </span>
             {!item.is_deleted && canDelete && (
               <button
+                className="guide-comment-delete-btn"
                 onClick={() => openDeleteConfirm(item.id)}
                 title={isEs ? 'Eliminar' : 'Delete'}
                 style={{
@@ -519,7 +492,7 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
           })()}
 
           {/* Actions */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem' }}>
+          <div className="guide-comment-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem' }}>
             {!item.is_deleted && (() => {
               const isOwnItem = Boolean(user?.id != null && item.user_id === user.id);
               const canVote = Boolean(user && !isOwnItem);
@@ -553,10 +526,14 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
                 onClick={() => {
                   if (isReplyingThis) {
                     setReplyTarget(null);
+                    setText('');
+                    setSelectedMedia(null);
+                    setIsSpoiler(false);
                   } else {
                     const uname = item.is_deleted ? (isEs ? 'Usuario' : 'User') : item.username;
                     setReplyTarget({ id: item.id, username: uname });
-                    setReplyText(`@${uname} `);
+                    setText((prev) => (prev.trim() ? prev : `@${uname} `));
+                    window.requestAnimationFrame(() => composerInputRef.current?.focus());
                   }
                 }}
                 style={{
@@ -573,32 +550,6 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
               >
                 <Reply size={12} />
                 <span>{isReplyingThis ? (isEs ? 'Cancelar' : 'Cancel') : (isEs ? 'Responder' : 'Reply')}</span>
-              </button>
-            )}
-
-            {collapseOptions?.hasReplies && (
-              <button
-                onClick={collapseOptions.onToggle}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-muted)',
-                  fontSize: '0.76rem',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.25rem',
-                  padding: '0.15rem 0.35rem'
-                }}
-              >
-                {collapseOptions.isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-                <span>
-                  {collapseOptions.isCollapsed
-                    ? (isEs ? `Mostrar ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'respuesta' : 'respuestas'}` : `Show ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'reply' : 'replies'}`)
-                    : (isEs ? `Ocultar ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'respuesta' : 'respuestas'}` : `Hide ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'reply' : 'replies'}`)
-                  }
-                </span>
               </button>
             )}
 
@@ -650,90 +601,33 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
             )}
           </div>
 
-          {/* Reply form under this specific comment/reply */}
-          {isReplyingThis && (
-            <form onSubmit={(e) => handlePostReply(e, item.id)} style={{ marginTop: '0.65rem' }}>
-              <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-end' }}>
-                <AutoResizeCommentInput
-                  inputRef={replyInputRef}
-                  value={replyText}
-                  onChange={setReplyText}
-                  maxLength={2000}
-                  maxHeight={100}
-                  placeholder={`${isEs ? 'Respondiendo a' : 'Replying to'} @${item.username}...`}
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    padding: '0.45rem 0.75rem',
-                    borderRadius: '18px',
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--bg-primary, rgba(0,0,0,0.2))',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.84rem',
-                    outline: 'none'
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setReplyIsSpoiler(prev => !prev)}
-                  title={isEs ? (replyIsSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (replyIsSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
-                  aria-pressed={replyIsSpoiler}
-                  style={{
-                    background: replyIsSpoiler ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
-                    border: replyIsSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
-                    color: replyIsSpoiler ? '#ef4444' : 'var(--text-muted)',
-                    borderRadius: '999px',
-                    cursor: 'pointer',
-                    padding: '0.3rem 0.42rem',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  <EyeOff size={15} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowReplyKlipy(true)}
-                  title="KLIPY (GIFs / Memes / Audio)"
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--accent-primary)',
-                    cursor: 'pointer',
-                    padding: '0.35rem'
-                  }}
-                >
-                  <ImageIcon size={18} />
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting || (!replyText.trim() && !replyMedia)}
-                  className="btn-primary"
-                  style={{ padding: '0.45rem 0.8rem', borderRadius: '20px', fontSize: '0.8rem' }}
-                >
-                  <Send size={13} />
-                </button>
-              </div>
-
-              {replyMedia && (
-                <div style={{ marginTop: '0.6rem' }}>
-                  <MediaAttachmentView
-                    mediaUrl={replyMedia.url}
-                    mediaType={replyMedia.type}
-                    maxWidth="180px"
-                    maxHeight="130px"
-                    borderAccent
-                    isRemovable
-                    onRemove={() => setReplyMedia(null)}
-                    removeTitle={isEs ? 'Quitar multimedia' : 'Remove media'}
-                    allowPausePlay={true}
-                  />
-                </div>
-              )}
-            </form>
+          {collapseOptions?.hasReplies && (
+            <div style={{ marginTop: '0.28rem' }}>
+              <button
+                type="button"
+                onClick={collapseOptions.onToggle}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--accent-primary)',
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  padding: '0.2rem 0'
+                }}
+              >
+                {collapseOptions.isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                <span>
+                  {collapseOptions.isCollapsed
+                    ? (isEs ? `Mostrar ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'respuesta' : 'respuestas'}` : `Show ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'reply' : 'replies'}`)
+                    : (isEs ? `Ocultar ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'respuesta' : 'respuestas'}` : `Hide ${collapseOptions.repliesCount} ${collapseOptions.repliesCount === 1 ? 'reply' : 'replies'}`)
+                  }
+                </span>
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -742,18 +636,60 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
 
   const composerBar = (
     <div
-      className="activity-comment-composer"
+      className="activity-comment-composer guide-comments-composer-inner"
       style={{
         borderTop: '1px solid var(--border-color, rgba(255, 255, 255, 0.1))',
-        background: 'var(--bg-primary, #0f1523)',
-        padding: '0.85rem 1.25rem',
+        background: 'var(--bg-card-solid, var(--bg-primary, #0f1523))',
         boxShadow: '0 -8px 24px rgba(0, 0, 0, 0.18)'
       }}
     >
       {user ? (
-        <form onSubmit={handlePostComment} style={{ margin: 0 }}>
+        <form onSubmit={handlePostComment} style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+          {replyTarget && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                marginBottom: '0.35rem',
+                padding: '0.38rem 0.7rem',
+                borderRadius: '8px',
+                background: 'color-mix(in srgb, var(--accent-primary) 12%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--accent-primary) 28%, transparent)',
+                fontSize: '0.78rem',
+                color: 'var(--accent-primary)',
+              }}
+            >
+              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {isEs ? `Respondiendo a @${replyTarget.username}` : `Replying to @${replyTarget.username}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setReplyTarget(null);
+                  setText('');
+                  setSelectedMedia(null);
+                  setIsSpoiler(false);
+                }}
+                title={isEs ? 'Cancelar respuesta' : 'Cancel reply'}
+                aria-label={isEs ? 'Cancelar respuesta' : 'Cancel reply'}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'inherit',
+                  cursor: 'pointer',
+                  padding: '4px',
+                  display: 'inline-flex',
+                  flexShrink: 0,
+                }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
           {selectedMedia && (
-            <div style={{ marginBottom: '0.65rem' }}>
+            <div style={{ marginBottom: '0.2rem' }}>
               <MediaAttachmentView
                 mediaUrl={selectedMedia.url}
                 mediaType={selectedMedia.type}
@@ -768,13 +704,18 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: '0.55rem', alignItems: 'flex-end' }}>
+          <div className={`guide-comment-input-row${(text.trim() || selectedMedia || replyTarget) ? ' is-expanded' : ''}`} style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-end' }}>
             <AutoResizeCommentInput
+              inputRef={composerInputRef}
               value={text}
               onChange={setText}
               maxLength={2000}
               maxHeight={120}
-              placeholder={isEs ? 'Escribe un comentario...' : 'Write a comment...'}
+              placeholder={
+                replyTarget
+                  ? (isEs ? `Respondiendo a @${replyTarget.username}...` : `Replying to @${replyTarget.username}...`)
+                  : (isEs ? 'Escribe un comentario...' : 'Write a comment...')
+              }
               style={{
                 flex: 1,
                 minWidth: 0,
@@ -899,18 +840,8 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
 
             return (
               <div key={rootComment.id} style={{ display: 'flex', flexDirection: 'column' }}>
-                {/* Root Comment (sticky while its replies are expanded) */}
-                <div
-                  className={hasReplies && !isCollapsed ? 'sticky-comment-parent' : undefined}
-                  style={hasReplies && !isCollapsed ? {
-                    position: 'sticky',
-                    top: 0,
-                    zIndex: 5,
-                    background: 'var(--bg-card-solid, var(--bg-primary))',
-                    boxShadow: '0 -24px 0 12px var(--bg-primary), 0 4px 10px rgba(0, 0, 0, 0.22)',
-                    borderRadius: '6px'
-                  } : undefined}
-                >
+                {/* Root Comment */}
+                <div>
                   {renderSingleComment(rootComment, false, hasReplies ? {
                     hasReplies,
                     isCollapsed,
@@ -982,17 +913,6 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
           onSelectMedia={(m) => {
             setSelectedMedia(m);
             setShowKlipy(false);
-          }}
-        />
-      )}
-
-      {showReplyKlipy && (
-        <KlipyPicker
-          isOpen={true}
-          onClose={() => setShowReplyKlipy(false)}
-          onSelectMedia={(m) => {
-            setReplyMedia(m);
-            setShowReplyKlipy(false);
           }}
         />
       )}

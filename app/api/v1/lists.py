@@ -784,13 +784,22 @@ def get_manga_chapters_progress(
     }
 
 
+def _is_internal_tracker_list(db: Session, reading_list: ReadingList) -> bool:
+    if (reading_list.title or "").startswith("Tracker:"):
+        return True
+    return db.query(UserLibraryItem.id).filter(
+        UserLibraryItem.tracking_list_id == reading_list.id
+    ).first() is not None
+
+
 @router.get("/{list_id}", response_model=ReadingListDetailsResponse)
 def get_list_details(
     list_id: int,
     request: Request,
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
-    draft: bool = Query(False)
+    draft: bool = Query(False),
+    guide_view: bool = Query(False)
 ):
     accept_lang = request.headers.get("Accept-Language", "es")
     parts = accept_lang.split("-")
@@ -800,12 +809,14 @@ def get_list_details(
     reading_list = db.query(ReadingList).filter(ReadingList.id == list_id).first()
     if not reading_list:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
+    if (draft or guide_view) and _is_internal_tracker_list(db, reading_list):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
 
     # Access checks
     if reading_list.visibility in (VisibilityEnum.PRIVATE, VisibilityEnum.DRAFT):
         has_access = False
         if current_user:
-            if reading_list.creator_id == current_user.id or getattr(current_user, 'is_admin', False):
+            if reading_list.creator_id == current_user.id:
                 has_access = True
             else:
                 # Check if this list belongs to a library item tracking card of the user
@@ -982,7 +993,7 @@ def get_list_details(
     
     if draft and current_user and reading_list.creator_id == current_user.id:
         sd = reading_list.section_descriptions or {}
-        if "draft_title" in sd:
+        if "draft_title" in sd and sd.get("draft_title") is not None:
             list_title = sd.get("draft_title")
         if "draft_description" in sd:
             list_desc = sd.get("draft_description")
@@ -1211,6 +1222,8 @@ def update_list(
     reading_list = db.query(ReadingList).filter(ReadingList.id == list_id).first()
     if not reading_list:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
+    if _is_internal_tracker_list(db, reading_list):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
         
     is_admin = bool(getattr(current_user, 'is_admin', False))
     if not is_admin:
@@ -1310,6 +1323,8 @@ def delete_list(
     reading_list = db.query(ReadingList).filter(ReadingList.id == list_id).first()
     if not reading_list:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
+    if _is_internal_tracker_list(db, reading_list):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
         
     is_admin = bool(getattr(current_user, 'is_admin', False))
     if not is_admin and reading_list.creator_id != current_user.id:
@@ -1356,6 +1371,8 @@ def add_item_to_list(
 ):
     reading_list = db.query(ReadingList).filter(ReadingList.id == list_id).first()
     if not reading_list:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
+    if _is_internal_tracker_list(db, reading_list):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
         
     is_admin = bool(getattr(current_user, 'is_admin', False))
@@ -1407,6 +1424,8 @@ def delete_item_from_list(
 ):
     reading_list = db.query(ReadingList).filter(ReadingList.id == list_id).first()
     if not reading_list:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
+    if _is_internal_tracker_list(db, reading_list):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="List not found")
         
     is_admin = bool(getattr(current_user, 'is_admin', False))

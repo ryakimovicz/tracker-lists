@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Move, RotateCcw } from 'lucide-react';
+import { Check, Move, RotateCcw, X } from 'lucide-react';
 
 interface RepositionableBannerProps {
   src: string;
@@ -8,6 +8,8 @@ interface RepositionableBannerProps {
   isRepositioning: boolean;
   onChangePosition: (nextPosition: string) => void;
   onDone: () => void;
+  onCancel?: () => void;
+  hideOverlayControls?: boolean;
   language: string;
   className?: string;
   style?: React.CSSProperties;
@@ -47,6 +49,8 @@ export const RepositionableBanner: React.FC<RepositionableBannerProps> = ({
   isRepositioning,
   onChangePosition,
   onDone,
+  onCancel,
+  hideOverlayControls = false,
   language,
   className,
   style,
@@ -56,6 +60,8 @@ export const RepositionableBanner: React.FC<RepositionableBannerProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const livePosRef = useRef<string>('50% 50%');
+  const initialPosRef = useRef<string>('50% 50%');
+  const wasRepositioningRef = useRef<boolean>(false);
   const dragStateRef = useRef<{
     pointerId: number;
     startClientX: number;
@@ -79,6 +85,10 @@ export const RepositionableBanner: React.FC<RepositionableBannerProps> = ({
   }, [normalizedPos]);
 
   useEffect(() => {
+    if (isRepositioning && !wasRepositioningRef.current) {
+      initialPosRef.current = normalizedPos;
+    }
+    wasRepositioningRef.current = isRepositioning;
     if (!isRepositioning) {
       setIsDragging(false);
       dragStateRef.current = null;
@@ -86,12 +96,14 @@ export const RepositionableBanner: React.FC<RepositionableBannerProps> = ({
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onDone();
+        onChangePosition(initialPosRef.current);
+        if (onCancel) onCancel();
+        else onDone();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isRepositioning, onDone]);
+  }, [isRepositioning, onDone, onCancel, onChangePosition, normalizedPos]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isRepositioning) return;
@@ -178,138 +190,192 @@ export const RepositionableBanner: React.FC<RepositionableBannerProps> = ({
 
   return (
     <div
-      ref={containerRef}
-      className={className}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={endDrag}
-      onPointerCancel={endDrag}
+      className={`repositionable-banner-shell ${isRepositioning ? 'is-repositioning' : ''} ${className || ''}`.trim()}
       style={{
-        position: 'relative',
+        display: 'flex',
+        flexDirection: 'column',
         overflow: 'hidden',
-        ...style,
-        touchAction: isRepositioning ? 'none' : undefined,
-        userSelect: isRepositioning ? 'none' : undefined,
-        cursor: isRepositioning ? (isDragging ? 'grabbing' : 'grab') : undefined,
+        width: style?.width,
+        height: hideOverlayControls ? style?.height : undefined,
+        border: style?.border,
+        borderRadius: style?.borderRadius,
+        margin: style?.margin,
+        marginTop: style?.marginTop,
+        marginBottom: style?.marginBottom,
+        marginLeft: style?.marginLeft,
+        marginRight: style?.marginRight,
         boxShadow: isRepositioning ? `0 0 0 2px ${accentColor}, 0 0 18px rgba(139, 92, 246, 0.35)` : style?.boxShadow,
       }}
     >
-      <img
-        ref={imgRef}
-        src={src}
-        alt={alt}
-        loading={loading}
-        decoding="async"
-        draggable={false}
+      <div
+        ref={containerRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
         style={{
+          position: 'relative',
+          overflow: 'hidden',
           width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          objectPosition: normalizedPos,
-          display: 'block',
-          pointerEvents: 'none',
-          userSelect: 'none',
+          flex: hideOverlayControls ? 1 : undefined,
+          aspectRatio: hideOverlayControls ? undefined : style?.aspectRatio,
+          height: hideOverlayControls ? '100%' : style?.height,
+          touchAction: isRepositioning ? 'none' : undefined,
+          userSelect: isRepositioning ? 'none' : undefined,
+          cursor: isRepositioning ? (isDragging ? 'grabbing' : 'grab') : undefined,
         }}
-      />
+      >
+        <img
+          ref={imgRef}
+          src={src}
+          alt={alt}
+          loading={loading}
+          decoding="async"
+          draggable={false}
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            objectPosition: normalizedPos,
+            display: 'block',
+            pointerEvents: 'none',
+            userSelect: 'none',
+          }}
+        />
 
-      {isRepositioning && (
+        {isRepositioning && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              pointerEvents: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'flex-start',
+              alignItems: 'center',
+              padding: '0.45rem 0.5rem',
+              background: 'transparent',
+              opacity: isDragging ? 0 : 1,
+              transition: 'opacity 0.15s ease',
+            }}
+          >
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.32rem',
+                padding: '0.2rem 0.55rem',
+                borderRadius: '999px',
+                background: 'rgba(15, 23, 42, 0.78)',
+                border: '1px solid rgba(255, 255, 255, 0.16)',
+                backdropFilter: 'blur(6px)',
+                color: '#f8fafc',
+                fontSize: '0.72rem',
+                fontWeight: 600,
+                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.28)',
+              }}
+            >
+              <Move size={12} />
+              <span>{language === 'es' ? 'Arrastra para encuadrar' : 'Drag to reposition'}</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {isRepositioning && !hideOverlayControls && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
           style={{
-            position: 'absolute',
-            inset: 0,
-            pointerEvents: 'none',
             display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            padding: '0.6rem',
-            background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.32) 0%, rgba(15, 23, 42, 0.05) 45%, rgba(15, 23, 42, 0.48) 100%)',
+            alignItems: 'stretch',
+            width: '100%',
+            borderTop: '1px solid var(--border-color)',
+            background: 'var(--bg-tertiary)',
           }}
         >
-          <div
+          <button
+            type="button"
+            onClick={() => {
+              livePosRef.current = initialPosRef.current;
+              if (imgRef.current) imgRef.current.style.objectPosition = initialPosRef.current;
+              onChangePosition(initialPosRef.current);
+              if (onCancel) onCancel();
+              else onDone();
+            }}
             style={{
+              flex: '1 1 0%',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '0.4rem',
-              padding: '0.3rem 0.7rem',
-              borderRadius: '999px',
-              background: 'rgba(15, 23, 42, 0.82)',
-              border: '1px solid rgba(255, 255, 255, 0.18)',
-              backdropFilter: 'blur(6px)',
-              color: '#f8fafc',
-              fontSize: '0.76rem',
+              justifyContent: 'center',
+              gap: '0.35rem',
+              minHeight: '38px',
+              padding: '0.35rem 0.5rem',
+              border: 'none',
+              background: 'transparent',
+              color: 'var(--text-primary)',
+              fontSize: '0.8rem',
               fontWeight: 600,
-              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
+              cursor: 'pointer',
             }}
           >
-            <Move size={13} />
-            <span>{language === 'es' ? 'Arrastra para encuadrar' : 'Drag to reposition'}</span>
-          </div>
-
-          <div
+            <X size={14} />
+            {language === 'es' ? 'Cancelar' : 'Cancel'}
+          </button>
+          <button
+            type="button"
+            disabled={isCentered}
+            onClick={() => {
+              livePosRef.current = '50% 50%';
+              if (imgRef.current) imgRef.current.style.objectPosition = '50% 50%';
+              onChangePosition('50% 50%');
+            }}
             style={{
-              display: 'flex',
+              flex: '1 1 0%',
+              display: 'inline-flex',
               alignItems: 'center',
-              gap: '0.6rem',
-              pointerEvents: 'auto',
+              justifyContent: 'center',
+              gap: '0.35rem',
+              minHeight: '38px',
+              padding: '0.35rem 0.5rem',
+              border: 'none',
+              borderLeft: '1px solid var(--border-color)',
+              background: 'transparent',
+              color: 'var(--text-primary)',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              opacity: isCentered ? 0.45 : 1,
+              cursor: isCentered ? 'default' : 'pointer',
             }}
           >
-            {!isCentered && (
-              <button
-                type="button"
-                onClick={() => {
-                  livePosRef.current = '50% 50%';
-                  if (imgRef.current) imgRef.current.style.objectPosition = '50% 50%';
-                  onChangePosition('50% 50%');
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.4rem',
-                  minHeight: '38px',
-                  padding: '0.5rem 1rem',
-                  borderRadius: '10px',
-                  border: '1px solid rgba(255, 255, 255, 0.25)',
-                  background: 'rgba(15, 23, 42, 0.88)',
-                  backdropFilter: 'blur(6px)',
-                  color: '#f1f5f9',
-                  fontSize: '0.88rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
-                }}
-              >
-                <RotateCcw size={16} />
-                {language === 'es' ? 'Centrar' : 'Reset'}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onDone}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.4rem',
-                minHeight: '38px',
-                padding: '0.5rem 1.2rem',
-                borderRadius: '10px',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
-                background: accentColor,
-                color: '#ffffff',
-                fontSize: '0.9rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                boxShadow: '0 4px 14px rgba(0, 0, 0, 0.4)',
-              }}
-            >
-              <Check size={16} />
-              {language === 'es' ? 'Listo' : 'Done'}
-            </button>
-          </div>
+            <RotateCcw size={14} />
+            {language === 'es' ? 'Centrar' : 'Reset'}
+          </button>
+          <button
+            type="button"
+            onClick={onDone}
+            style={{
+              flex: '1 1 0%',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.35rem',
+              minHeight: '38px',
+              padding: '0.35rem 0.5rem',
+              border: 'none',
+              borderLeft: '1px solid var(--border-color)',
+              background: 'transparent',
+              color: accentColor,
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            <Check size={14} />
+            {language === 'es' ? 'Listo' : 'Done'}
+          </button>
         </div>
       )}
     </div>

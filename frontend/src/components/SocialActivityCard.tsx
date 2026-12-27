@@ -1595,41 +1595,6 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
         {isReviewComment && (() => {
           const isSpoilerProtected = isReviewSpoiler && !isOwnActivity && !isSpoilerRevealed;
 
-          if (isSpoilerProtected) {
-            return (
-              <div
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsSpoilerRevealed(true);
-                }}
-                style={{
-                  background: 'rgba(239, 68, 68, 0.08)',
-                  borderLeft: '3px solid #ef4444',
-                  padding: '0.65rem 0.95rem',
-                  borderRadius: '0 8px 8px 0',
-                  fontSize: '0.86rem',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.5rem',
-                  transition: 'background 0.2s ease'
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(239, 68, 68, 0.14)')}
-                onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(239, 68, 68, 0.08)')}
-                title={isEs ? 'Haz clic para revelar el spoiler' : 'Click to reveal spoiler'}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#ef4444', fontSize: '0.84rem', fontWeight: 600 }}>
-                  <EyeOff size={14} />
-                  <span>{isEs ? 'Reseña con spoilers.' : 'Review with spoilers.'}</span>
-                </div>
-                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textDecoration: 'underline' }}>
-                  {isEs ? 'Clic para ver' : 'Click to view'}
-                </span>
-              </div>
-            );
-          }
-
           return (
             <div
               style={{
@@ -1647,7 +1612,29 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
                 overflow: 'hidden'
               }}
             >
-              {renderFormattedContentWithMentions(activity.details)}
+              {isSpoilerProtected ? (
+                <span
+                  role="button"
+                  tabIndex={0}
+                  className="spoiler-text-hidden"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsSpoilerRevealed(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setIsSpoilerRevealed(true);
+                    }
+                  }}
+                  title={isEs ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                >
+                  {renderFormattedContentWithMentions(activity.details)}
+                </span>
+              ) : (
+                renderFormattedContentWithMentions(activity.details)
+              )}
             </div>
           );
         })()}

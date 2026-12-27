@@ -897,10 +897,11 @@ export const RootReviewEditor: React.FC<{
         </div>
 
         {isRated && (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.15rem', flexShrink: 0 }}>
+          <div className="root-review-actions" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.15rem', flexShrink: 0 }}>
             {hasPublishedText && !isEditingReview && (
               <button
                 type="button"
+                className="root-review-action-btn"
                 onClick={() => {
                   setText(initialReview);
                   setIsSpoiler(initialIsSpoiler);
@@ -928,6 +929,7 @@ export const RootReviewEditor: React.FC<{
             )}
             <button
               type="button"
+              className="root-review-action-btn is-delete"
               onClick={() => {
                 setRating(0);
                 setText('');
@@ -970,55 +972,107 @@ export const RootReviewEditor: React.FC<{
           }
         </span>
       ) : isEditingReview ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-          <textarea
-            className="input-field"
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (isSaving || displayedRating <= 0) return;
+            onSave(displayedRating, text, isSpoiler);
+            setIsEditingReview(false);
+          }}
+          style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end', marginTop: '0.15rem', width: '100%' }}
+        >
+          <AutoResizeCommentInput
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={setText}
             maxLength={5000}
-            placeholder={reviewPlaceholder || (language === 'es' ? 'Escribe tu reseña (opcional)...' : 'Write your review (optional)...')}
-            style={{ width: '100%', minHeight: '75px', padding: '0.6rem', background: 'rgba(0,0,0,0.15)', resize: 'vertical' }}
+            maxHeight={120}
+            placeholder={
+              reviewPlaceholder ||
+              (language === 'es'
+                ? 'Escribe tu reseña (opcional)...'
+                : 'Write your review (optional)...')
+            }
+            style={{
+              flex: 1,
+              minWidth: 0,
+              padding: '0.55rem 0.95rem',
+              borderRadius: '20px',
+              border: '1px solid var(--border-color)',
+              background: 'var(--bg-secondary, rgba(255,255,255,0.04))',
+              color: 'var(--text-primary)',
+              fontSize: '0.88rem',
+              outline: 'none',
+            }}
           />
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={isSpoiler}
-                onChange={(e) => setIsSpoiler(e.target.checked)}
-              />
-              <span>{language === 'es' ? 'Contiene spoilers' : 'Contains spoilers'}</span>
-            </label>
-            <div style={{ display: 'inline-flex', gap: '0.45rem' }}>
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={isSaving}
-                onClick={() => {
-                  setText(initialReview);
-                  setIsSpoiler(initialIsSpoiler);
-                  setIsEditingReview(false);
-                }}
-                style={{ padding: '0.35rem 0.75rem', fontSize: '0.82rem' }}
-              >
-                {language === 'es' ? 'Cancelar' : 'Cancel'}
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={isSaving || displayedRating <= 0}
-                onClick={() => {
-                  onSave(displayedRating, text, isSpoiler);
-                  setIsEditingReview(false);
-                }}
-                style={{ padding: '0.35rem 0.85rem', fontSize: '0.82rem' }}
-              >
-                {isSaving
-                  ? (language === 'es' ? 'Guardando...' : 'Saving...')
-                  : (language === 'es' ? 'Guardar' : 'Save')}
-              </button>
-            </div>
-          </div>
-        </div>
+          <button
+            type="button"
+            onClick={() => setIsSpoiler((prev) => !prev)}
+            title={
+              language === 'es'
+                ? (isSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler')
+                : (isSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')
+            }
+            aria-pressed={isSpoiler}
+            style={{
+              background: isSpoiler ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
+              border: isSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
+              color: isSpoiler ? '#ef4444' : 'var(--text-muted)',
+              borderRadius: '999px',
+              cursor: 'pointer',
+              padding: '0.38rem 0.5rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <EyeOff size={18} />
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={isSaving}
+            title={language === 'es' ? 'Cancelar' : 'Cancel'}
+            aria-label={language === 'es' ? 'Cancelar' : 'Cancel'}
+            onClick={() => {
+              setText(initialReview);
+              setIsSpoiler(initialIsSpoiler);
+              setIsEditingReview(false);
+            }}
+            style={{
+              width: '36px',
+              height: '36px',
+              padding: 0,
+              borderRadius: '999px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <X size={16} />
+          </button>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={isSaving || displayedRating <= 0}
+            title={language === 'es' ? 'Guardar' : 'Save'}
+            aria-label={language === 'es' ? 'Guardar' : 'Save'}
+            style={{
+              width: '36px',
+              height: '36px',
+              padding: 0,
+              borderRadius: '999px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <Check size={16} />
+          </button>
+        </form>
       ) : isRated && hasPublishedText ? (
         <div style={{ position: 'relative', minWidth: 0, width: '100%' }}>
           <div style={{
@@ -1034,29 +1088,27 @@ export const RootReviewEditor: React.FC<{
               WebkitBoxOrient: 'vertical' as const,
               overflow: 'hidden'
             } : {}),
-            filter: initialIsSpoiler && !isOwnSpoilerRevealed ? 'blur(6px)' : 'none',
-            userSelect: initialIsSpoiler && !isOwnSpoilerRevealed ? 'none' : 'auto',
-            transition: 'filter 0.2s ease'
           }}>
-            {initialReview}
+            {initialIsSpoiler && !isOwnSpoilerRevealed ? (
+              <span
+                role="button"
+                tabIndex={0}
+                className="spoiler-text-hidden"
+                onClick={() => setIsOwnSpoilerRevealed(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setIsOwnSpoilerRevealed(true);
+                  }
+                }}
+                title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+              >
+                {initialReview}
+              </span>
+            ) : (
+              initialReview
+            )}
           </div>
-          {initialIsSpoiler && !isOwnSpoilerRevealed && (
-            <button
-              type="button"
-              onClick={() => setIsOwnSpoilerRevealed(true)}
-              className="btn-secondary"
-              style={{
-                position: 'absolute',
-                top: '50%',
-                left: '50%',
-                transform: 'translate(-50%, -50%)',
-                fontSize: '0.78rem',
-                padding: '0.3rem 0.8rem'
-              }}
-            >
-              {language === 'es' ? 'Mostrar reseña' : 'Show review'}
-            </button>
-          )}
           {initialReview.trim().length > 180 && (!initialIsSpoiler || isOwnSpoilerRevealed) && (
             <button
               type="button"
@@ -1771,6 +1823,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const [hasInteractedWithTime, setHasInteractedWithTime] = useState<boolean>(false);
   const [isSavingReview, setIsSavingReview] = useState(false);
   const [replyTarget, setReplyTarget] = useState<{ rootReviewId: number; replyToUser: string; targetReviewId: number } | null>(null);
+  const workCommentInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [replyText, setReplyText] = useState<string>('');
   const [replyMedia, setReplyMedia] = useState<SelectedKlipyMedia | null>(null);
   const REPLIES_PAGE_SIZE = 5;
@@ -3305,6 +3358,15 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       } catch (e) {}
 
       updateCachedShelfItem(updatedItem);
+
+      if (updatedItem.item_type === 'manga' && updatedItem.status === 'plan_to_read') {
+        setPagesReadVal(0);
+        if (updatedItem.external_id) {
+          window.dispatchEvent(new CustomEvent('progress-updated', {
+            detail: { externalIds: [`manga-ch-${updatedItem.external_id}-1`], completed: false }
+          }));
+        }
+      }
 
       // Refresh history and entries
       if (user?.is_pro) {
@@ -5733,23 +5795,24 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const handleOpenReply = (rootReviewId: number, targetReviewId: number, targetUsername: string) => {
     if (replyTarget && replyTarget.targetReviewId === targetReviewId) {
       setReplyTarget(null);
-      setReplyText('');
-      setReplyMedia(null);
+      setNewCommentText('');
+      setNewCommentMedia(null);
+      setNewCommentIsSpoiler(false);
     } else {
       setReplyTarget({
         rootReviewId,
         replyToUser: targetUsername,
         targetReviewId
       });
-      setReplyText(`@${targetUsername} `);
-      setReplyMedia(null);
+      setNewCommentText((prev) => (prev.trim() ? prev : `@${targetUsername} `));
       setCollapsedReplies(prev => ({ ...prev, [rootReviewId]: false }));
+      window.requestAnimationFrame(() => workCommentInputRef.current?.focus());
     }
   };
 
   const handlePostReply = async (customText: string, rootParentId: number, isSpoilerReply: boolean = false) => {
     const hasText = Boolean(customText.trim());
-    const hasMedia = Boolean(replyMedia?.url);
+    const hasMedia = Boolean(newCommentMedia?.url);
     if (!selectedItem || (!hasText && !hasMedia) || isSubmittingReply) return;
     setIsSubmittingReply(true);
     try {
@@ -5758,16 +5821,17 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
       const res = await apiClient.post(`/reviews/${selectedItem.item_type}/${selectedItem.external_id}`, {
         content: customText.trim() || null,
-        media_url: replyMedia?.url || null,
-        media_type: replyMedia?.type || null,
+        media_url: newCommentMedia?.url || null,
+        media_type: newCommentMedia?.type || null,
         parent_id: rootParentId,
         is_spoiler: isSpoilerReply,
         item_title: resolvedTitle,
         image_url: resolvedImage
       });
       setItemReviews(prev => [...prev, res.data]);
-      setReplyText('');
-      setReplyMedia(null);
+      setNewCommentText('');
+      setNewCommentMedia(null);
+      setNewCommentIsSpoiler(false);
       setReplyTarget(null);
       setCollapsedReplies(prev => ({ ...prev, [rootParentId]: false }));
       setVisibleRepliesCount(prev => ({ ...prev, [rootParentId]: Math.max(prev[rootParentId] || REPLIES_PAGE_SIZE, 9999) }));
@@ -11612,6 +11676,85 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
               )}
 
 
+              {/* Data Provider Attribution Footer */}
+              <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', marginBottom: '0.25rem', textAlign: 'center', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                {language === 'es' ? 'Datos y recursos provistos por ' : 'Data and resources powered by '}
+                {selectedItem.item_type === 'game' && (
+                  <a href="https://www.igdb.com" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
+                    IGDB / Twitch
+                  </a>
+                )}
+                {selectedItem.item_type === 'book' && (
+                  (selectedItem.external_id || '').startsWith('inventaire-') ? (
+                    <a href="https://inventaire.io" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
+                      Inventaire
+                    </a>
+                  ) : (
+                    <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
+                      Open Library
+                    </a>
+                  )
+                )}
+                {selectedItem.item_type === 'movie' && (
+                  (selectedItem.external_id || '').startsWith('wiki_') ? (
+                    <a href="https://www.wikipedia.org" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
+                      Wikipedia
+                    </a>
+                  ) : (
+                    <a href="https://trakt.tv" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
+                      Trakt
+                    </a>
+                  )
+                )}
+                {(selectedItem.item_type === 'series' || selectedItem.item_type === 'anime' || selectedItem.item_type === 'episode' || (selectedItem.external_id || '').startsWith('tvm-ep-')) && (
+                  <a href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
+                    TVMaze
+                  </a>
+                )}
+                {selectedItem.item_type === 'manga' && (
+                  <a href="https://anilist.co" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
+                    AniList
+                  </a>
+                )}
+                {selectedItem.item_type === 'comic' && (
+                  <>
+                    <a href="https://metron.cloud" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
+                      Metron
+                    </a>
+                    <a
+                      href="https://creativecommons.org/licenses/by-sa/4.0/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Creative Commons Attribution-ShareAlike 4.0 International"
+                      style={{ color: 'var(--text-muted)', textDecoration: 'none', marginLeft: '0.25rem', fontSize: '0.7rem' }}
+                    >
+                      (CC BY-SA 4.0)
+                    </a>
+                  </>
+                )}
+                {selectedItem.item_type === 'music' && (
+                  <a href="https://www.last.fm" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
+                    Last.fm
+                  </a>
+                )}
+                {(() => {
+                  const secondaryCover = getSecondaryCoverAttribution(
+                    selectedItem.image_url || initialItem.image_url,
+                    selectedItem.item_type,
+                    selectedItem.external_id || initialItem.external_id
+                  );
+                  if (!secondaryCover) return null;
+                  return (
+                    <span>
+                      {language === 'es' ? ' y portada de ' : ' and cover art from '}
+                      <a href={secondaryCover.url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
+                        {secondaryCover.name}
+                      </a>
+                    </span>
+                  );
+                })()}
+              </div>
+
               {/* Bottom Tabs: Reseñas & Comentarios */}
               <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem', textAlign: 'left' }}>
                 {(() => {
@@ -11683,18 +11826,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   );
                 })()}
 
-                {/* New Comment Composer (Only under Comentarios Tab) */}
-                {activeBottomTab === 'comments' && user && (
-                  <RootCommentEditor
-                    commentMedia={newCommentMedia}
-                    onOpenKlipy={() => setKlipyPickerTarget('comment')}
-                    onRemoveMedia={() => setNewCommentMedia(null)}
-                    onSubmit={handlePostCommunityComment}
-                    isSubmitting={isPostingComment}
-                    user={user}
-                    language={language}
-                  />
-                )}
+                {/* Unified Comment/Reply composer lives at the bottom of the Comments tab */}
 
                 {(() => {
                   const isReviewsTab = activeBottomTab === 'reviews';
@@ -11720,9 +11852,44 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     );
                   }
 
-                  const renderMediaAttachment = (mediaUrl?: string | null, mediaType?: string | null) => {
+                  const renderMediaAttachment = (
+                    mediaUrl?: string | null,
+                    mediaType?: string | null,
+                    isSpoilerHidden = false,
+                    onReveal?: () => void
+                  ) => {
                     if (!mediaUrl) return null;
                     const isSticker = mediaType === 'sticker';
+
+                    if (isSpoilerHidden) {
+                      return (
+                        <div style={{ marginTop: '0.4rem' }}>
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            className="spoiler-media-hidden"
+                            onClick={onReveal}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                onReveal?.();
+                              }
+                            }}
+                            title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                          >
+                            <div className="spoiler-media-blur">
+                              <MediaAttachmentView
+                                mediaUrl={mediaUrl}
+                                mediaType={mediaType}
+                                maxWidth={isSticker ? '140px' : '260px'}
+                                maxHeight="200px"
+                                allowPausePlay={false}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }
 
                     return (
                       <div style={{ marginTop: '0.4rem' }}>
@@ -11731,6 +11898,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           mediaType={mediaType}
                           maxWidth={isSticker ? '140px' : '260px'}
                           maxHeight="200px"
+                          allowPausePlay={true}
                         />
                       </div>
                     );
@@ -11752,7 +11920,13 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                         compact
                       />
                     )}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', maxHeight: '420px', overflowY: 'auto', paddingRight: '0.25rem' }}>
+                    <div
+                      style={
+                        isReviewsTab
+                          ? { display: 'flex', flexDirection: 'column', gap: '0.85rem', maxHeight: '420px', overflowY: 'auto', paddingRight: '0.25rem' }
+                          : { display: 'flex', flexDirection: 'column', gap: '0.25rem' }
+                      }
+                    >
                       {sortedDisplayedList.map((rootNode: any) => {
                         const childReplies = sortRepliesOldestFirst((itemReviews || []).filter((r: any) => r.parent_id === rootNode.id));
                         const hasReplies = childReplies.length > 0;
@@ -11773,23 +11947,28 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                             }}
                           >
                             <div
-                              className={hasReplies && !isCollapsed ? 'sticky-comment-parent' : undefined}
-                              style={{
-                                padding: '1rem',
-                                background: 'var(--bg-secondary)',
-                                borderRadius: '8px',
-                                border: '1px solid var(--border-color)',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '0.6rem',
-                                ...(hasReplies && !isCollapsed ? {
-                                  position: 'sticky',
-                                  top: 0,
-                                  zIndex: 5,
-                                  background: 'var(--bg-card-solid, var(--bg-primary))',
-                                  boxShadow: '0 -24px 0 12px var(--bg-primary), 0 4px 12px rgba(0, 0, 0, 0.26)'
-                                } : {})
-                              }}
+                              style={
+                                isReviewsTab
+                                  ? {
+                                      padding: '1rem',
+                                      background: 'var(--bg-secondary)',
+                                      borderRadius: '8px',
+                                      border: '1px solid var(--border-color)',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      gap: '0.6rem',
+                                    }
+                                  : {
+                                      padding: '0.65rem 0',
+                                      background: 'transparent',
+                                      border: 'none',
+                                      borderBottom: '1px solid var(--border-color)',
+                                      borderRadius: 0,
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      gap: '0.45rem',
+                                    }
+                              }
                             >
                             {/* Header */}
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -11858,6 +12037,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                 )}
                                 {!rootNode.is_deleted && user && user.id === rootNode.user_id && (
                                   <button
+                                    className="guide-comment-delete-btn"
                                     onClick={() => openDeleteReviewConfirm(rootNode.id)}
                                     title={language === 'es' ? 'Eliminar comentario' : 'Delete comment'}
                                     style={{
@@ -11988,58 +12168,40 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                               ) : (() => {
                                 const isAuthor = user?.id === rootNode.user_id;
                                 const isSpoilerHidden = Boolean(rootNode.is_spoiler && !isAuthor && !isItemConsumed && !revealedReviewSpoilers[rootNode.id]);
-                                const isCommunityComment = rootNode.rating === null || rootNode.rating === undefined;
-
-                                if (isSpoilerHidden) {
-                                  return (
-                                    <div
-                                      onClick={() => setRevealedReviewSpoilers(prev => ({ ...prev, [rootNode.id]: true }))}
-                                      style={{
-                                        padding: '0.65rem 0.85rem',
-                                        borderRadius: '6px',
-                                        background: 'rgba(239, 68, 68, 0.08)',
-                                        border: '1px dashed rgba(239, 68, 68, 0.35)',
-                                        cursor: 'pointer',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        gap: '0.5rem',
-                                        transition: 'background 0.2s ease'
-                                      }}
-                                      onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(239, 68, 68, 0.14)')}
-                                      onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(239, 68, 68, 0.08)')}
-                                      title={language === 'es' ? 'Haz clic para revelar el spoiler' : 'Click to reveal spoiler'}
-                                    >
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#ef4444', fontSize: '0.85rem', fontWeight: 600 }}>
-                                        <EyeOff size={15} />
-                                        <span>
-                                          {isCommunityComment
-                                            ? (language === 'es' ? 'Este comentario contiene spoilers.' : 'This comment contains spoilers.')
-                                            : (language === 'es' ? 'Esta reseña contiene spoilers.' : 'This review contains spoilers.')
-                                          }
-                                        </span>
-                                      </div>
-                                      <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textDecoration: 'underline' }}>
-                                        {language === 'es' ? 'Clic para ver' : 'Click to view'}
-                                      </span>
-                                    </div>
-                                  );
-                                }
+                                const revealRootSpoiler = () => setRevealedReviewSpoilers(prev => ({ ...prev, [rootNode.id]: true }));
 
                                 return (
                                   <>
                                     {rootNode.content && (
                                       <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.45' }}>
-                                        {renderReviewContent(translatedItemReviews[rootNode.id]?.show ? translatedItemReviews[rootNode.id].text : rootNode.content)}
+                                        {isSpoilerHidden ? (
+                                          <span
+                                            role="button"
+                                            tabIndex={0}
+                                            className="spoiler-text-hidden"
+                                            onClick={revealRootSpoiler}
+                                            onKeyDown={(e) => {
+                                              if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault();
+                                                revealRootSpoiler();
+                                              }
+                                            }}
+                                            title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                                          >
+                                            {renderReviewContent(translatedItemReviews[rootNode.id]?.show ? translatedItemReviews[rootNode.id].text : rootNode.content)}
+                                          </span>
+                                        ) : (
+                                          renderReviewContent(translatedItemReviews[rootNode.id]?.show ? translatedItemReviews[rootNode.id].text : rootNode.content)
+                                        )}
                                       </p>
                                     )}
-                                    {renderMediaAttachment(rootNode.media_url, rootNode.media_type)}
+                                    {renderMediaAttachment(rootNode.media_url, rootNode.media_type, isSpoilerHidden, revealRootSpoiler)}
                                   </>
                                 );
                               })()}
 
                             {/* Actions */}
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
+                            <div className="guide-comment-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
                               {(() => {
                                 const isOwnRoot = Boolean(user?.id != null && rootNode.user_id === user.id);
                                 const canVoteRoot = Boolean(user && !isOwnRoot);
@@ -12049,21 +12211,37 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                     disabled={!canVoteRoot}
                                     onClick={canVoteRoot ? () => handleVoteReview(rootNode.id) : undefined}
                                     title={isOwnRoot ? (language === 'es' ? 'No puedes dar like a tu propia publicación' : 'You cannot like your own post') : undefined}
-                                    style={{
-                                      background: rootNode.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                                      border: rootNode.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
-                                      color: rootNode.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
-                                      borderRadius: '4px',
-                                      padding: '0.2rem 0.5rem',
-                                      fontSize: '0.78rem',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: '0.35rem',
-                                      cursor: canVoteRoot ? 'pointer' : 'default',
-                                      transition: 'all 0.2s ease'
-                                    }}
+                                    style={
+                                      isReviewsTab
+                                        ? {
+                                            background: rootNode.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
+                                            border: rootNode.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
+                                            color: rootNode.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
+                                            borderRadius: '4px',
+                                            padding: '0.2rem 0.5rem',
+                                            fontSize: '0.78rem',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '0.35rem',
+                                            cursor: canVoteRoot ? 'pointer' : 'default',
+                                            transition: 'all 0.2s ease'
+                                          }
+                                        : {
+                                            background: 'transparent',
+                                            border: 'none',
+                                            color: rootNode.is_voted_by_me ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                            padding: 0,
+                                            fontSize: '0.78rem',
+                                            fontWeight: 600,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '0.28rem',
+                                            cursor: canVoteRoot ? 'pointer' : 'default',
+                                            transition: 'all 0.2s ease'
+                                          }
+                                    }
                                   >
-                                    <ThumbsUp size={12} fill={rootNode.is_voted_by_me ? '#3b82f6' : 'none'} />
+                                    <ThumbsUp size={isReviewsTab ? 12 : 13} fill={rootNode.is_voted_by_me ? (isReviewsTab ? '#3b82f6' : 'var(--accent-primary)') : 'none'} />
                                     <span>{rootNode.vote_count || 0}</span>
                                   </button>
                                 );
@@ -12074,18 +12252,33 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                   type="button"
                                   disabled={translatedItemReviews[rootNode.id]?.loading}
                                   onClick={() => handleTranslateItemReview(rootNode.id, rootNode.content)}
-                                  style={{
-                                    background: 'transparent',
-                                    border: '1px solid var(--border-color)',
-                                    color: translatedItemReviews[rootNode.id]?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                    borderRadius: '4px',
-                                    padding: '0.2rem 0.5rem',
-                                    fontSize: '0.75rem',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '0.3rem',
-                                    cursor: 'pointer'
-                                  }}
+                                  style={
+                                    isReviewsTab
+                                      ? {
+                                          background: 'transparent',
+                                          border: '1px solid var(--border-color)',
+                                          color: translatedItemReviews[rootNode.id]?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                          borderRadius: '4px',
+                                          padding: '0.2rem 0.5rem',
+                                          fontSize: '0.75rem',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '0.3rem',
+                                          cursor: 'pointer'
+                                        }
+                                      : {
+                                          background: 'transparent',
+                                          border: 'none',
+                                          color: translatedItemReviews[rootNode.id]?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                          padding: 0,
+                                          fontSize: '0.78rem',
+                                          fontWeight: 600,
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '0.28rem',
+                                          cursor: 'pointer'
+                                        }
+                                  }
                                 >
                                   <Languages size={12} />
                                   <span>
@@ -12115,24 +12308,27 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                   }}
                                 >
                                   <Reply size={13} />
-                                  <span>{isReplyingRoot ? (language === 'es' ? 'Cancelar respuesta' : 'Cancel reply') : (language === 'es' ? 'Responder' : 'Reply')}</span>
+                                  <span>{isReplyingRoot ? (language === 'es' ? 'Cancelar' : 'Cancel') : (language === 'es' ? 'Responder' : 'Reply')}</span>
                                 </button>
                               )}
+                            </div>
 
-                              {hasReplies && (
+                            {hasReplies && (
+                              <div style={{ marginTop: '0.15rem' }}>
                                 <button
+                                  type="button"
                                   onClick={() => toggleCollapseReplies(rootNode.id)}
                                   style={{
                                     background: 'transparent',
                                     border: 'none',
-                                    color: 'var(--text-muted)',
+                                    color: 'var(--accent-primary)',
                                     fontSize: '0.78rem',
-                                    fontWeight: 500,
+                                    fontWeight: 600,
                                     cursor: 'pointer',
                                     display: 'inline-flex',
                                     alignItems: 'center',
-                                    gap: '0.25rem',
-                                    padding: '0.2rem 0.4rem'
+                                    gap: '0.3rem',
+                                    padding: '0.2rem 0'
                                   }}
                                 >
                                   {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
@@ -12143,24 +12339,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                     }
                                   </span>
                                 </button>
-                              )}
-                            </div>
-
-                            {/* Inline Reply Form under Root Review */}
-                            {replyTarget?.targetReviewId === rootNode.id && (
-                              <ReviewReplyForm
-                                replyToUser={replyTarget?.replyToUser || ''}
-                                replyMedia={replyMedia}
-                                onCancel={() => {
-                                  setReplyTarget(null);
-                                  setReplyMedia(null);
-                                }}
-                                onOpenKlipy={() => setKlipyPickerTarget('reply')}
-                                onRemoveMedia={() => setReplyMedia(null)}
-                                onSubmit={(text, isSpoilerReply) => handlePostReply(text, rootNode.id, isSpoilerReply)}
-                                isSubmitting={isSubmittingReply}
-                                language={language}
-                              />
+                              </div>
                             )}
                             </div>
 
@@ -12185,13 +12364,12 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                     <div
                                       key={reply.id}
                                       style={{
-                                        padding: '0.75rem',
-                                        background: 'rgba(255,255,255,0.02)',
-                                        borderRadius: '6px',
-                                        border: '1px solid var(--border-color)',
+                                        padding: '0.45rem 0',
+                                        background: 'transparent',
+                                        border: 'none',
                                         display: 'flex',
                                         flexDirection: 'column',
-                                        gap: '0.4rem'
+                                        gap: '0.35rem'
                                       }}
                                     >
                                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -12364,33 +12542,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                       ) : (() => {
                                         const isReplyAuthor = user?.id === reply.user_id;
                                         const isReplySpoilerHidden = Boolean(reply.is_spoiler && !isReplyAuthor && !isItemConsumed && !revealedReviewSpoilers[reply.id]);
-
-                                        if (isReplySpoilerHidden) {
-                                          return (
-                                            <div
-                                              onClick={() => setRevealedReviewSpoilers(prev => ({ ...prev, [reply.id]: true }))}
-                                              style={{
-                                                padding: '0.5rem 0.75rem',
-                                                borderRadius: '6px',
-                                                background: 'rgba(239, 68, 68, 0.08)',
-                                                border: '1px dashed rgba(239, 68, 68, 0.35)',
-                                                cursor: 'pointer',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'space-between',
-                                                gap: '0.5rem'
-                                              }}
-                                            >
-                                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#ef4444', fontSize: '0.8rem', fontWeight: 600 }}>
-                                                <EyeOff size={13} />
-                                                <span>{language === 'es' ? 'Esta respuesta contiene spoilers.' : 'This reply contains spoilers.'}</span>
-                                              </div>
-                                              <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textDecoration: 'underline' }}>
-                                                {language === 'es' ? 'Clic para ver' : 'Click to view'}
-                                              </span>
-                                            </div>
-                                          );
-                                        }
+                                        const revealReplySpoiler = () => setRevealedReviewSpoilers(prev => ({ ...prev, [reply.id]: true }));
 
                                         return (
                                           <>
@@ -12415,16 +12567,34 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                             )}
                                             {reply.content && (
                                               <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: '1.4' }}>
-                                                {renderReviewContent(translatedItemReviews[reply.id]?.show ? translatedItemReviews[reply.id].text : reply.content)}
+                                                {isReplySpoilerHidden ? (
+                                                  <span
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    className="spoiler-text-hidden"
+                                                    onClick={revealReplySpoiler}
+                                                    onKeyDown={(e) => {
+                                                      if (e.key === 'Enter' || e.key === ' ') {
+                                                        e.preventDefault();
+                                                        revealReplySpoiler();
+                                                      }
+                                                    }}
+                                                    title={language === 'es' ? 'Clic para mostrar el spoiler' : 'Click to reveal spoiler'}
+                                                  >
+                                                    {renderReviewContent(translatedItemReviews[reply.id]?.show ? translatedItemReviews[reply.id].text : reply.content)}
+                                                  </span>
+                                                ) : (
+                                                  renderReviewContent(translatedItemReviews[reply.id]?.show ? translatedItemReviews[reply.id].text : reply.content)
+                                                )}
                                               </p>
                                             )}
-                                            {renderMediaAttachment(reply.media_url, reply.media_type)}
+                                            {renderMediaAttachment(reply.media_url, reply.media_type, isReplySpoilerHidden, revealReplySpoiler)}
                                           </>
                                         );
                                       })()}
 
                                       {!reply.is_deleted && !isEditingThisReply && (
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.15rem' }}>
+                                        <div className="guide-comment-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.15rem', flexWrap: 'wrap' }}>
                                           {(() => {
                                             const isOwnReply = Boolean(user?.id != null && reply.user_id === user.id);
                                             const canVoteReply = Boolean(user && !isOwnReply);
@@ -12435,19 +12605,19 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                 onClick={canVoteReply ? () => handleVoteReview(reply.id) : undefined}
                                                 title={isOwnReply ? (language === 'es' ? 'No puedes dar like a tu propia respuesta' : 'You cannot like your own reply') : undefined}
                                                 style={{
-                                                  background: reply.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                                                  border: reply.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
-                                                  color: reply.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
-                                                  borderRadius: '4px',
-                                                  padding: '0.15rem 0.45rem',
-                                                  fontSize: '0.74rem',
+                                                  background: 'transparent',
+                                                  border: 'none',
+                                                  color: reply.is_voted_by_me ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                                  padding: 0,
+                                                  fontSize: '0.76rem',
+                                                  fontWeight: 600,
                                                   display: 'inline-flex',
                                                   alignItems: 'center',
-                                                  gap: '0.3rem',
+                                                  gap: '0.28rem',
                                                   cursor: canVoteReply ? 'pointer' : 'default'
                                                 }}
                                               >
-                                                <ThumbsUp size={11} fill={reply.is_voted_by_me ? '#3b82f6' : 'none'} />
+                                                <ThumbsUp size={13} fill={reply.is_voted_by_me ? 'var(--accent-primary)' : 'none'} />
                                                 <span>{reply.vote_count || 0}</span>
                                               </button>
                                             );
@@ -12460,11 +12630,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                               onClick={() => handleTranslateItemReview(reply.id, reply.content)}
                                               style={{
                                                 background: 'transparent',
-                                                border: '1px solid var(--border-color)',
+                                                border: 'none',
                                                 color: translatedItemReviews[reply.id]?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                                borderRadius: '4px',
-                                                padding: '0.15rem 0.45rem',
-                                                fontSize: '0.73rem',
+                                                padding: 0,
+                                                fontSize: '0.76rem',
+                                                fontWeight: 600,
                                                 display: 'inline-flex',
                                                 alignItems: 'center',
                                                 gap: '0.25rem',
@@ -12502,23 +12672,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                               <span>{isReplyingChild ? (language === 'es' ? 'Cancelar' : 'Cancel') : (language === 'es' ? 'Responder' : 'Reply')}</span>
                                             </button>
                                           )}
-                                        </div>
-                                      )}                                      {/* Inline Reply Form under this Child Reply */}
-                                      {replyTarget?.targetReviewId === reply.id && (
-                                        <div style={{ marginTop: '0.35rem' }}>
-                                          <ReviewReplyForm
-                                            replyToUser={replyTarget?.replyToUser || reply.username}
-                                            replyMedia={replyMedia}
-                                            onCancel={() => {
-                                              setReplyTarget(null);
-                                              setReplyMedia(null);
-                                            }}
-                                            onOpenKlipy={() => setKlipyPickerTarget('reply')}
-                                            onRemoveMedia={() => setReplyMedia(null)}
-                                            onSubmit={(text, isSpoilerReply) => handlePostReply(text, rootNode.id, isSpoilerReply)}
-                                            isSubmitting={isSubmittingReply}
-                                            language={language}
-                                          />
                                         </div>
                                       )}
                                     </div>
@@ -12560,85 +12713,171 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     </>
                   );
                 })()}
-              </div>
-
-              {/* Data Provider Attribution Footer */}
-              <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', marginTop: '0.5rem', textAlign: 'center', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                {language === 'es' ? 'Datos y recursos provistos por ' : 'Data and resources powered by '}
-                {selectedItem.item_type === 'game' && (
-                  <a href="https://www.igdb.com" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
-                    IGDB / Twitch
-                  </a>
-                )}
-                {selectedItem.item_type === 'book' && (
-                  (selectedItem.external_id || '').startsWith('inventaire-') ? (
-                    <a href="https://inventaire.io" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
-                      Inventaire
-                    </a>
-                  ) : (
-                    <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
-                      Open Library
-                    </a>
-                  )
-                )}
-                {selectedItem.item_type === 'movie' && (
-                  (selectedItem.external_id || '').startsWith('wiki_') ? (
-                    <a href="https://www.wikipedia.org" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
-                      Wikipedia
-                    </a>
-                  ) : (
-                    <a href="https://trakt.tv" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
-                      Trakt
-                    </a>
-                  )
-                )}
-                {(selectedItem.item_type === 'series' || selectedItem.item_type === 'anime' || selectedItem.item_type === 'episode' || (selectedItem.external_id || '').startsWith('tvm-ep-')) && (
-                  <a href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
-                    TVMaze
-                  </a>
-                )}
-                {selectedItem.item_type === 'manga' && (
-                  <a href="https://anilist.co" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
-                    AniList
-                  </a>
-                )}
-                {selectedItem.item_type === 'comic' && (
-                  <>
-                    <a href="https://metron.cloud" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
-                      Metron
-                    </a>
-                    <a
-                      href="https://creativecommons.org/licenses/by-sa/4.0/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Creative Commons Attribution-ShareAlike 4.0 International"
-                      style={{ color: 'var(--text-muted)', textDecoration: 'none', marginLeft: '0.25rem', fontSize: '0.7rem' }}
+              {/* Unified bottom composer for Work comments & replies (scoped inside Bottom Tabs) */}
+              {activeBottomTab === 'comments' && (
+                <div className="guide-comments-composer-inner work-comments-composer-sticky">
+                  {user ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (replyTarget) {
+                          handlePostReply(newCommentText, replyTarget.rootReviewId, newCommentIsSpoiler);
+                        } else {
+                          handlePostCommunityComment(newCommentText, newCommentIsSpoiler);
+                        }
+                      }}
+                      style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}
                     >
-                      (CC BY-SA 4.0)
-                    </a>
-                  </>
-                )}
-                {selectedItem.item_type === 'music' && (
-                  <a href="https://www.last.fm" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
-                    Last.fm
-                  </a>
-                )}
-                {(() => {
-                  const secondaryCover = getSecondaryCoverAttribution(
-                    selectedItem.image_url || initialItem.image_url,
-                    selectedItem.item_type,
-                    selectedItem.external_id || initialItem.external_id
-                  );
-                  if (!secondaryCover) return null;
-                  return (
-                    <span>
-                      {language === 'es' ? ' y portada de ' : ' and cover art from '}
-                      <a href={secondaryCover.url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 500 }}>
-                        {secondaryCover.name}
-                      </a>
-                    </span>
-                  );
-                })()}
+                      {replyTarget && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '0.5rem',
+                            marginBottom: '0.35rem',
+                            padding: '0.38rem 0.7rem',
+                            borderRadius: '8px',
+                            background: 'color-mix(in srgb, var(--accent-primary) 12%, transparent)',
+                            border: '1px solid color-mix(in srgb, var(--accent-primary) 28%, transparent)',
+                            fontSize: '0.78rem',
+                            color: 'var(--accent-primary)',
+                          }}
+                        >
+                          <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {language === 'es' ? `Respondiendo a @${replyTarget.replyToUser}` : `Replying to @${replyTarget.replyToUser}`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplyTarget(null);
+                              setNewCommentText('');
+                              setNewCommentMedia(null);
+                              setNewCommentIsSpoiler(false);
+                            }}
+                            title={language === 'es' ? 'Cancelar respuesta' : 'Cancel reply'}
+                            aria-label={language === 'es' ? 'Cancelar respuesta' : 'Cancel reply'}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: 'inherit',
+                              cursor: 'pointer',
+                              padding: '4px',
+                              display: 'inline-flex',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <X size={15} />
+                          </button>
+                        </div>
+                      )}
+                      {newCommentMedia && (
+                        <div>
+                          <MediaAttachmentView
+                            mediaUrl={newCommentMedia.url}
+                            mediaType={newCommentMedia.type}
+                            maxWidth="200px"
+                            maxHeight="120px"
+                            borderAccent
+                            isRemovable
+                            onRemove={() => setNewCommentMedia(null)}
+                            removeTitle={language === 'es' ? 'Quitar multimedia' : 'Remove media'}
+                            allowPausePlay={true}
+                          />
+                        </div>
+                      )}
+                      <div className={`guide-comment-input-row${(newCommentText.trim() || newCommentMedia || replyTarget) ? ' is-expanded' : ''}`} style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-end' }}>
+                        <AutoResizeCommentInput
+                          inputRef={workCommentInputRef}
+                          value={newCommentText}
+                          onChange={setNewCommentText}
+                          maxLength={2000}
+                          maxHeight={120}
+                          placeholder={
+                            replyTarget
+                              ? (language === 'es' ? `Respondiendo a @${replyTarget.replyToUser}...` : `Replying to @${replyTarget.replyToUser}...`)
+                              : (language === 'es' ? 'Escribe un comentario...' : 'Write a comment...')
+                          }
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            padding: '0.5rem 0.85rem',
+                            borderRadius: '20px',
+                            border: '1px solid var(--border-color)',
+                            background: 'var(--bg-secondary, rgba(255,255,255,0.04))',
+                            color: 'var(--text-primary)',
+                            fontSize: '0.88rem',
+                            outline: 'none',
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setNewCommentIsSpoiler(prev => !prev)}
+                          title={
+                            language === 'es'
+                              ? (newCommentIsSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler')
+                              : (newCommentIsSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')
+                          }
+                          aria-pressed={newCommentIsSpoiler}
+                          style={{
+                            background: newCommentIsSpoiler ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
+                            border: newCommentIsSpoiler ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid transparent',
+                            color: newCommentIsSpoiler ? '#ef4444' : 'var(--text-muted)',
+                            borderRadius: '999px',
+                            cursor: 'pointer',
+                            padding: '0.38rem 0.5rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          <EyeOff size={18} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setKlipyPickerTarget('comment')}
+                          title="KLIPY (GIFs / Memes / Audio)"
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: 'var(--accent-primary)',
+                            cursor: 'pointer',
+                            padding: '0.4rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <ImageIcon size={20} />
+                        </button>
+                        <button
+                          type="submit"
+                          className="btn-primary"
+                          disabled={(isPostingComment || isSubmittingReply) || (!newCommentText.trim() && !newCommentMedia)}
+                          style={{
+                            padding: '0.55rem 0.95rem',
+                            borderRadius: '20px',
+                            fontSize: '0.85rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Send size={15} />
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', textAlign: 'center' }}>
+                      {language === 'es' ? 'Inicia sesión para comentar.' : 'Log in to comment.'}
+                    </div>
+                  )}
+                </div>
+              )}
               </div>
 
             </div>
