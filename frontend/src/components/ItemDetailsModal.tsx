@@ -5,7 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
-import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, Languages, Loader2, Share2, Send, Crown, SkipForward } from 'lucide-react';
+import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, ArrowUpDown, Languages, Loader2, Share2, Send, Crown, SkipForward } from 'lucide-react';
 
 
 
@@ -973,6 +973,7 @@ export const RootReviewEditor: React.FC<{
         </span>
       ) : isEditingReview ? (
         <form
+          className={`guide-comment-input-row${text.trim() ? ' is-expanded' : ''}`}
           onSubmit={(e) => {
             e.preventDefault();
             if (isSaving || displayedRating <= 0) return;
@@ -985,7 +986,7 @@ export const RootReviewEditor: React.FC<{
             value={text}
             onChange={setText}
             maxLength={5000}
-            maxHeight={120}
+            maxHeight={160}
             placeholder={
               reviewPlaceholder ||
               (language === 'es'
@@ -1031,7 +1032,7 @@ export const RootReviewEditor: React.FC<{
           </button>
           <button
             type="button"
-            className="btn-secondary"
+            className="btn-secondary root-review-cancel-btn"
             disabled={isSaving}
             title={language === 'es' ? 'Cancelar' : 'Cancel'}
             aria-label={language === 'es' ? 'Cancelar' : 'Cancel'}
@@ -1131,6 +1132,7 @@ export const RootReviewEditor: React.FC<{
         </div>
       ) : isRated && user && isItemTracked ? (
         <form
+          className={`guide-comment-input-row${text.trim() ? ' is-expanded' : ''}`}
           onSubmit={(e) => {
             e.preventDefault();
             if (isSaving || !user || displayedRating === 0 || !text.trim()) return;
@@ -1142,7 +1144,7 @@ export const RootReviewEditor: React.FC<{
             value={text}
             onChange={setText}
             maxLength={5000}
-            maxHeight={120}
+            maxHeight={160}
             placeholder={
               reviewPlaceholder ||
               (language === 'es'
@@ -1823,6 +1825,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const [hasInteractedWithTime, setHasInteractedWithTime] = useState<boolean>(false);
   const [isSavingReview, setIsSavingReview] = useState(false);
   const [replyTarget, setReplyTarget] = useState<{ rootReviewId: number; replyToUser: string; targetReviewId: number } | null>(null);
+  const [reviewStarFilter, setReviewStarFilter] = useState<'all' | 5 | 4 | 3 | 2 | 1>('all');
+  const [reviewSortMode, setReviewSortMode] = useState<'helpful' | 'newest'>('helpful');
   const workCommentInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [replyText, setReplyText] = useState<string>('');
   const [replyMedia, setReplyMedia] = useState<SelectedKlipyMedia | null>(null);
@@ -8232,69 +8236,103 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       : cleanText;
 
                     return (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                      <div className="item-details-desc-meta-wrap" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                         {cleanText && (
-                          <div>
+                          <div style={{ overflow: 'hidden' }}>
                             <h5 style={{ margin: '0 0 0.25rem 0', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Descripción:' : 'Description:'}</h5>
-                            <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-primary)', lineHeight: '1.4' }}>
-                              {displayedText}
-                              {shouldTruncate && (
-                                <button
-                                  onClick={() => setDescExpanded(!descExpanded)}
-                                  style={{
-                                    background: 'transparent',
-                                    border: 'none',
-                                    color: 'var(--accent-primary)',
-                                    cursor: 'pointer',
-                                    fontWeight: 600,
-                                    fontSize: '0.82rem',
-                                    marginLeft: '0.4rem',
-                                    padding: 0
-                                  }}
-                                >
-                                  {descExpanded
-                                    ? (language === 'es' ? 'Leer menos' : 'Read less')
-                                    : (language === 'es' ? 'Leer más' : 'Read more')
-                                  }
-                                </button>
-                              )}
-                            </p>
-                            
-                            {user && !isPathdApp && (!showOriginalDesc || shouldShowTranslateButton(rawOriginalDesc, language)) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (showOriginalDesc) {
-                                    handleTranslateDescription(notes.description || selectedItem.description || initialItem.description || '');
-                                  } else {
-                                    setShowOriginalDesc(true);
-                                  }
-                                }}
-                                disabled={isTranslating}
+                            {descExpanded && shouldTruncate ? (
+                              <div
                                 style={{
-                                  background: 'transparent',
-                                  border: '1px solid var(--border-color)',
-                                  borderRadius: '4px',
-                                  color: !showOriginalDesc ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                  cursor: isTranslating ? 'wait' : 'pointer',
-                                  fontWeight: 500,
-                                  fontSize: '0.75rem',
-                                  marginTop: '0.45rem',
-                                  padding: '0.2rem 0.5rem',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '0.3rem',
-                                  opacity: isTranslating ? 0.7 : 1
+                                  maxHeight: '160px',
+                                  overflowY: 'auto',
+                                  WebkitOverflowScrolling: 'touch',
+                                  paddingRight: '0.25rem',
+                                  fontSize: '0.88rem',
+                                  color: 'var(--text-primary)',
+                                  lineHeight: '1.45',
+                                  whiteSpace: 'pre-wrap',
                                 }}
                               >
-                                <Languages size={12} />
-                                {isTranslating
-                                  ? (language === 'es' ? 'Traduciendo...' : 'Translating...')
-                                  : (showOriginalDesc
-                                      ? (language === 'es' ? 'Traducir' : 'Translate')
-                                      : (language === 'es' ? 'Ver original' : 'Show original'))
-                                }
-                              </button>
+                                {displayedText}
+                              </div>
+                            ) : (
+                              <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-primary)', lineHeight: '1.4' }}>
+                                {displayedText}
+                                {shouldTruncate && (
+                                  <button
+                                    onClick={() => setDescExpanded(true)}
+                                    style={{
+                                      background: 'transparent',
+                                      border: 'none',
+                                      color: 'var(--accent-primary)',
+                                      cursor: 'pointer',
+                                      fontWeight: 600,
+                                      fontSize: '0.82rem',
+                                      marginLeft: '0.4rem',
+                                      padding: 0
+                                    }}
+                                  >
+                                    {language === 'es' ? 'Leer más' : 'Read more'}
+                                  </button>
+                                )}
+                              </p>
+                            )}
+
+                            {((descExpanded && shouldTruncate) || (user && !isPathdApp && (!showOriginalDesc || shouldShowTranslateButton(rawOriginalDesc, language)))) && (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.45rem', flexWrap: 'wrap' }}>
+                                {user && !isPathdApp && (!showOriginalDesc || shouldShowTranslateButton(rawOriginalDesc, language)) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (showOriginalDesc) {
+                                        handleTranslateDescription(notes.description || selectedItem.description || initialItem.description || '');
+                                      } else {
+                                        setShowOriginalDesc(true);
+                                      }
+                                    }}
+                                    disabled={isTranslating}
+                                    style={{
+                                      background: 'transparent',
+                                      border: '1px solid var(--border-color)',
+                                      borderRadius: '4px',
+                                      color: !showOriginalDesc ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                      cursor: isTranslating ? 'wait' : 'pointer',
+                                      fontWeight: 500,
+                                      fontSize: '0.75rem',
+                                      padding: '0.2rem 0.5rem',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '0.3rem',
+                                      opacity: isTranslating ? 0.7 : 1
+                                    }}
+                                  >
+                                    <Languages size={12} />
+                                    {isTranslating
+                                      ? (language === 'es' ? 'Traduciendo...' : 'Translating...')
+                                      : (showOriginalDesc
+                                          ? (language === 'es' ? 'Traducir' : 'Translate')
+                                          : (language === 'es' ? 'Ver original' : 'Show original'))
+                                    }
+                                  </button>
+                                )}
+                                {descExpanded && shouldTruncate && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setDescExpanded(false)}
+                                    style={{
+                                      background: 'transparent',
+                                      border: 'none',
+                                      color: 'var(--accent-primary)',
+                                      cursor: 'pointer',
+                                      fontWeight: 600,
+                                      fontSize: '0.82rem',
+                                      padding: 0
+                                    }}
+                                  >
+                                    {language === 'es' ? 'Leer menos' : 'Read less'}
+                                  </button>
+                                )}
+                              </div>
                             )}
 
                             {(() => {
@@ -8317,7 +8355,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                             })()}
                           </div>
                         )}
-                        <div style={{ display: 'flex', gap: '2rem' }}>
+                        <div className="item-details-date-row" style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap' }}>
                           {(() => {
                             const bestRawDate = preferMoreSpecificDate(selectedItem.release_date, notes.release_date);
                             const formattedDate = formatReleaseDate(bestRawDate);
@@ -8350,7 +8388,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
                   {/* Unified Review section (Stars + optional text commentary + Guardar) */}
                   {user && (isItemTracked || isPathdApp || Boolean((itemReviews || []).some((r: any) => r.user_id === user?.id && !r.parent_id && r.rating !== null && r.rating !== undefined))) && (
-                    <div>
+                    <div className="item-details-mobile-fullwidth">
                       {(() => {
                         const myRootReview = (itemReviews || []).find((r: any) => r.user_id === user?.id && !r.parent_id && r.rating !== null && r.rating !== undefined);
                         const hasExistingReview = Boolean(myRootReview && ((myRootReview.rating && myRootReview.rating > 0) || (myRootReview.content && myRootReview.content.trim())));
@@ -11904,29 +11942,162 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     );
                   };
 
-                  const sortedDisplayedList = sortRootComments(
-                    displayedList,
-                    commentSortMode,
-                    (rootNode: any) => (itemReviews || []).filter((r: any) => r.parent_id === rootNode.id).length
-                  );
+                  const getReviewStarBand = (rating?: number | null): 1 | 2 | 3 | 4 | 5 => {
+                    const r = Number(rating || 0);
+                    if (r >= 4.75) return 5;
+                    if (r >= 3.75) return 4;
+                    if (r >= 2.75) return 3;
+                    if (r >= 1.75) return 2;
+                    return 1;
+                  };
+
+                  const bandCounts: Record<1 | 2 | 3 | 4 | 5, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+                  if (isReviewsTab) {
+                    for (const rev of displayedList) {
+                      bandCounts[getReviewStarBand(rev.rating)] += 1;
+                    }
+                  }
+
+                  const bandTooltips: Record<1 | 2 | 3 | 4 | 5, string> = {
+                    5: '5.0 ★',
+                    4: '4.0 – 4.5 ★',
+                    3: '3.0 – 3.5 ★',
+                    2: '2.0 – 2.5 ★',
+                    1: '0.5 – 1.5 ★',
+                  };
+
+                  const sortedDisplayedList = isReviewsTab
+                    ? (reviewStarFilter === 'all'
+                        ? [...displayedList]
+                        : displayedList.filter((rev: any) => getReviewStarBand(rev.rating) === reviewStarFilter)
+                      ).sort((a: any, b: any) => {
+                        const tA = new Date(a.created_at || 0).getTime();
+                        const tB = new Date(b.created_at || 0).getTime();
+                        if (reviewSortMode === 'newest') return tB - tA;
+                        const vDiff = (b.vote_count || 0) - (a.vote_count || 0);
+                        if (vDiff !== 0) return vDiff;
+                        return tB - tA;
+                      })
+                    : sortRootComments(
+                        displayedList,
+                        commentSortMode,
+                        (rootNode: any) => (itemReviews || []).filter((r: any) => r.parent_id === rootNode.id).length
+                      );
 
                   return (
                     <>
-                    {sortedDisplayedList.length > 1 && (
+                    {isReviewsTab ? (
+                      <div
+                        className="view-guide-reviews-toolbar"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: '0.6rem',
+                          marginBottom: '0.45rem',
+                        }}
+                      >
+                        <div className="view-guide-reviews-stars" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => setReviewStarFilter('all')}
+                            style={{
+                              padding: '0.24rem 0.68rem',
+                              borderRadius: '999px',
+                              fontSize: '0.78rem',
+                              fontWeight: reviewStarFilter === 'all' ? 700 : 500,
+                              cursor: 'pointer',
+                              border: reviewStarFilter === 'all' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                              background: reviewStarFilter === 'all' ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
+                              color: reviewStarFilter === 'all' ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                              transition: 'all 0.15s ease',
+                            }}
+                          >
+                            {language === 'es' ? 'Todas' : 'All'} ({displayedList.length})
+                          </button>
+                          {([5, 4, 3, 2, 1] as const).map((band) => {
+                            const active = reviewStarFilter === band;
+                            const count = bandCounts[band];
+                            return (
+                              <button
+                                key={band}
+                                type="button"
+                                onClick={() => setReviewStarFilter(band)}
+                                title={bandTooltips[band]}
+                                style={{
+                                  padding: '0.24rem 0.62rem',
+                                  borderRadius: '999px',
+                                  fontSize: '0.78rem',
+                                  fontWeight: active ? 700 : 500,
+                                  cursor: 'pointer',
+                                  border: active ? '1px solid #f59e0b' : '1px solid var(--border-color)',
+                                  background: active ? 'rgba(245, 158, 11, 0.15)' : 'var(--bg-secondary)',
+                                  color: active ? '#f59e0b' : 'var(--text-secondary)',
+                                  opacity: count === 0 && !active ? 0.55 : 1,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.25rem',
+                                  transition: 'all 0.15s ease',
+                                }}
+                              >
+                                <Star size={11} fill={active ? '#f59e0b' : 'none'} color={active ? '#f59e0b' : 'currentColor'} />
+                                <span>{band}</span>
+                                {count > 0 && <span style={{ opacity: 0.78 }}>({count})</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {displayedList.length > 1 && (
+                          <div className="view-guide-reviews-sort" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginLeft: 'auto' }}>
+                            <span className="view-guide-sort-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.78rem', color: 'var(--text-muted)', marginRight: '0.1rem' }}>
+                              <ArrowUpDown size={12} />
+                              {language === 'es' ? 'Ordenar:' : 'Sort:'}
+                            </span>
+                            {([
+                              { id: 'helpful' as const, label: language === 'es' ? 'Más útiles' : 'Most helpful' },
+                              { id: 'newest' as const, label: language === 'es' ? 'Más recientes' : 'Newest' },
+                            ]).map((opt) => {
+                              const active = reviewSortMode === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => setReviewSortMode(opt.id)}
+                                  style={{
+                                    padding: '0.24rem 0.68rem',
+                                    borderRadius: '999px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: active ? 700 : 500,
+                                    cursor: 'pointer',
+                                    border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                                    background: active ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'var(--bg-secondary)',
+                                    color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                    transition: 'all 0.15s ease',
+                                  }}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ) : sortedDisplayedList.length > 1 ? (
                       <CommentSortBar
                         sortMode={commentSortMode}
                         onChange={setCommentSortMode}
                         language={language}
                         compact
                       />
-                    )}
-                    <div
-                      style={
-                        isReviewsTab
-                          ? { display: 'flex', flexDirection: 'column', gap: '0.85rem', maxHeight: '420px', overflowY: 'auto', paddingRight: '0.25rem' }
-                          : { display: 'flex', flexDirection: 'column', gap: '0.25rem' }
-                      }
-                    >
+                    ) : null}
+                    {isReviewsTab && sortedDisplayedList.length === 0 ? (
+                      <div style={{ padding: '1.75rem 1rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem', fontStyle: 'italic' }}>
+                        {language === 'es' ? 'No hay reseñas con esta valoración.' : 'No reviews with this rating.'}
+                      </div>
+                    ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                       {sortedDisplayedList.map((rootNode: any) => {
                         const childReplies = sortRepliesOldestFirst((itemReviews || []).filter((r: any) => r.parent_id === rootNode.id));
                         const hasReplies = childReplies.length > 0;
@@ -11947,32 +12118,20 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                             }}
                           >
                             <div
-                              style={
-                                isReviewsTab
-                                  ? {
-                                      padding: '1rem',
-                                      background: 'var(--bg-secondary)',
-                                      borderRadius: '8px',
-                                      border: '1px solid var(--border-color)',
-                                      display: 'flex',
-                                      flexDirection: 'column',
-                                      gap: '0.6rem',
-                                    }
-                                  : {
-                                      padding: '0.65rem 0',
-                                      background: 'transparent',
-                                      border: 'none',
-                                      borderBottom: '1px solid var(--border-color)',
-                                      borderRadius: 0,
-                                      display: 'flex',
-                                      flexDirection: 'column',
-                                      gap: '0.45rem',
-                                    }
-                              }
+                              style={{
+                                padding: '0.75rem 0',
+                                background: 'transparent',
+                                border: 'none',
+                                borderBottom: '1px solid var(--border-color)',
+                                borderRadius: 0,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '0.45rem',
+                              }}
                             >
                             {/* Header */}
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', minWidth: 0 }}>
                                 {rootNode.is_deleted ? (
                                   <div style={{
                                     width: '32px',
@@ -12035,7 +12194,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                     )}
                                   </span>
                                 )}
-                                {!rootNode.is_deleted && user && user.id === rootNode.user_id && (
+                                {!isReviewsTab && !rootNode.is_deleted && user && user.id === rootNode.user_id && (
                                   <button
                                     className="guide-comment-delete-btn"
                                     onClick={() => openDeleteReviewConfirm(rootNode.id)}
@@ -12058,7 +12217,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                 )}
                               </div>
 
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                                 {!rootNode.is_deleted && rootNode.is_spoiler && (
                                   <span style={{
                                     fontSize: '0.72rem',
@@ -12077,12 +12236,10 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                   </span>
                                 )}
                                 {!rootNode.is_deleted && rootNode.rating && (
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                                    <StarRatingDisplay rating={rootNode.rating} size={14} gap="2px" />
-                                    <span style={{ fontSize: '0.78rem', color: '#f59e0b', fontWeight: 700 }}>
-                                      {rootNode.rating}
-                                    </span>
-                                  </div>
+                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.82rem', fontWeight: 700, color: '#f59e0b', background: 'rgba(245, 158, 11, 0.12)', padding: '0.18rem 0.52rem', borderRadius: '999px', whiteSpace: 'nowrap' }}>
+                                    <Star size={12} fill="#f59e0b" color="#f59e0b" />
+                                    {Number(rootNode.rating).toFixed(1)}
+                                  </span>
                                 )}
                                 {!rootNode.is_deleted && user && !rootNode.rating && user.id === rootNode.user_id && isWithinEditWindow(rootNode.created_at) && (
                                   <button
@@ -12211,37 +12368,21 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                     disabled={!canVoteRoot}
                                     onClick={canVoteRoot ? () => handleVoteReview(rootNode.id) : undefined}
                                     title={isOwnRoot ? (language === 'es' ? 'No puedes dar like a tu propia publicación' : 'You cannot like your own post') : undefined}
-                                    style={
-                                      isReviewsTab
-                                        ? {
-                                            background: rootNode.is_voted_by_me ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                                            border: rootNode.is_voted_by_me ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-color)',
-                                            color: rootNode.is_voted_by_me ? '#3b82f6' : 'var(--text-secondary)',
-                                            borderRadius: '4px',
-                                            padding: '0.2rem 0.5rem',
-                                            fontSize: '0.78rem',
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: '0.35rem',
-                                            cursor: canVoteRoot ? 'pointer' : 'default',
-                                            transition: 'all 0.2s ease'
-                                          }
-                                        : {
-                                            background: 'transparent',
-                                            border: 'none',
-                                            color: rootNode.is_voted_by_me ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                            padding: 0,
-                                            fontSize: '0.78rem',
-                                            fontWeight: 600,
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: '0.28rem',
-                                            cursor: canVoteRoot ? 'pointer' : 'default',
-                                            transition: 'all 0.2s ease'
-                                          }
-                                    }
+                                    style={{
+                                      background: 'transparent',
+                                      border: 'none',
+                                      color: rootNode.is_voted_by_me ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                      padding: 0,
+                                      fontSize: '0.78rem',
+                                      fontWeight: 600,
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '0.28rem',
+                                      cursor: canVoteRoot ? 'pointer' : 'default',
+                                      transition: 'all 0.2s ease'
+                                    }}
                                   >
-                                    <ThumbsUp size={isReviewsTab ? 12 : 13} fill={rootNode.is_voted_by_me ? (isReviewsTab ? '#3b82f6' : 'var(--accent-primary)') : 'none'} />
+                                    <ThumbsUp size={13} fill={rootNode.is_voted_by_me ? 'var(--accent-primary)' : 'none'} />
                                     <span>{rootNode.vote_count || 0}</span>
                                   </button>
                                 );
@@ -12252,33 +12393,18 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                   type="button"
                                   disabled={translatedItemReviews[rootNode.id]?.loading}
                                   onClick={() => handleTranslateItemReview(rootNode.id, rootNode.content)}
-                                  style={
-                                    isReviewsTab
-                                      ? {
-                                          background: 'transparent',
-                                          border: '1px solid var(--border-color)',
-                                          color: translatedItemReviews[rootNode.id]?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                          borderRadius: '4px',
-                                          padding: '0.2rem 0.5rem',
-                                          fontSize: '0.75rem',
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          gap: '0.3rem',
-                                          cursor: 'pointer'
-                                        }
-                                      : {
-                                          background: 'transparent',
-                                          border: 'none',
-                                          color: translatedItemReviews[rootNode.id]?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                          padding: 0,
-                                          fontSize: '0.78rem',
-                                          fontWeight: 600,
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          gap: '0.28rem',
-                                          cursor: 'pointer'
-                                        }
-                                  }
+                                  style={{
+                                    background: 'transparent',
+                                    border: 'none',
+                                    color: translatedItemReviews[rootNode.id]?.show ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                                    padding: 0,
+                                    fontSize: '0.78rem',
+                                    fontWeight: 600,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.28rem',
+                                    cursor: 'pointer'
+                                  }}
                                 >
                                   <Languages size={12} />
                                   <span>
@@ -12710,6 +12836,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                         );
                       })}
                     </div>
+                    )}
                     </>
                   );
                 })()}

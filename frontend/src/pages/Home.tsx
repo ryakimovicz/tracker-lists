@@ -3179,6 +3179,8 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     bottomText1 =
       seriesTarget?.kind === 'comic_volume'
         ? (language === 'es' ? 'Cargando número...' : 'Loading issue...')
+        : (seriesTarget?.kind === 'manga_chapters' || seriesTarget?.kind === 'book_chapters')
+        ? (language === 'es' ? 'Cargando capítulo...' : 'Loading chapter...')
         : (language === 'es' ? 'Cargando episodio...' : 'Loading episode...');
   } else if (activeEpisode) {
     const cleanSeriesTitle = String(g.title || '')
@@ -3190,7 +3192,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       const issueNum = (activeEpisode as any).issue_number ?? activeEpisode.episode_number;
       bottomText1 = issueNum != null && String(issueNum).trim() !== '' ? `#${issueNum}` : '';
       bottomText2 = activeEpisode.name || '';
-    } else if (seriesTarget?.kind === 'book_chapters') {
+    } else if (seriesTarget?.kind === 'book_chapters' || seriesTarget?.kind === 'manga_chapters') {
       bottomText1 = language === 'es' ? `Cap. ${activeEpisode.episode_number}` : `Ch. ${activeEpisode.episode_number}`;
       bottomText2 = activeEpisode.name || '';
     } else {
@@ -3313,23 +3315,26 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     try {
       const isComicVol = seriesTarget?.kind === 'comic_volume';
       const isBookCh = seriesTarget?.kind === 'book_chapters';
+      const isMangaCh = seriesTarget?.kind === 'manga_chapters';
+      const isChapterUnit = isBookCh || isMangaCh;
       const baseTitle = insideTop || g.title || '';
       const issueNum = activeEpisode.issue_number ?? activeEpisode.episode_number;
       const epTitlePayload = isComicVol && issueNum !== undefined && issueNum !== null && String(issueNum).trim() !== ''
         ? `${baseTitle} #${String(issueNum).trim()}`
-        : isBookCh
+        : isChapterUnit
           ? `${baseTitle} - Cap. ${activeEpisode.episode_number}`
           : baseTitle;
       await apiClient.post('/lists/progress/bulk-set-episodes', {
         external_ids: [epId],
         completed: true,
-        item_type: isBookCh ? (g.item_type === 'manga' ? 'manga' : 'book') : (isComicVol ? 'comic' : (g.item_type === 'anime' ? 'anime' : 'series')),
+        item_type: isChapterUnit ? (g.item_type === 'manga' ? 'manga' : 'book') : (isComicVol ? 'comic' : (g.item_type === 'anime' ? 'anime' : 'series')),
         title: epTitlePayload,
-        ...(isBookCh ? {
+        ...(isChapterUnit ? {
           parent_external_id: String(g.external_id || ''),
           parent_title: String(baseTitle || ''),
           parent_image_url: g.image_url || undefined,
-          completes_book: Boolean(seriesTarget?.completesBook && isLastPending),
+          total_chapters: isMangaCh ? (includedEpisodes?.length || undefined) : undefined,
+          completes_book: Boolean((isMangaCh || seriesTarget?.completesBook) && isLastPending),
         } : {}),
       });
       window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [epId] } }));
@@ -3373,7 +3378,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
         external_ids: [epId],
         completed: false,
         skipped: true,
-        item_type: seriesTarget?.kind === 'book_chapters' ? (g.item_type === 'manga' ? 'manga' : 'book') : (seriesTarget?.kind === 'comic_volume' ? 'comic' : (g.item_type === 'anime' ? 'anime' : 'series')),
+        item_type: (seriesTarget?.kind === 'book_chapters' || seriesTarget?.kind === 'manga_chapters') ? (g.item_type === 'manga' ? 'manga' : 'book') : (seriesTarget?.kind === 'comic_volume' ? 'comic' : (g.item_type === 'anime' ? 'anime' : 'series')),
       });
       window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [epId] } }));
       if (isLastPending) {
@@ -3390,6 +3395,10 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
   const handleCardClick = () => {
     if (isWaitingForUnit) return;
     if (activeEpisode) {
+      if (seriesTarget?.kind === 'book_chapters' || seriesTarget?.kind === 'manga_chapters') {
+        onOpenItem(g);
+        return;
+      }
       if (seriesTarget?.kind === 'comic_volume') {
         const issueNum = activeEpisode.episode_number;
         const issueTitle = activeEpisode.name || (issueNum !== undefined ? `${insideTop} #${issueNum}` : insideTop);

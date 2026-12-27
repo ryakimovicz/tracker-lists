@@ -3447,7 +3447,23 @@ def mark_already_consumed_in_guide(
     ]
     consumed_ext_ids = _get_user_consumed_external_ids(db, current_user.id, candidate_ext_ids)
 
-    if not consumed_ext_ids:
+    # Deep check for series/anime, seasons, and comic volumes based on actual episode/issue progress (including skipped significant specials)
+    import re as _re_sync
+    from concurrent.futures import ThreadPoolExecutor
+
+    user_ep_rows = db.query(
+        ItemProgress.external_id,
+        ItemProgress.is_completed,
+        ItemProgress.is_skipped,
+    ).filter(
+        ItemProgress.user_id == current_user.id,
+        ItemProgress.external_id.isnot(None),
+        or_(ItemProgress.is_completed == True, ItemProgress.is_skipped == True),
+    ).all()
+    user_completed_eps = {r[0] for r in user_ep_rows if r[0] and r[1]}
+    user_skipped_eps = {r[0] for r in user_ep_rows if r[0] and r[2]}
+
+    if not consumed_ext_ids and not user_completed_eps:
         return {"marked_item_ids": [], "marked_addition_item_ids": [], "marked_count": 0}
 
     item_ids = [it.id for it in items]
@@ -3472,19 +3488,54 @@ def mark_already_consumed_in_guide(
     marked_item_ids = []
     marked_addition_item_ids = []
 
-    # Deep check for series/anime, seasons, and comic volumes based on actual episode/issue progress (including skipped significant specials)
-    import re as _re_sync
-    user_ep_rows = db.query(
-        ItemProgress.external_id,
-        ItemProgress.is_completed,
-        ItemProgress.is_skipped,
-    ).filter(
-        ItemProgress.user_id == current_user.id,
-        ItemProgress.external_id.isnot(None),
-        or_(ItemProgress.is_completed == True, ItemProgress.is_skipped == True),
-    ).all()
-    user_completed_eps = {r[0] for r in user_ep_rows if r[0] and r[1]}
-    user_skipped_eps = {r[0] for r in user_ep_rows if r[0] and r[2]}
+    series_eps_cache: dict = {}
+    comic_issues_cache: dict = {}
+
+    if user_completed_eps:
+        has_comic_issue_progress = any(
+            str(e).startswith(("metron_issue_", "cv_issue_")) for e in user_completed_eps
+        )
+        needed_series_ids = set()
+        needed_comic_vols = set()
+        for it_obj in list(items) + list(ext_items):
+            ext_s = str(getattr(it_obj, "external_id", "") or "").strip()
+            if not ext_s or ext_s in consumed_ext_ids or ext_s in user_completed_eps:
+                continue
+            t_val = getattr(it_obj, "item_type", "")
+            t_str = (t_val.value if hasattr(t_val, "value") else str(t_val)).lower()
+            m_season = _re_sync.match(r"^season-(.+)-(\d+)$", ext_s)
+            if m_season:
+                needed_series_ids.add(m_season.group(1))
+            elif has_comic_issue_progress and t_str == "comic" and (ext_s.startswith("cv_vol_") or ext_s.startswith("metron_series_")):
+                needed_comic_vols.add(ext_s)
+            elif t_str in ("series", "anime") and ext_s.startswith(("tvm_", "tvm-", "anilist_", "anime_")):
+                needed_series_ids.add(ext_s)
+
+        if needed_series_ids or needed_comic_vols:
+            from app.services.anilist import AnilistService
+            from app.services.metron import MetronService
+
+            def _fetch_series(sid: str):
+                try:
+                    return sid, (
+                        AnilistService.get_anime_episodes(sid)
+                        if sid.startswith(("anilist_", "anime_"))
+                        else TVMazeService.get_all_episodes(sid)
+                    ) or []
+                except Exception:
+                    return sid, []
+
+            def _fetch_comic(vid: str):
+                try:
+                    return vid, (MetronService.get_comic_volume_issues(vid) or [])
+                except Exception:
+                    return vid, []
+
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for sid, eps in pool.map(_fetch_series, needed_series_ids):
+                    series_eps_cache[sid] = eps
+                for vid, issues in pool.map(_fetch_comic, needed_comic_vols):
+                    comic_issues_cache[vid] = issues
 
     def _is_guide_item_deeply_consumed(it_obj) -> bool:
         ext_s = str(getattr(it_obj, "external_id", "") or "").strip()
@@ -3494,6 +3545,8 @@ def mark_already_consumed_in_guide(
             return True
         if ext_s in user_completed_eps:
             return True
+        if not user_completed_eps:
+            return False
         t_val = getattr(it_obj, "item_type", "")
         t_str = (t_val.value if hasattr(t_val, "value") else str(t_val)).lower()
 
@@ -3502,68 +3555,56 @@ def mark_already_consumed_in_guide(
         if m_season:
             s_ext = m_season.group(1)
             s_num = int(m_season.group(2))
-            try:
-                from app.services.anilist import AnilistService
-                eps = AnilistService.get_anime_episodes(s_ext) if s_ext.startswith(("anilist_", "anime_")) else TVMazeService.get_all_episodes(s_ext)
-                season_eps = [
-                    e for e in (eps or [])
-                    if int(e.get("season", e.get("season_number", -1)) or -1) == s_num
-                    and _is_episode_required_for_completion(e, now_dt, require_airdate=True)
-                ]
-                if season_eps:
-                    return all(
-                        (f"tvm-ep-{e.get('id')}" in user_completed_eps or str(e.get("external_id") or "") in user_completed_eps)
-                        or (
-                            _is_significant_special_dict(e)
-                            and (f"tvm-ep-{e.get('id')}" in user_skipped_eps or str(e.get("external_id") or "") in user_skipped_eps)
-                        )
-                        for e in season_eps
+            eps = series_eps_cache.get(s_ext) or []
+            season_eps = [
+                e for e in eps
+                if int(e.get("season", e.get("season_number", -1)) or -1) == s_num
+                and _is_episode_required_for_completion(e, now_dt, require_airdate=True)
+            ]
+            if season_eps:
+                return all(
+                    (f"tvm-ep-{e.get('id')}" in user_completed_eps or str(e.get("external_id") or "") in user_completed_eps)
+                    or (
+                        _is_significant_special_dict(e)
+                        and (f"tvm-ep-{e.get('id')}" in user_skipped_eps or str(e.get("external_id") or "") in user_skipped_eps)
                     )
-            except Exception:
-                return False
+                    for e in season_eps
+                )
             return False
 
         # Full comic volume
         if t_str == "comic" and (ext_s.startswith("cv_vol_") or ext_s.startswith("metron_series_")):
-            try:
-                from app.services.metron import MetronService
-                issues = MetronService.get_comic_volume_issues(ext_s) or []
-                if issues:
-                    for iss in issues:
-                        raw_id = str(iss.get("external_id") or iss.get("id") or "").strip()
-                        clean = (
-                            raw_id.replace("cv_issue_metron_issue_", "")
-                                  .replace("cv_issue_cv_issue_", "")
-                                  .replace("metron_issue_", "")
-                                  .replace("cv_issue_", "")
-                        )
-                        variants = {raw_id}
-                        if clean:
-                            variants.update({f"metron_issue_{clean}", f"cv_issue_{clean}", f"cv_issue_metron_issue_{clean}"})
-                        if not (variants & user_completed_eps):
-                            return False
-                    return True
-            except Exception:
-                return False
+            issues = comic_issues_cache.get(ext_s) or []
+            if issues:
+                for iss in issues:
+                    raw_id = str(iss.get("external_id") or iss.get("id") or "").strip()
+                    clean = (
+                        raw_id.replace("cv_issue_metron_issue_", "")
+                              .replace("cv_issue_cv_issue_", "")
+                              .replace("metron_issue_", "")
+                              .replace("cv_issue_", "")
+                    )
+                    variants = {raw_id}
+                    if clean:
+                        variants.update({f"metron_issue_{clean}", f"cv_issue_{clean}", f"cv_issue_metron_issue_{clean}"})
+                    if not (variants & user_completed_eps):
+                        return False
+                return True
             return False
 
         # Full series or anime
         if t_str in ("series", "anime") and ext_s.startswith(("tvm_", "tvm-", "anilist_", "anime_")):
-            try:
-                from app.services.anilist import AnilistService
-                eps = AnilistService.get_anime_episodes(ext_s) if ext_s.startswith(("anilist_", "anime_")) else TVMazeService.get_all_episodes(ext_s)
-                req_eps = [e for e in (eps or []) if _is_episode_required_for_completion(e, now_dt, require_airdate=True)]
-                if req_eps:
-                    return all(
-                        (f"tvm-ep-{e.get('id')}" in user_completed_eps or str(e.get("external_id") or "") in user_completed_eps)
-                        or (
-                            _is_significant_special_dict(e)
-                            and (f"tvm-ep-{e.get('id')}" in user_skipped_eps or str(e.get("external_id") or "") in user_skipped_eps)
-                        )
-                        for e in req_eps
+            eps = series_eps_cache.get(ext_s) or []
+            req_eps = [e for e in eps if _is_episode_required_for_completion(e, now_dt, require_airdate=True)]
+            if req_eps:
+                return all(
+                    (f"tvm-ep-{e.get('id')}" in user_completed_eps or str(e.get("external_id") or "") in user_completed_eps)
+                    or (
+                        _is_significant_special_dict(e)
+                        and (f"tvm-ep-{e.get('id')}" in user_skipped_eps or str(e.get("external_id") or "") in user_skipped_eps)
                     )
-            except Exception:
-                return False
+                    for e in req_eps
+                )
 
         return False
 
@@ -3599,6 +3640,18 @@ def mark_already_consumed_in_guide(
             continue
         if not _is_guide_item_deeply_consumed(eit):
             continue
+        if prog:
+            prog.is_completed = True
+            prog.is_skipped = False
+            prog.completed_at = now_dt
+        else:
+            db.add(ItemProgress(
+                user_id=current_user.id,
+                addition_item_id=eit.id,
+                is_completed=True,
+                is_skipped=False,
+                completed_at=now_dt
+            ))
         marked_addition_item_ids.append(eit.id)
 
     db.commit()

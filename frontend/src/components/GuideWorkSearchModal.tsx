@@ -33,6 +33,8 @@ export const GuideWorkSearchModal: React.FC<GuideWorkSearchModalProps> = ({
   const [activeSearchPanelId, setActiveSearchPanelId] = useState<string>('initial');
   const [panelImportances, setPanelImportances] = useState<Record<string, number>>({});
   const [impSheetPanelId, setImpSheetPanelId] = useState<string | null>(null);
+  const [impSheetDragY, setImpSheetDragY] = useState(0);
+  const impSheetStartYRef = useRef<number | null>(null);
   const [isMobileView, setIsMobileView] = useState(() => (typeof window !== 'undefined' ? window.innerWidth <= 768 : false));
   const pushedHistoryRef = useRef(false);
   const onCloseRef = useRef(onClose);
@@ -167,16 +169,16 @@ export const GuideWorkSearchModal: React.FC<GuideWorkSearchModalProps> = ({
                 justifyContent: 'center',
                 width: '36px',
                 height: '36px',
-                borderRadius: '10px',
-                border: '1px solid var(--border-color)',
-                background: 'var(--bg-tertiary)',
-                color: 'var(--text-primary)',
+                borderRadius: 0,
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--text-secondary)',
                 cursor: 'pointer',
                 padding: 0,
                 flexShrink: 0,
               }}
             >
-              <X size={18} />
+              <X size={22} />
             </button>
           </div>
         </div>
@@ -193,9 +195,10 @@ export const GuideWorkSearchModal: React.FC<GuideWorkSearchModalProps> = ({
                   className={`create-guide-search-tab-pill ${isActive ? 'active' : ''}`}
                   onClick={() => setActiveSearchPanelId(panelId)}
                 >
-                  <span>{language === 'es' ? `Búsqueda ${pIdx + 1}` : `Search ${pIdx + 1}`}</span>
+                  <span className="create-guide-search-tab-label">{language === 'es' ? `Búsqueda ${pIdx + 1}` : `Search ${pIdx + 1}`}</span>
                   <button
                     type="button"
+                    className="create-guide-search-tab-close"
                     onClick={(e) => {
                       e.stopPropagation();
                       setSearchPanels((prev) => {
@@ -207,19 +210,8 @@ export const GuideWorkSearchModal: React.FC<GuideWorkSearchModalProps> = ({
                       });
                     }}
                     aria-label={language === 'es' ? 'Cerrar búsqueda' : 'Close search'}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      background: 'transparent',
-                      border: 'none',
-                      color: 'inherit',
-                      cursor: 'pointer',
-                      padding: '2px',
-                      opacity: 0.75,
-                    }}
                   >
-                    <X size={13} />
+                    <X size={14} />
                   </button>
                 </div>
               );
@@ -326,11 +318,14 @@ export const GuideWorkSearchModal: React.FC<GuideWorkSearchModalProps> = ({
           onClick={(e) => {
             e.stopPropagation();
             setImpSheetPanelId(null);
+            setImpSheetDragY(0);
           }}
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0,0,0,0.55)',
+            background: 'rgba(0, 0, 0, 0.64)',
+            backdropFilter: 'blur(4px)',
+            WebkitBackdropFilter: 'blur(4px)',
             zIndex: 2600,
             display: 'flex',
             alignItems: 'flex-end',
@@ -339,20 +334,47 @@ export const GuideWorkSearchModal: React.FC<GuideWorkSearchModalProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
+            onTouchStart={(e) => {
+              impSheetStartYRef.current = e.touches[0].clientY;
+            }}
+            onTouchMove={(e) => {
+              if (impSheetStartYRef.current === null) return;
+              const dy = Math.max(0, e.touches[0].clientY - impSheetStartYRef.current);
+              if (dy > 0) setImpSheetDragY(dy);
+            }}
+            onTouchEnd={() => {
+              if (impSheetDragY > 65) {
+                setImpSheetPanelId(null);
+              }
+              impSheetStartYRef.current = null;
+              setImpSheetDragY(0);
+            }}
             style={{
               width: '100%',
               maxWidth: '480px',
-              background: 'var(--bg-secondary)',
-              borderTopLeftRadius: '16px',
-              borderTopRightRadius: '16px',
-              padding: '1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px))',
+              background: isLight ? '#f8fafc' : '#111522',
+              borderTopLeftRadius: '18px',
+              borderTopRightRadius: '18px',
+              padding: '0.65rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px))',
               borderTop: '1px solid var(--border-color)',
+              boxShadow: '0 -12px 32px rgba(0, 0, 0, 0.45)',
               display: 'flex',
               flexDirection: 'column',
               gap: '0.45rem',
+              transform: impSheetDragY > 0 ? `translateY(${impSheetDragY}px)` : 'translateY(0)',
+              transition: impSheetDragY > 0 ? 'none' : 'transform 0.2s ease',
             }}
           >
-            <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.25rem', textAlign: 'center' }}>
+            <div
+              style={{
+                width: '40px',
+                height: '4px',
+                borderRadius: '999px',
+                background: 'var(--border-color)',
+                margin: '0 auto 0.35rem auto',
+              }}
+            />
+            <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.2rem', textAlign: 'center' }}>
               {language === 'es' ? 'Seleccionar importancia' : 'Select importance'}
             </div>
             {[1, 2, 3, 4, 5].map((r) => {
@@ -366,22 +388,27 @@ export const GuideWorkSearchModal: React.FC<GuideWorkSearchModalProps> = ({
                   onClick={() => {
                     setPanelImportances((prev) => ({ ...prev, [impSheetPanelId]: r }));
                     setImpSheetPanelId(null);
+                    setImpSheetDragY(0);
                   }}
                   style={{
                     width: '100%',
                     textAlign: 'left',
-                    padding: '0.65rem 0.85rem',
-                    borderRadius: '8px',
+                    padding: '0.78rem 0.95rem',
+                    borderRadius: '10px',
                     border: st?.border || '1px solid var(--border-color)',
                     background: st?.bg || 'transparent',
                     color: st?.color || 'var(--text-primary)',
                     fontWeight: active ? 700 : 600,
                     boxShadow: active ? `0 0 0 1px ${st?.color || 'var(--accent-primary)'}` : 'none',
-                    fontSize: '0.9rem',
+                    fontSize: '0.92rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
                     cursor: 'pointer',
                   }}
                 >
-                  {getImpLabel(r)}
+                  <span>{getImpLabel(r)}</span>
+                  {active && <CheckCircle size={16} />}
                 </button>
               );
             })}

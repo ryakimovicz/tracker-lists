@@ -9,7 +9,7 @@ export interface BookGuideChapter {
 }
 
 export interface GuideSeriesTarget {
-  kind: 'series' | 'season' | 'extras' | 'comic_volume' | 'book_chapters';
+  kind: 'series' | 'season' | 'extras' | 'comic_volume' | 'book_chapters' | 'manga_chapters';
   seriesId: string;
   seasonNumber?: number;
   bookChapters?: BookGuideChapter[];
@@ -126,6 +126,12 @@ export function parseGuideSeriesTarget(item: any): GuideSeriesTarget | null {
         completesBook: Boolean(item.completes_book ?? item.episode_config?.completes_book),
       };
     }
+    if (itemType === 'manga' && !extId.startsWith('manga-ch-')) {
+      return {
+        kind: 'manga_chapters',
+        seriesId: extId,
+      };
+    }
     return null;
   }
 
@@ -174,6 +180,52 @@ export async function fetchGuideSeriesEpisodes(
 ): Promise<GuideEpisode[]> {
   if (!seriesId) return [];
   const cleanId = String(seriesId).trim();
+
+  if (kind === 'manga_chapters') {
+    const cacheKey = `${cleanId}_manga_chapters_v1`;
+    const cached = getCachedSeries(cacheKey);
+    if (Array.isArray(cached)) {
+      return cached;
+    }
+
+    const numericId = cleanId.replace(/^(?:manga_|anilist_)/, '');
+    if (!/^\d+$/.test(numericId)) {
+      return [];
+    }
+
+    const flightKey = `manga:${cleanId}`;
+    const existing = inFlightRequests.get(flightKey);
+    if (existing) return existing;
+
+    const promise = apiClient
+      .get(`/search/manga/${encodeURIComponent(numericId)}/relations`)
+      .then((res) => {
+        const total = Math.floor(Number(res.data?.chapters || 0));
+        if (total <= 0) {
+          setCachedSeries(cacheKey, []);
+          return [];
+        }
+        const chapters: GuideEpisode[] = Array.from({ length: total }, (_, idx) => {
+          const n = idx + 1;
+          const eid = getBookChapterExternalId(cleanId, n, 'manga');
+          return {
+            id: eid,
+            external_id: eid,
+            season_number: 1,
+            episode_number: n,
+            name: '',
+          };
+        });
+        setCachedSeries(cacheKey, chapters);
+        return chapters;
+      })
+      .finally(() => {
+        inFlightRequests.delete(flightKey);
+      });
+
+    inFlightRequests.set(flightKey, promise);
+    return promise;
+  }
 
   if (kind === 'comic_volume') {
     const cacheKey = `${cleanId}_comic_issues_v1`;
@@ -297,6 +349,12 @@ export function filterIncludedGuideEpisodes(
   const excludedSeasons = new Set<number>(ignoreExclusions ? [] : (config?.excluded_seasons || []));
   const excludedEpIds = new Set<string>(ignoreExclusions ? [] : (config?.excluded_episode_ids || []));
 
+  if (target.kind === 'manga_chapters') {
+    return allEpisodes
+      .filter((ep) => ignoreExclusions || !excludedEpIds.has(ep.external_id))
+      .sort((a, b) => (a.episode_number || 0) - (b.episode_number || 0));
+  }
+
   if (target.kind === 'comic_volume') {
     const filteredIssues = allEpisodes.filter((ep) => {
       if (!ignoreExclusions && excludedEpIds.has(ep.external_id)) return false;
@@ -340,6 +398,10 @@ export function groupGuideEpisodesBySeason(episodes: GuideEpisode[]): Array<{ se
 }
 
 export function formatEpisodeCode(ep: GuideEpisode, language: string): string {
+  const ext = String(ep.external_id || '');
+  if (ext.startsWith('manga-ch-') || ext.startsWith('book-ch-')) {
+    return language === 'es' ? `Cap. ${ep.episode_number}` : `Ch. ${ep.episode_number}`;
+  }
   if (ep.issue_number !== undefined) {
     if (ep.issue_number !== null && String(ep.issue_number).trim() !== '') {
       return `#${ep.issue_number}`;

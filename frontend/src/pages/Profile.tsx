@@ -456,7 +456,7 @@ const ShelfCardItem = React.memo<ShelfCardItemProps>(({
         {/* Formatted Date */}
         {(item.completed_at || item.updated_at) && (
           <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontStyle: 'italic', display: 'block', marginTop: '0.3rem' }}>
-            {formatDate(new Date(item.completed_at || item.updated_at || new Date()))}
+            {new Date(item.completed_at || item.updated_at || new Date()).toLocaleDateString(language === 'es' ? 'es-ES' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
           </span>
         )}
       </div>
@@ -613,8 +613,8 @@ const ShelfListItemRow = React.memo<ShelfListItemRowProps>(({
             {metadataSnippet}
           </div>
           {(item.completed_at || item.updated_at) && (
-            <span style={{ fontSize: '0.72rem', fontStyle: 'italic', flexShrink: 0 }}>
-              {formatDate(new Date(item.completed_at || item.updated_at || new Date()))}
+            <span style={{ fontSize: '0.72rem', fontStyle: 'italic', flexShrink: 0, whiteSpace: 'nowrap' }}>
+              {new Date(item.completed_at || item.updated_at || new Date()).toLocaleDateString(language === 'es' ? 'es-ES' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
             </span>
           )}
         </div>
@@ -622,14 +622,12 @@ const ShelfListItemRow = React.memo<ShelfListItemRowProps>(({
 
       {/* Right: Favorite Heart button */}
       {item.item_type !== 'app' && (
-      <div style={{ flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
+      <div className="shelf-row-heart-wrap" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
           onClick={() => onToggleFavorite(item.id, isEffectiveFav)}
-          className={`btn-favorite-heart ${isEffectiveFav ? 'is-favorite' : ''}`}
+          className={`shelf-row-heart-btn ${isEffectiveFav ? 'is-favorite' : ''}`}
           style={{
-            width: '32px',
-            height: '32px',
             cursor: isUnconsumed && !isEffectiveFav ? 'not-allowed' : 'pointer',
             opacity: isUnconsumed && !isEffectiveFav ? 0.35 : 1,
             color: isEffectiveFav ? 'var(--color-user, #F472B6)' : 'var(--text-secondary)'
@@ -641,7 +639,7 @@ const ShelfListItemRow = React.memo<ShelfListItemRowProps>(({
               : (language === 'es' ? 'Agregar a favoritos' : 'Add to Favorites'))
           }
         >
-          <Heart size={16} fill={isEffectiveFav ? 'var(--color-user, #F472B6)' : 'none'} />
+          <Heart size={18} fill={isEffectiveFav ? 'var(--color-user, #F472B6)' : 'none'} />
         </button>
       </div>
       )}
@@ -2033,9 +2031,21 @@ export const Profile: React.FC = () => {
   favDragOverIndexRef.current = favDragOverIndex;
 
   const favJustDraggedRef = useRef<boolean>(false);
-  const favEdgeScrollIntervalRef = useRef<any>(null);
+  const favEdgeScrollRafRef = useRef<number | null>(null);
+  const favEdgeScrollVelocityRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+  const favEdgeScrollLastTsRef = useRef<number>(0);
+  const favDropIndicatorElRef = useRef<HTMLElement | null>(null);
+  const favUpdateDropTargetRef = useRef<((x: number, y: number) => void) | null>(null);
   const favLongPressTimerRef = useRef<any>(null);
   const [favActiveTouchCardId, setFavActiveTouchCardId] = useState<number | null>(null);
+
+  const clearFavDropIndicator = useCallback(() => {
+    const el = favDropIndicatorElRef.current;
+    if (el) {
+      el.classList.remove('fav-drop-before', 'fav-drop-after');
+      favDropIndicatorElRef.current = null;
+    }
+  }, []);
 
   const clearFavLongPressTimer = useCallback(() => {
     if (favLongPressTimerRef.current) {
@@ -2067,43 +2077,64 @@ export const Profile: React.FC = () => {
   }, [closeMobileReorderToast]);
 
   const stopFavEdgeScroll = useCallback(() => {
-    if (favEdgeScrollIntervalRef.current) {
-      clearInterval(favEdgeScrollIntervalRef.current);
-      favEdgeScrollIntervalRef.current = null;
+    favEdgeScrollVelocityRef.current = { dx: 0, dy: 0 };
+    if (favEdgeScrollRafRef.current !== null) {
+      window.cancelAnimationFrame(favEdgeScrollRafRef.current);
+      favEdgeScrollRafRef.current = null;
     }
   }, []);
 
-  const startFavEdgeScroll = useCallback((direction: 'left' | 'right' | 'up' | 'down', speed: number) => {
-    stopFavEdgeScroll();
-    favEdgeScrollIntervalRef.current = setInterval(() => {
-      if (favoritesViewMode === 'list') {
-        if (favoritesListScrollRef.current) {
-          favoritesListScrollRef.current.scrollTop += (direction === 'up' ? -speed : speed);
-        }
-      } else {
-        if (favoritesScrollRef.current) {
-          favoritesScrollRef.current.scrollLeft += (direction === 'left' ? -speed : speed);
-          updateFavoritesScrollState();
-        }
+  const ensureFavEdgeScrollLoop = useCallback(() => {
+    if (favEdgeScrollRafRef.current !== null) return;
+    favEdgeScrollLastTsRef.current = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.004, (now - favEdgeScrollLastTsRef.current) / 1000));
+      favEdgeScrollLastTsRef.current = now;
+      const { dx, dy } = favEdgeScrollVelocityRef.current;
+      if (dx === 0 && dy === 0) {
+        favEdgeScrollRafRef.current = null;
+        return;
       }
-    }, 16);
-  }, [stopFavEdgeScroll, updateFavoritesScrollState, favoritesViewMode]);
+      if (dy !== 0) {
+        window.scrollBy(0, dy * dt);
+        favUpdateDropTargetRef.current?.(favLatestPointerRef.current.x, favLatestPointerRef.current.y);
+      }
+      if (dx !== 0 && favoritesScrollRef.current) {
+        favoritesScrollRef.current.scrollLeft += dx * dt;
+        updateFavoritesScrollState();
+      }
+      favEdgeScrollRafRef.current = window.requestAnimationFrame(tick);
+    };
+    favEdgeScrollRafRef.current = window.requestAnimationFrame(tick);
+  }, [updateFavoritesScrollState]);
 
   const handleFavEdgeScrollCheck = useCallback((clientX: number, clientY: number) => {
-    if (favoritesViewMode === 'list') {
-      const el = favoritesListScrollRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      const edgeZone = 60;
+    const isListRendered = Boolean(favoritesListScrollRef.current);
+    if (isListRendered) {
+      const stickyEl = profileStickyHeaderRef.current;
+      const stickyBottom = stickyEl ? Math.max(56, stickyEl.getBoundingClientRect().bottom) : 110;
+      const navEl = document.querySelector<HTMLElement>('.mobile-bottom-nav');
+      const navTop = navEl ? navEl.getBoundingClientRect().top : window.innerHeight;
+      const edgeBand = 96;
+      let topZone = stickyBottom + edgeBand;
+      let bottomZone = navTop - edgeBand;
 
-      if (clientY < rect.top + edgeZone && clientY >= rect.top - 30) {
-        const distanceIntoEdge = Math.max(1, (rect.top + edgeZone) - clientY);
-        const speed = Math.min(18, Math.max(4, Math.round((distanceIntoEdge / edgeZone) * 16)));
-        startFavEdgeScroll('up', speed);
-      } else if (clientY > rect.bottom - edgeZone && clientY <= rect.bottom + 30) {
-        const distanceIntoEdge = Math.max(1, clientY - (rect.bottom - edgeZone));
-        const speed = Math.min(18, Math.max(4, Math.round((distanceIntoEdge / edgeZone) * 16)));
-        startFavEdgeScroll('down', speed);
+      if (topZone > bottomZone - 40) {
+        const mid = (stickyBottom + navTop) / 2;
+        topZone = mid - 20;
+        bottomZone = mid + 20;
+      }
+
+      if (clientY < topZone) {
+        const ratio = Math.min(1, Math.max(0, (topZone - clientY) / edgeBand));
+        const dy = -(240 + ratio * 620);
+        favEdgeScrollVelocityRef.current = { dx: 0, dy };
+        ensureFavEdgeScrollLoop();
+      } else if (clientY > bottomZone) {
+        const ratio = Math.min(1, Math.max(0, (clientY - bottomZone) / edgeBand));
+        const dy = 240 + ratio * 620;
+        favEdgeScrollVelocityRef.current = { dx: 0, dy };
+        ensureFavEdgeScrollLoop();
       } else {
         stopFavEdgeScroll();
       }
@@ -2114,27 +2145,126 @@ export const Profile: React.FC = () => {
       const edgeZone = 80;
 
       if (clientX < rect.left + edgeZone && clientX >= rect.left - 40) {
-        const distanceIntoEdge = Math.max(1, (rect.left + edgeZone) - clientX);
-        const speed = Math.min(18, Math.max(4, Math.round((distanceIntoEdge / edgeZone) * 16)));
-        startFavEdgeScroll('left', speed);
+        const ratio = Math.min(1, Math.max(0, ((rect.left + edgeZone) - clientX) / edgeZone));
+        favEdgeScrollVelocityRef.current = { dx: -(240 + ratio * 520), dy: 0 };
+        ensureFavEdgeScrollLoop();
       } else if (clientX > rect.right - edgeZone && clientX <= rect.right + 40) {
-        const distanceIntoEdge = Math.max(1, clientX - (rect.right - edgeZone));
-        const speed = Math.min(18, Math.max(4, Math.round((distanceIntoEdge / edgeZone) * 16)));
-        startFavEdgeScroll('right', speed);
+        const ratio = Math.min(1, Math.max(0, (clientX - (rect.right - edgeZone)) / edgeZone));
+        favEdgeScrollVelocityRef.current = { dx: 240 + ratio * 520, dy: 0 };
+        ensureFavEdgeScrollLoop();
       } else {
         stopFavEdgeScroll();
       }
     }
-  }, [startFavEdgeScroll, stopFavEdgeScroll, favoritesViewMode]);
+  }, [ensureFavEdgeScrollLoop, stopFavEdgeScroll]);
 
   useEffect(() => {
     if (!favPointerDrag) return;
 
+    const updateDropTarget = (px: number, py: number) => {
+      const currentDrag = favPointerDragRef.current;
+      if (!currentDrag || !currentDrag.isDragging) return;
+
+      const isListRendered = Boolean(favoritesListScrollRef.current);
+      const container = isListRendered ? favoritesListScrollRef.current : favoritesScrollRef.current;
+      if (!container) return;
+
+      const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-fav-card-idx]'));
+      if (cards.length === 0) return;
+
+      let closestCard: HTMLElement | null = null;
+      let closestIdx = -1;
+      let closestDist = Infinity;
+      let insertBefore = true;
+
+      for (const card of cards) {
+        const cardIdx = parseInt(card.getAttribute('data-fav-card-idx') || '0', 10);
+        const rect = card.getBoundingClientRect();
+
+        if (isListRendered) {
+          const centerY = rect.top + rect.height / 2;
+          const d = Math.abs(py - centerY);
+          if (d < closestDist) {
+            closestDist = d;
+            closestIdx = cardIdx;
+            closestCard = card;
+            insertBefore = py < centerY;
+          }
+        } else {
+          const centerX = rect.left + rect.width / 2;
+          const centerY = rect.top + rect.height / 2;
+          const d = Math.hypot(px - centerX, py - centerY);
+          if (d < closestDist) {
+            closestDist = d;
+            closestIdx = cardIdx;
+            closestCard = card;
+            insertBefore = px < centerX;
+          }
+        }
+      }
+
+      if (closestIdx === -1) return;
+
+      const targetIdx = insertBefore ? closestIdx : closestIdx + 1;
+      if (isListRendered) {
+        // Zero React re-renders during list drag: update ref + DOM class directly
+        favDragOverIndexRef.current = targetIdx;
+        clearFavDropIndicator();
+        if (closestCard && targetIdx !== currentDrag.sourceIndex && targetIdx !== currentDrag.sourceIndex + 1) {
+          closestCard.classList.add(insertBefore ? 'fav-drop-before' : 'fav-drop-after');
+          favDropIndicatorElRef.current = closestCard;
+        }
+      } else {
+        setFavDragOverIndex(prev => (prev === targetIdx ? prev : targetIdx));
+      }
+    };
+
+    favUpdateDropTargetRef.current = updateDropTarget;
+
+    const updateDragPosition = (x: number, y: number) => {
+      const currentDrag = favPointerDragRef.current;
+      if (!currentDrag) return;
+
+      favLatestPointerRef.current = { x, y };
+      currentDrag.currentX = x;
+      currentDrag.currentY = y;
+
+      if (favMoveRafRef.current === null) {
+        favMoveRafRef.current = window.requestAnimationFrame(() => {
+          favMoveRafRef.current = null;
+          const { x: px, y: py } = favLatestPointerRef.current;
+          if (favDragPreviewRef.current) {
+            favDragPreviewRef.current.style.transform = `translate3d(${px + 14}px, ${py + 14}px, 0) scale(1.03)`;
+          }
+
+          handleFavEdgeScrollCheck(px, py);
+          updateDropTarget(px, py);
+        });
+      }
+    };
+
     const handleTouchMove = (e: TouchEvent) => {
-      if (favPointerDragRef.current?.isDragging) {
+      const currentDrag = favPointerDragRef.current;
+      if (!currentDrag) return;
+      const touch = e.touches[0];
+      if (!touch) return;
+
+      if (currentDrag.pointerType === 'touch' && !currentDrag.isDragging) {
+        const dist = Math.hypot(touch.clientX - currentDrag.startX, touch.clientY - currentDrag.startY);
+        if (dist > 10) {
+          clearFavLongPressTimer();
+          setFavActiveTouchCardId(null);
+          setFavPointerDrag(null);
+        }
+        return;
+      }
+
+      if (currentDrag.isDragging) {
         if (e.cancelable) {
           e.preventDefault();
         }
+        e.stopPropagation();
+        updateDragPosition(touch.clientX, touch.clientY);
       }
     };
 
@@ -2142,19 +2272,19 @@ export const Profile: React.FC = () => {
       const currentDrag = favPointerDragRef.current;
       if (!currentDrag) return;
 
-      favLatestPointerRef.current = { x: e.clientX, y: e.clientY };
-      currentDrag.currentX = e.clientX;
-      currentDrag.currentY = e.clientY;
-
       const dist = Math.hypot(e.clientX - currentDrag.startX, e.clientY - currentDrag.startY);
 
       // For touch pointers, if movement exceeds 10px before long press completes, cancel the drag
-      if (currentDrag.pointerType === 'touch' && !currentDrag.isDragging) {
-        if (dist > 10) {
-          clearFavLongPressTimer();
-          setFavActiveTouchCardId(null);
-          setFavPointerDrag(null);
+      if (currentDrag.pointerType === 'touch') {
+        if (!currentDrag.isDragging) {
+          if (dist > 10) {
+            clearFavLongPressTimer();
+            setFavActiveTouchCardId(null);
+            setFavPointerDrag(null);
+          }
+          return;
         }
+        updateDragPosition(e.clientX, e.clientY);
         return;
       }
 
@@ -2167,7 +2297,6 @@ export const Profile: React.FC = () => {
           favJustDraggedRef.current = true;
           document.body.style.userSelect = 'none';
           document.body.style.cursor = 'grabbing';
-          document.body.style.overflow = 'hidden';
           currentDrag.isDragging = true;
           setFavPointerDrag(prev => prev ? {
             ...prev,
@@ -2177,60 +2306,18 @@ export const Profile: React.FC = () => {
           } : null);
         }
 
-        // Immediately move the floating preview via GPU transform on the next animation frame
-        if (favMoveRafRef.current === null) {
-          favMoveRafRef.current = window.requestAnimationFrame(() => {
-            favMoveRafRef.current = null;
-            const { x, y } = favLatestPointerRef.current;
-            if (favDragPreviewRef.current) {
-              favDragPreviewRef.current.style.transform = `translate3d(${x + 14}px, ${y + 14}px, 0) scale(1.03)`;
-            }
-
-            handleFavEdgeScrollCheck(x, y);
-
-            // Find drop index across rendered cards / list rows
-            const container = favoritesViewMode === 'list' ? favoritesListScrollRef.current : favoritesScrollRef.current;
-            if (container) {
-              const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-fav-card-idx]'));
-              if (cards.length > 0) {
-                let closestIdx = -1;
-                let closestDist = Infinity;
-                let insertBefore = true;
-
-                for (const card of cards) {
-                  const cardIdx = parseInt(card.getAttribute('data-fav-card-idx') || '0', 10);
-                  const rect = card.getBoundingClientRect();
-
-                  if (favoritesViewMode === 'list') {
-                    const centerY = rect.top + rect.height / 2;
-                    const d = Math.abs(y - centerY);
-                    if (d < closestDist) {
-                      closestDist = d;
-                      closestIdx = cardIdx;
-                      insertBefore = y < centerY;
-                    }
-                  } else {
-                    const centerX = rect.left + rect.width / 2;
-                    const centerY = rect.top + rect.height / 2;
-                    const d = Math.hypot(x - centerX, y - centerY);
-
-                    if (d < closestDist) {
-                      closestDist = d;
-                      closestIdx = cardIdx;
-                      insertBefore = x < centerX;
-                    }
-                  }
-                }
-
-                if (closestIdx !== -1) {
-                  const targetIdx = insertBefore ? closestIdx : closestIdx + 1;
-                  setFavDragOverIndex(prev => (prev === targetIdx ? prev : targetIdx));
-                }
-              }
-            }
-          });
-        }
+        updateDragPosition(e.clientX, e.clientY);
       }
+    };
+
+    const handlePointerCancel = () => {
+      const currentDrag = favPointerDragRef.current;
+      // On touch devices, browsers often emit pointercancel during a long-press drag;
+      // let touchmove/touchend/touchcancel drive the gesture instead.
+      if (currentDrag?.pointerType === 'touch' && currentDrag?.isDragging) {
+        return;
+      }
+      handlePointerUp();
     };
 
     const handlePointerUp = () => {
@@ -2239,6 +2326,7 @@ export const Profile: React.FC = () => {
         favMoveRafRef.current = null;
       }
       clearFavLongPressTimer();
+      clearFavDropIndicator();
       setFavActiveTouchCardId(null);
       stopFavEdgeScroll();
       document.body.style.overflow = '';
@@ -2295,10 +2383,12 @@ export const Profile: React.FC = () => {
       document.body.style.cursor = '';
     };
 
-    window.addEventListener('touchmove', handleTouchMove, { passive: false });
+    window.addEventListener('touchmove', handleTouchMove, { capture: true, passive: false });
+    window.addEventListener('touchend', handlePointerUp, { capture: true });
+    window.addEventListener('touchcancel', handlePointerUp, { capture: true });
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
 
     return () => {
       if (favMoveRafRef.current !== null) {
@@ -2306,15 +2396,19 @@ export const Profile: React.FC = () => {
         favMoveRafRef.current = null;
       }
       clearFavLongPressTimer();
+      clearFavDropIndicator();
+      favUpdateDropTargetRef.current = null;
       setFavActiveTouchCardId(null);
       document.body.style.overflow = '';
-      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchmove', handleTouchMove, { capture: true });
+      window.removeEventListener('touchend', handlePointerUp, { capture: true });
+      window.removeEventListener('touchcancel', handlePointerUp, { capture: true });
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
       stopFavEdgeScroll();
     };
-  }, [favPointerDrag !== null, displayedFavorites, libraryItems, targetUserIdentifier, stopFavEdgeScroll, handleFavEdgeScrollCheck, clearFavLongPressTimer]);
+  }, [favPointerDrag !== null, displayedFavorites, libraryItems, targetUserIdentifier, stopFavEdgeScroll, handleFavEdgeScrollCheck, clearFavLongPressTimer, clearFavDropIndicator]);
 
   useEffect(() => {
     if (activeTab !== 'favorites') return;
@@ -6296,7 +6390,7 @@ export const Profile: React.FC = () => {
             const completedCount = unifiedProfileGuides.filter(g => Boolean(g.user_is_completed)).length;
             const createdCount = unifiedProfileGuides.filter(g => g.creator_id === profile.id).length;
             return (
-              <div className="profile-shelf-controls-wrapper" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div className="profile-shelf-controls-wrapper profile-guides-filter-row" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <button
                   type="button"
                   onClick={() => setFilterGuidesCompleted(prev => !prev)}
@@ -6349,7 +6443,7 @@ export const Profile: React.FC = () => {
           {/* Sticky Shelf Controls (Category Filters, Status Subfilters, Search & View Toggle) */}
           {activeProfileTab === 'shelf' && (
             <div ref={shelfControlsWrapperRef} className="profile-shelf-controls-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'flex-start' }}>
-              <div ref={shelfCategoryFiltersRef} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', width: '100%' }}>
+              <div ref={shelfCategoryFiltersRef} className="profile-media-filters-row" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', width: '100%' }}>
                 {(() => {
                   const orderedMedia = getOrderedCategories(isOwnProfile ? (profile?.category_order || currentUser?.category_order) : profile?.category_order);
                   const baseTypes = ['all', ...orderedMedia] as const;
@@ -6575,7 +6669,7 @@ export const Profile: React.FC = () => {
 
           {/* Sticky Favorites Category Filter Selectors */}
           {activeProfileTab === 'favorites' && displayedFavorites.length > 0 && (
-            <div ref={favoritesCategoryFiltersRef} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', width: '100%' }}>
+            <div ref={favoritesCategoryFiltersRef} className="profile-media-filters-row" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', width: '100%' }}>
               {(() => {
                 const orderedMedia = getOrderedCategories(isOwnProfile ? (profile?.category_order || currentUser?.category_order) : profile?.category_order);
                 const baseTypes = ['all', ...orderedMedia] as const;
@@ -7274,7 +7368,7 @@ export const Profile: React.FC = () => {
             return (
               <>
                 {/* Controls row: Counter + Reorder Tooltip on left, View/Expand buttons on right */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', width: '100%' }}>
+                <div className="profile-fav-controls-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', width: '100%' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                     <span style={{
                       fontSize: '0.8rem',
@@ -7420,19 +7514,51 @@ export const Profile: React.FC = () => {
                               className="glass-card"
                               draggable={false}
                               onDragStart={(e) => e.preventDefault()}
+                              onContextMenu={(e) => { if (canReorderFavorites) e.preventDefault(); }}
                               onPointerDown={(e) => {
                                 if (e.button !== 0 || !canReorderFavorites) return;
                                 const target = e.target as HTMLElement;
                                 if (target.closest('button') || target.closest('a')) return;
-                                setFavPointerDrag({
-                                  item,
-                                  sourceIndex: idx,
-                                  startX: e.clientX,
-                                  startY: e.clientY,
-                                  currentX: e.clientX,
-                                  currentY: e.clientY,
-                                  isDragging: false
-                                });
+                                const isTouch = e.pointerType === 'touch';
+                                const clientX = e.clientX;
+                                const clientY = e.clientY;
+                                if (isTouch) {
+                                  clearFavLongPressTimer();
+                                  setFavPointerDrag({
+                                    item,
+                                    sourceIndex: idx,
+                                    startX: clientX,
+                                    startY: clientY,
+                                    currentX: clientX,
+                                    currentY: clientY,
+                                    isDragging: false,
+                                    pointerType: 'touch'
+                                  });
+                                  favLongPressTimerRef.current = setTimeout(() => {
+                                    favJustDraggedRef.current = true;
+                                    favLatestPointerRef.current = { x: clientX, y: clientY };
+                                    if (favPointerDragRef.current) {
+                                      favPointerDragRef.current.isDragging = true;
+                                    }
+                                    document.body.style.userSelect = 'none';
+                                    setFavActiveTouchCardId(item.id);
+                                    setFavPointerDrag(prev => prev ? { ...prev, isDragging: true } : null);
+                                    if (typeof window !== 'undefined' && 'vibrate' in navigator) {
+                                      try { navigator.vibrate(40); } catch {}
+                                    }
+                                  }, 380);
+                                } else {
+                                  setFavPointerDrag({
+                                    item,
+                                    sourceIndex: idx,
+                                    startX: clientX,
+                                    startY: clientY,
+                                    currentX: clientX,
+                                    currentY: clientY,
+                                    isDragging: false,
+                                    pointerType: e.pointerType || 'mouse'
+                                  });
+                                }
                               }}
                               style={{
                                 width: '100%',
@@ -7575,7 +7701,7 @@ export const Profile: React.FC = () => {
                                     const formattedSE = language === 'es' ? `T${s} | E${e}` : `S${s} | E${e}`;
                                     return (
                                       <div style={{ display: 'flex', flexDirection: 'column', marginBottom: '0.25rem' }}>
-                                        <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.title}>{series}</h4>
+                                        <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.3, overflowWrap: 'anywhere' }} title={item.title}>{series}</h4>
                                         <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent-primary)', marginTop: '0.1rem' }}>{formattedSE}</span>
                                         {epName && <span style={{ fontSize: '0.78rem', fontWeight: 500, color: 'var(--text-secondary)', marginTop: '0.1rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{epName}</span>}
                                       </div>
@@ -7587,7 +7713,7 @@ export const Profile: React.FC = () => {
                                   }
                                   return (
                                     <>
-                                      <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '0.92rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.title}>
+                                      <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '0.92rem', fontWeight: 600, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.3, overflowWrap: 'anywhere' }} title={item.title}>
                                         {displayTitle}
                                       </h4>
                                       {isEpOrSeason && item.last_seen_episode && (
@@ -7607,7 +7733,7 @@ export const Profile: React.FC = () => {
                                 {/* Formatted Date */}
                                 {(item.completed_at || item.updated_at) && (
                                   <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontStyle: 'italic', display: 'block', marginTop: '0.3rem' }}>
-                                    {formatDate(new Date(item.completed_at || item.updated_at || new Date()))}
+                                    {new Date(item.completed_at || item.updated_at || new Date()).toLocaleDateString(language === 'es' ? 'es-ES' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
                                   </span>
                                 )}
                               </div>
@@ -7633,33 +7759,6 @@ export const Profile: React.FC = () => {
                     {filteredFavorites.map((item, idx) => {
                       const canReorderFavorites = isOwnProfile && favoritesMediaFilter === 'all';
                       const isBeingDragged = favPointerDrag?.isDragging && favPointerDrag.item.id === item.id;
-                      const isDropTargetBefore = favPointerDrag?.isDragging && favDragOverIndex === idx && favPointerDrag.sourceIndex !== idx && favPointerDrag.sourceIndex !== idx - 1;
-                      const isDropTargetAfterLast = favPointerDrag?.isDragging && idx === filteredFavorites.length - 1 && favDragOverIndex === filteredFavorites.length && favPointerDrag.sourceIndex !== filteredFavorites.length - 1;
-
-                      const dropListPlaceholder = (
-                        <div
-                          key={`fav-drop-list-placeholder-${idx}`}
-                          style={{
-                            height: '62px',
-                            borderRadius: '8px',
-                            border: '2px dashed var(--color-user, #F472B6)',
-                            background: 'rgba(244, 114, 182, 0.08)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '0.5rem',
-                            color: 'var(--color-user, #F472B6)',
-                            fontSize: '0.85rem',
-                            fontWeight: 600,
-                            flexShrink: 0,
-                            transition: 'all 0.2s ease',
-                            boxShadow: '0 0 16px rgba(244, 114, 182, 0.2)'
-                          }}
-                        >
-                          <ArrowDownToLine size={20} className="animate-bounce" />
-                          <span>{language === 'es' ? 'Soltar aquí' : 'Drop here'}</span>
-                        </div>
-                      );
 
                       const match = (item.title || '').match(/^(.*?)\s*-\s*S(\d+)E(\d+)(.*)$/i);
                       const isEpOrSeason = item.item_type === 'episode' || item.item_type === 'season' || item.external_id?.startsWith('tvm-ep-');
@@ -7678,13 +7777,13 @@ export const Profile: React.FC = () => {
 
                       return (
                         <React.Fragment key={item.id}>
-                          {isDropTargetBefore && dropListPlaceholder}
                           <div
                             data-fav-card-idx={idx}
                             data-fav-card-id={item.id}
                             className="shelf-list-item-row"
                             draggable={false}
                             onDragStart={(e) => e.preventDefault()}
+                            onContextMenu={(e) => { if (canReorderFavorites) e.preventDefault(); }}
                             onPointerDown={(e) => {
                               if (e.button !== 0 || !canReorderFavorites) return;
                               const target = e.target as HTMLElement;
@@ -7709,12 +7808,17 @@ export const Profile: React.FC = () => {
 
                                 favLongPressTimerRef.current = setTimeout(() => {
                                   favJustDraggedRef.current = true;
+                                  favLatestPointerRef.current = { x: clientX, y: clientY };
+                                  if (favPointerDragRef.current) {
+                                    favPointerDragRef.current.isDragging = true;
+                                  }
+                                  document.body.style.userSelect = 'none';
                                   setFavActiveTouchCardId(item.id);
                                   setFavPointerDrag(prev => prev ? { ...prev, isDragging: true } : null);
                                   if (typeof window !== 'undefined' && 'vibrate' in navigator) {
                                     try { navigator.vibrate(40); } catch {}
                                   }
-                                }, 380);
+                                }, 240);
                               } else {
                                 setFavPointerDrag({
                                   item,
@@ -7798,32 +7902,29 @@ export const Profile: React.FC = () => {
                                   )}
                                 </div>
                                 {(item.completed_at || item.updated_at) && (
-                                  <span style={{ fontSize: '0.72rem', fontStyle: 'italic', flexShrink: 0 }}>
-                                    {formatDate(new Date(item.completed_at || item.updated_at || new Date()))}
+                                  <span style={{ fontSize: '0.72rem', fontStyle: 'italic', flexShrink: 0, whiteSpace: 'nowrap' }}>
+                                    {new Date(item.completed_at || item.updated_at || new Date()).toLocaleDateString(language === 'es' ? 'es-ES' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
                                   </span>
                                 )}
                               </div>
                             </div>
 
                             {/* Right: Favorite Heart button */}
-                            <div style={{ flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
+                            <div className="shelf-row-heart-wrap" onClick={(e) => e.stopPropagation()}>
                               <button
                                 type="button"
                                 onClick={() => handleToggleFavorite(item.id, true)}
-                                className="btn-favorite-heart is-favorite"
+                                className="shelf-row-heart-btn is-favorite"
                                 style={{
-                                  width: '32px',
-                                  height: '32px',
                                   cursor: 'pointer',
                                   color: 'var(--color-user, #F472B6)'
                                 }}
                                 title={language === 'es' ? 'Quitar de favoritos' : 'Remove from Favorites'}
                               >
-                                <Heart size={16} fill="var(--color-user, #F472B6)" />
+                                <Heart size={18} fill="var(--color-user, #F472B6)" />
                               </button>
                             </div>
                           </div>
-                          {isDropTargetAfterLast && dropListPlaceholder}
                         </React.Fragment>
                       );
                     })}

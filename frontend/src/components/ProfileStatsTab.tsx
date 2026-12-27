@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Play,
   BookOpen,
@@ -17,6 +18,8 @@ import {
   Tv,
   Crown,
   Clock,
+  Check,
+  ChevronDown,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { getCategoryIcon, getOrderedCategories } from '../utils/categoryOrder';
@@ -183,6 +186,29 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
 }) => {
   const isEs = language === 'es';
   const monthNames = isEs ? MONTHS_ES : MONTHS_EN;
+  const [showYearSheet, setShowYearSheet] = useState(false);
+
+  useEffect(() => {
+    if (!showYearSheet) return;
+    let closedByPopState = false;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowYearSheet(false);
+    };
+    const onPopState = () => {
+      closedByPopState = true;
+      setShowYearSheet(false);
+    };
+    window.history.pushState({ ...(window.history.state || {}), statsYearSheet: true }, '');
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('popstate', onPopState);
+      if (!closedByPopState && window.history.state?.statsYearSheet) {
+        window.history.back();
+      }
+    };
+  }, [showYearSheet]);
   const catLabels = isEs ? CATEGORY_LABELS_ES : CATEGORY_LABELS_EN;
   const orderedCategories = React.useMemo(() => {
     const ordered = getOrderedCategories(categoryOrder).filter((c) => ALL_CATS.includes(c));
@@ -412,7 +438,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
       {/* Filters & Controls Panel */}
       <div className="glass-card stats-card">
         {/* Row 1: Category Filter Pills (available to ALL tiers) */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', alignItems: 'center' }}>
+        <div className="stats-categories-row" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', alignItems: 'center' }}>
           {['all', ...orderedCategories].map((cat) => {
             const isSelected = category === cat;
             const color = cat === 'all' ? 'var(--accent-primary)' : `var(--color-${cat})`;
@@ -443,8 +469,8 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
         </div>
 
         {/* Row 2: Date Range (Histórico, 30 días, Año) + Reconsumos Switch */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', alignItems: 'center' }}>
+        <div className="stats-options-row" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div className="stats-range-group" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', alignItems: 'center' }}>
             {[
               { id: 'all', label: isEs ? 'Histórico' : 'All time' },
               { id: 'last_30_days', label: isEs ? '30 días' : '30 days' },
@@ -515,39 +541,97 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
               const isYearActive = rangeKey === 'year';
               const years = stats.available_years.length > 0 ? stats.available_years : [new Date().getFullYear()];
               return (
-                <select
-                  value={isYearActive ? String(selectedYear) : ''}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (!val) return;
-                    setSelectedYear(Number(val));
-                    setRangeKey('year');
-                  }}
-                  className="input-field stats-select"
-                  style={{
-                    padding: '0.3rem 0.65rem',
-                    borderRadius: '8px',
-                    fontSize: '0.78rem',
-                    fontWeight: isYearActive ? 700 : 500,
-                    border: isYearActive ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
-                    background: isYearActive ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'transparent',
-                    color: isYearActive ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="" disabled hidden>{isEs ? 'Año' : 'Year'}</option>
-                  {years.map((y) => (
-                    <option key={y} value={String(y)} style={{ color: 'var(--text-primary)', background: 'var(--bg-secondary)' }}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
+                <>
+                  <select
+                    value={isYearActive ? String(selectedYear) : ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      setSelectedYear(Number(val));
+                      setRangeKey('year');
+                    }}
+                    className="input-field stats-select stats-year-select-desktop"
+                    style={{
+                      padding: '0.3rem 0.65rem',
+                      borderRadius: '8px',
+                      fontSize: '0.78rem',
+                      fontWeight: isYearActive ? 700 : 500,
+                      border: isYearActive ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                      background: isYearActive ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'transparent',
+                      color: isYearActive ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <option value="" disabled hidden>{isEs ? 'Año' : 'Year'}</option>
+                    {years.map((y) => (
+                      <option key={y} value={String(y)} style={{ color: 'var(--text-primary)', background: 'var(--bg-secondary)' }}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setShowYearSheet(true)}
+                    className="input-field stats-select stats-year-trigger-mobile"
+                    style={{
+                      padding: '0.3rem 0.65rem',
+                      borderRadius: '8px',
+                      fontSize: '0.78rem',
+                      fontWeight: isYearActive ? 700 : 500,
+                      border: isYearActive ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                      background: isYearActive ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'transparent',
+                      color: isYearActive ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <span>{isYearActive ? selectedYear : (isEs ? 'Año' : 'Year')}</span>
+                    <ChevronDown size={14} />
+                  </button>
+                  {showYearSheet && typeof document !== 'undefined' && createPortal(
+                    <div
+                      className="stats-year-sheet-overlay"
+                      onClick={() => setShowYearSheet(false)}
+                    >
+                      <div
+                        className="stats-year-sheet-panel"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="stats-year-sheet-handle" />
+                        <div className="stats-year-sheet-header">
+                          {isEs ? 'Seleccionar año' : 'Select year'}
+                        </div>
+                        <div className="stats-year-sheet-list">
+                          {years.map((y) => {
+                            const active = isYearActive && selectedYear === y;
+                            return (
+                              <button
+                                key={y}
+                                type="button"
+                                className={`stats-year-sheet-option ${active ? 'active' : ''}`}
+                                onClick={() => {
+                                  setSelectedYear(y);
+                                  setRangeKey('year');
+                                  setShowYearSheet(false);
+                                }}
+                              >
+                                <span>{y}</span>
+                                {active && <Check size={16} />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>,
+                    document.body
+                  )}
+                </>
               );
             })()}
           </div>
 
           {capabilities.can_toggle_reconsumptions && (
             <label
+              className="stats-reconsumptions-toggle"
               title={isEs
                 ? 'Incluye las veces que volviste a ver, leer o jugar una obra en el tiempo total, volumen y gráfico mensual.'
                 : 'Includes re-watches, re-reads, and replays in total time, volume, and monthly activity chart.'}

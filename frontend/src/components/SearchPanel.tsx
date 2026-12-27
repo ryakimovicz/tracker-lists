@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Search as SearchIcon, Plus, X, Clock, Check, ChevronDown, ChevronUp, Info, ListVideo, BookOpen } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { Search as SearchIcon, Plus, X, Clock, Check, ChevronDown, ChevronUp, ListVideo, BookOpen } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { sortFilterTabs, getCategoryIcon, getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
@@ -23,12 +24,6 @@ interface SearchPanelProps {
   isMobileView?: boolean;
 }
 
-const stripHtml = (html: string) => {
-  const tmp = document.createElement("DIV");
-  tmp.innerHTML = html;
-  return tmp.textContent || tmp.innerText || "";
-};
-
 export const SearchPanel: React.FC<SearchPanelProps> = ({
   id, onRemove, canRemove, language, t, addedIds, onSelectItem, setZoomedImage,
   importance, onChangeImportance, onOpenMobileImportanceSheet, importanceLabels, isMobileView
@@ -39,7 +34,6 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [activeSearchTab, setActiveSearchTab] = useState<'all' | 'movie' | 'series' | 'anime' | 'book' | 'comic' | 'manga' | 'game'>('all');
-  const [expandedMediaId, setExpandedMediaId] = useState<string | null>(null);
   
   const [expandedSeriesId, setExpandedSeriesId] = useState<string | null>(null);
   const [expandedKind, setExpandedKind] = useState<'series' | 'comic'>('series');
@@ -224,6 +218,23 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
     }
   };
 
+  const [seasonSheetOpen, setSeasonSheetOpen] = useState(false);
+  const [seasonSheetDragY, setSeasonSheetDragY] = useState(0);
+  const seasonSheetStartYRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!seasonSheetOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setSeasonSheetOpen(false);
+        setSeasonSheetDragY(0);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [seasonSheetOpen]);
+
   return (
     <div className="create-guide-search-panel" style={{
       display: 'flex', flexDirection: 'column',
@@ -247,12 +258,14 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
           return custom ? `${rank} - ${custom}` : `${rank} - ${st?.label || rank}`;
         };
         return (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.45rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginTop: isMobileView ? '0.15rem' : 0, marginBottom: isMobileView ? '0.6rem' : '0.45rem', width: '100%' }}>
             {onChangeImportance ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
-                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                  {language === 'es' ? 'Importancia:' : 'Importance:'}
-                </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0, width: isMobileView ? '100%' : 'auto' }}>
+                {!isMobileView && (
+                  <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                    {language === 'es' ? 'Importancia:' : 'Importance:'}
+                  </span>
+                )}
                 {!isMobileView ? (
                   <select
                     value={currImp}
@@ -293,19 +306,35 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '0.3rem',
-                      padding: '0.26rem 0.6rem',
-                      borderRadius: '6px',
+                      justifyContent: 'space-between',
+                      gap: '0.4rem',
+                      width: '100%',
+                      minHeight: '40px',
+                      padding: '0.5rem 0.85rem',
+                      borderRadius: '10px',
                       border: currentImpStyle?.border || '1px solid var(--border-color)',
                       background: currentImpStyle?.bg || 'var(--bg-secondary)',
                       color: currentImpStyle?.color || 'var(--text-primary)',
-                      fontSize: '0.78rem',
+                      fontSize: '0.84rem',
                       fontWeight: 600,
                       cursor: 'pointer',
                     }}
                   >
-                    <span>{getImpLabel(currImp)}</span>
-                    <ChevronDown size={13} />
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                      <span
+                        style={{
+                          width: '8px',
+                          height: '8px',
+                          borderRadius: '50%',
+                          background: currentImpStyle?.color || 'var(--accent-primary)',
+                          flexShrink: 0,
+                        }}
+                      />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {getImpLabel(currImp)}
+                      </span>
+                    </span>
+                    <ChevronDown size={15} style={{ flexShrink: 0 }} />
                   </button>
                 )}
               </div>
@@ -417,7 +446,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
           </form>
 
           {/* Category Tabs */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', borderBottom: '1px solid var(--border-color)', marginBottom: '0.6rem', paddingBottom: '0.6rem' }}>
+          <div className="search-panel-category-tabs" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', borderBottom: '1px solid var(--border-color)', marginBottom: '0.6rem', paddingBottom: '0.6rem' }}>
               {sortFilterTabs([
                 { value: 'all', label: language === 'es' ? 'Todo' : 'All' },
                 { value: 'movie', label: language === 'es' ? 'Películas' : 'Movies' },
@@ -472,7 +501,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
               })}
           </div>
 
-          <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingRight: '0.25rem' }}>
+          <div className="search-panel-results-list" style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingRight: '0.25rem' }}>
             {rateLimitNotice && !isSearching && (
               <div style={{
                 padding: '0.65rem 0.8rem',
@@ -520,22 +549,23 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
               }
               
               return filtered.map((media) => {
-                const isExpanded = expandedMediaId === media.external_id;
                 const isAlreadyAdded = media.external_id && (addedIds.includes(media.external_id) || (media.cv_id && addedIds.includes(media.cv_id)));
                 const isComicIssue = media.item_type === 'comic' && (String(media.external_id || '').startsWith('cv_issue_') || String(media.external_id || '').startsWith('metron_issue_') || media.badge === 'issue' || media.badge === 'número' || media.badge === 'numero');
                 const isComicVolume = media.item_type === 'comic' && !isComicIssue;
+                const hasExpandBtn = media.item_type === 'series' || media.item_type === 'anime' || media.item_type === 'book' || media.item_type === 'manga' || isComicVolume;
                 const displayTitle = isComicVolume ? media.title.replace(/\s*\(\d{4}\)$/, '') : media.title;
                 
                 return (
                   <div
                     key={media.external_id}
+                    className="search-panel-result-card"
                     style={{
                       display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.75rem',
                       background: 'var(--bg-secondary)', border: '1px solid var(--border-color)',
                       borderRadius: '8px', textAlign: 'left'
                     }}
                   >
-                    <div style={{ display: 'flex', gap: '0.7rem', alignItems: 'center' }}>
+                    <div className="search-panel-result-top" style={{ display: 'flex', gap: '0.7rem', alignItems: 'center' }}>
                       {media.image_url && (
                         <img
                           src={media.image_url}
@@ -584,148 +614,12 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                         <span style={{ fontSize: '0.7rem', color: getCategoryColor(media.item_type), fontWeight: 600 }}>
                           {getCategorySingularLabel(media.item_type, language)}
                         </span>
-                        
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
-                          <button
-                            type="button"
-                            onClick={() => setExpandedMediaId(isExpanded ? null : media.external_id)}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.28rem',
-                              padding: '0.22rem 0.55rem',
-                              borderRadius: '999px',
-                              fontSize: '0.72rem',
-                              fontWeight: 600,
-                              cursor: 'pointer',
-                              border: isExpanded ? '1px solid var(--text-secondary)' : '1px solid var(--border-color)',
-                              background: isExpanded ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
-                              color: isExpanded ? 'var(--text-primary)' : 'var(--text-secondary)',
-                              transition: 'all 0.15s ease',
-                            }}
-                          >
-                            <Info size={12} />
-                            <span>{isExpanded ? (language === 'es' ? 'Ocultar info' : 'Hide info') : (language === 'es' ? 'Ver info' : 'View info')}</span>
-                          </button>
-
-                          {(media.item_type === 'series' || media.item_type === 'anime') && (() => {
-                            const isEpsOpen = expandedSeriesId === media.external_id && expandedKind === 'series';
-                            return (
-                              <button
-                                type="button"
-                                onClick={() => handleLoadSeriesEpisodes(media.external_id)}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '0.28rem',
-                                  padding: '0.22rem 0.6rem',
-                                  borderRadius: '999px',
-                                  fontSize: '0.72rem',
-                                  fontWeight: 600,
-                                  cursor: 'pointer',
-                                  border: isEpsOpen
-                                    ? '1px solid var(--accent-primary)'
-                                    : '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)',
-                                  background: isEpsOpen
-                                    ? 'color-mix(in srgb, var(--accent-primary) 20%, transparent)'
-                                    : 'color-mix(in srgb, var(--accent-primary) 10%, transparent)',
-                                  color: 'var(--accent-primary)',
-                                  transition: 'all 0.15s ease',
-                                }}
-                              >
-                                <ListVideo size={12} />
-                                <span>
-                                  {isEpsOpen
-                                    ? (language === 'es' ? 'Ocultar episodios' : 'Hide episodes')
-                                    : (language === 'es' ? 'Ver episodios' : 'View episodes')}
-                                </span>
-                                {isEpsOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                              </button>
-                            );
-                          })()}
-
-                          {(media.item_type === 'book' || media.item_type === 'manga') && (() => {
-                            const isBookOpen = expandedBookId === media.external_id;
-                            const isManga = media.item_type === 'manga';
-                            const chAccent = isManga ? 'var(--color-manga, #3b82f6)' : 'var(--color-book, #10b981)';
-                            return (
-                              <button
-                                type="button"
-                                onClick={() => setExpandedBookId(isBookOpen ? null : media.external_id)}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '0.28rem',
-                                  padding: '0.22rem 0.6rem',
-                                  borderRadius: '999px',
-                                  fontSize: '0.72rem',
-                                  fontWeight: 600,
-                                  cursor: 'pointer',
-                                  border: isBookOpen
-                                    ? `1px solid ${chAccent}`
-                                    : `1px solid color-mix(in srgb, ${chAccent} 40%, transparent)`,
-                                  background: isBookOpen
-                                    ? `color-mix(in srgb, ${chAccent} 20%, transparent)`
-                                    : `color-mix(in srgb, ${chAccent} 10%, transparent)`,
-                                  color: chAccent,
-                                  transition: 'all 0.15s ease',
-                                }}
-                              >
-                                <BookOpen size={12} />
-                                <span>
-                                  {isBookOpen
-                                    ? (language === 'es' ? 'Ocultar capítulos' : 'Hide chapters')
-                                    : (language === 'es' ? 'Capítulos' : 'Chapters')}
-                                </span>
-                                {isBookOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                              </button>
-                            );
-                          })()}
-
-                          {media.item_type === 'comic' &&
-                            !String(media.external_id || '').startsWith('cv_issue_') &&
-                            !String(media.external_id || '').startsWith('metron_issue_') && (() => {
-                              const isIssuesOpen = expandedSeriesId === media.external_id && expandedKind === 'comic';
-                              return (
-                                <button
-                                  type="button"
-                                  onClick={() => handleLoadComicIssues(media.external_id)}
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '0.28rem',
-                                    padding: '0.22rem 0.6rem',
-                                    borderRadius: '999px',
-                                    fontSize: '0.72rem',
-                                    fontWeight: 600,
-                                    cursor: 'pointer',
-                                    border: isIssuesOpen
-                                      ? '1px solid var(--accent-primary)'
-                                      : '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)',
-                                    background: isIssuesOpen
-                                      ? 'color-mix(in srgb, var(--accent-primary) 20%, transparent)'
-                                      : 'color-mix(in srgb, var(--accent-primary) 10%, transparent)',
-                                    color: 'var(--accent-primary)',
-                                    transition: 'all 0.15s ease',
-                                  }}
-                                >
-                                  <BookOpen size={12} />
-                                  <span>
-                                    {isIssuesOpen
-                                      ? (language === 'es' ? 'Ocultar números' : 'Hide issues')
-                                      : (language === 'es' ? 'Ver números' : 'View issues')}
-                                  </span>
-                                  {isIssuesOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                                </button>
-                              );
-                            })()}
-                        </div>
                       </div>
 
                       <button
                         type="button"
                         onClick={() => onSelectItem(media)}
-                        className="btn-primary"
+                        className="btn-primary search-panel-add-btn-desktop"
                         style={{
                           padding: '0.32rem 0.68rem',
                           fontSize: '0.74rem',
@@ -746,11 +640,141 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                       </button>
                     </div>
 
-                    {isExpanded && media.description && (
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.55rem', padding: '0.55rem 0.65rem', background: 'var(--bg-primary)', borderRadius: '8px', maxHeight: '120px', overflowY: 'auto', borderLeft: '2px solid var(--accent-primary)', lineHeight: 1.45 }}>
-                        {stripHtml(media.description)}
-                      </div>
-                    )}
+                    <div className={`search-panel-result-actions-bar${hasExpandBtn ? ' has-expand-btn' : ''}`} style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                      {(media.item_type === 'series' || media.item_type === 'anime') && (() => {
+                        const isEpsOpen = expandedSeriesId === media.external_id && expandedKind === 'series';
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => handleLoadSeriesEpisodes(media.external_id)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.28rem',
+                              padding: '0.22rem 0.6rem',
+                              borderRadius: '999px',
+                              fontSize: '0.72rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              border: isEpsOpen
+                                ? '1px solid var(--accent-primary)'
+                                : '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)',
+                              background: isEpsOpen
+                                ? 'color-mix(in srgb, var(--accent-primary) 20%, transparent)'
+                                : 'color-mix(in srgb, var(--accent-primary) 10%, transparent)',
+                              color: 'var(--accent-primary)',
+                              transition: 'all 0.15s ease',
+                            }}
+                          >
+                            <ListVideo size={12} />
+                            <span>
+                              {isEpsOpen
+                                ? (language === 'es' ? 'Ocultar episodios' : 'Hide episodes')
+                                : (language === 'es' ? 'Ver episodios' : 'View episodes')}
+                            </span>
+                            {isEpsOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                          </button>
+                        );
+                      })()}
+
+                      {(media.item_type === 'book' || media.item_type === 'manga') && (() => {
+                        const isBookOpen = expandedBookId === media.external_id;
+                        const isManga = media.item_type === 'manga';
+                        const chAccent = isManga ? 'var(--color-manga, #3b82f6)' : 'var(--color-book, #10b981)';
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedBookId(isBookOpen ? null : media.external_id)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.28rem',
+                              padding: '0.22rem 0.6rem',
+                              borderRadius: '999px',
+                              fontSize: '0.72rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              border: isBookOpen
+                                ? `1px solid ${chAccent}`
+                                : `1px solid color-mix(in srgb, ${chAccent} 40%, transparent)`,
+                              background: isBookOpen
+                                ? `color-mix(in srgb, ${chAccent} 20%, transparent)`
+                                : `color-mix(in srgb, ${chAccent} 10%, transparent)`,
+                              color: chAccent,
+                              transition: 'all 0.15s ease',
+                            }}
+                          >
+                            <BookOpen size={12} />
+                            <span>
+                              {isBookOpen
+                                ? (language === 'es' ? 'Ocultar capítulos' : 'Hide chapters')
+                                : (language === 'es' ? 'Capítulos' : 'Chapters')}
+                            </span>
+                            {isBookOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                          </button>
+                        );
+                      })()}
+
+                      {media.item_type === 'comic' &&
+                        !String(media.external_id || '').startsWith('cv_issue_') &&
+                        !String(media.external_id || '').startsWith('metron_issue_') && (() => {
+                          const isIssuesOpen = expandedSeriesId === media.external_id && expandedKind === 'comic';
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => handleLoadComicIssues(media.external_id)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.28rem',
+                                padding: '0.22rem 0.6rem',
+                                borderRadius: '999px',
+                                fontSize: '0.72rem',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                border: isIssuesOpen
+                                  ? '1px solid var(--accent-primary)'
+                                  : '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)',
+                                background: isIssuesOpen
+                                  ? 'color-mix(in srgb, var(--accent-primary) 20%, transparent)'
+                                  : 'color-mix(in srgb, var(--accent-primary) 10%, transparent)',
+                                color: 'var(--accent-primary)',
+                                transition: 'all 0.15s ease',
+                              }}
+                            >
+                              <BookOpen size={12} />
+                              <span>
+                                {isIssuesOpen
+                                  ? (language === 'es' ? 'Ocultar números' : 'Hide issues')
+                                  : (language === 'es' ? 'Ver números' : 'View issues')}
+                              </span>
+                              {isIssuesOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                            </button>
+                          );
+                        })()}
+
+                      <button
+                        type="button"
+                        onClick={() => onSelectItem(media)}
+                        className="btn-primary search-panel-add-btn-mobile"
+                        style={{
+                          padding: '0.32rem 0.68rem',
+                          fontSize: '0.74rem',
+                          fontWeight: 600,
+                          borderRadius: '8px',
+                          alignItems: 'center',
+                          gap: '0.25rem',
+                          flexShrink: 0,
+                          background: isAlreadyAdded ? 'rgba(16, 185, 129, 0.15)' : 'var(--accent-primary)',
+                          color: isAlreadyAdded ? '#10b981' : 'var(--accent-text, #ffffff)',
+                          border: isAlreadyAdded ? '1px solid rgba(16, 185, 129, 0.45)' : 'none',
+                          boxShadow: isAlreadyAdded ? 'none' : undefined,
+                        }}
+                      >
+                        {isAlreadyAdded ? <Check size={13} /> : <Plus size={13} />}
+                        <span>{isAlreadyAdded ? (language === 'es' ? 'Añadido' : 'Added') : (language === 'es' ? 'Añadir' : 'Add')}</span>
+                      </button>
+                    </div>
 
                     {(media.item_type === 'book' || media.item_type === 'manga') && expandedBookId === media.external_id && (() => {
                       const isManga = media.item_type === 'manga';
@@ -771,6 +795,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
 
                         return (
                           <div
+                            className="search-panel-child-box"
                             style={{
                               marginTop: '0.55rem',
                               background: 'var(--bg-primary)',
@@ -809,7 +834,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                               )}
                             </div>
 
-                            <div style={{ maxHeight: '230px', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+                            <div className="search-panel-child-scroll" style={{ maxHeight: '230px', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
                               {visibleNums.map((n, idx) => {
                                 const rowKey = `${media.external_id}::${n}`;
                                 const chExtId = getBookChapterExternalId(media.external_id, n, 'manga');
@@ -818,6 +843,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                                 return (
                                   <div
                                     key={rowKey}
+                                    className="search-panel-child-row"
                                     style={{
                                       display: 'flex',
                                       alignItems: 'center',
@@ -839,6 +865,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                                     />
                                     <button
                                       type="button"
+                                      className="search-panel-child-add-btn"
                                       onClick={() => {
                                         const cleanChTitle = rowTitle.trim();
                                         onSelectItem({
@@ -1014,6 +1041,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
 
                     {expandedSeriesId === media.external_id && expandedKind === 'comic' && (
                       <div
+                        className="search-panel-child-box"
                         style={{
                           marginTop: '0.6rem',
                           display: 'flex',
@@ -1081,6 +1109,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                                 return (
                                   <div
                                     key={extId || issue.id || idx}
+                                    className="search-panel-child-row"
                                     style={{
                                       display: 'flex',
                                       justifyContent: 'space-between',
@@ -1166,6 +1195,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
 
                                     <button
                                       type="button"
+                                      className="search-panel-child-add-btn"
                                       onClick={() => onSelectItem({
                                         item_type: 'comic',
                                         external_id: extId,
@@ -1203,6 +1233,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
 
                     {expandedSeriesId === media.external_id && expandedKind === 'series' && (
                       <div
+                        className="search-panel-child-box"
                         style={{
                           marginTop: '0.6rem',
                           display: 'flex',
@@ -1237,6 +1268,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                             <>
                               {/* Fixed Season Header Bar */}
                               <div
+                                className="search-panel-season-header"
                                 style={{
                                   display: 'flex',
                                   justifyContent: 'space-between',
@@ -1248,36 +1280,175 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                                   flexWrap: 'wrap',
                                 }}
                               >
-                                <select
-                                  value={selectedSeason}
-                                  onChange={(e) => setSelectedSeason(parseInt(e.target.value, 10))}
-                                  aria-label={language === 'es' ? 'Seleccionar temporada' : 'Select season'}
-                                  style={{
-                                    flex: '1 1 130px',
-                                    minWidth: 0,
-                                    padding: '0.35rem 0.6rem',
-                                    fontSize: '0.78rem',
-                                    fontWeight: 600,
-                                    background: 'var(--bg-primary)',
-                                    border: '1px solid var(--border-color)',
-                                    color: 'var(--text-primary)',
-                                    borderRadius: '8px',
-                                    cursor: 'pointer',
-                                    outline: 'none',
-                                  }}
-                                >
-                                  {sortedSeasons.map((season) => {
-                                    const count = expandedEpisodes.filter(ep => ep.season_number === season).length;
-                                    const label = season === 0
-                                      ? 'Extras'
-                                      : `${language === 'es' ? 'Temporada' : 'Season'} ${season}`;
-                                    return (
-                                      <option key={season} value={season}>
-                                        {label} ({count})
-                                      </option>
-                                    );
-                                  })}
-                                </select>
+                                {!isMobileView ? (
+                                  <select
+                                    value={selectedSeason}
+                                    onChange={(e) => setSelectedSeason(parseInt(e.target.value, 10))}
+                                    aria-label={language === 'es' ? 'Seleccionar temporada' : 'Select season'}
+                                    style={{
+                                      flex: '1 1 130px',
+                                      minWidth: 0,
+                                      padding: '0.35rem 0.6rem',
+                                      fontSize: '0.78rem',
+                                      fontWeight: 600,
+                                      background: 'var(--bg-primary)',
+                                      border: '1px solid var(--border-color)',
+                                      color: 'var(--text-primary)',
+                                      borderRadius: '8px',
+                                      cursor: 'pointer',
+                                      outline: 'none',
+                                    }}
+                                  >
+                                    {sortedSeasons.map((season) => {
+                                      const count = expandedEpisodes.filter(ep => ep.season_number === season).length;
+                                      const label = season === 0
+                                        ? 'Extras'
+                                        : `${language === 'es' ? 'Temporada' : 'Season'} ${season}`;
+                                      return (
+                                        <option key={season} value={season}>
+                                          {label} ({count})
+                                        </option>
+                                      );
+                                    })}
+                                  </select>
+                                ) : (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => setSeasonSheetOpen(true)}
+                                      style={{
+                                        flex: '1 1 130px',
+                                        minWidth: 0,
+                                        minHeight: '36px',
+                                        padding: '0.35rem 0.7rem',
+                                        fontSize: '0.82rem',
+                                        fontWeight: 600,
+                                        background: 'var(--bg-primary)',
+                                        border: '1px solid var(--border-color)',
+                                        color: 'var(--text-primary)',
+                                        borderRadius: '8px',
+                                        cursor: 'pointer',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: '0.4rem',
+                                      }}
+                                    >
+                                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {`${seasonLabel} (${seasonEps.length})`}
+                                      </span>
+                                      <ChevronDown size={15} style={{ flexShrink: 0 }} />
+                                    </button>
+                                    {seasonSheetOpen && typeof document !== 'undefined' && createPortal(
+                                      <div
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setSeasonSheetOpen(false);
+                                          setSeasonSheetDragY(0);
+                                        }}
+                                        style={{
+                                          position: 'fixed',
+                                          inset: 0,
+                                          background: 'rgba(0, 0, 0, 0.64)',
+                                          backdropFilter: 'blur(4px)',
+                                          WebkitBackdropFilter: 'blur(4px)',
+                                          zIndex: 2650,
+                                          display: 'flex',
+                                          alignItems: 'flex-end',
+                                          justifyContent: 'center',
+                                        }}
+                                      >
+                                        <div
+                                          onClick={(e) => e.stopPropagation()}
+                                          onTouchStart={(e) => {
+                                            seasonSheetStartYRef.current = e.touches[0].clientY;
+                                          }}
+                                          onTouchMove={(e) => {
+                                            if (seasonSheetStartYRef.current === null) return;
+                                            const dy = Math.max(0, e.touches[0].clientY - seasonSheetStartYRef.current);
+                                            if (dy > 0) setSeasonSheetDragY(dy);
+                                          }}
+                                          onTouchEnd={() => {
+                                            if (seasonSheetDragY > 65) {
+                                              setSeasonSheetOpen(false);
+                                            }
+                                            seasonSheetStartYRef.current = null;
+                                            setSeasonSheetDragY(0);
+                                          }}
+                                          style={{
+                                            width: '100%',
+                                            maxWidth: '480px',
+                                            maxHeight: '70vh',
+                                            background: (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light') ? '#f8fafc' : '#111522',
+                                            borderTopLeftRadius: '18px',
+                                            borderTopRightRadius: '18px',
+                                            padding: '0.65rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px))',
+                                            borderTop: '1px solid var(--border-color)',
+                                            boxShadow: '0 -12px 32px rgba(0, 0, 0, 0.45)',
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            gap: '0.45rem',
+                                            transform: seasonSheetDragY > 0 ? `translateY(${seasonSheetDragY}px)` : 'translateY(0)',
+                                            transition: seasonSheetDragY > 0 ? 'none' : 'transform 0.2s ease',
+                                          }}
+                                        >
+                                          <div
+                                            style={{
+                                              width: '40px',
+                                              height: '4px',
+                                              borderRadius: '999px',
+                                              background: 'var(--border-color)',
+                                              margin: '0 auto 0.35rem auto',
+                                              flexShrink: 0,
+                                            }}
+                                          />
+                                          <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.2rem', textAlign: 'center', flexShrink: 0 }}>
+                                            {language === 'es' ? 'Seleccionar temporada' : 'Select season'}
+                                          </div>
+                                          <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                                            {sortedSeasons.map((season) => {
+                                              const count = expandedEpisodes.filter(ep => ep.season_number === season).length;
+                                              const label = season === 0
+                                                ? 'Extras'
+                                                : `${language === 'es' ? 'Temporada' : 'Season'} ${season}`;
+                                              const active = season === selectedSeason;
+                                              return (
+                                                <button
+                                                  key={season}
+                                                  type="button"
+                                                  onClick={() => {
+                                                    setSelectedSeason(season);
+                                                    setSeasonSheetOpen(false);
+                                                    setSeasonSheetDragY(0);
+                                                  }}
+                                                  style={{
+                                                    width: '100%',
+                                                    textAlign: 'left',
+                                                    padding: '0.78rem 0.95rem',
+                                                    borderRadius: '10px',
+                                                    border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                                                    background: active ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'transparent',
+                                                    color: active ? 'var(--accent-primary)' : 'var(--text-primary)',
+                                                    fontWeight: active ? 700 : 500,
+                                                    fontSize: '0.92rem',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                    cursor: 'pointer',
+                                                  }}
+                                                >
+                                                  <span>{label} ({count})</span>
+                                                  {active && <Check size={16} />}
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                      </div>,
+                                      document.body
+                                    )}
+                                  </>
+                                )}
 
                                 <button
                                   type="button"
@@ -1340,6 +1511,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                                   return (
                                     <div
                                       key={ep.id}
+                                      className="search-panel-child-row"
                                       style={{
                                         display: 'flex',
                                         justifyContent: 'space-between',
@@ -1398,6 +1570,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
 
                                       <button
                                         type="button"
+                                        className="search-panel-child-add-btn"
                                         onClick={() => onSelectItem({
                                           item_type: media.item_type,
                                           external_id: ext_id,
@@ -1439,12 +1612,12 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
           </div>
         </>
       ) : (
-        <form onSubmit={handleManualAdd} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', flex: 1 }}>
+        <form className="search-panel-manual-form" onSubmit={handleManualAdd} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', flex: 1 }}>
           <div className="form-group">
             <label className="form-label">
               {language === 'es' ? 'Tipo de obra' : 'Media Type'} <span style={{ color: 'var(--accent-primary)' }}>*</span>
             </label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+            <div className="search-panel-manual-types" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
               {(['movie', 'series', 'anime', 'book', 'comic', 'manga', 'game', 'custom'] as const).map((typeKey) => {
                 const isSelected = manualType === typeKey;
                 const catColor = typeKey === 'custom' ? 'var(--color-guide, #2DD4BF)' : getCategoryColor(typeKey);
@@ -1481,7 +1654,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
             </div>
           </div>
           <div className="form-group">
-            <label className="form-label">{language === 'es' ? 'Título del Elemento' : 'Item Title'} <span style={{ color: 'var(--accent-primary)' }}>*</span></label>
+            <label className="form-label">{language === 'es' ? 'Título del elemento' : 'Item title'} <span style={{ color: 'var(--accent-primary)' }}>*</span></label>
             <input
               type="text"
               required
@@ -1491,18 +1664,18 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
               placeholder={language === 'es' ? 'Ej. Mi Serie Favorita' : 'e.g. My Favorite Series'}
             />
           </div>
-          <div className="form-group" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-            <label className="form-label">{language === 'es' ? 'Descripción (Opcional)' : 'Description (Optional)'}</label>
+          <div className="form-group search-panel-manual-desc-group" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+            <label className="form-label">{language === 'es' ? 'Descripción (opcional)' : 'Description (optional)'}</label>
             <textarea
-              className="input-field"
+              className="input-field search-panel-manual-textarea"
               value={manualDescription}
               onChange={(e) => setManualDescription(e.target.value)}
               style={{ flex: 1, resize: 'none' }}
               placeholder={language === 'es' ? 'Detalles sobre este elemento...' : 'Details about this item...'}
             />
           </div>
-          <button type="submit" className="btn-primary" style={{ width: '100%', padding: '0.75rem' }}>
-            {language === 'es' ? 'Añadir Manualmente' : 'Add Manually'}
+          <button type="submit" className="btn-primary search-panel-manual-submit" style={{ width: '100%', padding: '0.75rem' }}>
+            {language === 'es' ? 'Añadir manualmente' : 'Add manually'}
           </button>
         </form>
       )}

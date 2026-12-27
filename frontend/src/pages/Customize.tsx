@@ -1456,11 +1456,12 @@ export const CustomizePage: React.FC = () => {
             </p>
           </div>
 
-          <div 
-            style={{ 
-              display: 'flex', 
-              flexWrap: 'wrap', 
-              justifyContent: 'center', 
+          <div
+            className="customize-interface-colors-grid"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'center',
               gap: '0.85rem',
             }}
           >
@@ -1474,6 +1475,7 @@ export const CustomizePage: React.FC = () => {
                 <button
                   key={col.id}
                   type="button"
+                  className="customize-interface-color-btn"
                   onClick={() => handleSelectProfileColor(col.id)}
                   disabled={isUpdatingColor}
                   style={{

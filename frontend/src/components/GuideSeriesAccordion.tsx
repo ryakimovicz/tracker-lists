@@ -246,12 +246,18 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
   });
 
   useEffect(() => {
-    if (
-      mode !== 'editor' ||
-      !isMangaItem ||
-      !mangaParentExtId ||
-      !(bookChapters.length > 0 || (isIndividualChapterItem && isLastChapterOfParent))
-    ) {
+    const shouldCheckEditor =
+      mode === 'editor' &&
+      isMangaItem &&
+      Boolean(mangaParentExtId) &&
+      (bookChapters.length > 0 || (isIndividualChapterItem && isLastChapterOfParent));
+    const shouldCheckViewer =
+      mode === 'viewer' &&
+      isMangaItem &&
+      Boolean(mangaParentExtId) &&
+      !isIndividualChapterItem &&
+      bookChapters.length === 0;
+    if (!shouldCheckEditor && !shouldCheckViewer) {
       return;
     }
     if (inlineTotalChapters > 0) {
@@ -308,7 +314,9 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
 
   if (isBookItem) {
     const isIndividualChapter = /^(book|manga)-ch-/.test(String(item?.external_id || ''));
-    if (bookChapters.length === 0) {
+    const canExpandFullManga =
+      mode === 'viewer' && isMangaItem && bookChapters.length === 0 && !isIndividualChapter && apiMangaChapters !== null && apiMangaChapters > 0;
+    if (bookChapters.length === 0 && !canExpandFullManga) {
       if (mode === 'editor' && isIndividualChapter && isLastChapterOfParent && !hideMangaCompletesCheckbox) {
         const isEs = language === 'es';
         return (
@@ -356,6 +364,9 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
       return null;
     }
     const isEs = language === 'es';
+    if (bookChapters.length === 0) {
+      // Full manga in viewer mode falls through to the main target accordion below
+    } else {
 
     const handleUpdateChapter = (oldExtId: string, nextNumRaw: string, nextTitleRaw?: string) => {
       const targetCh = bookChapters.find((c) => c.external_id === oldExtId);
@@ -447,9 +458,6 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
         className="guide-series-accordion"
         onClick={(e) => e.stopPropagation()}
         style={{
-          marginTop: '0.2rem',
-          paddingTop: '0.4rem',
-          borderTop: '1px solid var(--border-color)',
           display: 'flex',
           flexDirection: 'column',
           gap: '0.45rem',
@@ -538,16 +546,18 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                 return (
                   <div
                     key={ch.external_id}
+                    className={`guide-book-chapter-row${mode === 'viewer' && isAuthenticated ? ' has-actions' : ''}`}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: '0.5rem',
-                      padding: '0.35rem 0.55rem',
+                      padding: mode === 'viewer' && isAuthenticated ? '0 0 0 0.65rem' : '0.35rem 0.55rem',
                       borderRadius: '8px',
                       background: isDone ? 'rgba(16, 185, 129, 0.08)' : 'rgba(255,255,255,0.03)',
                       border: '1px solid var(--border-color)',
                       fontSize: '0.83rem',
+                      overflow: 'hidden',
                     }}
                   >
                     {mode === 'editor' ? (
@@ -596,48 +606,28 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                           )}
                         </div>
                         {isAuthenticated && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
+                        <div className="view-guide-progress-actions is-accordion-row">
                           <button
                             type="button"
+                            className={`view-guide-progress-btn is-skip${isSkip ? ' is-active' : ''}`}
                             disabled={busyKey === ch.external_id}
                             onClick={() => handleSkipBookChapter(ch)}
                             title={isSkip ? (isEs ? 'Quitar salto' : 'Unskip') : (isEs ? 'Saltear' : 'Skip')}
-                            style={{
-                              width: '24px',
-                              height: '24px',
-                              borderRadius: '50%',
-                              border: `1px solid ${isSkip ? 'var(--text-secondary)' : 'var(--border-color)'}`,
-                              background: isSkip ? 'var(--text-secondary)' : 'transparent',
-                              color: isSkip ? '#fff' : 'var(--text-secondary)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              cursor: 'pointer',
-                            }}
+                            aria-label={isSkip ? (isEs ? 'Quitar salto' : 'Unskip') : (isEs ? 'Saltear' : 'Skip')}
                           >
-                            <SkipForward size={11} />
+                            <SkipForward size={13} />
                           </button>
                           <button
                             type="button"
+                            className={`view-guide-progress-btn is-check${isDone ? ' is-active' : ''}`}
                             disabled={busyKey === ch.external_id}
                             onClick={() => handleToggleBookChapter(ch)}
                             title={isDone ? (isEs ? 'Marcar como no leído' : 'Mark unread') : (isEs ? 'Marcar como leído' : 'Mark read')}
-                            style={{
-                              width: '24px',
-                              height: '24px',
-                              borderRadius: '50%',
-                              border: `1px solid ${isDone ? '#10b981' : 'var(--border-color)'}`,
-                              background: isDone ? '#10b981' : 'transparent',
-                              color: isDone ? '#fff' : 'var(--text-secondary)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              cursor: 'pointer',
-                            }}
+                            aria-label={isDone ? (isEs ? 'Marcar como no leído' : 'Mark unread') : (isEs ? 'Marcar como leído' : 'Mark read')}
                           >
-                              <Check size={12} />
-                            </button>
-                          </div>
+                            <Check size={14} strokeWidth={2.75} />
+                          </button>
+                        </div>
                         )}
                       </>
                     )}
@@ -649,6 +639,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
         )}
       </div>
     );
+    }
   }
 
   if (!target) return null;
@@ -734,7 +725,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
         external_ids: extIds,
         completed: false,
         skipped: targetSkipped,
-        item_type: target.kind === 'comic_volume' ? 'comic' : (item.item_type === 'anime' ? 'anime' : 'series'),
+        item_type: target.kind === 'manga_chapters' ? 'manga' : (target.kind === 'comic_volume' ? 'comic' : (item.item_type === 'anime' ? 'anime' : 'series')),
       });
       window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: extIds } }));
     } catch (err) {
@@ -774,10 +765,19 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     setBusyKey(key);
 
     try {
+      const isMangaCh = target.kind === 'manga_chapters';
       await apiClient.post('/lists/progress/bulk-set-episodes', {
         external_ids: extIds,
         completed: targetCompleted,
-        item_type: target.kind === 'comic_volume' ? 'comic' : (item.item_type === 'anime' ? 'anime' : 'series'),
+        item_type: isMangaCh ? 'manga' : (target.kind === 'comic_volume' ? 'comic' : (item.item_type === 'anime' ? 'anime' : 'series')),
+        ...(isMangaCh ? {
+          parent_external_id: String(item.external_id || ''),
+          parent_title: String(item.title || ''),
+          parent_image_url: item.image_url || undefined,
+          total_chapters: includedEpisodes.length || undefined,
+          title: eps.length === 1 ? `${item.title} - Cap. ${eps[0].episode_number}` : String(item.title || ''),
+          completes_book: Boolean(targetCompleted && includedEpisodes.length > 0 && includedEpisodes.every((ep) => Boolean(optimisticNext[ep.external_id]))),
+        } : {}),
       });
 
       // Sync parent guide item completion automatically
@@ -801,12 +801,17 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
   };
 
   const isComicVolume = target.kind === 'comic_volume';
+  const isMangaChapters = target.kind === 'manga_chapters';
 
   const toggleLabel =
-    target.kind === 'comic_volume'
+    isComicVolume
       ? language === 'es'
         ? 'Números'
         : 'Issues'
+      : isMangaChapters
+      ? language === 'es'
+        ? 'Capítulos'
+        : 'Chapters'
       : target.kind === 'series'
       ? language === 'es'
         ? 'Temporadas y episodios'
@@ -824,9 +829,6 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
       className="guide-series-accordion"
       onClick={(e) => e.stopPropagation()}
       style={{
-        marginTop: '0.2rem',
-        paddingTop: '0.4rem',
-        borderTop: '1px solid var(--border-color)',
         display: 'flex',
         flexDirection: 'column',
         gap: '0.45rem',
@@ -854,7 +856,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
           }}
         >
           {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          {isComicVolume ? <BookOpen size={13} style={{ opacity: 0.85 }} /> : <Tv size={13} style={{ opacity: 0.8 }} />}
+          {isComicVolume || isMangaChapters ? <BookOpen size={13} style={{ opacity: 0.85 }} /> : <Tv size={13} style={{ opacity: 0.8 }} />}
           <span>{toggleLabel}</span>
           {mode === 'viewer' && allEpisodes && includedEpisodes.length > 0 && (
             <span
@@ -921,6 +923,8 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
             <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '0.35rem 0' }}>
               {isComicVolume
                 ? (language === 'es' ? 'Cargando números...' : 'Loading issues...')
+                : isMangaChapters
+                ? (language === 'es' ? 'Cargando capítulos...' : 'Loading chapters...')
                 : (language === 'es' ? 'Cargando episodios...' : 'Loading episodes...')}
             </div>
           ) : loadError ? (
@@ -928,6 +932,8 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
               <span>
                 {isComicVolume
                   ? (language === 'es' ? 'No se pudieron cargar los números.' : 'Could not load issues.')
+                  : isMangaChapters
+                  ? (language === 'es' ? 'No se pudieron cargar los capítulos.' : 'Could not load chapters.')
                   : (language === 'es' ? 'No se pudieron cargar los episodios.' : 'Could not load episodes.')}
               </span>
               <button
@@ -954,13 +960,15 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
             <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '0.35rem 0' }}>
               {isComicVolume
                 ? (language === 'es' ? 'No se encontraron números.' : 'No issues found.')
+                : isMangaChapters
+                ? (language === 'es' ? 'No se encontraron capítulos.' : 'No chapters found.')
                 : (language === 'es' ? 'No se encontraron episodios.' : 'No episodes found.')}
             </div>
           ) : (
             groupedSeasons.map(({ seasonNumber, episodes }) => {
               const isSeasonExcluded = mode === 'editor' && excludedSeasonsSet.has(seasonNumber);
               const isSingleDirectSeason =
-                target.kind === 'season' || target.kind === 'extras' || target.kind === 'comic_volume';
+                target.kind === 'season' || target.kind === 'extras' || target.kind === 'comic_volume' || target.kind === 'manga_chapters';
               const isSeasonOpen = isSingleDirectSeason || Boolean(expandedSeasons[seasonNumber]);
               const seasonLabel =
                 seasonNumber === 0
@@ -997,26 +1005,32 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                 >
                   {isSingleDirectSeason && !isComicVolume && mode === 'viewer' && isAuthenticated && episodes.length > 1 && (
                     <div
+                      className="guide-series-summary-row"
                       style={{
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: '0.5rem',
-                        padding: '0.38rem 0.6rem',
+                        padding: '0 0 0 0.65rem',
                         borderRadius: '7px',
                         background: 'var(--bg-primary)',
                         border: '1px solid var(--border-color)',
+                        overflow: 'hidden',
+                        minHeight: '34px',
                       }}
                     >
                       <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                         {seasonCompletedCount}/{episodes.length}{' '}
                         {isComicVolume
                           ? (language === 'es' ? 'números' : 'issues')
+                          : isMangaChapters
+                          ? (language === 'es' ? 'capítulos' : 'chapters')
                           : (language === 'es' ? 'episodios' : 'episodes')}
                       </span>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <div className="view-guide-progress-actions is-accordion-row">
                         <button
                           type="button"
+                          className={`view-guide-progress-btn is-skip${isSeasonAllSkipped ? ' is-active' : ''}`}
                           disabled={busyKey === `season-${seasonNumber}`}
                           onClick={() =>
                             handleToggleEpisodesSkip(episodes, !isSeasonAllSkipped, `season-${seasonNumber}`)
@@ -1031,52 +1045,28 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                               ? (language === 'es' ? 'Dejar de saltear todos' : 'Unskip all')
                               : (language === 'es' ? 'Saltear todos' : 'Skip all')
                           }
-                          style={{
-                            width: '26px',
-                            height: '26px',
-                            borderRadius: '50%',
-                            border: isSeasonAllSkipped
-                              ? '1.5px solid #94a3b8'
-                              : '1.5px solid var(--border-color)',
-                            background: isSeasonAllSkipped ? 'rgba(148, 163, 184, 0.24)' : 'transparent',
-                            color: isSeasonAllSkipped ? '#94a3b8' : 'var(--text-secondary)',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            cursor: 'pointer',
-                            padding: 0,
-                          }}
                         >
                           <SkipForward size={13} />
                         </button>
                         <button
                           type="button"
+                          className={`view-guide-progress-btn is-check${isSeasonAllCompleted ? ' is-active' : ''}`}
                           disabled={busyKey === `season-${seasonNumber}`}
                           onClick={() =>
                             handleToggleEpisodesProgress(episodes, !isSeasonAllCompleted, `season-${seasonNumber}`)
                           }
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.35rem',
-                            padding: '0.26rem 0.65rem',
-                            borderRadius: '7px',
-                            border: isSeasonAllCompleted
-                              ? '1px solid var(--accent-primary)'
-                              : '1px solid var(--border-color)',
-                            background: isSeasonAllCompleted
-                              ? 'var(--accent-primary)'
-                              : 'var(--bg-secondary)',
-                            color: isSeasonAllCompleted ? '#ffffff' : 'var(--text-primary)',
-                            fontSize: '0.76rem',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                          }}
+                          title={
+                            isSeasonAllCompleted
+                              ? (language === 'es' ? 'Desmarcar todos' : 'Unmark all')
+                              : (language === 'es' ? 'Marcar todos' : 'Mark all')
+                          }
+                          aria-label={
+                            isSeasonAllCompleted
+                              ? (language === 'es' ? 'Desmarcar todos' : 'Unmark all')
+                              : (language === 'es' ? 'Marcar todos' : 'Mark all')
+                          }
                         >
-                          <Check size={13} strokeWidth={3} />
-                          {isSeasonAllCompleted
-                            ? (language === 'es' ? 'Desmarcar todos' : 'Unmark all')
-                            : (language === 'es' ? 'Marcar todos' : 'Mark all')}
+                          <Check size={14} strokeWidth={2.75} />
                         </button>
                       </div>
                     </div>
@@ -1162,9 +1152,10 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                           </span>
                         </button>
                       ) : isAuthenticated ? (
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.38rem', flexShrink: 0 }}>
+                        <div className="view-guide-progress-actions is-accordion-row">
                           <button
                             type="button"
+                            className={`view-guide-progress-btn is-skip${isSeasonAllSkipped ? ' is-active' : ''}`}
                             disabled={busyKey === `season-${seasonNumber}`}
                             onClick={() =>
                               handleToggleEpisodesSkip(
@@ -1191,30 +1182,12 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                                 ? 'Saltear temporada'
                                 : 'Skip season'
                             }
-                            style={{
-                              width: '24px',
-                              height: '24px',
-                              borderRadius: '50%',
-                              border: isSeasonAllSkipped
-                                ? '1.5px solid #94a3b8'
-                                : '1.5px solid var(--border-color)',
-                              background: isSeasonAllSkipped
-                                ? 'rgba(148, 163, 184, 0.24)'
-                                : 'transparent',
-                              color: isSeasonAllSkipped ? '#94a3b8' : 'var(--text-secondary)',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              cursor: 'pointer',
-                              padding: 0,
-                              flexShrink: 0,
-                            }}
                           >
-                            <SkipForward size={12} />
+                            <SkipForward size={13} />
                           </button>
                           <button
                             type="button"
-                            className="guide-series-season-check-btn"
+                            className={`view-guide-progress-btn is-check guide-series-season-check-btn${isSeasonAllCompleted ? ' is-active' : ''}`}
                             disabled={busyKey === `season-${seasonNumber}`}
                             onClick={() =>
                               handleToggleEpisodesProgress(
@@ -1232,26 +1205,17 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                                 ? 'Marcar temporada completa'
                                 : 'Mark full season'
                             }
-                            style={{
-                              width: '24px',
-                              height: '24px',
-                              borderRadius: '50%',
-                              border: `2px solid ${isSeasonAllCompleted ? 'var(--accent-primary)' : 'var(--text-secondary)'}`,
-                              background: isSeasonAllCompleted
-                                ? 'var(--accent-primary)'
-                                : 'transparent',
-                              color: isSeasonAllCompleted
-                                ? '#fff'
-                                : 'var(--text-secondary)',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              cursor: 'pointer',
-                              padding: 0,
-                              flexShrink: 0,
-                            }}
+                            aria-label={
+                              isSeasonAllCompleted
+                                ? language === 'es'
+                                  ? 'Desmarcar temporada'
+                                  : 'Unmark season'
+                                : language === 'es'
+                                ? 'Marcar temporada completa'
+                                : 'Mark full season'
+                            }
                           >
-                            <Check size={13} strokeWidth={3} />
+                            <Check size={14} strokeWidth={2.75} />
                           </button>
                         </div>
                       ) : null}
@@ -1317,6 +1281,8 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                               placeholder={
                                 isComicVolume
                                   ? (language === 'es' ? 'Filtrar por número o título...' : 'Filter by issue or title...')
+                                  : isMangaChapters
+                                  ? (language === 'es' ? 'Filtrar por capítulo...' : 'Filter by chapter...')
                                   : (language === 'es' ? 'Filtrar por episodio o título...' : 'Filter by episode or title...')
                               }
                               style={{
@@ -1497,9 +1463,10 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                                 {isEpExcluded ? <RotateCcw size={16} /> : <EyeOff size={16} />}
                               </button>
                             ) : isAuthenticated ? (
-                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                              <div className="view-guide-progress-actions is-accordion-row">
                                 <button
                                   type="button"
+                                  className={`view-guide-progress-btn is-skip${isEpSkipped ? ' is-active' : ''}`}
                                   disabled={busyKey === ep.external_id}
                                   onClick={() =>
                                     handleToggleEpisodesSkip([ep], !isEpSkipped, ep.external_id)
@@ -1509,6 +1476,8 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                                       ? (language === 'es' ? 'Dejar de saltear' : 'Unskip')
                                       : (isComicVolume
                                           ? (language === 'es' ? 'Saltear número' : 'Skip issue')
+                                          : isMangaChapters
+                                          ? (language === 'es' ? 'Saltear capítulo' : 'Skip chapter')
                                           : (language === 'es' ? 'Saltear episodio' : 'Skip episode'))
                                   }
                                   aria-label={
@@ -1516,32 +1485,16 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                                       ? (language === 'es' ? 'Dejar de saltear' : 'Unskip')
                                       : (isComicVolume
                                           ? (language === 'es' ? 'Saltear número' : 'Skip issue')
+                                          : isMangaChapters
+                                          ? (language === 'es' ? 'Saltear capítulo' : 'Skip chapter')
                                           : (language === 'es' ? 'Saltear episodio' : 'Skip episode'))
                                   }
-                                  style={{
-                                    width: '22px',
-                                    height: '22px',
-                                    borderRadius: '50%',
-                                    border: isEpSkipped
-                                      ? '1.5px solid #94a3b8'
-                                      : '1.5px solid var(--border-color)',
-                                    background: isEpSkipped
-                                      ? 'rgba(148, 163, 184, 0.24)'
-                                      : 'transparent',
-                                    color: isEpSkipped ? '#94a3b8' : 'var(--text-secondary)',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    cursor: 'pointer',
-                                    padding: 0,
-                                    flexShrink: 0,
-                                  }}
                                 >
-                                  <SkipForward size={11} />
+                                  <SkipForward size={13} />
                                 </button>
                                 <button
                                   type="button"
-                                  className="guide-series-episode-check-btn"
+                                  className={`view-guide-progress-btn is-check guide-series-episode-check-btn${isEpDone ? ' is-active' : ''}`}
                                   disabled={busyKey === ep.external_id}
                                   onClick={() =>
                                     handleToggleEpisodesProgress([ep], !isEpDone, ep.external_id)
@@ -1550,29 +1503,30 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                                     isEpDone
                                       ? (isComicVolume
                                           ? (language === 'es' ? 'Desmarcar número' : 'Unmark issue')
+                                          : isMangaChapters
+                                          ? (language === 'es' ? 'Desmarcar capítulo' : 'Unmark chapter')
                                           : (language === 'es' ? 'Desmarcar episodio' : 'Unmark episode'))
                                       : (isComicVolume
                                           ? (language === 'es' ? 'Marcar número como leído' : 'Mark issue as read')
+                                          : isMangaChapters
+                                          ? (language === 'es' ? 'Marcar capítulo como leído' : 'Mark chapter as read')
                                           : (language === 'es' ? 'Marcar episodio como visto' : 'Mark episode as watched'))
                                   }
-                                  style={{
-                                    width: '22px',
-                                    height: '22px',
-                                    borderRadius: '50%',
-                                    border: `2px solid ${isEpDone ? 'var(--accent-primary)' : 'var(--text-secondary)'}`,
-                                    background: isEpDone
-                                      ? 'var(--accent-primary)'
-                                      : 'transparent',
-                                    color: isEpDone ? '#fff' : 'var(--text-secondary)',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    cursor: 'pointer',
-                                    padding: 0,
-                                    flexShrink: 0,
-                                  }}
+                                  aria-label={
+                                    isEpDone
+                                      ? (isComicVolume
+                                          ? (language === 'es' ? 'Desmarcar número' : 'Unmark issue')
+                                          : isMangaChapters
+                                          ? (language === 'es' ? 'Desmarcar capítulo' : 'Unmark chapter')
+                                          : (language === 'es' ? 'Desmarcar episodio' : 'Unmark episode'))
+                                      : (isComicVolume
+                                          ? (language === 'es' ? 'Marcar número como leído' : 'Mark issue as read')
+                                          : isMangaChapters
+                                          ? (language === 'es' ? 'Marcar capítulo como leído' : 'Mark chapter as read')
+                                          : (language === 'es' ? 'Marcar episodio como visto' : 'Mark episode as watched'))
+                                  }
                                 >
-                                  <Check size={12} strokeWidth={3} />
+                                  <Check size={14} strokeWidth={2.75} />
                                 </button>
                               </div>
                             ) : null}

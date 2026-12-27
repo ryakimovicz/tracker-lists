@@ -3245,7 +3245,7 @@ export const ViewGuide: React.FC = () => {
                         key={item.id}
                         data-guide-item-id={item.id}
                         onClick={() => handleOpenItemDetails(item)}
-                        style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
+                        style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', overflow: 'hidden', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
                       >
                         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
                           {item.image_url && renderGuideItemThumb(item, 36, 54, 4)}
@@ -3990,7 +3990,7 @@ export const ViewGuide: React.FC = () => {
                                     <div
                                       data-guide-item-id={item.id}
                                       onClick={() => handleOpenItemDetails(item)}
-                                      style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.85rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
+                                      style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', overflow: 'hidden', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
                                     >
                                       <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
                                         {item.image_url && renderGuideItemThumb(item, 32, 48, 4)}
@@ -4627,7 +4627,7 @@ export const ViewGuide: React.FC = () => {
                         </p>
                       )}
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', marginTop: '0.15rem', flexWrap: 'wrap' }}>
+                      <div className="guide-comment-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', marginTop: '0.15rem', flexWrap: 'wrap' }}>
                         <button
                           type="button"
                           disabled={!canVoteRev}
