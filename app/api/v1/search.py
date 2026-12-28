@@ -627,15 +627,15 @@ def get_all_episodes(
     response: Response
 ):
     try:
-        cat = "anime" if str(series_id).startswith("anime_") else "series"
+        if not re.match(r"^tvm_\d+$", str(series_id).strip()):
+            raise HTTPException(status_code=404, detail="Series not found")
+        cat = "series"
         st = check_category_rate_limit_status(cat)
         if st:
             response.headers["X-Category-Rate-Limited"] = st["category"]
             response.headers["X-Category-Rate-Limit-Reset"] = str(int(st["reset_at"]))
             response.headers["X-Category-Rate-Limit-Reason"] = st["reason"]
             response.headers["Access-Control-Expose-Headers"] = "X-Category-Rate-Limited, X-Category-Rate-Limit-Reset, X-Category-Rate-Limit-Reason"
-        if str(series_id).startswith("anime_"):
-            return AnilistService.get_anime_episodes(series_id)
         episodes = TVMazeService.get_all_episodes(series_id)
         if not episodes:
             st_post = check_category_rate_limit_status(cat)
@@ -645,6 +645,8 @@ def get_all_episodes(
                 response.headers["X-Category-Rate-Limit-Reason"] = st_post["reason"]
                 response.headers["Access-Control-Expose-Headers"] = "X-Category-Rate-Limited, X-Category-Rate-Limit-Reset, X-Category-Rate-Limit-Reason"
         return episodes
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -658,7 +660,9 @@ def get_series_detail(
     response: Response
 ):
     try:
-        cat = "anime" if str(series_id).startswith("anime_") else "series"
+        if not re.match(r"^tvm_\d+$", str(series_id).strip()):
+            raise HTTPException(status_code=404, detail="Series not found")
+        cat = "series"
         st = check_category_rate_limit_status(cat)
         if st:
             response.headers["X-Category-Rate-Limited"] = st["category"]
@@ -671,11 +675,6 @@ def get_series_detail(
         client_lang = parts[0].lower() if parts else "es"
         client_country = parts[1].upper() if len(parts) > 1 else ("ES" if client_lang == "es" and "es-es" in accept_lang.lower() else "AR")
 
-        if str(series_id).startswith("anime_"):
-            detail = AnilistService.get_anime_detail(series_id)
-            if not detail:
-                raise HTTPException(status_code=404, detail="Anime not found")
-            return detail
         detail = TVMazeService.get_series_detail(series_id, lang=client_lang, country_code=client_country)
         if not detail:
             st_post = check_category_rate_limit_status(cat)
@@ -1478,6 +1477,9 @@ def lookup_media_item(
     type_clean = item_type.lower().strip()
     ext_id_clean = str(external_id).strip()
 
+    if type_clean not in {"movie", "series", "anime", "episode", "manga", "game", "comic", "book"}:
+        raise HTTPException(status_code=404, detail="Item not found")
+
     if response is not None:
         st = check_category_rate_limit_status(type_clean)
         if st:
@@ -1630,18 +1632,7 @@ def lookup_media_item(
                     "release_date": b_detail.release_date
                 }
         elif type_clean in ("series", "anime"):
-            if ext_id_clean.startswith("anime_"):
-                a_detail = AnilistService.get_anime_detail(ext_id_clean)
-                if a_detail:
-                    result_data = {
-                        "external_id": ext_id_clean,
-                        "title": a_detail.get("title"),
-                        "item_type": type_clean,
-                        "image_url": a_detail.get("image_url"),
-                        "description": a_detail.get("description"),
-                        "release_date": a_detail.get("release_date")
-                    }
-            else:
+            if re.match(r"^tvm_\d+$", ext_id_clean):
                 s_detail = TVMazeService.get_series_detail(ext_id_clean)
                 if s_detail:
                     result_data = {
@@ -1696,9 +1687,9 @@ def lookup_media_item(
                         "release_date": iss_detail.get("air_date") or iss_detail.get("cover_date")
                     }
         elif type_clean == "episode":
-            # TVMaze episode lookup: e.g. tvm-ep-12345 or 12345
-            ep_raw_id = ext_id_clean.replace("tvm-ep-", "").replace("tvm_", "").strip()
-            if ep_raw_id.isdigit():
+            # Canonical TVMaze episode lookup: tvm-ep-12345
+            if re.match(r"^tvm-ep-\d+$", ext_id_clean):
+                ep_raw_id = ext_id_clean.replace("tvm-ep-", "").strip()
                 try:
                     ep_url = f"https://api.tvmaze.com/episodes/{ep_raw_id}?embed=show"
                     req = urllib.request.Request(ep_url, headers={"User-Agent": settings.USER_AGENT})
@@ -1744,8 +1735,8 @@ def lookup_media_item(
                 except Exception as ex:
                     print(f"Error fetching TVMaze single episode {ext_id_clean}: {ex}")
         elif type_clean == "game":
-            clean_gid = ext_id_clean.replace("igdb_", "").replace("game_", "").strip()
-            if clean_gid.isdigit():
+            if re.match(r"^(igdb_)?\d+$", ext_id_clean):
+                clean_gid = ext_id_clean.replace("igdb_", "").strip()
                 body = f"fields id, name, category, game_type, parent_game, cover.image_id, first_release_date, summary; where id = {clean_gid}; limit 1;"
                 items = IGDBService._execute_query(body)
                 if items:
@@ -1759,8 +1750,8 @@ def lookup_media_item(
                         "release_date": g.release_date
                     }
         elif type_clean == "manga":
-            clean_mid = ext_id_clean.replace("manga_", "").replace("anilist_", "").strip()
-            if clean_mid.isdigit():
+            if re.match(r"^(manga_)?\d+$", ext_id_clean):
+                clean_mid = ext_id_clean.replace("manga_", "").strip()
                 graphql_query = """
                 query ($id: Int) {
                   Media(id: $id, type: MANGA) {
@@ -1816,12 +1807,7 @@ def lookup_media_item(
         }
 
     if not result_data:
-        # Return basic placeholder with the given ID and type so modal can still load and search
-        result_data = {
-            "external_id": ext_id_clean,
-            "title": ext_id_clean.replace("-", " ").replace("_", " ").title(),
-            "item_type": type_clean
-        }
+        raise HTTPException(status_code=404, detail="Item not found")
 
     # Preserve saved cover image / release_date from UserLibraryItem or ListItem if external detail lacked one
     if not result_data.get("image_url"):

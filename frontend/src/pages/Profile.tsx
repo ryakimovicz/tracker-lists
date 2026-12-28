@@ -4311,6 +4311,9 @@ export const Profile: React.FC = () => {
   }
 
   const profileTheme = getProfileTheme(profile?.is_pro ? profile?.profile_color : null, isLight);
+  const profileScrollbarStyle = (
+    <style>{`:root, html, body { --scrollbar-thumb: color-mix(in srgb, ${profileTheme.accent} 72%, transparent) !important; --scrollbar-thumb-hover: ${profileTheme.accent} !important; }`}</style>
+  );
 
   const renderGuideMediaIcon = (mt: string) => {
     switch (mt) {
@@ -5588,6 +5591,7 @@ export const Profile: React.FC = () => {
         ...profileTheme.cssVariables
       }}
     >
+      {profileScrollbarStyle}
 
       {/* Immersive Ambient Background Wallpaper (Fixed Background Layer - Only for Premium) */}
       {getVisibleBackgroundUrl(profile) && (

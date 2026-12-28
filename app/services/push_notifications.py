@@ -306,7 +306,7 @@ def _format_notification_payload(
         "title": title,
         "body": body,
         "icon": "/icon-192.png",
-        "badge": "/icon-192.png",
+        "badge": "/notification-badge.png",
         "url": url,
         "tag": f"pathd-{ntype}-{notif_data.get('id') or ''}",
     }
@@ -371,7 +371,7 @@ def send_test_push(user_id: int, lang: str = "es") -> Dict[str, int]:
                 else "¡Las notificaciones en este dispositivo están funcionando!"
             ),
             "icon": "/icon-192.png",
-            "badge": "/icon-192.png",
+            "badge": "/notification-badge.png",
             "url": "/settings",
             "tag": "pathd-test-push",
         }

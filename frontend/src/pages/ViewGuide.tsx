@@ -2171,15 +2171,17 @@ export const ViewGuide: React.FC = () => {
     return false;
   })();
 
-  const guideAccentCssVars = getProfileTheme(
+  const guideAccentTheme = getProfileTheme(
     (canShowGuideAccentColor && guide?.section_descriptions?.accent_color)
       ? guide.section_descriptions.accent_color
       : 'turquoise',
     isLight
-  ).cssVariables;
+  );
+  const guideAccentCssVars = guideAccentTheme.cssVariables;
 
   return (
     <div className="container view-guide-page" style={{ ...(guideAccentCssVars || {}) }}>
+      <style>{`:root, html, body { --scrollbar-thumb: color-mix(in srgb, ${guideAccentTheme.accent} 72%, transparent) !important; --scrollbar-thumb-hover: ${guideAccentTheme.accent} !important; }`}</style>
       {canShowGuideImages && guide.section_descriptions?.background_url && createPortal(
         <div
           style={{

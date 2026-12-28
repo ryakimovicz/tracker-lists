@@ -1,5 +1,5 @@
 // Minimal service worker to fulfill PWA installability requirements
-const CACHE_NAME = 'pathd-cache-v3';
+const CACHE_NAME = 'pathd-cache-v4';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -64,7 +64,7 @@ self.addEventListener('push', (event) => {
   const options = {
     body: data.body || '',
     icon: data.icon || '/icon-192.png',
-    badge: data.badge || '/icon-192.png',
+    badge: data.badge || '/notification-badge.png',
     tag: data.tag || 'pathd-notification',
     data: {
       url: data.url || '/',

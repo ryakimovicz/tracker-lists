@@ -10084,19 +10084,20 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                       }}
                                       style={{
                                         display: 'flex',
-                                        alignItems: 'center',
+                                        alignItems: 'stretch',
                                         justifyContent: 'space-between',
-                                        padding: '0.75rem 1rem',
+                                        padding: 0,
                                         background: 'var(--bg-secondary)',
                                         border: '1px solid var(--border-color)',
                                         borderRadius: '6px',
                                         gap: '0.75rem',
+                                        overflow: 'hidden',
                                         cursor: 'pointer',
                                         transition: 'all 0.15s ease'
                                       }}
                                     >
                                       {/* Left side: Issue Title and Date */}
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, overflow: 'hidden', flex: 1 }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, overflow: 'hidden', flex: 1, padding: '0.75rem 0 0.75rem 1rem' }}>
                                         <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={ep.name || 'Untitled'}>
                                           {ep.name || (ep.issue_number ? `#${ep.issue_number}` : 'Untitled')}
                                         </span>
@@ -10111,7 +10112,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                       </div>
 
                                       {/* Right side: Read Completion Checkmark */}
-                                      <div style={{ position: 'relative', flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
+                                      <div style={{ position: 'relative', flexShrink: 0, alignSelf: 'stretch', display: 'flex', alignItems: 'stretch' }} onClick={(e) => e.stopPropagation()}>
                                         <button
                                           type="button"
                                           disabled={!user}
@@ -10136,22 +10137,23 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                           }}
                                           style={{
                                             background: isCompleted ? `var(--color-${selectedItem.item_type || 'movie'})` : 'transparent',
-                                            border: isCompleted ? 'none' : '1px solid var(--border-color)',
-                                            borderRadius: '50%',
-                                            width: '22px',
-                                            height: '22px',
+                                            border: 'none',
+                                            borderLeft: '1px solid var(--border-color)',
+                                            borderRadius: 0,
+                                            minWidth: '40px',
+                                            height: '100%',
                                             display: 'inline-flex',
                                             alignItems: 'center',
                                             justifyContent: 'center',
                                             cursor: user ? 'pointer' : 'default',
                                             color: isCompleted ? `var(--color-text-${selectedItem.item_type || 'movie'})` : 'var(--text-muted)',
-                                            opacity: isCompleted ? 1 : 0.6,
+                                            opacity: isCompleted ? 1 : 0.75,
                                             transition: 'all 0.2s ease',
-                                            padding: 0
+                                            padding: '0 0.65rem'
                                           }}
                                           title={isCompleted ? (language === 'es' ? 'Número leído' : 'Read') : (language === 'es' ? 'Marcar como leído' : 'Mark as read')}
                                         >
-                                          <Check size={12} strokeWidth={3} />
+                                          <Check size={14} strokeWidth={2.75} />
                                         </button>
                                       </div>
                                     </div>
@@ -10443,17 +10445,18 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                     }}
                                     style={{
                                       display: 'flex',
-                                      alignItems: 'center',
+                                      alignItems: 'stretch',
                                       justifyContent: 'space-between',
-                                      padding: '0.45rem 0.65rem',
+                                      padding: 0,
                                       background: 'rgba(245, 158, 11, 0.05)',
                                       border: '1px dashed rgba(245, 158, 11, 0.35)',
                                       borderRadius: '6px',
                                       gap: '0.75rem',
+                                      overflow: 'hidden',
                                       cursor: 'pointer'
                                     }}
                                   >
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, overflow: 'hidden', flex: 1 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, overflow: 'hidden', flex: 1, padding: '0.45rem 0 0.45rem 0.65rem' }}>
                                       <span style={{
                                         fontSize: '0.68rem',
                                         fontWeight: 700,
@@ -10479,7 +10482,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                         ) : null;
                                       })()}
                                     </div>
-                                    <div style={{ position: 'relative', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }} onClick={(e) => e.stopPropagation()}>
+                                    <div style={{ position: 'relative', flexShrink: 0, alignSelf: 'stretch', display: 'inline-flex', alignItems: 'stretch', gap: 0 }} onClick={(e) => e.stopPropagation()}>
                                       <button
                                         type="button"
                                         disabled={!user}
@@ -10499,21 +10502,22 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                         }
                                         style={{
                                           background: skippedSpecials[extIdKey] ? 'rgba(148, 163, 184, 0.24)' : 'transparent',
-                                          border: skippedSpecials[extIdKey] ? '1px solid rgba(148, 163, 184, 0.65)' : '1px solid var(--border-color)',
-                                          borderRadius: '50%',
-                                          width: '22px',
-                                          height: '22px',
+                                          border: 'none',
+                                          borderLeft: '1px solid var(--border-color)',
+                                          borderRadius: 0,
+                                          minWidth: '38px',
+                                          height: '100%',
                                           display: 'inline-flex',
                                           alignItems: 'center',
                                           justifyContent: 'center',
                                           cursor: user ? 'pointer' : 'default',
                                           color: skippedSpecials[extIdKey] ? '#94a3b8' : 'var(--text-muted)',
-                                          opacity: skippedSpecials[extIdKey] ? 1 : 0.65,
+                                          opacity: skippedSpecials[extIdKey] ? 1 : 0.75,
                                           transition: 'all 0.2s ease',
-                                          padding: 0
+                                          padding: '0 0.6rem'
                                         }}
                                       >
-                                        <SkipForward size={11} />
+                                        <SkipForward size={13} />
                                       </button>
                                       <button
                                         type="button"
@@ -10547,21 +10551,22 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                         }}
                                         style={{
                                           background: isCompleted ? `var(--color-${selectedItem.item_type || 'movie'})` : 'transparent',
-                                          border: isCompleted ? 'none' : '1px solid var(--border-color)',
-                                          borderRadius: '50%',
-                                          width: '22px',
-                                          height: '22px',
+                                          border: 'none',
+                                          borderLeft: '1px solid var(--border-color)',
+                                          borderRadius: 0,
+                                          minWidth: '38px',
+                                          height: '100%',
                                           display: 'inline-flex',
                                           alignItems: 'center',
                                           justifyContent: 'center',
                                           cursor: user ? 'pointer' : 'default',
                                           color: isCompleted ? `var(--color-text-${selectedItem.item_type || 'movie'})` : 'var(--text-muted)',
-                                          opacity: isCompleted ? 1 : 0.6,
+                                          opacity: isCompleted ? 1 : 0.75,
                                           transition: 'all 0.2s ease',
-                                          padding: 0
+                                          padding: '0 0.6rem'
                                         }}
                                       >
-                                        <Check size={12} strokeWidth={3} />
+                                        <Check size={14} strokeWidth={2.75} />
                                       </button>
                                     </div>
                                   </div>
@@ -10657,6 +10662,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                       role="button"
                                       tabIndex={0}
                                       className="season-accordion-header"
+                                      style={{ padding: 0, alignItems: 'stretch', overflow: 'hidden' }}
                                       onClick={() => {
                                         hasManuallyToggledSeasonRef.current = true;
                                         if (isSeasonActive) {
@@ -10669,7 +10675,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                       }}
                                     >
                                       {/* Left side: Chevron icon and Season Title */}
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, flex: 1 }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, flex: 1, padding: '0.7rem 0 0.7rem 0.9rem' }}>
                                         <span style={{ display: 'inline-flex', alignItems: 'center', color: isSeasonActive ? seasonAccentVar : 'var(--text-muted)', flexShrink: 0, transition: 'color 0.18s ease' }}>
                                           {isSeasonActive ? <ChevronDown size={18} strokeWidth={2.5} /> : <ChevronRight size={18} strokeWidth={2.2} />}
                                         </span>
@@ -10773,16 +10779,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                             background: isSeasonDone 
                                               ? `var(--color-${selectedItem.item_type || 'movie'})` 
                                               : isSeasonPartial 
-                                                ? 'transparent' 
+                                                ? `color-mix(in srgb, var(--color-${selectedItem.item_type || 'movie'}) 16%, transparent)` 
                                                 : 'transparent',
-                                            border: isSeasonDone 
-                                              ? 'none' 
-                                              : isSeasonPartial 
-                                                ? `2px dashed var(--color-${selectedItem.item_type || 'movie'})` 
-                                                : '1px solid var(--border-color)',
-                                            borderRadius: '50%',
-                                            width: '20px',
-                                            height: '20px',
+                                            border: 'none',
+                                            borderLeft: '1px solid var(--border-color)',
+                                            borderRadius: 0,
+                                            minWidth: '42px',
+                                            alignSelf: 'stretch',
+                                            height: '100%',
                                             display: 'inline-flex',
                                             alignItems: 'center',
                                             justifyContent: 'center',
@@ -10792,13 +10796,13 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                               : isSeasonPartial 
                                                 ? `var(--color-${selectedItem.item_type || 'movie'})` 
                                                 : 'var(--text-muted)',
-                                            opacity: isSeasonDone || isSeasonPartial ? 1 : 0.6,
-                                            padding: 0,
+                                            opacity: isSeasonDone || isSeasonPartial ? 1 : 0.75,
+                                            padding: '0 0.7rem',
                                             transition: 'all 0.2s ease'
                                           }}
                                           title={isSeasonDone ? (language === 'es' ? 'Temporada completa' : 'Completed') : isSeasonPartial ? (language === 'es' ? 'Regular completo (pendientes especiales)' : 'Regular completed') : ''}
                                         >
-                                          {loadingSeasonNum === s.season_number ? <Loader2 size={12} className="spin" /> : <Check size={12} strokeWidth={3} />}
+                                          {loadingSeasonNum === s.season_number ? <Loader2 size={14} className="spin" /> : <Check size={15} strokeWidth={2.75} />}
                                         </button>
                                       </div>
                                     </div>
@@ -10908,6 +10912,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                 <div
                                                   key={ep.id || `s${s.season_number}_e${ep.episode_number}`}
                                                   className={`episode-item-row${isCompleted ? ' is-completed' : ''}`}
+                                                  style={{ padding: 0, alignItems: 'stretch', overflow: 'hidden' }}
                                                   ref={(el) => {
                                                     if (el && isCandidateNext && !hasUserScrolledSeasonContainerRef.current) {
                                                       const container = el.closest('.season-episodes-drawer') as HTMLElement | null;
@@ -10946,7 +10951,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                     });
                                                   }}
                                                 >
-                                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0, overflow: 'hidden', flex: 1 }}>
+                                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0, overflow: 'hidden', flex: 1, padding: '0.55rem 0 0.55rem 0.75rem' }}>
                                                     {isSpecial && (
                                                       <span style={{
                                                         fontSize: '0.68rem',
@@ -10986,7 +10991,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                       {ep.name || 'Untitled'}
                                                     </span>
                                                   </div>
-                                                  <div style={{ position: 'relative', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }} onClick={(e) => e.stopPropagation()}>
+                                                  <div style={{ position: 'relative', flexShrink: 0, alignSelf: 'stretch', display: 'inline-flex', alignItems: 'stretch', gap: 0 }} onClick={(e) => e.stopPropagation()}>
                                                     {isSpecial && !isExtra && !isComic && (
                                                       <button
                                                         type="button"
@@ -11007,21 +11012,22 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                         }
                                                         style={{
                                                           background: skippedSpecials[extIdKey] ? 'rgba(148, 163, 184, 0.24)' : 'transparent',
-                                                          border: skippedSpecials[extIdKey] ? '1px solid rgba(148, 163, 184, 0.65)' : '1px solid var(--border-color)',
-                                                          borderRadius: '50%',
-                                                          width: '22px',
-                                                          height: '22px',
+                                                          border: 'none',
+                                                          borderLeft: '1px solid var(--border-color)',
+                                                          borderRadius: 0,
+                                                          minWidth: '38px',
+                                                          height: '100%',
                                                           display: 'inline-flex',
                                                           alignItems: 'center',
                                                           justifyContent: 'center',
                                                           cursor: user ? 'pointer' : 'default',
                                                           color: skippedSpecials[extIdKey] ? '#94a3b8' : 'var(--text-muted)',
-                                                          opacity: skippedSpecials[extIdKey] ? 1 : 0.65,
+                                                          opacity: skippedSpecials[extIdKey] ? 1 : 0.75,
                                                           transition: 'all 0.2s ease',
-                                                          padding: 0
+                                                          padding: '0 0.6rem'
                                                         }}
                                                       >
-                                                        <SkipForward size={11} />
+                                                        <SkipForward size={13} />
                                                       </button>
                                                     )}
                                                     <button
@@ -11056,21 +11062,22 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                                       }}
                                                       style={{
                                                         background: isCompleted ? `var(--color-${selectedItem.item_type || 'movie'})` : 'transparent',
-                                                        border: isCompleted ? 'none' : '1px solid var(--border-color)',
-                                                        borderRadius: '50%',
-                                                        width: '22px',
-                                                        height: '22px',
+                                                        border: 'none',
+                                                        borderLeft: '1px solid var(--border-color)',
+                                                        borderRadius: 0,
+                                                        minWidth: '38px',
+                                                        height: '100%',
                                                         display: 'inline-flex',
                                                         alignItems: 'center',
                                                         justifyContent: 'center',
                                                         cursor: user ? 'pointer' : 'default',
                                                         color: isCompleted ? `var(--color-text-${selectedItem.item_type || 'movie'})` : 'var(--text-muted)',
-                                                        opacity: isCompleted ? 1 : 0.6,
+                                                        opacity: isCompleted ? 1 : 0.75,
                                                         transition: 'all 0.2s ease',
-                                                        padding: 0
+                                                        padding: '0 0.6rem'
                                                       }}
                                                     >
-                                                      <Check size={12} strokeWidth={3} />
+                                                      <Check size={14} strokeWidth={2.75} />
                                                     </button>
                                                   </div>
                                                 </div>

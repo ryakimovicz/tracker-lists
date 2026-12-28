@@ -56,7 +56,7 @@
   --color-text-music: #FFFFFF;
 
   /* Scrollbar Theme Tokens (Dark Mode Default) */
-  --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --scrollbar-thumb: color-mix(in srgb, var(--accent-primary, #f59e0b) 72%, transparent);
   --scrollbar-thumb-hover: var(--accent-primary, #f59e0b);
   --scrollbar-track: rgba(0, 0, 0, 0.15);
 
@@ -90,8 +90,8 @@
   --modal-backdrop-blur: 6px;
 
   /* Scrollbar Theme Tokens (Light Mode) */
-  --scrollbar-thumb: rgba(15, 23, 42, 0.16);
-  --scrollbar-thumb-hover: var(--accent-secondary, #d97706);
+  --scrollbar-thumb: color-mix(in srgb, var(--accent-primary, #d97706) 72%, transparent);
+  --scrollbar-thumb-hover: var(--accent-primary, #d97706);
   --scrollbar-track: rgba(0, 0, 0, 0.03);
 
   /* Category Colors (Light Theme) */
@@ -119,7 +119,7 @@
 
 [data-theme="dark"] {
   /* Scrollbar Theme Tokens (Dark Mode) */
-  --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --scrollbar-thumb: color-mix(in srgb, var(--accent-primary, #f59e0b) 72%, transparent);
   --scrollbar-thumb-hover: var(--accent-primary, #f59e0b);
   --scrollbar-track: rgba(0, 0, 0, 0.15);
 
@@ -410,17 +410,33 @@ body {
 
 @media (max-width: 768px) {
   .settings-floating-toast-wrap {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
-  z-index: 10050;
-  display: flex;
-  justify-content: center;
-  padding: 0 1rem;
-  pointer-events: none;
-  box-sizing: border-box;
-}
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--mobile-nav-height, 64px) + 0.85rem + env(safe-area-inset-bottom, 0px));
+    z-index: 10050;
+    display: flex;
+    justify-content: center;
+    padding: 0 1rem;
+    pointer-events: none;
+    box-sizing: border-box;
+  }
+
+  .settings-push-actions-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+
+  .settings-push-actions-buttons {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: 100% !important;
+  }
+
+  .settings-push-actions-buttons > button {
+    width: 100% !important;
+    justify-content: center !important;
+  }
 
 .ext-card-desktop-actions {
     display: none !important;
@@ -3088,6 +3104,19 @@ button.glass-card:hover,
     box-sizing: content-box;
     touch-action: manipulation;
     transform: translateZ(0);
+  }
+
+  html,
+  body {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
 
   .guides-create-fab {
@@ -6276,6 +6305,25 @@ button.glass-card:hover,
     overflow: hidden !important;
   }
 
+  .item-details-modal-card,
+  .item-details-modal-overlay > .glass-card,
+  .activity-modal-card,
+  .activity-modal-card > div,
+  .activity-modal-overlay > .glass-card {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+
+  .item-details-modal-card::-webkit-scrollbar,
+  .item-details-modal-overlay > .glass-card::-webkit-scrollbar,
+  .activity-modal-card::-webkit-scrollbar,
+  .activity-modal-card > div::-webkit-scrollbar,
+  .activity-modal-overlay > .glass-card::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+
   .sticky-comment-parent-page {
     top: 56px !important;
   }
@@ -6592,7 +6640,9 @@ button.glass-card:hover,
   /* Episode cards in series/anime modals: taller, comfortable touch target on mobile */
   .episode-item-row {
     min-height: 48px !important;
-    padding: 0.65rem 0.85rem !important;
+    padding: 0 !important;
+    align-items: stretch !important;
+    overflow: hidden !important;
     border-radius: 6px !important;
     transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease !important;
   }
@@ -8611,7 +8661,7 @@ html.easter-take-on-me body > div {
 
 .season-accordion-header {
   width: 100%;
-  padding: 0.78rem 1rem;
+  padding: 0;
   background: var(--bg-tertiary);
   border: none;
   border-left: 3px solid transparent;
@@ -8623,7 +8673,8 @@ html.easter-take-on-me body > div {
   cursor: pointer;
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: stretch;
+  overflow: hidden;
   transition: background 0.18s ease, border-color 0.18s ease;
 }
 
@@ -8672,9 +8723,10 @@ html.easter-take-on-me body > div {
 
 .season-episodes-rail .episode-item-row {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
-  padding: 0.42rem 0.55rem;
+  padding: 0;
+  overflow: hidden;
   background: transparent;
   border: 1px solid transparent;
   border-bottom-color: color-mix(in srgb, var(--border-color) 42%, transparent);

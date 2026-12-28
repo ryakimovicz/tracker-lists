@@ -3406,13 +3406,15 @@ export const CreateGuide: React.FC = () => {
     return ids;
   }, [docFlow]);
 
-  const activeGuideAccentVars = getProfileTheme(
+  const activeGuideAccentTheme = getProfileTheme(
     (accentColor && canCustomizeColor(currentUser)) ? accentColor : 'turquoise',
     isLight
-  ).cssVariables;
+  );
+  const activeGuideAccentVars = activeGuideAccentTheme.cssVariables;
 
   return (
     <div className={`create-guide-page ${guide ? 'is-editor' : ''}`} style={{ ...(activeGuideAccentVars || {}) }}>
+      <style>{`:root, html, body { --scrollbar-thumb: color-mix(in srgb, ${activeGuideAccentTheme.accent} 72%, transparent) !important; --scrollbar-thumb-hover: ${activeGuideAccentTheme.accent} !important; }`}</style>
 
       
       {errorMsg && (
