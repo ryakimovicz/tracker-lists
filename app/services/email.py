@@ -212,6 +212,77 @@ class EmailService:
         )
 
     @classmethod
+    def send_email_change_verification(cls, to_email: str, username: str, token: str, lang: str = "es") -> bool:
+        """
+        Sends an email change confirmation link to the new email address.
+        Supports both Spanish ('es') and English ('en').
+        """
+        frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
+        verification_link = f"{frontend_url}/verify-email?token={token}&mode=change"
+        is_en = str(lang).lower().startswith("en")
+
+        if is_en:
+            subject = "✉️ Confirm your new email address on Pathd"
+            heading = f"Hello, {username}!"
+            intro = "We received a request to change the email address associated with your <strong>Pathd</strong> account to this address."
+            action_text = "To confirm this change, click the button below:"
+            btn_text = "Confirm New Email"
+            expiry_text = "This link will expire in 24 hours."
+            alt_text = "If the button does not work, copy and paste this link into your browser:"
+            ignore_text = "If you did not request this change, you can safely ignore this email."
+            tagline = f"© {settings.PROJECT_NAME} • Your entertainment universe, organized."
+        else:
+            subject = "✉️ Confirma tu nuevo correo en Pathd"
+            heading = f"¡Hola, {username}!"
+            intro = "Recibimos una solicitud para cambiar el correo electrónico asociado a tu cuenta de <strong>Pathd</strong> a esta dirección."
+            action_text = "Para confirmar este cambio, haz clic en el siguiente botón:"
+            btn_text = "Confirmar nuevo correo"
+            expiry_text = "Este enlace expirará en 24 horas."
+            alt_text = "Si el botón no funciona, copia y pega este enlace en tu navegador:"
+            ignore_text = "Si tú no solicitaste este cambio, puedes ignorar este mensaje."
+            tagline = f"© {settings.PROJECT_NAME} • Tu universo de entretenimiento organizado."
+
+        html_content = f"""
+<!DOCTYPE html>
+<html lang="{ 'en' if is_en else 'es' }">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{subject}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#090d16;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f8fafc;">
+  <div style="max-width:560px;margin:40px auto;background-color:#121826;border:1px solid rgba(245,158,11,0.22);border-radius:16px;overflow:hidden;box-shadow:0 20px 40px rgba(0,0,0,0.7);">
+    <div style="background-color:#0d131f;padding:32px 24px;text-align:center;border-bottom:1px solid rgba(245,158,11,0.16);">
+      <span style="font-size:32px;font-weight:800;letter-spacing:-0.5px;color:#f8fafc;">Path<span style="color:#f59e0b;">d</span></span>
+    </div>
+    <div style="padding:36px 32px;line-height:1.6;">
+      <h2 style="margin-top:0;font-size:22px;color:#f8fafc;font-weight:700;">{heading}</h2>
+      <p style="color:#94a3b8;font-size:15px;margin:16px 0;">{intro}</p>
+      <p style="color:#94a3b8;font-size:15px;margin:16px 0;">{action_text}</p>
+      <div style="text-align:center;margin:32px 0;">
+        <a href="{verification_link}" target="_blank" style="display:inline-block;background-color:#f59e0b;color:#090d16;text-decoration:none;padding:14px 34px;font-weight:700;font-size:15px;border-radius:12px;">{btn_text}</a>
+      </div>
+      <p style="color:#94a3b8;font-size:15px;margin:16px 0;">{expiry_text}</p>
+      <div style="margin-top:28px;padding-top:20px;border-top:1px solid #1e293b;font-size:13px;color:#64748b;word-break:break-all;">
+        <p>{alt_text}</p>
+        <a href="{verification_link}" style="color:#f59e0b;text-decoration:underline;">{verification_link}</a>
+      </div>
+    </div>
+    <div style="padding:24px 32px;background-color:#090d16;border-top:1px solid #1e293b;text-align:center;font-size:12px;color:#64748b;">
+      <p>{ignore_text}</p>
+      <p>{tagline}</p>
+    </div>
+  </div>
+</body>
+</html>
+        """
+        return cls.send_email(
+            to_email=to_email,
+            subject=subject,
+            html_content=html_content
+        )
+
+    @classmethod
     def send_password_reset_email(cls, to_email: str, username: str, token: str, lang: str = "es") -> bool:
         """
         Sends password reset email with Pathd solar amber branding.

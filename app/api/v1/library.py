@@ -1105,6 +1105,23 @@ def get_library(
     from sqlalchemy import desc, func
     from app.models.consumption import ConsumptionHistory
     target_user_id = user_id if user_id is not None else current_user.id
+    if target_user_id != current_user.id:
+        target_user = db.query(User).filter(User.id == target_user_id).first()
+        if not target_user:
+            raise HTTPException(status_code=404, detail="User not found")
+        if getattr(target_user, "is_private", False) and not bool(getattr(current_user, "is_admin", False)):
+            from app.models.social import Follow
+            is_following = (
+                db.query(Follow)
+                .filter(
+                    Follow.follower_id == current_user.id,
+                    Follow.followed_id == target_user.id,
+                )
+                .first()
+                is not None
+            )
+            if not is_following:
+                raise HTTPException(status_code=403, detail="This profile is private")
     query = db.query(UserLibraryItem).filter(
         UserLibraryItem.user_id == target_user_id
     )

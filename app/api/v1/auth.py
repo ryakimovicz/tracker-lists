@@ -1,4 +1,7 @@
 import secrets
+import json
+import urllib.request
+import urllib.parse
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Response, Request, Cookie, BackgroundTasks, Query
@@ -15,10 +18,14 @@ from app.core.security import (
     verify_password,
     get_password_hash,
     create_verification_token,
-    verify_verification_token
+    verify_verification_token,
+    verify_email_change_token,
+    hash_token,
 )
+from app.api.deps import get_current_user
 from app.services.email import EmailService
 from app.models.user import User
+from app.models.session import UserSession
 from app.schemas.user import UserCreate, UserResponse, Token
 from app.schemas.auth import (
     ForgotPasswordRequest,
@@ -31,17 +38,103 @@ from app.schemas.auth import (
 
 router = APIRouter()
 
+REFRESH_COOKIE_MAX_AGE = 14 * 24 * 60 * 60  # 14 days
+MAX_SESSIONS_PER_USER = 15
+
+
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _create_user_session(db: Session, user: User, request: Optional[Request] = None) -> str:
+    now = datetime.now(timezone.utc)
+    raw_token = secrets.token_urlsafe(64)
+    token_hash = hash_token(raw_token)
+    ua = None
+    ip_addr = None
+    if request is not None:
+        ua = (request.headers.get("user-agent") or "")[:300] or None
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            ip_addr = forwarded.split(",")[0].strip()[:64]
+        elif request.client and request.client.host:
+            ip_addr = str(request.client.host)[:64]
+
+    # Prune expired sessions for this user
+    db.query(UserSession).filter(
+        UserSession.user_id == user.id,
+        UserSession.expires_at <= now
+    ).delete(synchronize_session=False)
+
+    # Cap active sessions per user
+    active_sessions = (
+        db.query(UserSession)
+        .filter(UserSession.user_id == user.id)
+        .order_by(UserSession.last_used_at.desc(), UserSession.id.desc())
+        .all()
+    )
+    if len(active_sessions) >= MAX_SESSIONS_PER_USER:
+        for old_sess in active_sessions[MAX_SESSIONS_PER_USER - 1:]:
+            db.delete(old_sess)
+
+    session = UserSession(
+        user_id=user.id,
+        token_hash=token_hash,
+        user_agent=ua,
+        ip_address=ip_addr,
+        created_at=now,
+        last_used_at=now,
+        expires_at=now + timedelta(seconds=REFRESH_COOKIE_MAX_AGE),
+    )
+    db.add(session)
+    return raw_token
+
+
+def _revoke_all_user_sessions(db: Session, user: User) -> None:
+    db.query(UserSession).filter(UserSession.user_id == user.id).delete(synchronize_session=False)
+    user.refresh_token = None
+    user.token_version = int(getattr(user, "token_version", 0) or 0) + 1
+
+
+def _verify_turnstile_token(token: Optional[str], remote_ip: Optional[str] = None) -> bool:
+    secret = getattr(settings, "TURNSTILE_SECRET_KEY", "") or ""
+    if not secret:
+        return True
+    if not token:
+        return False
+    try:
+        payload = urllib.parse.urlencode({
+            "secret": secret,
+            "response": token,
+            **({"remoteip": remote_ip} if remote_ip else {}),
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+            data=payload,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return bool(data.get("success"))
+    except Exception:
+        return False
+
 
 def send_reset_email(to_email: str, username: str, token: str, lang: str = "es"):
-    # Print local fallback simulation for developer logs
     frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
     reset_link = f"{frontend_url}/reset-password?token={token}"
-    print("\n" + "="*50)
-    print("SIMULATED RESET PASSWORD EMAIL SEND")
-    print(f"To: {to_email}")
-    print(f"Token: {token}")
-    print(f"Reset URL: {reset_link}")
-    print("="*50 + "\n")
+    if settings.ENVIRONMENT in ("development", "test"):
+        print("\n" + "="*50)
+        print("SIMULATED RESET PASSWORD EMAIL SEND")
+        print(f"To: {to_email}")
+        print(f"Token: {token}")
+        print(f"Reset URL: {reset_link}")
+        print("="*50 + "\n")
 
     # Send through Resend if configured
     if getattr(settings, "RESEND_API_KEY", None):
@@ -94,13 +187,37 @@ def register(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
+    forwarded = request.headers.get("x-forwarded-for")
+    remote_ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else None)
+    if not _verify_turnstile_token(user_in.turnstile_token, remote_ip):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="BOT_CHECK_FAILED"
+        )
+
+    clean_email = user_in.email.strip().lower()
+    clean_username = user_in.username.strip()
+    now_utc = datetime.now(timezone.utc)
+    stale_cutoff = now_utc - timedelta(hours=48)
+
     # Check if username or email already exists (case-insensitive)
-    user_db = db.query(User).filter(
-        (func.lower(User.email) == user_in.email.strip().lower()) |
-        (func.lower(User.username) == user_in.username.strip().lower())
-    ).first()
-    if user_db:
-        if user_db.email.lower() == user_in.email.strip().lower():
+    conflicts = db.query(User).filter(
+        (func.lower(User.email) == clean_email) |
+        (func.lower(User.username) == clean_username.lower())
+    ).all()
+
+    for user_db in conflicts:
+        created_utc = _as_utc(user_db.created_at)
+        if not user_db.is_verified and created_utc and created_utc < stale_cutoff:
+            # Reclaim stale unverified account so emails/usernames aren't permanently blocked
+            from app.models.activity import UserActivityLog
+            db.query(UserSession).filter(UserSession.user_id == user_db.id).delete(synchronize_session=False)
+            db.query(UserActivityLog).filter(UserActivityLog.user_id == user_db.id).delete(synchronize_session=False)
+            db.delete(user_db)
+            db.flush()
+            continue
+
+        if user_db.email.lower() == clean_email:
             if getattr(user_db, "auth_provider", "local") == "google":
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -116,17 +233,19 @@ def register(
         )
     
     hashed_password = get_password_hash(user_in.password)
-    verification_tok = create_verification_token(user_in.email.strip().lower())
+    verification_tok = create_verification_token(clean_email)
 
     lang = (request.headers.get("accept-language") or "es")[:2].lower()
     if lang not in ("es", "en"):
         lang = "es"
 
     new_user = User(
-        username=user_in.username.strip(),
-        email=user_in.email.strip().lower(),
+        username=clean_username,
+        email=clean_email,
         hashed_password=hashed_password,
         is_verified=False,
+        has_password=True,
+        token_version=0,
         verification_token=verification_tok,
         preferred_language=lang
     )
@@ -157,17 +276,24 @@ def register(
     return new_user
 
 @router.get("/verify-email", response_model=VerifyEmailResponse)
+@limiter.limit("15/minute")
 def verify_email(
+    request: Request,
     response: Response,
     token: str = Query(..., description="The email verification token"),
     db: Session = Depends(get_db)
 ):
     email = verify_verification_token(token)
-    user = None
-    if email:
-        user = db.query(User).filter(func.lower(User.email) == email.lower()).first()
-    if not user:
-        user = db.query(User).filter(User.verification_token == token).first()
+    if not email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification link."
+        )
+
+    user = db.query(User).filter(
+        func.lower(User.email) == email.lower(),
+        User.verification_token == token
+    ).first()
 
     if not user:
         raise HTTPException(
@@ -178,15 +304,16 @@ def verify_email(
     user.is_verified = True
     user.verification_token = None
 
-    # Auto-login after verification
-    rf_token = secrets.token_urlsafe(64)
-    user.refresh_token = rf_token
+    # Auto-login after verification with multi-device session
+    rf_token = _create_user_session(db, user, request)
     db.commit()
 
     set_refresh_cookie(response, rf_token)
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
-        subject=user.id, expires_delta=access_token_expires
+        subject=user.id,
+        expires_delta=access_token_expires,
+        token_version=int(getattr(user, "token_version", 0) or 0)
     )
 
     return {
@@ -194,6 +321,50 @@ def verify_email(
         "access_token": access_token,
         "token_type": "bearer"
     }
+
+@router.get("/verify-email-change")
+@limiter.limit("15/minute")
+def verify_email_change(
+    request: Request,
+    token: str = Query(..., description="The email change verification token"),
+    db: Session = Depends(get_db)
+):
+    parsed = verify_email_change_token(token)
+    if not parsed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired email change link."
+        )
+
+    user_id, new_email = parsed
+    token_hash = hash_token(token)
+    user = db.query(User).filter(User.id == user_id).first()
+    if (
+        not user
+        or (user.pending_email or "").strip().lower() != new_email
+        or user.pending_email_token != token_hash
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired email change link."
+        )
+
+    existing = db.query(User).filter(
+        func.lower(User.email) == new_email,
+        User.id != user.id
+    ).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email already registered"
+        )
+
+    user.email = new_email
+    user.pending_email = None
+    user.pending_email_token = None
+    db.commit()
+
+    return {"message": "Email updated successfully.", "email": new_email}
 
 @router.post("/resend-verification")
 @limiter.limit("5/minute")
@@ -228,12 +399,20 @@ def login(
         (func.lower(User.username) == clean_identifier) | (func.lower(User.email) == clean_identifier)
     ).first()
     
-    if not user or not verify_password(form_data.password, user.hashed_password):
-        if user and getattr(user, "auth_provider", "local") == "google":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="ACCOUNT_USES_GOOGLE"
-            )
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username/email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not getattr(user, "has_password", True):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="ACCOUNT_USES_GOOGLE"
+        )
+
+    if not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username/email or password",
@@ -247,9 +426,8 @@ def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Generate Refresh Token
-    rf_token = secrets.token_urlsafe(64)
-    user.refresh_token = rf_token
+    # Create multi-device refresh session
+    rf_token = _create_user_session(db, user, request)
     db.commit()
     
     # Set HttpOnly Cookie
@@ -257,13 +435,15 @@ def login(
     
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
-        subject=user.id, expires_delta=access_token_expires
+        subject=user.id,
+        expires_delta=access_token_expires,
+        token_version=int(getattr(user, "token_version", 0) or 0)
     )
     return {"access_token": access_token, "token_type": "bearer"}
 
 @router.post("/refresh", response_model=Token)
 def refresh_session(
-
+    request: Request,
     response: Response,
     refresh_token: Optional[str] = Cookie(None),
     db: Session = Depends(get_db)
@@ -273,24 +453,55 @@ def refresh_session(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Refresh token is missing"
         )
-        
-    user = db.query(User).filter(User.refresh_token == refresh_token).first()
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired refresh token"
-        )
-        
-    # Rotate refresh token
+
+    now = datetime.now(timezone.utc)
+    tok_hash = hash_token(refresh_token)
+    session = db.query(UserSession).filter(UserSession.token_hash == tok_hash).first()
+
+    user = None
     new_rf_token = secrets.token_urlsafe(64)
-    user.refresh_token = new_rf_token
-    db.commit()
+
+    if session:
+        exp_utc = _as_utc(session.expires_at)
+        if not exp_utc or exp_utc <= now:
+            db.delete(session)
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired refresh token"
+            )
+        user = db.query(User).filter(User.id == session.user_id).first()
+        if not user:
+            db.delete(session)
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired refresh token"
+            )
+        # Rotate refresh token for this device session
+        session.token_hash = hash_token(new_rf_token)
+        session.last_used_at = now
+        session.expires_at = now + timedelta(seconds=REFRESH_COOKIE_MAX_AGE)
+        db.commit()
+    else:
+        # One-time legacy fallback: migrate single user.refresh_token to UserSession
+        user = db.query(User).filter(User.refresh_token == refresh_token).first()
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired refresh token"
+            )
+        user.refresh_token = None
+        new_rf_token = _create_user_session(db, user, request)
+        db.commit()
     
     set_refresh_cookie(response, new_rf_token)
     
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
-        subject=user.id, expires_delta=access_token_expires
+        subject=user.id,
+        expires_delta=access_token_expires,
+        token_version=int(getattr(user, "token_version", 0) or 0)
     )
     return {"access_token": access_token, "token_type": "bearer"}
 
@@ -301,13 +512,30 @@ def logout(
     db: Session = Depends(get_db)
 ):
     if refresh_token:
-        user = db.query(User).filter(User.refresh_token == refresh_token).first()
-        if user:
-            user.refresh_token = None
+        tok_hash = hash_token(refresh_token)
+        session = db.query(UserSession).filter(UserSession.token_hash == tok_hash).first()
+        if session:
+            db.delete(session)
             db.commit()
+        else:
+            user = db.query(User).filter(User.refresh_token == refresh_token).first()
+            if user:
+                user.refresh_token = None
+                db.commit()
             
     response.delete_cookie("refresh_token")
     return {"message": "Logged out successfully"}
+
+@router.post("/logout-all")
+def logout_all(
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    _revoke_all_user_sessions(db, current_user)
+    db.commit()
+    response.delete_cookie("refresh_token")
+    return {"message": "Logged out from all devices"}
 
 # --- Google OAuth2 Scaffold ---
 @router.post("/google", response_model=GoogleAuthResponse)
@@ -347,6 +575,11 @@ def google_auth(
             audience = settings.GOOGLE_CLIENT_ID if settings.GOOGLE_CLIENT_ID else None
             id_info = id_token.verify_oauth2_token(payload.id_token, requests.Request(), audience=audience, clock_skew_in_seconds=10)
             
+            if id_info.get("email_verified") is not True:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Google email is not verified"
+                )
             email = id_info.get("email")
             # Generate clean suggested username from email name part or name field
             raw_name = id_info.get("name") or email.split("@")[0]
@@ -369,8 +602,9 @@ def google_auth(
             detail="Could not retrieve email from Google token"
         )
         
-    # Check if user already exists
-    user = db.query(User).filter(User.email == email).first()
+    email = email.strip().lower()
+    # Check if user already exists (case-insensitive)
+    user = db.query(User).filter(func.lower(User.email) == email).first()
     
     if not user:
         # If no custom username provided yet, ask frontend to prompt the user
@@ -419,6 +653,8 @@ def google_auth(
             email=email,
             hashed_password=get_password_hash(random_pwd),
             is_verified=True,
+            has_password=False,
+            token_version=0,
             auth_provider="google"
         )
         db.add(user)
@@ -437,9 +673,8 @@ def google_auth(
             user.is_verified = True
             db.commit()
         
-    # Generate Refresh Token
-    rf_token = secrets.token_urlsafe(64)
-    user.refresh_token = rf_token
+    # Create multi-device refresh session
+    rf_token = _create_user_session(db, user, request)
     db.commit()
 
     
@@ -447,7 +682,9 @@ def google_auth(
     
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
-        subject=user.id, expires_delta=access_token_expires
+        subject=user.id,
+        expires_delta=access_token_expires,
+        token_version=int(getattr(user, "token_version", 0) or 0)
     )
     return {
         "access_token": access_token,
@@ -473,7 +710,7 @@ def forgot_password(
         return {"message": "If the email is registered, a password reset link has been generated."}
         
     token = secrets.token_urlsafe(32)
-    user.reset_token = token
+    user.reset_token = hash_token(token)
     user.reset_token_expires = datetime.now(timezone.utc) + timedelta(hours=1)
     db.commit()
     
@@ -492,8 +729,9 @@ def reset_password(
     payload: ResetPasswordRequest,
     db: Session = Depends(get_db)
 ):
+    token_hash = hash_token(payload.token)
     user = db.query(User).filter(
-        User.reset_token == payload.token,
+        User.reset_token == token_hash,
         User.reset_token_expires > datetime.now(timezone.utc)
     ).first()
     
@@ -504,10 +742,10 @@ def reset_password(
         )
         
     user.hashed_password = get_password_hash(payload.new_password)
-    user.auth_provider = "local"
+    user.has_password = True
     user.reset_token = None
     user.reset_token_expires = None
-    user.refresh_token = None # Force re-login on all devices
+    _revoke_all_user_sessions(db, user)  # Invalidate all access & refresh sessions
     db.commit()
     
     return {"message": "Password reset successfully"}

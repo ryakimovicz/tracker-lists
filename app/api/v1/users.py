@@ -2,7 +2,8 @@ import re
 import time
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel
-from fastapi import APIRouter, Depends, Query, HTTPException, status, Request
+from fastapi import APIRouter, Depends, Query, HTTPException, status, Request, Response, BackgroundTasks
+from app.core.limiter import limiter
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import text, func, or_
 from sqlalchemy.orm import Session
@@ -28,7 +29,7 @@ from app.schemas.list import ReadingListResponse
 from app.schemas.social import UpNextResponse, UpNextItemResponse
 import logging
 from datetime import datetime, timezone, timedelta
-from app.schemas.auth import PasswordChangeRequest, UsernameUpdateRequest
+from app.schemas.auth import PasswordChangeRequest, UsernameUpdateRequest, EmailChangeRequest
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -354,9 +355,15 @@ def _enrich_reading_list_response(
     user_effective_total: Optional[int] = None,
     full_stats: Optional[dict] = None,
     user_last_used_at: Optional[datetime] = None,
+    target_lang: Optional[str] = None,
 ) -> ReadingListResponse:
     from app.api.v1.lists import _get_guide_visible_items
+    from app.services.guide_translation import get_translated_guide_fields
     rl_data = ReadingListResponse.model_validate(rl)
+    if target_lang:
+        tr_title, tr_desc, _ = get_translated_guide_fields(rl, target_lang)
+        rl_data.title = tr_title
+        rl_data.description = tr_desc
     rl_data.can_edit = can_edit
     rl_data.user_last_used_at = user_last_used_at
     if full_stats:
@@ -414,9 +421,12 @@ def _enrich_reading_list_response(
 
 @router.get("/me", response_model=UserDashboardResponse)
 async def get_user_dashboard(
+    request: Request,
     current_user: User = Depends(get_current_user_allow_suspended),
     db: Session = Depends(get_db)
 ):
+    from app.services.guide_translation import get_request_lang
+    req_lang = get_request_lang(request)
     # Reconcile user pro and subscription status
     is_pro = await reconcile_user_subscription(current_user, db)
 
@@ -479,6 +489,7 @@ async def get_user_dashboard(
                 avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
                 full_stats=f_stats,
                 user_last_used_at=user_last_used_map.get(rl.id),
+                target_lang=req_lang,
             ))
 
         saved_lists = []
@@ -498,6 +509,7 @@ async def get_user_dashboard(
                 avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
                 full_stats=f_stats,
                 user_last_used_at=user_last_used_map.get(rl.id),
+                target_lang=req_lang,
             )
             saved_lists.append(enriched)
             if enriched.user_is_completed:
@@ -676,43 +688,79 @@ def get_top_tracks(period: str = "7day", current_user: User = Depends(get_curren
         return []
     return LastFMService.get_top_tracks(current_user.lastfm_username, period=period)
 
+def _can_view_private_profile(db: Session, target_user: User, viewer: Optional[User]) -> bool:
+    if not getattr(target_user, "is_private", False):
+        return True
+    if viewer is not None and (viewer.id == target_user.id or bool(getattr(viewer, "is_admin", False))):
+        return True
+    if viewer is None:
+        return False
+    return (
+        db.query(Follow)
+        .filter(
+            Follow.follower_id == viewer.id,
+            Follow.followed_id == target_user.id,
+        )
+        .first()
+        is not None
+    )
+
 @router.get("/{user_identifier}/music/now-playing")
-def get_user_now_playing(user_identifier: str, db: Session = Depends(get_db)):
+def get_user_now_playing(
+    user_identifier: str,
+    current_user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db)
+):
     if user_identifier.isdigit():
         user = db.query(User).filter(User.id == int(user_identifier)).first()
     else:
         user = db.query(User).filter(func.lower(User.username) == user_identifier.lower()).first()
-    if not user or not user.lastfm_username:
+    if not user or not user.lastfm_username or not _can_view_private_profile(db, user, current_user):
         return None
     return LastFMService.get_now_playing(user.lastfm_username)
 
 @router.get("/{user_identifier}/music/top-albums")
-def get_user_top_albums(user_identifier: str, period: str = "7day", db: Session = Depends(get_db)):
+def get_user_top_albums(
+    user_identifier: str,
+    period: str = "7day",
+    current_user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db)
+):
     if user_identifier.isdigit():
         user = db.query(User).filter(User.id == int(user_identifier)).first()
     else:
         user = db.query(User).filter(func.lower(User.username) == user_identifier.lower()).first()
-    if not user or not user.lastfm_username:
+    if not user or not user.lastfm_username or not _can_view_private_profile(db, user, current_user):
         return []
     return LastFMService.get_top_albums(user.lastfm_username, period=period)
 
 @router.get("/{user_identifier}/music/top-artists")
-def get_user_top_artists(user_identifier: str, period: str = "7day", db: Session = Depends(get_db)):
+def get_user_top_artists(
+    user_identifier: str,
+    period: str = "7day",
+    current_user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db)
+):
     if user_identifier.isdigit():
         user = db.query(User).filter(User.id == int(user_identifier)).first()
     else:
         user = db.query(User).filter(func.lower(User.username) == user_identifier.lower()).first()
-    if not user or not user.lastfm_username:
+    if not user or not user.lastfm_username or not _can_view_private_profile(db, user, current_user):
         return []
     return LastFMService.get_top_artists(user.lastfm_username, period=period)
 
 @router.get("/{user_identifier}/music/top-tracks")
-def get_user_top_tracks(user_identifier: str, period: str = "7day", db: Session = Depends(get_db)):
+def get_user_top_tracks(
+    user_identifier: str,
+    period: str = "7day",
+    current_user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db)
+):
     if user_identifier.isdigit():
         user = db.query(User).filter(User.id == int(user_identifier)).first()
     else:
         user = db.query(User).filter(func.lower(User.username) == user_identifier.lower()).first()
-    if not user or not user.lastfm_username:
+    if not user or not user.lastfm_username or not _can_view_private_profile(db, user, current_user):
         return []
     return LastFMService.get_top_tracks(user.lastfm_username, period=period)
 
@@ -878,6 +926,8 @@ def get_user_up_next(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    from app.services.guide_translation import get_request_lang, get_translated_guide_fields, translate_guide_string
+    req_lang = get_request_lang(request)
     accept_lang = request.headers.get("Accept-Language", "es")
     parts = accept_lang.split("-")
     client_lang = parts[0].lower() if parts else "es"
@@ -1128,6 +1178,8 @@ def get_user_up_next(
                     return flow_location_by_id[after_id]
             fallback_sec = _clean_title(getattr(it_obj, "section", None))
             return (fallback_sec, None, None)
+
+        tr_list_title = rlist.title if is_personal_tracker else (get_translated_guide_fields(rlist, req_lang)[0] or rlist.title)
                 
         first_uncompleted = uncompleted_queue[0] if uncompleted_queue else None
         if first_uncompleted:
@@ -1138,7 +1190,7 @@ def get_user_up_next(
                 next_items_payload.append({
                     "item_id": nxt_item.id,
                     "list_id": rlist.id,
-                    "list_title": rlist.title,
+                    "list_title": tr_list_title,
                     "order_index": nxt_item.order_index,
                     "item_type": nxt_item.item_type,
                     "external_id": nxt_item.external_id,
@@ -1146,9 +1198,9 @@ def get_user_up_next(
                     "image_url": nxt_item.image_url,
                     "custom_notes": getattr(nxt_item, "custom_notes", None),
                     "section": getattr(nxt_item, "section", None),
-                    "section_title": nxt_sec_title,
-                    "block_title": nxt_blk_title,
-                    "subblock_title": nxt_sub_title,
+                    "section_title": translate_guide_string(rlist, nxt_sec_title, req_lang) if not is_personal_tracker else nxt_sec_title,
+                    "block_title": translate_guide_string(rlist, nxt_blk_title, req_lang) if not is_personal_tracker else nxt_blk_title,
+                    "subblock_title": translate_guide_string(rlist, nxt_sub_title, req_lang) if not is_personal_tracker else nxt_sub_title,
                     "is_addition": nxt_is_add,
                     "addition_id": nxt_add_id,
                     "addition_item_id": nxt_add_item_id,
@@ -1156,7 +1208,7 @@ def get_user_up_next(
                     "episode_config": None if nxt_is_add else flow_episode_config_by_id.get(nxt_item.id),
                 })
             item_title_val = item.title
-            list_title_val = rlist.title
+            list_title_val = tr_list_title
             
             # Localize series title if applicable
             if item.item_type == 'series' or (item.external_id and (item.external_id.startswith('tvm_') or item.external_id.startswith('tvm-ep-'))):
@@ -1189,9 +1241,9 @@ def get_user_up_next(
                 image_url=item.image_url,
                 custom_notes=item.custom_notes,
                 section=item.section,
-                section_title=item_sec_title,
-                block_title=item_blk_title,
-                subblock_title=item_sub_title,
+                section_title=translate_guide_string(rlist, item_sec_title, req_lang) if not is_personal_tracker else item_sec_title,
+                block_title=translate_guide_string(rlist, item_blk_title, req_lang) if not is_personal_tracker else item_blk_title,
+                subblock_title=translate_guide_string(rlist, item_sub_title, req_lang) if not is_personal_tracker else item_sub_title,
                 is_addition=is_addition,
                 addition_id=add_id,
                 addition_item_id=add_item_id,
@@ -1583,21 +1635,107 @@ def update_user_language(
 
 @router.put("/me/password")
 def change_password(
+    request: Request,
+    response: Response,
     req: PasswordChangeRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    if not verify_password(req.current_password, current_user.hashed_password):
+    from datetime import timedelta
+    from app.core.config import settings
+    from app.core.security import create_access_token
+    from app.api.v1.auth import _create_user_session, _revoke_all_user_sessions, set_refresh_cookie
+
+    if getattr(current_user, "has_password", True):
+        if not req.current_password or not verify_password(req.current_password, current_user.hashed_password):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Incorrect current password"
+            )
+    else:
+        # Google user setting a password for the first time
+        current_user.has_password = True
+
+    current_user.hashed_password = get_password_hash(req.new_password)
+    # Revoke all existing sessions & access tokens across devices
+    _revoke_all_user_sessions(db, current_user)
+    # Keep current device signed in with a fresh session & access token
+    new_rf = _create_user_session(db, current_user, request)
+    db.commit()
+
+    set_refresh_cookie(response, new_rf)
+    access_token = create_access_token(
+        subject=current_user.id,
+        expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+        token_version=int(getattr(current_user, "token_version", 0) or 0),
+    )
+    return {
+        "message": "Password updated successfully",
+        "access_token": access_token,
+        "token_type": "bearer",
+    }
+
+@router.post("/me/email/request")
+@limiter.limit("5/minute")
+def request_email_change(
+    request: Request,
+    req: EmailChangeRequest,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    from datetime import datetime, timezone, timedelta
+    from sqlalchemy import func
+    from app.core.security import create_email_change_token, hash_token
+    from app.services.email import EmailService
+
+    if getattr(current_user, "has_password", True):
+        if not req.current_password or not verify_password(req.current_password, current_user.hashed_password):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Incorrect current password"
+            )
+
+    new_email = req.new_email.strip().lower()
+    if new_email == (current_user.email or "").strip().lower():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Incorrect current password"
+            detail="New email must be different from your current email"
         )
-        
-    current_user.hashed_password = get_password_hash(req.new_password)
-    # Revoke any refresh tokens on password change for security
-    current_user.refresh_token = None
+
+    existing = db.query(User).filter(
+        func.lower(User.email) == new_email,
+        User.id != current_user.id
+    ).first()
+    if existing:
+        created_at = existing.created_at
+        if created_at and created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        is_stale_unverified = (
+            not existing.is_verified
+            and created_at
+            and created_at < datetime.now(timezone.utc) - timedelta(hours=48)
+        )
+        if not is_stale_unverified:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email already registered"
+            )
+
+    token = create_email_change_token(current_user.id, new_email)
+    current_user.pending_email = new_email
+    current_user.pending_email_token = hash_token(token)
     db.commit()
-    return {"message": "Password updated successfully"}
+
+    lang = (request.headers.get("accept-language") or "es")[:2].lower()
+    background_tasks.add_task(
+        EmailService.send_email_change_verification,
+        new_email,
+        current_user.username,
+        token,
+        lang
+    )
+    return {"message": "Verification email sent to your new address.", "pending_email": new_email}
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 def delete_account(
@@ -1613,8 +1751,12 @@ def delete_account(
     from app.models.addition import ListAddition, UserAdoptedAddition, AdditionVote, AdditionComment
     from app.models.saved_list import SavedList
     from app.models.item_progress import ItemProgress
+    from app.models.session import UserSession
+    from app.models.push import PushSubscription
 
     user_id = current_user.id
+    db.query(UserSession).filter(UserSession.user_id == user_id).delete(synchronize_session=False)
+    db.query(PushSubscription).filter(PushSubscription.user_id == user_id).delete(synchronize_session=False)
 
     # 0. Cancel Dodo Payments subscription if active so user is never billed again
     if current_user.dodo_subscription_id:
@@ -1666,10 +1808,13 @@ def delete_account(
 
 @router.get("/profile/{user_identifier}", response_model=UserDashboardResponse)
 def get_any_user_profile(
+    request: Request,
     user_identifier: str,
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db)
 ):
+    from app.services.guide_translation import get_request_lang
+    req_lang = get_request_lang(request)
     user = None
     if user_identifier.isdigit():
         user = db.query(User).filter(User.id == int(user_identifier)).first()
@@ -1718,6 +1863,7 @@ def get_any_user_profile(
             avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
             full_stats=f_stats,
             user_last_used_at=owner_last_used_map.get(rl.id),
+            target_lang=req_lang,
         ))
 
     saved_lists = []
@@ -1737,6 +1883,7 @@ def get_any_user_profile(
             avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
             full_stats=owner_stats,
             user_last_used_at=owner_last_used_map.get(rl.id),
+            target_lang=req_lang,
         ))
         if owner_stats and owner_stats.get("is_completed"):
             completed_guides.append(_enrich_reading_list_response(
@@ -1745,6 +1892,7 @@ def get_any_user_profile(
                 avg_rating_override=ratings_map.get(rl.id, (None, 0))[0],
                 full_stats=owner_stats,
                 user_last_used_at=owner_last_used_map.get(rl.id),
+                target_lang=req_lang,
             ))
         saved_count += 1
 
@@ -1984,10 +2132,13 @@ def get_my_activity(
 
 @router.get("/me/feed/guides-updates")
 def get_guides_updates(
+    request: Request,
     limit: int = 15,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    from app.services.guide_translation import get_request_lang, get_translated_guide_fields
+    req_lang = get_request_lang(request)
     # Fetch followed list IDs
     followed_list_ids = [
         s.list_id for s in db.query(SavedList.list_id).filter(SavedList.user_id == current_user.id).all()
@@ -2054,6 +2205,7 @@ def get_guides_updates(
             sec_desc = rl.section_descriptions if isinstance(rl.section_descriptions, dict) else {}
             guide_accent_color = sec_desc.get("accent_color") if creator_is_pro else None
             actor_profile_color = user.profile_color if (user and check_user_is_pro(user)) else None
+            tr_rl_title = get_translated_guide_fields(rl, req_lang)[0] or rl.title
             grouped_map[group_key] = {
                 'id': f"group_{uid}_{rl.id}_{day_key}",
                 'user_id': uid,
@@ -2063,8 +2215,8 @@ def get_guides_updates(
                 'creator_name': username,
                 'creator_photo': photo_url,
                 'list_id': rl.id,
-                'list_title': rl.title,
-                'guide_title': rl.title,
+                'list_title': tr_rl_title,
+                'guide_title': tr_rl_title,
                 'accent_color': guide_accent_color,
                 'created_at': a.created_at.isoformat() if a.created_at else None,
                 'updates': [],
@@ -2073,6 +2225,7 @@ def get_guides_updates(
             }
 
         grp = grouped_map[group_key]
+        tr_rl_title = grp['list_title']
 
         # Parse specific edit tags if present ("edited:title,structure")
         if a.activity_type == "guide_edited":
@@ -2090,10 +2243,10 @@ def get_guides_updates(
             'username': username,
             'photo_url': photo_url,
             'activity_type': a.activity_type,
-            'item_title': a.item_title or rl.title,
+            'item_title': a.item_title or tr_rl_title,
             'item_type': a.item_type or "guide",
             'list_id': rl.id,
-            'list_title': rl.title,
+            'list_title': tr_rl_title,
             'details': a.details,
             'created_at': a.created_at.isoformat() if a.created_at else None
         })
@@ -2198,8 +2351,15 @@ def get_user_activity(
     user_id: int,
     request: Request,
     limit: int = 15,
+    current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db)
 ):
+    target_user = db.query(User).filter(User.id == user_id).first()
+    if not target_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if not _can_view_private_profile(db, target_user, current_user):
+        raise HTTPException(status_code=403, detail="This profile is private")
+
     accept_lang = request.headers.get("Accept-Language", "es")
     parts = accept_lang.split("-")
     client_lang = parts[0].lower() if parts else "es"
@@ -2477,21 +2637,8 @@ def get_user_profile_stats(
     if not target_user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    is_own = current_user is not None and current_user.id == target_user.id
-    if target_user.is_private and not is_own:
-        is_following = False
-        if current_user is not None:
-            is_following = (
-                db.query(Follow)
-                .filter(
-                    Follow.follower_id == current_user.id,
-                    Follow.following_id == target_user.id,
-                )
-                .first()
-                is not None
-            )
-        if not is_following:
-            raise HTTPException(status_code=403, detail="This profile is private")
+    if not _can_view_private_profile(db, target_user, current_user):
+        raise HTTPException(status_code=403, detail="This profile is private")
 
     owner_tier = get_effective_plan_tier(target_user)
     try:

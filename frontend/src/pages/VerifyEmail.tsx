@@ -8,8 +8,9 @@ import { CheckCircle, AlertCircle, Loader2, Mail, ArrowRight } from 'lucide-reac
 export const VerifyEmail: React.FC = () => {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
+  const isChangeMode = searchParams.get('mode') === 'change';
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, refreshProfile, isAuthenticated } = useAuth();
   const { language } = useTranslation();
   const isEs = language === 'es';
 
@@ -28,6 +29,20 @@ export const VerifyEmail: React.FC = () => {
 
     const verify = async () => {
       try {
+        if (isChangeMode) {
+          await apiClient.get('/auth/verify-email-change', {
+            params: { token }
+          });
+          setStatus('success');
+          if (isAuthenticated) {
+            await refreshProfile();
+          }
+          setTimeout(() => {
+            navigate('/settings');
+          }, 3000);
+          return;
+        }
+
         const response = await apiClient.get('/auth/verify-email', {
           params: { token }
         });
@@ -53,7 +68,7 @@ export const VerifyEmail: React.FC = () => {
     };
 
     verify();
-  }, [token]);
+  }, [token, isChangeMode]);
 
   const handleResend = async (e: React.FormEvent) => {
     e.preventDefault();

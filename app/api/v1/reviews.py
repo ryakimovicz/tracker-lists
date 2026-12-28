@@ -394,6 +394,20 @@ def create_or_update_review(
     candidates, canonical_id = resolve_equivalent_external_ids(item_type_lower, external_id, db)
     target_external_id = canonical_id or external_id
 
+    if item_type_lower == "guide" and review_in.parent_id is None and review_in.rating is not None:
+        from app.models.reading_list import ReadingList
+        try:
+            guide_id_int = int(str(target_external_id).strip())
+        except ValueError:
+            guide_id_int = None
+        if guide_id_int is not None:
+            guide_obj = db.query(ReadingList).filter(ReadingList.id == guide_id_int).first()
+            if guide_obj and guide_obj.creator_id == current_user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You cannot rate or review your own guide"
+                )
+
     # Find the title and image if it exists in the library, otherwise use a placeholder or provided fields
     resolved_title = review_in.item_title
     resolved_image = review_in.image_url

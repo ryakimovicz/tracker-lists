@@ -650,12 +650,25 @@ export const ViewGuide: React.FC = () => {
   };
 
   useEffect(() => {
-    setIsGuideTranslated(false);
-    setTranslatedGuideMap({});
     setTranslatedExtensions({});
     setTranslatedReviews({});
     setTranslatedComments({});
-  }, [language]);
+    const savedTr = guide?.translations?.[language];
+    const hasSavedStrings = Boolean(
+      savedTr &&
+      typeof savedTr === 'object' &&
+      savedTr.strings &&
+      typeof savedTr.strings === 'object' &&
+      Object.keys(savedTr.strings).length > 0
+    );
+    if (hasSavedStrings && guide?.source_language !== language) {
+      setTranslatedGuideMap(savedTr.strings);
+      setIsGuideTranslated(true);
+    } else {
+      setIsGuideTranslated(false);
+      setTranslatedGuideMap({});
+    }
+  }, [guide?.id, guide?.source_language, guide?.translations, language]);
 
   const tGuide = (text?: string | null) => {
     if (!text) return text || '';
@@ -1804,6 +1817,7 @@ export const ViewGuide: React.FC = () => {
         style={{
           display: 'inline-flex',
           alignItems: 'center',
+          alignSelf: 'center',
           gap: '0.28rem',
           fontSize: '0.7rem',
           fontWeight: 700,
@@ -2554,31 +2568,31 @@ export const ViewGuide: React.FC = () => {
               </span>
             )}
           </div>
+          {currentUser && currentUser.id !== guide?.creator_id && (
           <div className="view-guide-review-box" style={{ minWidth: 0 }}>
             {/* Interactive Half-Star Rating & Review Box (matches media items) */}
-            {currentUser && (
-              <div style={{ minWidth: 0, width: '100%' }}>
-                <RootReviewEditor
-                  initialRating={userRating || 0}
-                  initialReview={userReviewText}
-                  initialIsSpoiler={userReviewIsSpoiler}
-                  onSave={handleSaveGuideReview}
-                  onDelete={handleDeleteGuideReview}
-                  hasExistingReview={myGuideReviewId !== null || (userRating !== null && userRating > 0)}
-                  isSaving={isSavingRating}
-                  isItemTracked={true}
-                  isEpisode={false}
-                  user={currentUser}
-                  language={language}
-                  reviewPlaceholder={
-                    language === 'es'
-                      ? 'Escribe una reseña sobre esta guía (opcional)...'
-                      : 'Write a review about this guide (optional)...'
-                  }
-                />
-              </div>
-            )}
+            <div style={{ minWidth: 0, width: '100%' }}>
+              <RootReviewEditor
+                initialRating={userRating || 0}
+                initialReview={userReviewText}
+                initialIsSpoiler={userReviewIsSpoiler}
+                onSave={handleSaveGuideReview}
+                onDelete={handleDeleteGuideReview}
+                hasExistingReview={myGuideReviewId !== null || (userRating !== null && userRating > 0)}
+                isSaving={isSavingRating}
+                isItemTracked={true}
+                isEpisode={false}
+                user={currentUser}
+                language={language}
+                reviewPlaceholder={
+                  language === 'es'
+                    ? 'Escribe una reseña sobre esta guía (opcional)...'
+                    : 'Write a review about this guide (optional)...'
+                }
+              />
+            </div>
           </div>
+          )}
         </div>
         )}
 
@@ -3245,7 +3259,7 @@ export const ViewGuide: React.FC = () => {
                         key={item.id}
                         data-guide-item-id={item.id}
                         onClick={() => handleOpenItemDetails(item)}
-                        style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', overflow: 'hidden', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
+                        style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.6rem 0.75rem', background: 'var(--bg-secondary)', borderRadius: '6px', border: '1px solid var(--border-color)', overflow: 'hidden', cursor: String(item.external_id || '').startsWith('manual-') ? 'default' : 'pointer', opacity: item.is_skipped ? 0.65 : 1, transition: 'opacity 0.2s ease, border-color 0.2s ease' }}
                       >
                         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
                           {item.image_url && renderGuideItemThumb(item, 36, 54, 4)}
@@ -3267,7 +3281,7 @@ export const ViewGuide: React.FC = () => {
                               </span>
                             )}
                           </div>
-                          <div style={{ display: 'inline-flex', alignItems: 'stretch', gap: '0.45rem', flexShrink: 0 }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'stretch', alignSelf: 'stretch', gap: '0.45rem', flexShrink: 0 }}>
                             {renderAlreadyConsumedBadge(item.already_consumed)}
                             {renderProgressActions({
                               isSkipped: Boolean(item.is_skipped),
@@ -3751,7 +3765,7 @@ export const ViewGuide: React.FC = () => {
                                       </span>
                                     )}
                                   </div>
-                                  <div style={{ display: 'inline-flex', alignItems: 'stretch', gap: '0.45rem', flexShrink: 0 }}>
+                                  <div style={{ display: 'inline-flex', alignItems: 'stretch', alignSelf: 'stretch', gap: '0.45rem', flexShrink: 0 }}>
                                     {renderAlreadyConsumedBadge(item.already_consumed)}
                                     {renderProgressActions({
                                       isSkipped: Boolean(item.is_skipped),
@@ -3934,7 +3948,7 @@ export const ViewGuide: React.FC = () => {
                                               </span>
                                             )}
                                           </div>
-                                          <div style={{ display: 'inline-flex', alignItems: 'stretch', gap: '0.4rem', flexShrink: 0 }}>
+                                          <div style={{ display: 'inline-flex', alignItems: 'stretch', alignSelf: 'stretch', gap: '0.4rem', flexShrink: 0 }}>
                                             {renderAlreadyConsumedBadge(item.already_consumed)}
                                             {renderProgressActions({
                                               isSkipped: Boolean(item.is_skipped),
@@ -4037,7 +4051,7 @@ export const ViewGuide: React.FC = () => {
                                             </span>
                                           )}
                                         </div>
-                                        <div style={{ display: 'inline-flex', alignItems: 'stretch', gap: '0.45rem', flexShrink: 0 }}>
+                                        <div style={{ display: 'inline-flex', alignItems: 'stretch', alignSelf: 'stretch', gap: '0.45rem', flexShrink: 0 }}>
                                           {renderAlreadyConsumedBadge(item.already_consumed)}
                                           {renderProgressActions({
                                             isSkipped: Boolean(item.is_skipped),

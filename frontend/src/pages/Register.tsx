@@ -44,6 +44,49 @@ export const Register: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
+  const turnstileRef = React.useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!turnstileSiteKey || isSuccess) return;
+    const renderWidget = () => {
+      const w = window as any;
+      if (w.turnstile && turnstileRef.current && turnstileRef.current.childElementCount === 0) {
+        w.turnstile.render(turnstileRef.current, {
+          sitekey: turnstileSiteKey,
+          theme: 'dark',
+          callback: (tok: string) => setTurnstileToken(tok),
+          'expired-callback': () => setTurnstileToken(''),
+          'error-callback': () => setTurnstileToken(''),
+        });
+      }
+    };
+    const existing = document.querySelector('script[src*="challenges.cloudflare.com/turnstile"]');
+    if (existing) {
+      renderWidget();
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.async = true;
+    script.defer = true;
+    script.onload = renderWidget;
+    document.head.appendChild(script);
+  }, [turnstileSiteKey, isSuccess]);
+
+  const getPasswordStrength = (pwd: string): { score: number; label: string; color: string } => {
+    if (!pwd) return { score: 0, label: '', color: 'transparent' };
+    let score = 0;
+    if (pwd.length >= 8) score += 1;
+    if (pwd.length >= 12) score += 1;
+    if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score += 1;
+    if (/\d/.test(pwd) || /[^A-Za-z0-9]/.test(pwd)) score += 1;
+    if (score <= 1) return { score: 1, label: language === 'es' ? 'Débil' : 'Weak', color: '#ef4444' };
+    if (score <= 2) return { score: 2, label: language === 'es' ? 'Media' : 'Medium', color: '#f59e0b' };
+    return { score: 3, label: language === 'es' ? 'Fuerte' : 'Strong', color: '#10b981' };
+  };
+  const passwordStrength = getPasswordStrength(password);
 
   // Google modal state
   const [showGoogleModal, setShowGoogleModal] = useState(false);
@@ -112,16 +155,25 @@ export const Register: React.FC = () => {
     e.preventDefault();
     if (!username || !email || !password || !confirmPassword) return;
 
-    if (username.length < 3) {
-      setErrorMsg(t('errUsernameLength'));
+    const cleanUsername = username.trim();
+    if (cleanUsername.length < 3 || cleanUsername.length > 30) {
+      setErrorMsg(language === 'es' ? 'El nombre de usuario debe tener entre 3 y 30 caracteres.' : 'Username must be between 3 and 30 characters.');
       return;
     }
-    if (password.length < 6) {
-      setErrorMsg(t('errPasswordLength'));
+    if (!/^[a-zA-Z0-9_]+$/.test(cleanUsername)) {
+      setErrorMsg(language === 'es' ? 'El usuario solo puede contener letras, números y guiones bajos (_).' : 'Username can only contain letters, numbers and underscores (_).');
+      return;
+    }
+    if (password.length < 8) {
+      setErrorMsg(language === 'es' ? 'La contraseña debe tener al menos 8 caracteres.' : 'Password must be at least 8 characters long.');
       return;
     }
     if (password !== confirmPassword) {
       setErrorMsg(t('errPasswordsNotMatch'));
+      return;
+    }
+    if (turnstileSiteKey && !turnstileToken) {
+      setErrorMsg(language === 'es' ? 'Por favor completa la verificación de seguridad.' : 'Please complete the security check.');
       return;
     }
 
@@ -131,9 +183,10 @@ export const Register: React.FC = () => {
 
     try {
       await apiClient.post('/auth/register', {
-        username,
+        username: cleanUsername,
         email,
         password,
+        ...(turnstileToken ? { turnstile_token: turnstileToken } : {}),
       });
       setIsSuccess(true);
     } catch (err: any) {
@@ -144,6 +197,8 @@ export const Register: React.FC = () => {
         setErrorMsg(t('errGoogleAccountExists'));
       } else if (backendDetail === 'Email already registered') {
         setErrorMsg(t('errEmailTaken'));
+      } else if (backendDetail === 'BOT_CHECK_FAILED') {
+        setErrorMsg(language === 'es' ? 'Falló la verificación anti-bot. Inténtalo de nuevo.' : 'Bot verification failed. Please try again.');
       } else {
         setErrorMsg(t('errRegistrationFailed'));
       }
@@ -308,6 +363,23 @@ export const Register: React.FC = () => {
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
+            {password.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.15rem' }}>
+                <div style={{ flex: 1, height: '4px', borderRadius: '999px', background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      width: `${(passwordStrength.score / 3) * 100}%`,
+                      height: '100%',
+                      background: passwordStrength.color,
+                      transition: 'width 0.2s ease, background 0.2s ease',
+                    }}
+                  />
+                </div>
+                <span style={{ fontSize: '0.72rem', color: passwordStrength.color, fontWeight: 600 }}>
+                  {passwordStrength.label}
+                </span>
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
@@ -363,6 +435,10 @@ export const Register: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {turnstileSiteKey && (
+            <div ref={turnstileRef} style={{ display: 'flex', justifyContent: 'center', marginTop: '0.25rem' }} />
+          )}
 
           <button type="submit" disabled={isSubmitting} className="btn-primary" style={{ width: '100%', marginTop: '0.5rem' }}>
             {isSubmitting ? t('authRegistering') : t('authRegisterButton')}

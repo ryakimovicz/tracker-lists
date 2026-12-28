@@ -525,11 +525,13 @@ def search_all_media(
                             media_type_counts[m_type] = media_type_counts.get(m_type, 0) + 1
                     avg_rating = guide_ratings_map.get(g.id, (None, 0))[0]
                     saves_count = len(g.saved_by_users or [])
+                    from app.services.guide_translation import get_request_lang, get_translated_guide_fields
+                    tr_title, tr_desc, _ = get_translated_guide_fields(g, get_request_lang(request))
                     combined.append(SearchResultItem(
                         external_id=ext_id,
-                        title=g.title,
+                        title=tr_title,
                         image_url=guide_banner or (covers[0] if covers else ""),
-                        description=g.description or f"Guía creada por {creator_name}",
+                        description=tr_desc or f"Guía creada por {creator_name}",
                         item_type="guide",
                         popularity=10.0,
                         creator=creator_name,
@@ -814,10 +816,12 @@ def get_explore_recommendations(
         fallback_guides = db.query(ReadingList).filter(ReadingList.visibility == VisibilityEnum.PUBLIC).limit(10).all()
         for g in fallback_guides:
             user = db.query(User).filter(User.id == g.creator_id).first()
+            from app.services.guide_translation import get_request_lang, get_translated_guide_fields
+            tr_title, tr_desc, _ = get_translated_guide_fields(g, get_request_lang(request))
             featured_guides.append({
                 "id": g.id,
-                "title": g.title,
-                "description": g.description,
+                "title": tr_title,
+                "description": tr_desc,
                 "creator_name": user.username if user else "Unknown"
             })
     else:
@@ -825,10 +829,12 @@ def get_explore_recommendations(
             g = db.query(ReadingList).filter(ReadingList.id == log.list_id, ReadingList.visibility == VisibilityEnum.PUBLIC).first()
             if g:
                 user = db.query(User).filter(User.id == g.creator_id).first()
+                from app.services.guide_translation import get_request_lang, get_translated_guide_fields
+                tr_title, tr_desc, _ = get_translated_guide_fields(g, get_request_lang(request))
                 featured_guides.append({
                     "id": g.id,
-                    "title": g.title,
-                    "description": g.description,
+                    "title": tr_title,
+                    "description": tr_desc,
                     "creator_name": user.username if user else "Unknown"
                 })
 
@@ -1248,7 +1254,7 @@ def _trigger_background_explore_refresh(section: str, cache_key: str) -> None:
 
 _EXPLORE_NUEVO_CACHE_KEY = "explore_nuevo_global_v26"
 _EXPLORE_TENDENCIAS_CACHE_KEY = "explore_tendencias_global_v24"
-_EXPLORE_PROXIMOS_CACHE_KEY = "explore_proximos_global_v1"
+_EXPLORE_PROXIMOS_CACHE_KEY = "explore_proximos_global_v2"
 
 def get_cached_explore_trending_snapshot() -> Tuple[float, List[SearchResultItem]]:
     """

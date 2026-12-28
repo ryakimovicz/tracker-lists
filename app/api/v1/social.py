@@ -827,7 +827,7 @@ def _format_activity_item(r: UserActivityLog, db: Session, current_user_id: Opti
             if lib_by_title and lib_by_title.image_url:
                 final_image_url = lib_by_title.image_url
 
-    is_guide_act = (r.item_type == 'guide' or (r.activity_type or '').startswith('guide_'))
+    is_guide_act = (r.item_type == 'guide' or (r.activity_type or '').startswith(('guide_', 'list_')))
     resolved_list_id = r.list_id
     if not resolved_list_id and is_guide_act and r.external_id and str(r.external_id).isdigit():
         resolved_list_id = int(r.external_id)
@@ -837,6 +837,9 @@ def _format_activity_item(r: UserActivityLog, db: Session, current_user_id: Opti
         rl = db.query(ReadingList).filter(ReadingList.id == resolved_list_id).first()
         if rl:
             from app.api.v1.users import check_user_is_pro
+            from app.services.guide_translation import get_translated_guide_fields
+            _tr_lang = (client_lang or "es").lower()[:2]
+            final_title = get_translated_guide_fields(rl, _tr_lang)[0] or final_title
             sec_desc = rl.section_descriptions if isinstance(rl.section_descriptions, dict) else {}
             is_creator_pro = bool(rl.creator and check_user_is_pro(rl.creator))
             if is_creator_pro:

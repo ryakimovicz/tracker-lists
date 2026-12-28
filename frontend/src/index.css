@@ -5111,6 +5111,38 @@ button.glass-card:hover,
     margin-bottom: 0.5rem !important;
   }
 
+  .home-category-header-wrap > div {
+    width: 100%;
+  }
+
+  .home-category-header-extra {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    display: flex !important;
+  }
+
+  .home-games-filter-toggle {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    display: flex !important;
+    margin-left: 0 !important;
+    padding: 3px !important;
+    border-radius: 9px !important;
+    min-height: 36px !important;
+    box-sizing: border-box !important;
+  }
+
+  .home-games-filter-toggle > button {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    padding: 0.35rem 0.5rem !important;
+    font-size: 0.82rem !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    white-space: nowrap !important;
+  }
+
   .horizontal-scroll-container {
     margin-bottom: 0 !important;
   }

@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     # Security
     SECRET_KEY: str = "change_this_to_a_very_secure_secret_key_secret_key_secret_key"
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8  # 8 days
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60  # 60 minutes (auto-refreshed via HttpOnly cookie)
     
     # CORS Origins
     BACKEND_CORS_ORIGINS: Annotated[
@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     LASTFM_API_KEY: str = ""
     LASTFM_SHARED_SECRET: str = ""
     GOOGLE_CLIENT_ID: str = ""
+    TURNSTILE_SECRET_KEY: str = ""
+    VAPID_PUBLIC_KEY: str = ""
+    VAPID_PRIVATE_KEY: str = ""
+    VAPID_SUBJECT: str = "mailto:contact@pathd.net"
     
     # Email Settings (Resend / SMTP)
     RESEND_API_KEY: str = ""

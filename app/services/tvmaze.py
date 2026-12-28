@@ -1198,150 +1198,110 @@ class TVMazeService:
         return results
 
     @classmethod
-    def _get_upcoming_from_trakt_calendar(cls, is_anime: bool) -> List[SearchResultItem]:
-        import json, urllib.request
+    def _get_schedule_full(cls) -> List[dict]:
+        cache_key = "tvmaze_schedule_full_v1"
+        now_ts = time.time()
+        cached = TVMazeService._schedule_cache.get(cache_key)
+        if cached and (now_ts - cached[0] < 14400):
+            return cached[1]
+
+        data = cls._tvmaze_request("https://api.tvmaze.com/schedule/full", timeout=15)
+        if isinstance(data, list) and data:
+            TVMazeService._schedule_cache[cache_key] = (now_ts, data)
+            return data
+
+        if cached and isinstance(cached[1], list):
+            return cached[1]
+        return []
+
+    @classmethod
+    def _get_upcoming_from_tvmaze_schedule(cls, is_anime: bool) -> List[SearchResultItem]:
         from datetime import datetime, timedelta
-        from app.core.config import settings
 
         today = datetime.utcnow().date()
         start_date = (today + timedelta(days=1)).isoformat()
         end_date = (today + timedelta(days=30)).isoformat()
 
-        cache_key = f"tvmaze_upcoming_{'anime' if is_anime else 'series'}_v1_{start_date}_{end_date}"
+        cache_key = f"tvmaze_upcoming_{'anime' if is_anime else 'series'}_v2_{start_date}_{end_date}"
         now_ts = time.time()
         if cache_key in TVMazeService._schedule_cache:
             ts, data = TVMazeService._schedule_cache[cache_key]
             if now_ts - ts < 14400:
                 return data
 
-        trakt_client_id = getattr(settings, "TRAKT_CLIENT_ID", None)
-        if not trakt_client_id:
+        episodes = cls._get_schedule_full()
+        if not episodes:
             return []
 
-        genre_qs = "genres=anime&" if is_anime else ""
-        cal_url = f"https://api.trakt.tv/calendars/all/shows/premieres/{start_date}/30?{genre_qs}extended=full"
-        entries: List[dict] = []
-        try:
-            req = urllib.request.Request(
-                cal_url,
-                headers={
-                    "Content-Type": "application/json",
-                    "trakt-api-version": "2",
-                    "trakt-api-key": trakt_client_id,
-                    "User-Agent": USER_AGENT,
-                },
-            )
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                if resp.status == 200:
-                    raw = json.loads(resp.read().decode())
-                    if isinstance(raw, list):
-                        entries = raw
-        except Exception as e:
-            print(f"Error fetching Trakt upcoming {'anime' if is_anime else 'series'}: {e}")
-            return []
+        dedup_shows: Dict[int, dict] = {}
+        allowed_series_types = {"Scripted", "Animation", "Documentary"}
 
-        # Deduplicate by Trakt show ID keeping the earliest premiere in the 30-day window
-        dedup_shows: Dict[str, dict] = {}
-        for entry in entries:
-            sh = entry.get("show") if isinstance(entry, dict) else None
-            ep = entry.get("episode") if isinstance(entry, dict) else None
-            if not sh or not sh.get("title"):
+        for ep in episodes:
+            if not isinstance(ep, dict):
                 continue
-            rel_date = str(entry.get("first_aired") or "")[:10]
-            if not rel_date or rel_date < start_date or rel_date > end_date:
+            airdate = str(ep.get("airdate") or "")[:10]
+            if not airdate or airdate < start_date or airdate > end_date:
+                continue
+            if ep.get("number") != 1 or ep.get("type") != "regular":
                 continue
 
-            genres_lower = {str(g).lower() for g in (sh.get("genres") or [])}
-            country_lower = str(sh.get("country") or "").lower()
-            sh_is_anime = ("anime" in genres_lower) or (country_lower == "jp" and "animation" in genres_lower)
-            if is_anime and not sh_is_anime:
-                continue
-            if not is_anime and sh_is_anime:
+            show = (ep.get("_embedded") or {}).get("show") or {}
+            show_id = show.get("id")
+            show_name = show.get("name")
+            if not show_id or not show_name:
                 continue
 
-            ids = sh.get("ids") or {}
-            trakt_key = str(ids.get("trakt") or sh.get("title").lower().strip())
-            votes = int(sh.get("votes") or 0)
-            rating = float(sh.get("rating") or 0.0)
-            pop_val = float(votes) + rating * 2.0
+            img = show.get("image") or {}
+            img_url = img.get("original") or img.get("medium")
+            if not img_url:
+                continue
 
-            existing = dedup_shows.get(trakt_key)
-            if not existing or rel_date < existing["rel_date"]:
-                dedup_shows[trakt_key] = {
-                    "show": sh,
-                    "ep": ep or {},
-                    "rel_date": rel_date,
-                    "pop": pop_val,
+            genres = show.get("genres") or []
+            lang = show.get("language")
+            show_type = show.get("type") or ""
+            weight = float(show.get("weight") or 0)
+
+            is_show_anime = ("Anime" in genres) or (lang == "Japanese" and show_type == "Animation")
+            if is_anime:
+                if not is_show_anime or weight < 40:
+                    continue
+            else:
+                if is_show_anime or show_type not in allowed_series_types or weight < 65:
+                    continue
+
+            existing = dedup_shows.get(show_id)
+            if not existing or airdate < existing["airdate"]:
+                dedup_shows[show_id] = {
+                    "show": show,
+                    "ep": ep,
+                    "airdate": airdate,
+                    "img_url": img_url,
+                    "weight": weight,
                 }
 
-        # Sort by soonest date first, then highest popularity/importance
-        ordered_candidates = sorted(
-            dedup_shows.values(),
-            key=lambda x: (x["rel_date"], -x["pop"]),
-        )
-
-        def _tvmaze_get_patient(url_t: str, timeout_t: int = 5):
-            for _ in range(2):
-                now_w = time.time()
-                if cls._blocked_until > now_w:
-                    wait_s = min(cls._blocked_until - now_w + 0.3, 12.0)
-                    if wait_s > 0:
-                        time.sleep(wait_s)
-                res_t = cls._tvmaze_request(url_t, timeout=timeout_t)
-                if res_t is not None:
-                    return res_t
-                if cls._blocked_until <= time.time():
-                    return None
-            return None
-
         results: List[SearchResultItem] = []
-        seen_ids = set()
         seen_titles = set()
-
-        for cand in ordered_candidates:
-            sh = cand["show"]
+        for show_id, cand in sorted(dedup_shows.items(), key=lambda kv: (kv[1]["airdate"], -kv[1]["weight"])):
+            show = cand["show"]
             ep = cand["ep"]
-            rel_date = cand["rel_date"]
-            pop_val = cand["pop"]
-            ids = sh.get("ids") or {}
-            imdb_id = ids.get("imdb")
-            tvdb_id = ids.get("tvdb")
-
-            tvm_show = None
-            if imdb_id:
-                tvm_show = _tvmaze_get_patient(f"https://api.tvmaze.com/lookup/shows?imdb={imdb_id}", timeout_t=5)
-            if not tvm_show and tvdb_id:
-                tvm_show = _tvmaze_get_patient(f"https://api.tvmaze.com/lookup/shows?tvdb={tvdb_id}", timeout_t=5)
-
-            item = None
-            if tvm_show and isinstance(tvm_show, dict) and tvm_show.get("id"):
-                img = tvm_show.get("image") or {}
-                img_url = img.get("original") or img.get("medium")
-                if img_url:
-                    net_name = extract_network_or_platform(tvm_show)
-                    item = SearchResultItem(
-                        external_id=f"tvm_{tvm_show.get('id')}",
-                        title=tvm_show.get("name") or sh.get("title"),
-                        image_url=img_url,
-                        description=tvm_show.get("summary") or sh.get("overview") or "",
-                        item_type="anime" if is_anime else "series",
-                        creator=net_name,
-                        release_date=rel_date,
-                        latest_season=ep.get("season"),
-                        latest_episode=ep.get("number"),
-                        popularity=float(pop_val or tvm_show.get("weight") or 0),
-                        status="Upcoming",
-                        badge="upcoming",
-                    )
-
-            if item and item.image_url and item.title:
-                norm = item.title.lower().strip()
-                if item.external_id not in seen_ids and norm not in seen_titles:
-                    seen_ids.add(item.external_id)
-                    seen_titles.add(norm)
-                    results.append(item)
-
-            time.sleep(0.12)
+            norm = (show.get("name") or "").lower().strip()
+            if not norm or norm in seen_titles:
+                continue
+            seen_titles.add(norm)
+            results.append(SearchResultItem(
+                external_id=f"tvm_{show_id}",
+                title=show.get("name"),
+                image_url=cand["img_url"],
+                description=show.get("summary") or "",
+                item_type="anime" if is_anime else "series",
+                creator=extract_network_or_platform(show),
+                release_date=cand["airdate"],
+                latest_season=ep.get("season"),
+                latest_episode=ep.get("number"),
+                popularity=cand["weight"],
+                status="Upcoming",
+                badge="upcoming",
+            ))
 
         results.sort(key=lambda x: (str(x.release_date or "9999-99-99"), -float(x.popularity or 0)))
         if results:
@@ -1350,10 +1310,10 @@ class TVMazeService:
 
     @classmethod
     def get_upcoming_series(cls) -> List[SearchResultItem]:
-        return cls._get_upcoming_from_trakt_calendar(is_anime=False)
+        return cls._get_upcoming_from_tvmaze_schedule(is_anime=False)
 
     @classmethod
     def get_upcoming_anime(cls) -> List[SearchResultItem]:
-        return cls._get_upcoming_from_trakt_calendar(is_anime=True)
+        return cls._get_upcoming_from_tvmaze_schedule(is_anime=True)
 
 

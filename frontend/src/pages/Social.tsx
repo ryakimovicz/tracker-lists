@@ -708,6 +708,20 @@ export const Social: React.FC = () => {
     };
   }, [activeSocialTab]);
 
+  const prevLangRef = useRef(language);
+  useEffect(() => {
+    if (prevLangRef.current === language) return;
+    prevLangRef.current = language;
+    feedCacheRef.current = {};
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith('pathd_social_feed_')) sessionStorage.removeItem(k);
+      }
+    } catch {}
+    fetchTabFeed(activeTabRef.current, false);
+  }, [language]);
+
   // Listen to system library and progress events to immediately refresh Social in the background
   useEffect(() => {
     const handleImmediateRefresh = () => {

@@ -30,6 +30,9 @@ interface UserProfile {
   blur_unwatched_episodes?: boolean;
   blur_unread_comics?: boolean;
   notify_releases?: boolean;
+  auth_provider?: string;
+  has_password?: boolean;
+  pending_email?: string | null;
 }
 
 

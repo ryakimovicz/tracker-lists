@@ -19,6 +19,83 @@ _CHECK_LOCK = threading.Lock()
 _LAST_CHECK_BY_USER: Dict[int, Tuple[str, float]] = {}
 _IN_FLIGHT_USERS: Set[int] = set()
 _COOLDOWN_SECONDS = 6 * 3600  # 6 hours per user per day
+_SCHEDULER_STARTED = False
+
+
+def _run_push_subscribers_release_sweep() -> int:
+    """Check releases for all users subscribed to device push with releases enabled."""
+    from app.models.push import PushSubscription
+    from app.services.push_notifications import should_send_push_for_type
+
+    db = SessionLocal()
+    try:
+        sub_user_ids = [
+            row[0]
+            for row in db.query(PushSubscription.user_id).distinct().all()
+            if row and row[0]
+        ]
+        if not sub_user_ids:
+            return 0
+        users = db.query(User).filter(User.id.in_(sub_user_ids)).all()
+        eligible_ids = [
+            u.id
+            for u in users
+            if not getattr(u, "is_suspended", False)
+            and getattr(u, "notify_releases", True) is not False
+            and should_send_push_for_type(u.push_preferences, "new_release")
+        ]
+    except Exception as e:
+        logger.warning(f"Release push sweep query failed: {e}")
+        return 0
+    finally:
+        db.close()
+
+    total_created = 0
+    today_str = datetime.now(timezone.utc).date().isoformat()
+    for uid in eligible_ids:
+        with _CHECK_LOCK:
+            if uid in _IN_FLIGHT_USERS:
+                continue
+            _IN_FLIGHT_USERS.add(uid)
+        try:
+            created = check_user_releases(uid)
+            total_created += created or 0
+            with _CHECK_LOCK:
+                _LAST_CHECK_BY_USER[uid] = (today_str, time.time())
+        except Exception as e:
+            logger.warning(f"Periodic release check failed for user {uid}: {e}")
+        finally:
+            with _CHECK_LOCK:
+                _IN_FLIGHT_USERS.discard(uid)
+        time.sleep(1.0)
+
+    if total_created:
+        logger.info(f"Periodic release push sweep created {total_created} notification(s) across {len(eligible_ids)} user(s).")
+    return total_created
+
+
+def start_background_release_push_scheduler(
+    interval_seconds: int = 6 * 3600,
+    initial_delay_seconds: int = 90,
+) -> None:
+    """Start a single daemon thread that periodically checks releases for push subscribers."""
+    global _SCHEDULER_STARTED
+    with _CHECK_LOCK:
+        if _SCHEDULER_STARTED:
+            return
+        _SCHEDULER_STARTED = True
+
+    def _loop():
+        if initial_delay_seconds > 0:
+            time.sleep(initial_delay_seconds)
+        while True:
+            try:
+                _run_push_subscribers_release_sweep()
+            except Exception as e:
+                logger.warning(f"Release push scheduler loop error: {e}")
+            time.sleep(interval_seconds)
+
+    threading.Thread(target=_loop, daemon=True, name="release-push-scheduler").start()
 
 _DONE_STATUSES = {
     UserLibraryStatusEnum.COMPLETED,

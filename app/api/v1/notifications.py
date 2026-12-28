@@ -3,15 +3,23 @@ from datetime import datetime, timedelta, timezone
 import logging
 import threading
 import time
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db, SessionLocal
+from app.core.limiter import limiter
 from app.api.deps import get_current_user
 from app.models.user import User
 from app.models.social import Notification
+from app.models.push import PushSubscription
 from app.schemas.social import NotificationResponse
+from app.services.push_notifications import (
+    get_or_create_vapid_keys,
+    normalize_push_preferences,
+    send_test_push,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -164,3 +172,126 @@ def delete_notification(
     db.delete(notif)
     db.commit()
     return {"message": "Notification deleted"}
+
+
+class PushKeysPayload(BaseModel):
+    p256dh: str = Field(..., min_length=10, max_length=250)
+    auth: str = Field(..., min_length=5, max_length=150)
+
+
+class PushSubscribeRequest(BaseModel):
+    endpoint: str = Field(..., min_length=10, max_length=600)
+    keys: PushKeysPayload
+
+
+class PushUnsubscribeRequest(BaseModel):
+    endpoint: Optional[str] = None
+
+
+class PushPreferencesUpdate(BaseModel):
+    enabled: Optional[bool] = None
+    mode: Optional[str] = None
+    releases: Optional[bool] = None
+    social_likes: Optional[bool] = None
+    social_comments: Optional[bool] = None
+    social_mentions: Optional[bool] = None
+    social_follows: Optional[bool] = None
+
+
+@router.get("/push/vapid-public-key")
+def get_vapid_public_key(db: Session = Depends(get_db)):
+    pub, _ = get_or_create_vapid_keys(db)
+    return {"public_key": pub}
+
+
+@router.get("/push/status")
+def get_push_status(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    count = db.query(PushSubscription).filter(PushSubscription.user_id == current_user.id).count()
+    return {
+        "preferences": normalize_push_preferences(current_user.push_preferences),
+        "subscriptions_count": count,
+    }
+
+
+@router.post("/push/subscribe")
+def subscribe_push(
+    request: Request,
+    payload: PushSubscribeRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ua = (request.headers.get("user-agent") or "")[:300] or None
+    now = datetime.now(timezone.utc)
+    existing = db.query(PushSubscription).filter(PushSubscription.endpoint == payload.endpoint).first()
+    if existing:
+        existing.user_id = current_user.id
+        existing.p256dh = payload.keys.p256dh
+        existing.auth = payload.keys.auth
+        existing.user_agent = ua
+        existing.last_used_at = now
+    else:
+        db.add(PushSubscription(
+            user_id=current_user.id,
+            endpoint=payload.endpoint,
+            p256dh=payload.keys.p256dh,
+            auth=payload.keys.auth,
+            user_agent=ua,
+            created_at=now,
+            last_used_at=now,
+        ))
+
+    prefs = normalize_push_preferences(current_user.push_preferences)
+    if not prefs.get("enabled"):
+        prefs["enabled"] = True
+        current_user.push_preferences = prefs
+    db.commit()
+
+    count = db.query(PushSubscription).filter(PushSubscription.user_id == current_user.id).count()
+    return {"preferences": prefs, "subscriptions_count": count}
+
+
+@router.post("/push/unsubscribe")
+def unsubscribe_push(
+    payload: PushUnsubscribeRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = db.query(PushSubscription).filter(PushSubscription.user_id == current_user.id)
+    if payload.endpoint:
+        q = q.filter(PushSubscription.endpoint == payload.endpoint)
+    q.delete(synchronize_session=False)
+    db.commit()
+    count = db.query(PushSubscription).filter(PushSubscription.user_id == current_user.id).count()
+    return {
+        "preferences": normalize_push_preferences(current_user.push_preferences),
+        "subscriptions_count": count,
+    }
+
+
+@router.put("/push/preferences")
+def update_push_preferences(
+    payload: PushPreferencesUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    prefs = normalize_push_preferences(current_user.push_preferences)
+    updates = payload.model_dump(exclude_none=True)
+    for k, v in updates.items():
+        if k in prefs:
+            prefs[k] = v
+    prefs = normalize_push_preferences(prefs)
+    current_user.push_preferences = prefs
+    db.commit()
+    return {"preferences": prefs}
+
+
+@router.post("/push/test")
+@limiter.limit("5/minute")
+def test_push_notification(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    return send_test_push(current_user.id, current_user.preferred_language or "es")

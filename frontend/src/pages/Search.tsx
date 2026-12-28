@@ -1279,6 +1279,18 @@ export const Search: React.FC = () => {
     executeSearch(urlQ, targetTab);
   }, [effectiveSearchParams]);
 
+  const prevLangRef = useRef(language);
+  useEffect(() => {
+    if (prevLangRef.current === language) return;
+    prevLangRef.current = language;
+    fetchedScopeRef.current = { query: '', hasAll: false, categories: new Set() };
+    try { sessionStorage.removeItem('pathd_explore_cache'); } catch {}
+    const q = submittedQuery.trim();
+    if (q) {
+      executeSearch(q, activeTab);
+    }
+  }, [language]);
+
   const handleSearch = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (searchInputRef.current) {

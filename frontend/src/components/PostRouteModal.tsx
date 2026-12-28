@@ -34,13 +34,14 @@ export const PostRouteModal: React.FC = () => {
       setIsLiked(stateActivity.is_liked_by_me || false);
       setCommentsCount(stateActivity.comments_count || 0);
       setLoading(false);
-      return;
     }
 
     if (!id) return;
 
     let isMounted = true;
-    setLoading(true);
+    if (!stateActivity) {
+      setLoading(true);
+    }
     setError(null);
 
     apiClient.get(`/social/feed/activity/${id}`)
@@ -52,7 +53,7 @@ export const PostRouteModal: React.FC = () => {
         setCommentsCount(res.data.comments_count || 0);
       })
       .catch(err => {
-        if (!isMounted) return;
+        if (!isMounted || stateActivity) return;
         console.error('Failed to load activity post:', err);
         setError(isEs ? 'Publicación no encontrada o eliminada' : 'Post not found or deleted');
       })

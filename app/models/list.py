@@ -25,6 +25,8 @@ class ReadingList(Base):
     importance_labels = Column(JSON, nullable=True, default=lambda: {"1": "Extra", "2": "Optional", "3": "Recommended", "4": "Important", "5": "Essential"})
     section_importances = Column(JSON, nullable=True, default=dict)
     section_descriptions = Column(JSON, nullable=True, default=dict)
+    source_language = Column(String(10), nullable=True)
+    translations = Column(JSON, nullable=True, default=dict)
 
     # Relationships
     creator = relationship("User", back_populates="lists")

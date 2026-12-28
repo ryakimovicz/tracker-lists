@@ -27,8 +27,8 @@ export const ResetPassword: React.FC = () => {
       setErrorMsg(isEs ? 'Enlace inválido o sin token de restablecimiento.' : 'Missing or invalid reset token.');
       return;
     }
-    if (password.length < 6) {
-      setErrorMsg(isEs ? 'La contraseña debe tener al menos 6 caracteres.' : 'Password must be at least 6 characters long.');
+    if (password.length < 8) {
+      setErrorMsg(isEs ? 'La contraseña debe tener al menos 8 caracteres.' : 'Password must be at least 8 characters long.');
       return;
     }
     if (password !== confirmPassword) {

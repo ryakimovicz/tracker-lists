@@ -34,6 +34,16 @@ import {
 import { ProModal } from '../components/ProModal';
 import { getUserPlanTier, canUseAntiSpoiler, canUseComicAntiSpoiler } from '../utils/planPermissions';
 import { ConfirmModal } from '../components/ConfirmModal';
+import {
+  DEFAULT_PUSH_PREFERENCES,
+  type PushPreferences,
+  getCurrentDeviceSubscription,
+  getNotificationPermission,
+  isIOSNonStandalone,
+  isPushSupported,
+  subscribeDeviceToPush,
+  unsubscribeDeviceFromPush,
+} from '../utils/pushNotifications';
 
 export const SettingsPage: React.FC = () => {
   const { user, refreshProfile, logout } = useAuth();
@@ -45,7 +55,7 @@ export const SettingsPage: React.FC = () => {
   const isBackdropMouseDownRef = useRef(false);
 
   // Modal state handled via history.state (keeps URL clean without ?modal=...)
-  type SettingsModalName = 'delete' | 'cancel_subscription' | 'logout' | 'edit_username' | 'change_password';
+  type SettingsModalName = 'delete' | 'cancel_subscription' | 'logout' | 'logout_all' | 'edit_username' | 'change_password' | 'change_email';
   const [activeModal, setActiveModal] = useState<SettingsModalName | null>(() => {
     const legacy = searchParams.get('modal');
     if (
@@ -105,24 +115,24 @@ export const SettingsPage: React.FC = () => {
   const showDeleteModal = modalParam === 'delete';
   const showCancelSubModal = modalParam === 'cancel_subscription';
   const showLogoutModal = modalParam === 'logout';
+  const showLogoutAllModal = modalParam === 'logout_all';
   const showEditUsernameModal = modalParam === 'edit_username';
   const showChangePasswordModal = modalParam === 'change_password';
+  const showChangeEmailModal = modalParam === 'change_email';
   const [showProModal, setShowProModal] = useState(false);
 
   useEffect(() => {
-    if (showDeleteModal || showCancelSubModal || showLogoutModal || showEditUsernameModal || showChangePasswordModal) {
+    if (showDeleteModal || showCancelSubModal || showLogoutModal || showLogoutAllModal || showEditUsernameModal || showChangePasswordModal || showChangeEmailModal) {
       const originalStyle = window.getComputedStyle(document.body).overflow;
       document.body.style.overflow = 'hidden';
       return () => {
         document.body.style.overflow = originalStyle;
       };
     }
-  }, [showDeleteModal, showCancelSubModal, showLogoutModal, showEditUsernameModal, showChangePasswordModal]);
+  }, [showDeleteModal, showCancelSubModal, showLogoutModal, showLogoutAllModal, showEditUsernameModal, showChangePasswordModal, showChangeEmailModal]);
 
   // Subscription management
   const [cancelSubLoading, setCancelSubLoading] = useState(false);
-  const [cancelSubMsg, setCancelSubMsg] = useState<string | null>(null);
-  const [cancelSubError, setCancelSubError] = useState<string | null>(null);
   const [cancellationFeedback, setCancellationFeedback] = useState<string>('');
   const [portalLoading, setPortalLoading] = useState(false);
   const [paymentMethodLoading, setPaymentMethodLoading] = useState(false);
@@ -162,20 +172,20 @@ export const SettingsPage: React.FC = () => {
 
   const executeCancelSubscription = async () => {
     setCancelSubLoading(true);
-    setCancelSubMsg(null);
-    setCancelSubError(null);
     try {
       const res = await apiClient.post('/payments/cancel-subscription', {
         ...(cancellationFeedback ? { cancellation_feedback: cancellationFeedback } : {})
       });
       if (res.data?.status === 'cancelled_at_period_end') {
-        setCancelSubMsg(
+        showSettingsToast(
+          'success',
           isEs
             ? 'Tu suscripción ha sido cancelada. Mantendrás todos los beneficios de tu plan hasta que finalice tu período ya abonado y no se te volverá a cobrar.'
             : 'Your subscription has been cancelled. You will retain all your plan benefits until the end of your paid billing period, and you will not be charged again.'
         );
       } else {
-        setCancelSubMsg(
+        showSettingsToast(
+          'success',
           isEs
             ? 'Suscripción cancelada con éxito.'
             : 'Subscription cancelled successfully.'
@@ -186,7 +196,7 @@ export const SettingsPage: React.FC = () => {
       await fetchLiveSubscriptionStatus();
       closeModal();
     } catch (err: any) {
-      setCancelSubError(err.response?.data?.detail || (isEs ? 'Error al cancelar la suscripción.' : 'Error cancelling subscription.'));
+      showSettingsToast('error', err.response?.data?.detail || (isEs ? 'Error al cancelar la suscripción.' : 'Error cancelling subscription.'));
     } finally {
       setCancelSubLoading(false);
     }
@@ -194,11 +204,10 @@ export const SettingsPage: React.FC = () => {
 
   const handleReactivateSubscription = async () => {
     setReactivateLoading(true);
-    setCancelSubMsg(null);
-    setCancelSubError(null);
     try {
       await apiClient.post('/payments/reactivate-subscription');
-      setCancelSubMsg(
+      showSettingsToast(
+        'success',
         isEs
           ? 'Renovación automática reactivada. Tu suscripción continuará normalmente.'
           : 'Auto-renewal restored. Your subscription will continue normally.'
@@ -206,7 +215,7 @@ export const SettingsPage: React.FC = () => {
       await refreshProfile();
       await fetchLiveSubscriptionStatus();
     } catch (err: any) {
-      setCancelSubError(err.response?.data?.detail || (isEs ? 'No se pudo reactivar la suscripción.' : 'Could not reactivate subscription.'));
+      showSettingsToast('error', err.response?.data?.detail || (isEs ? 'No se pudo reactivar la suscripción.' : 'Could not reactivate subscription.'));
     } finally {
       setReactivateLoading(false);
     }
@@ -214,7 +223,6 @@ export const SettingsPage: React.FC = () => {
 
   const handleOpenBillingPortal = async () => {
     setPortalLoading(true);
-    setCancelSubError(null);
     try {
       const res = await apiClient.post('/payments/customer-portal');
       if (res.data?.link) {
@@ -223,14 +231,13 @@ export const SettingsPage: React.FC = () => {
         throw new Error('No portal link');
       }
     } catch (err: any) {
-      setCancelSubError(err.response?.data?.detail || (isEs ? 'No se pudo abrir el portal de facturación.' : 'Could not open billing portal.'));
+      showSettingsToast('error', err.response?.data?.detail || (isEs ? 'No se pudo abrir el portal de facturación.' : 'Could not open billing portal.'));
       setPortalLoading(false);
     }
   };
 
   const handleUpdatePaymentMethod = async () => {
     setPaymentMethodLoading(true);
-    setCancelSubError(null);
     try {
       const res = await apiClient.post('/payments/update-payment-method');
       if (res.data?.payment_link) {
@@ -239,25 +246,24 @@ export const SettingsPage: React.FC = () => {
         throw new Error('No payment link');
       }
     } catch (err: any) {
-      setCancelSubError(err.response?.data?.detail || (isEs ? 'No se pudo abrir la actualización de método de pago.' : 'Could not open payment method update.'));
+      showSettingsToast('error', err.response?.data?.detail || (isEs ? 'No se pudo abrir la actualización de método de pago.' : 'Could not open payment method update.'));
       setPaymentMethodLoading(false);
     }
   };
 
   const handleCancelScheduledPlanChange = async () => {
     setCancelScheduledLoading(true);
-    setCancelSubMsg(null);
-    setCancelSubError(null);
     try {
       await apiClient.delete('/payments/cancel-scheduled-plan-change');
-      setCancelSubMsg(
+      showSettingsToast(
+        'success',
         isEs
           ? 'Cambio de plan programado cancelado. Mantendrás tu plan actual.'
           : 'Scheduled plan change cancelled. You will stay on your current plan.'
       );
       await fetchLiveSubscriptionStatus();
     } catch (err: any) {
-      setCancelSubError(err.response?.data?.detail || (isEs ? 'No se pudo cancelar el cambio programado.' : 'Could not cancel scheduled plan change.'));
+      showSettingsToast('error', err.response?.data?.detail || (isEs ? 'No se pudo cancelar el cambio programado.' : 'Could not cancel scheduled plan change.'));
     } finally {
       setCancelScheduledLoading(false);
     }
@@ -279,6 +285,12 @@ export const SettingsPage: React.FC = () => {
   const [showNewPass, setShowNewPass] = useState(false);
   const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+
+  // Email change state
+  const [newEmail, setNewEmail] = useState('');
+  const [emailChangePassword, setEmailChangePassword] = useState('');
+  const [isUpdatingEmail, setIsUpdatingEmail] = useState(false);
+  const [isLoggingOutAll, setIsLoggingOutAll] = useState(false);
 
   // Delete account modal state
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
@@ -325,7 +337,6 @@ export const SettingsPage: React.FC = () => {
   // Privacy state (Public vs Private)
   const [isPrivate, setIsPrivate] = useState<boolean>(Boolean((user as any)?.is_private));
   const [privacyLoading, setPrivacyLoading] = useState(false);
-  const [privacyMsg, setPrivacyMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Anti-spoilers state (Blur unwatched episode thumbnails & unread comic covers)
   const [blurUnwatched, setBlurUnwatched] = useState<boolean>(Boolean(user?.is_pro && user?.blur_unwatched_episodes));
@@ -342,17 +353,159 @@ export const SettingsPage: React.FC = () => {
     toastTimeoutRef.current = window.setTimeout(() => {
       setSettingsToast(null);
       toastTimeoutRef.current = null;
-    }, 3400);
+    }, type === 'error' ? 4500 : 3400);
   };
 
   // Release notifications state (available for all users)
   const [notifyReleases, setNotifyReleases] = useState<boolean>(user?.notify_releases !== false);
   const [notifyReleasesLoading, setNotifyReleasesLoading] = useState(false);
-  const [notifyReleasesMsg, setNotifyReleasesMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Device Web Push notifications state
+  const [pushPrefs, setPushPrefs] = useState<PushPreferences>(DEFAULT_PUSH_PREFERENCES);
+  const [pushDeviceSubscribed, setPushDeviceSubscribed] = useState<boolean>(false);
+  const [pushDevicesCount, setPushDevicesCount] = useState<number>(0);
+  const [pushLoading, setPushLoading] = useState<boolean>(false);
+  const [pushTestLoading, setPushTestLoading] = useState<boolean>(false);
+  const pushSupported = isPushSupported();
+  const pushPermission = getNotificationPermission();
+  const iosNeedsPwa = isIOSNonStandalone();
 
   useEffect(() => {
     refreshProfile();
+    if (user?.id) {
+      apiClient.get('/notifications/push/status')
+        .then((res) => {
+          if (res.data?.preferences) setPushPrefs(res.data.preferences);
+          if (typeof res.data?.subscriptions_count === 'number') {
+            setPushDevicesCount(res.data.subscriptions_count);
+          }
+        })
+        .catch(() => {});
+      if (isPushSupported()) {
+        getCurrentDeviceSubscription()
+          .then((sub) => setPushDeviceSubscribed(Boolean(sub)))
+          .catch(() => {});
+      }
+    }
   }, []);
+
+  const handleToggleDevicePush = async () => {
+    setPushLoading(true);
+    try {
+      if (pushDeviceSubscribed) {
+        const res = await unsubscribeDeviceFromPush();
+        setPushDeviceSubscribed(false);
+        setPushDevicesCount(res.subscriptions_count ?? 0);
+        if (res.preferences) setPushPrefs(res.preferences);
+        showSettingsToast(
+          'success',
+          isEs ? 'Notificaciones desactivadas en este dispositivo.' : 'Notifications disabled on this device.'
+        );
+      } else {
+        const res = await subscribeDeviceToPush();
+        setPushDeviceSubscribed(true);
+        setPushDevicesCount(res.subscriptions_count ?? 1);
+        if (res.preferences) setPushPrefs(res.preferences);
+        showSettingsToast(
+          'success',
+          isEs ? '¡Notificaciones activadas en este dispositivo!' : 'Notifications enabled on this device!'
+        );
+      }
+    } catch (err: any) {
+      const code = err?.message || '';
+      if (code === 'PERMISSION_DENIED') {
+        showSettingsToast(
+          'error',
+          isEs
+            ? 'El navegador bloqueó el permiso de notificaciones. Habilítalo desde los ajustes del navegador.'
+            : 'Browser blocked notification permission. Enable it in your browser settings.'
+        );
+      } else if (code === 'PUSH_UNSUPPORTED') {
+        showSettingsToast(
+          'error',
+          isEs
+            ? 'Este navegador no soporta notificaciones push.'
+            : 'This browser does not support push notifications.'
+        );
+      } else {
+        showSettingsToast(
+          'error',
+          isEs ? 'No se pudo actualizar la suscripción push.' : 'Could not update push subscription.'
+        );
+      }
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const savePushPrefs = async (next: PushPreferences) => {
+    const prev = pushPrefs;
+    setPushPrefs(next);
+    try {
+      const res = await apiClient.put('/notifications/push/preferences', next);
+      if (res.data?.preferences) setPushPrefs(res.data.preferences);
+    } catch {
+      setPushPrefs(prev);
+      showSettingsToast(
+        'error',
+        isEs ? 'No se pudieron guardar tus preferencias.' : 'Could not save your preferences.'
+      );
+    }
+  };
+
+  const applyPushPreset = (mode: 'all' | 'releases' | 'social') => {
+    const next: PushPreferences = {
+      ...pushPrefs,
+      mode,
+      releases: mode === 'all' || mode === 'releases',
+      social_likes: mode === 'all' || mode === 'social',
+      social_comments: mode === 'all' || mode === 'social',
+      social_mentions: mode === 'all' || mode === 'social',
+      social_follows: mode === 'all' || mode === 'social',
+    };
+    savePushPrefs(next);
+  };
+
+  const togglePushField = (
+    field: 'releases' | 'social_likes' | 'social_comments' | 'social_mentions' | 'social_follows'
+  ) => {
+    const updated: PushPreferences = { ...pushPrefs, [field]: !pushPrefs[field] };
+    const allSocialOn =
+      updated.social_likes && updated.social_comments && updated.social_mentions && updated.social_follows;
+    const allSocialOff =
+      !updated.social_likes && !updated.social_comments && !updated.social_mentions && !updated.social_follows;
+    if (updated.releases && allSocialOn) {
+      updated.mode = 'all';
+    } else if (updated.releases && allSocialOff) {
+      updated.mode = 'releases';
+    } else if (!updated.releases && allSocialOn) {
+      updated.mode = 'social';
+    } else {
+      updated.mode = 'custom';
+    }
+    savePushPrefs(updated);
+  };
+
+  const handleSendTestPush = async () => {
+    setPushTestLoading(true);
+    try {
+      const res = await apiClient.post('/notifications/push/test');
+      const sent = res.data?.sent ?? 0;
+      showSettingsToast(
+        sent > 0 ? 'success' : 'error',
+        sent > 0
+          ? (isEs ? 'Notificación de prueba enviada.' : 'Test notification sent.')
+          : (isEs ? 'No se pudo entregar la prueba a ningún dispositivo.' : 'Could not deliver test notification to any device.')
+      );
+    } catch {
+      showSettingsToast(
+        'error',
+        isEs ? 'Error al enviar la notificación de prueba.' : 'Failed to send test notification.'
+      );
+    } finally {
+      setPushTestLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (user) {
@@ -366,22 +519,21 @@ export const SettingsPage: React.FC = () => {
 
   const handleToggleNotifyReleases = async (newVal: boolean) => {
     setNotifyReleasesLoading(true);
-    setNotifyReleasesMsg(null);
     try {
       await apiClient.put('/users/me', { notify_releases: newVal });
       setNotifyReleases(newVal);
       await refreshProfile();
-      setNotifyReleasesMsg({
-        type: 'success',
-        text: isEs
+      showSettingsToast(
+        'success',
+        isEs
           ? (newVal ? 'Notificaciones de estrenos activadas.' : 'Notificaciones de estrenos desactivadas.')
           : (newVal ? 'Release notifications enabled.' : 'Release notifications disabled.')
-      });
+      );
     } catch (err: any) {
-      setNotifyReleasesMsg({
-        type: 'error',
-        text: err.response?.data?.detail || (isEs ? 'Error al actualizar preferencia.' : 'Error updating preference.')
-      });
+      showSettingsToast(
+        'error',
+        err.response?.data?.detail || (isEs ? 'Error al actualizar preferencia.' : 'Error updating preference.')
+      );
     } finally {
       setNotifyReleasesLoading(false);
     }
@@ -548,34 +700,35 @@ export const SettingsPage: React.FC = () => {
 
   const handleTogglePrivacy = async (newVal: boolean) => {
     setPrivacyLoading(true);
-    setPrivacyMsg(null);
     try {
       await apiClient.put('/users/me/privacy', { is_private: newVal });
       setIsPrivate(newVal);
       await refreshProfile();
-      setPrivacyMsg({
-        type: 'success',
-        text: isEs
+      showSettingsToast(
+        'success',
+        isEs
           ? (newVal ? 'Tu perfil ahora es privado. Los usuarios deberán solicitar seguirte.' : 'Tu perfil ahora es público.')
           : (newVal ? 'Your profile is now Private. Users must request to follow you.' : 'Your profile is now Public.')
-      });
+      );
     } catch (err: any) {
-      setPrivacyMsg({
-        type: 'error',
-        text: err.response?.data?.detail || (isEs ? 'Error al actualizar la privacidad.' : 'Failed to update privacy.')
-      });
+      showSettingsToast(
+        'error',
+        err.response?.data?.detail || (isEs ? 'Error al actualizar la privacidad.' : 'Failed to update privacy.')
+      );
     } finally {
       setPrivacyLoading(false);
     }
   };
 
+  const hasPassword = user?.has_password !== false;
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentPassword || !newPassword) return;
-    if (newPassword.length < 6) {
+    if ((hasPassword && !currentPassword) || !newPassword) return;
+    if (newPassword.length < 8) {
       showSettingsToast(
         'error',
-        isEs ? 'La nueva contraseña debe tener al menos 6 caracteres.' : 'New password must be at least 6 characters long.'
+        isEs ? 'La nueva contraseña debe tener al menos 8 caracteres.' : 'New password must be at least 8 characters long.'
       );
       return;
     }
@@ -588,17 +741,23 @@ export const SettingsPage: React.FC = () => {
     }
     setIsUpdatingPassword(true);
     try {
-      await apiClient.put('/users/me/password', {
-        current_password: currentPassword,
+      const res = await apiClient.put('/users/me/password', {
+        ...(hasPassword ? { current_password: currentPassword } : {}),
         new_password: newPassword,
       });
+      if (res.data?.access_token) {
+        localStorage.setItem('access_token', res.data.access_token);
+      }
+      await refreshProfile();
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       closeModal();
       showSettingsToast(
         'success',
-        isEs ? 'Contraseña actualizada correctamente.' : 'Password updated successfully.'
+        hasPassword
+          ? (isEs ? 'Contraseña actualizada. Se cerraron tus otras sesiones.' : 'Password updated. Your other sessions were signed out.')
+          : (isEs ? 'Contraseña establecida correctamente.' : 'Password set successfully.')
       );
     } catch (err: any) {
       showSettingsToast(
@@ -610,6 +769,56 @@ export const SettingsPage: React.FC = () => {
       );
     } finally {
       setIsUpdatingPassword(false);
+    }
+  };
+
+  const handleRequestEmailChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = newEmail.trim().toLowerCase();
+    if (!cleaned) return;
+    if (hasPassword && !emailChangePassword) return;
+    setIsUpdatingEmail(true);
+    try {
+      await apiClient.post('/users/me/email/request', {
+        new_email: cleaned,
+        ...(hasPassword ? { current_password: emailChangePassword } : {}),
+      });
+      setNewEmail('');
+      setEmailChangePassword('');
+      closeModal();
+      await refreshProfile();
+      showSettingsToast(
+        'success',
+        isEs
+          ? `Enviamos un enlace de confirmación a ${cleaned}.`
+          : `We sent a confirmation link to ${cleaned}.`
+      );
+    } catch (err: any) {
+      showSettingsToast(
+        'error',
+        translateSettingsError(
+          err.response?.data?.detail,
+          isEs ? 'No se pudo solicitar el cambio de correo.' : 'Could not request email change.'
+        )
+      );
+    } finally {
+      setIsUpdatingEmail(false);
+    }
+  };
+
+  const handleConfirmLogoutAll = async () => {
+    setIsLoggingOutAll(true);
+    try {
+      await apiClient.post('/auth/logout-all');
+      await logout();
+      navigate('/login');
+    } catch (err: any) {
+      showSettingsToast(
+        'error',
+        err.response?.data?.detail || (isEs ? 'No se pudieron cerrar las sesiones.' : 'Could not sign out all devices.')
+      );
+    } finally {
+      setIsLoggingOutAll(false);
     }
   };
 
@@ -828,26 +1037,6 @@ export const SettingsPage: React.FC = () => {
               : 'Control who can view your cultural activity, lists, and profile. When private, users must send you a follow request that you can approve.'}
           </p>
 
-          {privacyMsg && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.75rem 1rem',
-                borderRadius: '8px',
-                marginBottom: '1rem',
-                fontSize: '0.85rem',
-                background: privacyMsg.type === 'success' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-                color: privacyMsg.type === 'success' ? '#10b981' : '#ef4444',
-                border: `1px solid ${privacyMsg.type === 'success' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
-              }}
-            >
-              {privacyMsg.type === 'success' ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
-              <span>{privacyMsg.text}</span>
-            </div>
-          )}
-
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '1rem' }}>
             {/* Public Option */}
             <div
@@ -943,26 +1132,6 @@ export const SettingsPage: React.FC = () => {
               : 'Get notified when movies, games, books, or manga on your shelf release, and when new episodes of series/anime or new comic issues come out.'}
           </p>
 
-          {notifyReleasesMsg && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.75rem 1rem',
-                borderRadius: '8px',
-                marginBottom: '1rem',
-                fontSize: '0.85rem',
-                background: notifyReleasesMsg.type === 'success' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-                color: notifyReleasesMsg.type === 'success' ? '#10b981' : '#ef4444',
-                border: `1px solid ${notifyReleasesMsg.type === 'success' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
-              }}
-            >
-              {notifyReleasesMsg.type === 'success' ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
-              <span>{notifyReleasesMsg.text}</span>
-            </div>
-          )}
-
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '1rem' }}>
             <div
               onClick={() => !notifyReleasesLoading && handleToggleNotifyReleases(true)}
@@ -1016,6 +1185,169 @@ export const SettingsPage: React.FC = () => {
                   ? 'Solo recibirás notificaciones sociales (me gusta, comentarios y seguidores).'
                   : 'You will only receive social notifications (likes, comments, and followers).'}
               </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Device Push Notifications */}
+        <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.5rem' }}>
+            <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
+              <Bell size={20} color="var(--accent-primary)" />
+              {isEs ? 'Notificaciones en el dispositivo' : 'Device Push Notifications'}
+            </h2>
+            <span
+              style={{
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                padding: '0.25rem 0.65rem',
+                borderRadius: '12px',
+                background: pushDeviceSubscribed ? 'rgba(16, 185, 129, 0.15)' : pushPermission === 'denied' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(148, 163, 184, 0.15)',
+                color: pushDeviceSubscribed ? '#10b981' : pushPermission === 'denied' ? '#ef4444' : 'var(--text-secondary)',
+                border: `1px solid ${pushDeviceSubscribed ? 'rgba(16, 185, 129, 0.3)' : pushPermission === 'denied' ? 'rgba(239, 68, 68, 0.3)' : 'var(--border-color)'}`
+              }}
+            >
+              {pushDeviceSubscribed
+                ? (isEs ? 'Activo aquí' : 'Active here')
+                : pushPermission === 'denied'
+                  ? (isEs ? 'Bloqueado' : 'Blocked')
+                  : (isEs ? 'Inactivo' : 'Inactive')}
+            </span>
+          </div>
+
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1rem', lineHeight: 1.5 }}>
+            {isEs
+              ? 'Recibe avisos directamente en tu PC o celular (incluso con la pestaña cerrada) y elige exactamente qué quieres recibir.'
+              : 'Receive alerts directly on your desktop or phone (even with the tab closed) and choose exactly what to get notified about.'}
+          </p>
+
+          {iosNeedsPwa && (
+            <div style={{ padding: '0.75rem 1rem', borderRadius: '10px', marginBottom: '1rem', fontSize: '0.82rem', background: 'rgba(245, 158, 11, 0.12)', color: '#fbbf24', border: '1px solid rgba(245, 158, 11, 0.28)' }}>
+              {isEs
+                ? 'En iPhone/iPad debes instalar Pathd en la pantalla de inicio (Compartir → Agregar a inicio) para activar notificaciones push.'
+                : 'On iPhone/iPad, install Pathd to your Home Screen (Share → Add to Home Screen) to enable push notifications.'}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.25rem' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center' }}>
+              <button
+                type="button"
+                disabled={pushLoading || !pushSupported || iosNeedsPwa}
+                onClick={handleToggleDevicePush}
+                className={pushDeviceSubscribed ? 'btn-secondary' : 'btn-primary'}
+                style={{ padding: '0.6rem 1.15rem', fontSize: '0.86rem', borderRadius: '10px' }}
+              >
+                {pushLoading
+                  ? (isEs ? 'Procesando...' : 'Processing...')
+                  : pushDeviceSubscribed
+                    ? (isEs ? 'Desactivar en este dispositivo' : 'Disable on this device')
+                    : (isEs ? 'Activar en este dispositivo' : 'Enable on this device')}
+              </button>
+              {pushDeviceSubscribed && (
+                <button
+                  type="button"
+                  disabled={pushTestLoading}
+                  onClick={handleSendTestPush}
+                  className="btn-secondary"
+                  style={{ padding: '0.6rem 1rem', fontSize: '0.84rem', borderRadius: '10px' }}
+                >
+                  {pushTestLoading ? (isEs ? 'Enviando...' : 'Sending...') : (isEs ? 'Enviar prueba' : 'Send test')}
+                </button>
+              )}
+            </div>
+            {pushDevicesCount > 0 && (
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                {isEs
+                  ? `${pushDevicesCount} dispositivo${pushDevicesCount === 1 ? '' : 's'} conectado${pushDevicesCount === 1 ? '' : 's'}`
+                  : `${pushDevicesCount} connected device${pushDevicesCount === 1 ? '' : 's'}`}
+              </span>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+              {isEs ? 'Qué recibir en el dispositivo' : 'What to receive on device'}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              {([
+                { id: 'all', labelEs: 'Todo', labelEn: 'All' },
+                { id: 'releases', labelEs: 'Solo obras nuevas', labelEn: 'New releases only' },
+                { id: 'social', labelEs: 'Solo social', labelEn: 'Social only' },
+              ] as const).map((preset) => {
+                const active = pushPrefs.mode === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyPushPreset(preset.id)}
+                    style={{
+                      padding: '0.45rem 0.9rem',
+                      borderRadius: '999px',
+                      fontSize: '0.82rem',
+                      fontWeight: active ? 700 : 500,
+                      border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                      background: active ? 'var(--border-glow)' : 'var(--bg-secondary)',
+                      color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {isEs ? preset.labelEs : preset.labelEn}
+                  </button>
+                );
+              })}
+              {pushPrefs.mode === 'custom' && (
+                <span
+                  style={{
+                    padding: '0.45rem 0.9rem',
+                    borderRadius: '999px',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    border: '1px solid var(--accent-primary)',
+                    background: 'var(--border-glow)',
+                    color: 'var(--accent-primary)',
+                  }}
+                >
+                  {isEs ? 'Personalizado' : 'Custom'}
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '0.6rem', marginTop: '0.2rem' }}>
+              {([
+                { key: 'releases', labelEs: 'Obras nuevas y episodios', labelEn: 'New releases & episodes' },
+                { key: 'social_likes', labelEs: 'Me gusta', labelEn: 'Likes' },
+                { key: 'social_comments', labelEs: 'Comentarios y respuestas', labelEn: 'Comments & replies' },
+                { key: 'social_mentions', labelEs: 'Menciones (@usuario)', labelEn: 'Mentions (@username)' },
+                { key: 'social_follows', labelEs: 'Seguidores y solicitudes', labelEn: 'Followers & requests' },
+              ] as const).map((item) => {
+                const checked = Boolean(pushPrefs[item.key]);
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => togglePushField(item.key)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.6rem',
+                      padding: '0.7rem 0.9rem',
+                      borderRadius: '10px',
+                      border: checked ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                      background: checked ? 'var(--border-glow)' : 'var(--bg-secondary)',
+                      color: checked ? 'var(--text-primary)' : 'var(--text-secondary)',
+                      cursor: 'pointer',
+                      fontSize: '0.84rem',
+                      fontWeight: 500,
+                      textAlign: 'left',
+                    }}
+                  >
+                    <span>{isEs ? item.labelEs : item.labelEn}</span>
+                    {checked && <CheckCircle size={16} color="var(--accent-primary)" style={{ flexShrink: 0 }} />}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -1665,19 +1997,6 @@ export const SettingsPage: React.FC = () => {
             </div>
           )}
 
-          {cancelSubMsg && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', border: '1px solid #10b981', padding: '0.75rem 1rem', borderRadius: 10, fontSize: '0.85rem' }}>
-              <CheckCircle size={16} />
-              <span>{cancelSubMsg}</span>
-            </div>
-          )}
-
-          {cancelSubError && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', border: '1px solid #ef4444', padding: '0.75rem 1rem', borderRadius: 10, fontSize: '0.85rem' }}>
-              <AlertCircle size={16} />
-              <span>{cancelSubError}</span>
-            </div>
-          )}
         </div>
 
         {/* Section 6: Account & Security (compact rows opening modals) */}
@@ -1747,6 +2066,67 @@ export const SettingsPage: React.FC = () => {
               </span>
             </div>
 
+            {/* Email Row */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                setNewEmail('');
+                setEmailChangePassword('');
+                openModal('change_email');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setNewEmail('');
+                  setEmailChangePassword('');
+                  openModal('change_email');
+                }
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '1rem',
+                flexWrap: 'wrap',
+                padding: '0.95rem 1.1rem',
+                borderRadius: '12px',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
+                cursor: 'pointer',
+                transition: 'border-color 0.2s ease, transform 0.2s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = 'var(--accent-primary)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = 'var(--border-color)';
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
+                <Globe size={18} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                    {isEs ? 'Correo electrónico' : 'Email'}
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {user?.email}
+                    {user?.pending_email && (
+                      <span style={{ color: '#f59e0b', marginLeft: '0.45rem' }}>
+                        ({isEs ? `pendiente: ${user.pending_email}` : `pending: ${user.pending_email}`})
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <span
+                className="btn-secondary"
+                style={{ padding: '0.48rem 1rem', fontSize: '0.84rem', borderRadius: '8px', flexShrink: 0, pointerEvents: 'none' }}
+              >
+                {isEs ? 'Editar' : 'Edit'}
+              </span>
+            </div>
+
             {/* Password Row */}
             <div
               role="button"
@@ -1790,10 +2170,10 @@ export const SettingsPage: React.FC = () => {
                 <Lock size={18} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                    {isEs ? 'Contraseña' : 'Password'}
+                    {hasPassword ? (isEs ? 'Contraseña' : 'Password') : (isEs ? 'Establecer contraseña' : 'Set password')}
                   </div>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', letterSpacing: '0.12em' }}>
-                    ••••••••
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', letterSpacing: hasPassword ? '0.12em' : 'normal' }}>
+                    {hasPassword ? '••••••••' : (isEs ? 'Tu cuenta usa Google (sin contraseña local)' : 'Your account uses Google (no local password)')}
                   </div>
                 </div>
               </div>
@@ -1802,6 +2182,56 @@ export const SettingsPage: React.FC = () => {
                 style={{ padding: '0.48rem 1rem', fontSize: '0.84rem', borderRadius: '8px', flexShrink: 0, pointerEvents: 'none' }}
               >
                 {isEs ? 'Editar' : 'Edit'}
+              </span>
+            </div>
+
+            {/* Log out all devices row */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => openModal('logout_all')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openModal('logout_all');
+                }
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '1rem',
+                flexWrap: 'wrap',
+                padding: '0.95rem 1.1rem',
+                borderRadius: '12px',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
+                cursor: 'pointer',
+                transition: 'border-color 0.2s ease, transform 0.2s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = '#ef4444';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = 'var(--border-color)';
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
+                <LogOut size={18} color="#ef4444" style={{ flexShrink: 0 }} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                    {isEs ? 'Sesiones activas' : 'Active sessions'}
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                    {isEs ? 'Cerrar sesión en todos los dispositivos' : 'Sign out from all devices'}
+                  </div>
+                </div>
+              </div>
+              <span
+                className="btn-secondary"
+                style={{ padding: '0.48rem 1rem', fontSize: '0.84rem', borderRadius: '8px', flexShrink: 0, pointerEvents: 'none', color: '#ef4444' }}
+              >
+                {isEs ? 'Cerrar todas' : 'Sign out all'}
               </span>
             </div>
           </div>
@@ -1993,7 +2423,7 @@ export const SettingsPage: React.FC = () => {
           marginBottom: '0.5rem'
         }}>
           <img src="/logo-transparent.svg" alt="Pathd" style={{ width: 16, height: 16 }} />
-          Pathd v0.14.0
+          Pathd v0.14.1
         </div>
         <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
           {isEs ? 'Seguimiento multimedia y guías' : 'Media Tracker & Guides'}
@@ -2368,10 +2798,11 @@ export const SettingsPage: React.FC = () => {
             }}
           >
             <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-              {isEs ? 'Cambiar contraseña' : 'Change password'}
+              {hasPassword ? (isEs ? 'Cambiar contraseña' : 'Change password') : (isEs ? 'Establecer contraseña' : 'Set password')}
             </h3>
 
             <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+              {hasPassword && (
               <div>
                 <label style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '0.3rem' }}>
                   {isEs ? 'Contraseña actual' : 'Current password'}
@@ -2395,6 +2826,7 @@ export const SettingsPage: React.FC = () => {
                   </button>
                 </div>
               </div>
+              )}
 
               <div>
                 <label style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '0.3rem' }}>
@@ -2456,17 +2888,126 @@ export const SettingsPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isUpdatingPassword || !currentPassword || !newPassword}
+                  disabled={isUpdatingPassword || (hasPassword && !currentPassword) || !newPassword}
                   className="btn-primary"
                   style={{ padding: '0.55rem 1.15rem', fontSize: '0.85rem', borderRadius: '8px' }}
                 >
-                  {isUpdatingPassword ? (isEs ? 'Actualizando...' : 'Updating...') : (isEs ? 'Cambiar contraseña' : 'Update password')}
+                  {isUpdatingPassword ? (isEs ? 'Actualizando...' : 'Updating...') : (hasPassword ? (isEs ? 'Cambiar contraseña' : 'Update password') : (isEs ? 'Guardar contraseña' : 'Save password'))}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* Change Email Modal */}
+      {showChangeEmailModal && (
+        <div
+          className="confirm-modal-overlay"
+          onClick={() => { if (!isUpdatingEmail) closeModal(); }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10040,
+            background: 'rgba(0, 0, 0, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+          }}
+        >
+          <div
+            className="glass-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '440px',
+              padding: '1.5rem',
+              borderRadius: '16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1rem',
+            }}
+          >
+            <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              {isEs ? 'Cambiar correo electrónico' : 'Change email address'}
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+              {isEs
+                ? 'Te enviaremos un enlace de verificación al nuevo correo antes de aplicar el cambio.'
+                : 'We will send a verification link to your new email before applying the change.'}
+            </p>
+            <form onSubmit={handleRequestEmailChange} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+              <div>
+                <label style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '0.3rem' }}>
+                  {isEs ? 'Nuevo correo' : 'New email'}
+                </label>
+                <input
+                  type="email"
+                  required
+                  className="input-field"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder="tu@correo.com"
+                  style={{ width: '100%' }}
+                />
+              </div>
+              {hasPassword && (
+                <div>
+                  <label style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '0.3rem' }}>
+                    {isEs ? 'Contraseña actual' : 'Current password'}
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    className="input-field"
+                    value={emailChangePassword}
+                    onChange={(e) => setEmailChangePassword(e.target.value)}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.25rem' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={isUpdatingEmail}
+                  onClick={closeModal}
+                  style={{ padding: '0.55rem 1rem', fontSize: '0.85rem', borderRadius: '8px' }}
+                >
+                  {isEs ? 'Cancelar' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isUpdatingEmail || !newEmail.trim() || (hasPassword && !emailChangePassword)}
+                  className="btn-primary"
+                  style={{ padding: '0.55rem 1.15rem', fontSize: '0.85rem', borderRadius: '8px' }}
+                >
+                  {isUpdatingEmail ? (isEs ? 'Enviando...' : 'Sending...') : (isEs ? 'Enviar enlace' : 'Send link')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Logout All Devices Confirmation Modal */}
+      <ConfirmModal
+        isOpen={showLogoutAllModal}
+        title={isEs ? '¿Cerrar todas las sesiones?' : 'Sign out of all devices?'}
+        message={
+          isEs
+            ? 'Se cerrará tu sesión en este y en todos los demás dispositivos donde la tengas iniciada.'
+            : 'This will sign you out on this device and every other device where you are signed in.'
+        }
+        confirmText={isEs ? 'Cerrar todas' : 'Sign out all'}
+        cancelText={isEs ? 'Cancelar' : 'Cancel'}
+        type="danger"
+        isLoading={isLoggingOutAll}
+        onConfirm={handleConfirmLogoutAll}
+        onClose={closeModal}
+      />
 
       {/* Logout Confirmation Modal */}
       <ConfirmModal

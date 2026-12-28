@@ -1,12 +1,25 @@
+import re
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 class UserBase(BaseModel):
     username: str = Field(..., min_length=3, max_length=50)
     email: EmailStr
 
 class UserCreate(UserBase):
-    password: str = Field(..., min_length=6, max_length=100)
+    username: str = Field(..., min_length=3, max_length=30)
+    password: str = Field(..., min_length=8, max_length=100)
+    turnstile_token: str | None = None
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 3 or len(cleaned) > 30:
+            raise ValueError("Username must be between 3 and 30 characters")
+        if not re.match(r"^[a-zA-Z0-9_]+$", cleaned):
+            raise ValueError("Username can only contain letters, numbers and underscores")
+        return cleaned
 
 class UserResponse(UserBase):
     id: int
@@ -37,6 +50,9 @@ class UserResponse(UserBase):
     category_order: str | None = None
     lastfm_username: str | None = None
     preferred_language: str = "es"
+    auth_provider: str = "local"
+    has_password: bool = True
+    pending_email: str | None = None
     is_private: bool = False
     blur_unwatched_episodes: bool = False
     blur_unread_comics: bool = False
@@ -90,6 +106,9 @@ class UserDashboardResponse(BaseModel):
     category_order: str | None = None
     lastfm_username: str | None = None
     preferred_language: str = "es"
+    auth_provider: str = "local"
+    has_password: bool = True
+    pending_email: str | None = None
     is_private: bool = False
     blur_unwatched_episodes: bool = False
     blur_unread_comics: bool = False

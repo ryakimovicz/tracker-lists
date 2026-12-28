@@ -618,6 +618,19 @@ export const Guides: React.FC = () => {
     }
   }, [location.pathname, fetchUserGuides]);
 
+  const prevLangRef = useRef(language);
+  useEffect(() => {
+    if (prevLangRef.current === language) return;
+    prevLangRef.current = language;
+    exploreCacheByPeriodRef.current = {};
+    try {
+      sessionStorage.removeItem('pathd_me_cache');
+      sessionStorage.removeItem('pathd_guides_explore_cache');
+    } catch {}
+    fetchUserGuides();
+    fetchExploreGuides(popularPeriodRef.current);
+  }, [language, fetchUserGuides, fetchExploreGuides]);
+
   const createdGuideIdSet = useMemo(() => new Set(createdGuides.map((g) => g.id)), [createdGuides]);
   const savedOnlyGuides = useMemo(
     () => savedGuides.filter((g) => !createdGuideIdSet.has(g.id)),

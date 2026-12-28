@@ -19,6 +19,11 @@ from app.models.item_progress import ItemProgress
 from app.models.addition import ListAddition, UserAdoptedAddition
 from app.models.social import ListVote
 from app.services.tvmaze import TVMazeService
+from app.services.guide_translation import (
+    get_request_lang,
+    get_translated_guide_fields,
+    translate_guide_incremental,
+)
 from app.models.library import UserLibraryItem, UserLibraryStatusEnum
 from app.models.activity import UserActivityLog
 from app.models.consumption import ConsumptionHistory
@@ -258,10 +263,12 @@ def _compute_guide_ratings_map(db: Session, reading_lists: list) -> dict:
 # 0. Explore Guides: Populares, Mejor Valoradas, Más Guardadas, Nuevas
 @router.get("/explore", response_model=ExploreGuidesResponse)
 def get_explore_guides(
+    request: Request,
     period: str = "all",
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db)
 ):
+    req_lang = get_request_lang(request)
     # Query all public reading lists
     lists = db.query(ReadingList).filter(
         ReadingList.visibility == VisibilityEnum.PUBLIC
@@ -352,10 +359,11 @@ def get_explore_guides(
         guide_banner_pos = sec_desc.get("banner_position") if creator_is_pro else None
 
         prog_det = user_progress_details_map.get(l.id)
+        tr_title, tr_desc, _ = get_translated_guide_fields(l, req_lang)
         guide_item = ExploreGuideItem(
             id=l.id,
-            title=l.title,
-            description=l.description,
+            title=tr_title,
+            description=tr_desc,
             created_at=l.created_at,
             creator_id=l.creator_id,
             creator_username=creator_name,
@@ -422,14 +430,23 @@ def get_explore_guides(
 # 1. Feed: Get public lists
 @router.get("/", response_model=List[ReadingListResponse])
 def get_public_lists(
+    request: Request,
     skip: int = 0,
     limit: int = 20,
     db: Session = Depends(get_db)
 ):
+    req_lang = get_request_lang(request)
     lists = db.query(ReadingList).filter(
         ReadingList.visibility == VisibilityEnum.PUBLIC
     ).order_by(ReadingList.created_at.desc()).offset(skip).limit(limit).all()
-    return lists
+    out = []
+    for rl in lists:
+        res_item = ReadingListResponse.model_validate(rl)
+        tr_title, tr_desc, _ = get_translated_guide_fields(rl, req_lang)
+        res_item.title = tr_title
+        res_item.description = tr_desc
+        out.append(res_item)
+    return out
 
 def _get_user_real_created_guide_ids(db: Session, user_id: int) -> List[int]:
     """Return IDs of real user-created guides ordered by created_at asc, excluding internal Tracker lists."""
@@ -452,6 +469,7 @@ def _get_user_real_created_guide_ids(db: Session, user_id: int) -> List[int]:
 @router.post("/", response_model=ReadingListResponse, status_code=status.HTTP_201_CREATED)
 def create_list(
     list_in: ReadingListCreate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -486,6 +504,8 @@ def create_list(
     saved = SavedList(user_id=current_user.id, list_id=new_list.id)
     db.add(saved)
     db.commit()
+
+    background_tasks.add_task(translate_guide_incremental, new_list.id)
 
     return new_list
 
@@ -796,6 +816,7 @@ def _is_internal_tracker_list(db: Session, reading_list: ReadingList) -> bool:
 def get_list_details(
     list_id: int,
     request: Request,
+    background_tasks: BackgroundTasks,
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
     draft: bool = Query(False),
@@ -1184,6 +1205,9 @@ def get_list_details(
         ).scalar() or 0
     )
 
+    if not draft and not reading_list.translations and (reading_list.title or "").strip():
+        background_tasks.add_task(translate_guide_incremental, reading_list.id)
+
     return ReadingListDetailsResponse(
         id=reading_list.id,
         creator_id=reading_list.creator_id,
@@ -1208,6 +1232,8 @@ def get_list_details(
         external_followers_count=external_followers_count,
         section_descriptions=response_section_descriptions,
         section_importances=reading_list.section_importances,
+        source_language=reading_list.source_language,
+        translations=reading_list.translations,
         items=response_items
     )
 
@@ -1216,6 +1242,7 @@ def get_list_details(
 def update_list(
     list_id: int,
     list_in: ReadingListUpdate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -1311,6 +1338,7 @@ def update_list(
                     details="edited:" + ",".join(changed_parts)
                 )
 
+    background_tasks.add_task(translate_guide_incremental, reading_list.id)
     return reading_list
 
 # 5. Delete reading list

@@ -1909,7 +1909,30 @@ export const Profile: React.FC = () => {
 
   // Overlay modal states for shelf items details
   const [selectedItem, setSelectedItem] = useState<any | null>(null);
-  const [seriesEndedMap, setSeriesEndedMap] = useState<Record<string, boolean>>({});
+  const [seriesEndedMap, setSeriesEndedMap] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem('pathd_series_ended_map_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return {};
+  });
+
+  const prevProfileLangRef = useRef(language);
+  useEffect(() => {
+    if (prevProfileLangRef.current === language) return;
+    prevProfileLangRef.current = language;
+    try {
+      sessionStorage.removeItem('pathd_me_cache');
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith('pathd_user_cache_')) sessionStorage.removeItem(k);
+      }
+    } catch {}
+    window.dispatchEvent(new Event('library-updated'));
+  }, [language]);
   const [seriesEpisodesMap, setSeriesEpisodesMap] = useState<Record<string, any[]>>({});
                         
   // Favorites state (local highlight mock for UX polish)
@@ -2992,7 +3015,7 @@ export const Profile: React.FC = () => {
         const cached = getCachedSeriesMetadata(s.external_id);
         if (cached && (cached.status || cached.is_ended !== undefined)) {
           endedMap[s.external_id] = cached.status === 'Ended' || cached.status === 'Finished' || cached.status === 'Canceled' || cached.is_ended === true;
-        } else {
+        } else if (!(s.external_id in seriesEndedMap)) {
           missingSeriesIds.push(s.external_id);
         }
 
@@ -3004,7 +3027,15 @@ export const Profile: React.FC = () => {
           missingEpisodeSeriesIds.push(s.external_id);
         }
       });
-      setSeriesEndedMap(prev => ({ ...prev, ...endedMap }));
+      if (Object.keys(endedMap).length > 0) {
+        setSeriesEndedMap(prev => {
+          const next = { ...prev, ...endedMap };
+          try {
+            localStorage.setItem('pathd_series_ended_map_v1', JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      }
 
       if (missingSeriesIds.length > 0) {
         Promise.allSettled(
@@ -3030,7 +3061,13 @@ export const Profile: React.FC = () => {
               newMap[r.value.extId] = r.value.isEnded;
             }
           });
-          setSeriesEndedMap(prev => ({ ...prev, ...newMap }));
+          setSeriesEndedMap(prev => {
+            const next = { ...prev, ...newMap };
+            try {
+              localStorage.setItem('pathd_series_ended_map_v1', JSON.stringify(next));
+            } catch {}
+            return next;
+          });
         });
       }
 
@@ -6833,11 +6870,17 @@ export const Profile: React.FC = () => {
                     const anyItem = item as any;
                     const sStatus = cached?.status || anyItem.series_status;
                     const isEnded = sStatus === 'Ended' || sStatus === 'Finished' || sStatus === 'Canceled' || anyItem.is_ended === true || cached?.is_ended === true || (item.external_id ? seriesEndedMap[item.external_id] === true : false);
+                    const isEndedKnown = Boolean(
+                      sStatus ||
+                      anyItem.is_ended !== undefined ||
+                      cached?.is_ended !== undefined ||
+                      (item.external_id && item.external_id in seriesEndedMap)
+                    );
 
                     if ((hasEverCompleted || item.status === 'completed') && item.status !== 'watching') {
                       if (isEnded) {
                         badges.push({ text: language === 'es' ? 'Terminada' : 'Completed', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' });
-                      } else {
+                      } else if (isEndedKnown) {
                         badges.push({ text: language === 'es' ? 'Al día' : 'Up to date', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
                       }
                     } else if (item.status === 'watching') {
@@ -7272,11 +7315,17 @@ export const Profile: React.FC = () => {
                 const anyItem = item as any;
                 const sStatus = cached?.status || anyItem.series_status;
                 const isEnded = sStatus === 'Ended' || sStatus === 'Finished' || sStatus === 'Canceled' || anyItem.is_ended === true || cached?.is_ended === true || (item.external_id ? seriesEndedMap[item.external_id] === true : false);
+                const isEndedKnown = Boolean(
+                  sStatus ||
+                  anyItem.is_ended !== undefined ||
+                  cached?.is_ended !== undefined ||
+                  (item.external_id && item.external_id in seriesEndedMap)
+                );
 
                 if ((hasEverCompleted || item.status === 'completed') && item.status !== 'watching') {
                   if (isEnded) {
                     badges.push({ text: language === 'es' ? 'Terminada' : 'Completed', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' });
-                  } else {
+                  } else if (isEndedKnown) {
                     badges.push({ text: language === 'es' ? 'Al día' : 'Up to date', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
                   }
                 } else if (item.status === 'watching') {

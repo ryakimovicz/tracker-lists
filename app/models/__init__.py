@@ -22,10 +22,15 @@ from app.models.explore_cache import ExploreGlobalCache
 from app.models.admin_log import AdminAuditLog, WebhookEventLog
 from app.models.media_metadata import MediaMetadataCache
 from app.models.import_job import ImportJob
+from app.models.session import UserSession
+from app.models.push import PushSubscription, PushVapidConfig
 
 __all__ = [
     "Base",
     "User",
+    "UserSession",
+    "PushSubscription",
+    "PushVapidConfig",
     "ReadingList",
     "VisibilityEnum",
     "ListItem",

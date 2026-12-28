@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, DateTime, Boolean
+from sqlalchemy import Column, Integer, String, DateTime, Boolean, JSON
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -16,6 +16,10 @@ class User(Base):
     reset_token = Column(String(250), nullable=True)
     reset_token_expires = Column(DateTime(timezone=True), nullable=True)
     refresh_token = Column(String(250), nullable=True)
+    token_version = Column(Integer, default=0, nullable=False)
+    has_password = Column(Boolean, default=True, nullable=False)
+    pending_email = Column(String(100), nullable=True)
+    pending_email_token = Column(String(250), nullable=True)
     auth_provider = Column(String(20), default="local", nullable=False)
 
     lastfm_username = Column(String(100), nullable=True)
@@ -27,6 +31,7 @@ class User(Base):
     blur_unwatched_episodes = Column(Boolean, default=False, nullable=False)
     blur_unread_comics = Column(Boolean, default=False, nullable=False)
     notify_releases = Column(Boolean, default=True, nullable=False)
+    push_preferences = Column(JSON, nullable=True)
     is_pro = Column(Boolean, default=False, nullable=False)
     is_pro_cancelled = Column(Boolean, default=False, nullable=False)
     plan_tier = Column(String(30), default="free", nullable=False)  # 'free', 'streaming', 'reading', 'premium'
@@ -64,6 +69,8 @@ class User(Base):
     def photo_url(self) -> str:
         if self.custom_photo_url:
             return self.custom_photo_url
+        if (self.username or "").strip().lower() == "pathd":
+            return "/icon-512.png"
         import hashlib
         email_hash = hashlib.md5(self.email.strip().lower().encode("utf-8")).hexdigest()
         return f"https://www.gravatar.com/avatar/{email_hash}?d=identicon&f=y"

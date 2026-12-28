@@ -32,11 +32,14 @@ def get_current_user(
         if user_id_str is None:
             raise credentials_exception
         user_id = int(user_id_str)
+        token_tv = int(payload.get("tv", 0))
     except (InvalidTokenError, ValueError):
         raise credentials_exception
         
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:
+        raise credentials_exception
+    if token_tv != int(getattr(user, "token_version", 0) or 0):
         raise credentials_exception
 
     # Check suspension
@@ -87,11 +90,14 @@ def get_current_user_allow_suspended(
         if user_id_str is None:
             raise credentials_exception
         user_id = int(user_id_str)
+        token_tv = int(payload.get("tv", 0))
     except (InvalidTokenError, ValueError):
         raise credentials_exception
         
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:
+        raise credentials_exception
+    if token_tv != int(getattr(user, "token_version", 0) or 0):
         raise credentials_exception
 
     # Auto-lift temporary suspension if expired
@@ -122,7 +128,11 @@ def get_current_user_optional(
         if user_id_str is None:
             return None
         user_id = int(user_id_str)
-        return db.query(User).filter(User.id == user_id).first()
+        token_tv = int(payload.get("tv", 0))
+        user = db.query(User).filter(User.id == user_id).first()
+        if user and token_tv != int(getattr(user, "token_version", 0) or 0):
+            return None
+        return user
     except (InvalidTokenError, ValueError):
         return None
 

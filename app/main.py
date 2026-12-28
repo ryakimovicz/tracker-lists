@@ -208,6 +208,10 @@ def auto_migrate_schema():
                 ("is_private", "BOOLEAN DEFAULT FALSE"),
                 ("blur_unwatched_episodes", "BOOLEAN DEFAULT FALSE"),
                 ("auth_provider", "VARCHAR(20) DEFAULT 'local'"),
+                ("token_version", "INTEGER DEFAULT 0"),
+                ("has_password", "BOOLEAN DEFAULT TRUE"),
+                ("pending_email", "VARCHAR(100)"),
+                ("pending_email_token", "VARCHAR(250)"),
                 ("category_order", "VARCHAR(200)"),
                 ("profile_color", "VARCHAR(20)"),
                 ("preferred_language", "VARCHAR(10) DEFAULT 'es'"),
@@ -223,6 +227,56 @@ def auto_migrate_schema():
                     except Exception as e:
                         logger.warning(f"Auto-migration: Failed to add column '{col_name}': {e}")
         
+        if "users" in inspector.get_table_names() and "has_password" not in existing_cols:
+            try:
+                with engine.begin() as conn:
+                    conn.execute(text("UPDATE users SET has_password = FALSE WHERE auth_provider = 'google';"))
+                logger.info("Auto-migration: Backfilled has_password=FALSE for Google users.")
+            except Exception as e:
+                logger.warning(f"Auto-migration: Failed to backfill has_password: {e}")
+
+        if "user_sessions" not in inspector.get_table_names():
+            try:
+                from app.models.session import UserSession
+                UserSession.__table__.create(bind=engine, checkfirst=True)
+                logger.info("Auto-migration: Created user_sessions table.")
+            except Exception as e:
+                logger.warning(f"Auto-migration: Failed to create user_sessions table: {e}")
+
+        if "users" in inspector.get_table_names() and "push_preferences" not in existing_cols:
+            try:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN push_preferences JSON;"))
+                logger.info("Auto-migration: Added column 'push_preferences' to users table.")
+            except Exception as e:
+                logger.warning(f"Auto-migration: Failed to add push_preferences column: {e}")
+
+        for tbl_name, model_name in (("push_subscriptions", "PushSubscription"), ("push_vapid_config", "PushVapidConfig")):
+            if tbl_name not in inspector.get_table_names():
+                try:
+                    import app.models.push as _push_models
+                    getattr(_push_models, model_name).__table__.create(bind=engine, checkfirst=True)
+                    logger.info(f"Auto-migration: Created {tbl_name} table.")
+                except Exception as e:
+                    logger.warning(f"Auto-migration: Failed to create {tbl_name} table: {e}")
+
+        try:
+            import app.services.push_notifications  # noqa: F401 - registers SQLAlchemy push hooks
+            from app.services.release_notifications import start_background_release_push_scheduler
+            start_background_release_push_scheduler()
+        except Exception as e:
+            logger.warning(f"Could not register push notification hooks: {e}")
+
+        if "users" in inspector.get_table_names():
+            try:
+                with engine.begin() as conn:
+                    conn.execute(text(
+                        "UPDATE users SET custom_photo_url = '/icon-512.png', photo_position = NULL "
+                        "WHERE LOWER(username) = 'pathd' AND (custom_photo_url IS NULL OR custom_photo_url != '/icon-512.png');"
+                    ))
+            except Exception as e:
+                logger.warning(f"Auto-migration: Failed to set Pathd avatar: {e}")
+
         if "user_library_items" in inspector.get_table_names():
             existing_lib_cols = {col["name"] for col in inspector.get_columns("user_library_items")}
             lib_cols_to_add = [
@@ -253,6 +307,8 @@ def auto_migrate_schema():
                 ("importance_labels", "JSON"),
                 ("section_importances", "JSON"),
                 ("section_descriptions", "JSON"),
+                ("source_language", "VARCHAR(10)"),
+                ("translations", "JSON"),
             ]
             for col_name, col_type in list_cols_to_add:
                 if col_name not in existing_list_cols:
@@ -633,6 +689,13 @@ def auto_migrate_schema():
         logger.error(f"Error during schema inspection migration: {e}")
 
 auto_migrate_schema()
+
+try:
+    import threading
+    from app.services.guide_translation import backfill_untranslated_guides
+    threading.Thread(target=backfill_untranslated_guides, daemon=True).start()
+except Exception as _e_tr_bf:
+    logger.warning(f"Could not start guide translation backfill thread: {_e_tr_bf}")
 
 def migrate_legacy_omdb_items():
     """

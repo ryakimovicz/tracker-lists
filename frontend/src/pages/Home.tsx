@@ -415,7 +415,7 @@ const ScrollRow = ({
               </span>
             </button>
             {headerExtra && effectiveRowMode !== 'collapsed' && (
-              <div style={{ display: "inline-flex", alignItems: "center" }}>
+              <div className="home-category-header-extra" style={{ display: "inline-flex", alignItems: "center" }}>
                 {headerExtra}
               </div>
             )}
@@ -562,7 +562,8 @@ const CustomCard = ({
   progressPercent,
   progressLabel,
   importanceBadge,
-  guideLocationParts
+  guideLocationParts,
+  actionsDisabled = false
 }: { 
   title: string; 
   coverUrl?: string; 
@@ -589,6 +590,7 @@ const CustomCard = ({
   progressLabel?: string;
   importanceBadge?: ImportanceBadgeStyle | null;
   guideLocationParts?: string[];
+  actionsDisabled?: boolean;
 }) => {
   const [activeAction, setActiveAction] = useState<'check' | 'play' | 'skip' | null>(null);
   const actionTimerRef = useRef<any>(null);
@@ -601,7 +603,7 @@ const CustomCard = ({
 
   const handleActionClick = (e: React.MouseEvent, type: 'check' | 'play' | 'skip', callback?: (e: React.MouseEvent) => void) => {
     e.stopPropagation();
-    if (activeAction) return;
+    if (activeAction || actionsDisabled) return;
     try { (e.currentTarget as HTMLButtonElement)?.blur(); } catch {}
     setActiveAction(type);
 
@@ -913,7 +915,7 @@ const CustomCard = ({
         })()}
       </div>
       {showBoth ? (
-        <div className="card-actions-wrap" style={{ position: "absolute", bottom: "0.5rem", right: "0.5rem", display: "flex", gap: "0.35rem", zIndex: 2 }}>
+        <div className="card-actions-wrap" style={{ position: "absolute", bottom: "0.5rem", right: "0.5rem", display: "flex", gap: "0.35rem", zIndex: 2, opacity: actionsDisabled ? 0.4 : undefined, pointerEvents: actionsDisabled ? 'none' : undefined }}>
           <button 
             onClick={(e) => handleActionClick(e, 'check', onCheck)}
             className={`btn-check-seen ${activeAction === 'check' ? 'is-checked-active' : ''}`}
@@ -1373,6 +1375,88 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
 
   const [nextEp, setNextEp] = useState<any>(initStateRef.current.nextEp);
   const [isCaughtUp, setIsCaughtUp] = useState<boolean>(initStateRef.current.isCaughtUp);
+
+  const finaleStatus = useMemo(() => {
+    if (isComic || variant === 'poster' || !nextEp || isSpecialEpisode(nextEp)) {
+      return { isSeasonFinale: false, isLastRegularOfAll: false };
+    }
+    const allEps = item?.external_id ? getCachedSeries(`${item.external_id}_all_episodes`) : null;
+    if (!Array.isArray(allEps) || allEps.length === 0) {
+      return { isSeasonFinale: false, isLastRegularOfAll: false };
+    }
+    const regularEps = allEps.filter((ep: any) => !isExtraEpisode(ep) && !isSpecialEpisode(ep) && Number(ep.season_number) > 0);
+    if (regularEps.length === 0) {
+      return { isSeasonFinale: false, isLastRegularOfAll: false };
+    }
+    const curSeason = Number(nextEp.season_number);
+    const curEpNum = Number(nextEp.episode_number) || 0;
+    const seasonRegularEps = regularEps.filter((ep: any) => Number(ep.season_number) === curSeason);
+    const maxEpInSeason = seasonRegularEps.length > 0
+      ? Math.max(...seasonRegularEps.map((ep: any) => Number(ep.episode_number) || 0))
+      : -1;
+    const isSeasonFinale = seasonRegularEps.length > 0 && curEpNum === maxEpInSeason;
+    const maxSeason = Math.max(...regularEps.map((ep: any) => Number(ep.season_number) || 0));
+    const isLastRegularOfAll = isSeasonFinale && curSeason === maxSeason;
+    return { isSeasonFinale, isLastRegularOfAll };
+  }, [isComic, variant, nextEp?.season_number, nextEp?.episode_number, item?.external_id]);
+
+  const [seriesEndedStatus, setSeriesEndedStatus] = useState<boolean | null>(() => {
+    if (!item?.external_id) return null;
+    const cachedMeta = getCachedSeriesMetadata(item.external_id) || getCachedSeries(`series_${item.external_id}`);
+    if (cachedMeta && (cachedMeta.status || cachedMeta.is_ended !== undefined)) {
+      return cachedMeta.status === 'Ended' || cachedMeta.status === 'Finished' || cachedMeta.status === 'Canceled' || cachedMeta.is_ended === true;
+    }
+    try {
+      const raw = localStorage.getItem('pathd_series_ended_map_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && item.external_id in parsed) {
+          return Boolean(parsed[item.external_id]);
+        }
+      }
+    } catch {}
+    return null;
+  });
+
+  useEffect(() => {
+    if (!finaleStatus.isLastRegularOfAll || seriesEndedStatus !== null || !item?.external_id) return;
+    let cancelled = false;
+    apiClient.get(`/search/series/${item.external_id}`)
+      .then((res) => {
+        const sData = res.data;
+        if (!sData || cancelled) return;
+        const ended = sData.status === 'Ended' || sData.status === 'Finished' || sData.status === 'Canceled' || sData.is_ended === true;
+        setSeriesEndedStatus(ended);
+        const existingCached = getCachedSeriesMetadata(item.external_id) || {};
+        setCachedSeriesMetadata(item.external_id, { ...existingCached, ...sData, status: sData.status });
+        try {
+          const raw = localStorage.getItem('pathd_series_ended_map_v1');
+          const parsed = raw ? JSON.parse(raw) : {};
+          parsed[item.external_id] = ended;
+          localStorage.setItem('pathd_series_ended_map_v1', JSON.stringify(parsed));
+        } catch {}
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [finaleStatus.isLastRegularOfAll, seriesEndedStatus, item?.external_id]);
+
+  const finaleBadge = finaleStatus.isLastRegularOfAll && seriesEndedStatus === true
+    ? {
+        label: language === 'es' ? 'Final de serie' : 'Series finale',
+        bg: 'rgba(168, 85, 247, 0.18)',
+        color: '#c084fc',
+        border: 'rgba(168, 85, 247, 0.45)',
+      }
+    : finaleStatus.isSeasonFinale
+    ? {
+        label: language === 'es' ? 'Final de temporada' : 'Season finale',
+        bg: 'rgba(245, 158, 11, 0.16)',
+        color: '#f59e0b',
+        border: 'rgba(245, 158, 11, 0.42)',
+      }
+    : null;
   const [trackedEpisodes, setTrackedEpisodes] = useState<any[]>(initStateRef.current.tracked);
   const [isLoading, setIsLoading] = useState(false);
   const [isInitialLoad, setIsInitialLoad] = useState<boolean>(initStateRef.current.isInitialLoad);
@@ -2180,7 +2264,26 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
         <div className="card-body-content" style={{ padding: "0.75rem", display: "flex", flexDirection: "column", gap: "0.25rem", flex: 1, minHeight: isPoster ? "2.5rem" : undefined, paddingRight: isPoster ? "75px" : undefined }}>
           {seasonText ? (
             <>
-              <div style={{ fontSize: "0.88rem", color: "var(--text-primary)", fontWeight: 700 }}>{seasonText}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: "0.88rem", color: "var(--text-primary)", fontWeight: 700 }}>{seasonText}</span>
+                {finaleBadge && (
+                  <span
+                    style={{
+                      fontSize: '0.64rem',
+                      fontWeight: 700,
+                      padding: '0.08rem 0.42rem',
+                      borderRadius: '999px',
+                      background: finaleBadge.bg,
+                      color: finaleBadge.color,
+                      border: `1px solid ${finaleBadge.border}`,
+                      lineHeight: 1.3,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {finaleBadge.label}
+                  </span>
+                )}
+              </div>
               {isComic ? (
                 comicPagesRead > 0 ? (
                   <div style={{ fontSize: isPoster ? "0.78rem" : "0.8rem", color: "var(--text-secondary)", fontWeight: 500, lineHeight: 1.2, paddingRight: isPoster ? undefined : "36px" }}>
@@ -3074,25 +3177,26 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     [g?.item_type, g?.external_id]
   );
 
+  const currentItemKey = seriesTarget
+    ? `${g.list_id}_${g.item_id}_${seriesTarget.seriesId}_${seriesTarget.kind}_${seriesTarget.seasonNumber ?? ''}`
+    : null;
   const guideEpCacheKey = seriesTarget ? `guide_active_ep_${g.list_id}_${g.item_id}` : null;
   const cachedActiveEp: GuideEpisode | null = guideEpCacheKey ? (getCachedSeries(guideEpCacheKey) || null) : null;
 
-  const [includedEpisodes, setIncludedEpisodes] = useState<GuideEpisode[] | null>(null);
-  const [epProgress, setEpProgress] = useState<Record<string, boolean>>({});
-  const [isLoadingEpisodes, setIsLoadingEpisodes] = useState<boolean>(() => Boolean(seriesTarget && !cachedActiveEp));
+  const [loadedUnit, setLoadedUnit] = useState<{
+    itemKey: string;
+    episodes: GuideEpisode[];
+    progress: Record<string, boolean>;
+    failed?: boolean;
+  } | null>(null);
   const [isMarkingEp, setIsMarkingEp] = useState(false);
 
   useEffect(() => {
-    if (!seriesTarget) {
-      setIncludedEpisodes(null);
-      setIsLoadingEpisodes(false);
+    if (!seriesTarget || !currentItemKey) {
+      setLoadedUnit(null);
       return;
     }
     let cancelled = false;
-    const hasCached = Boolean(guideEpCacheKey && getCachedSeries(guideEpCacheKey));
-    if (!hasCached) {
-      setIsLoadingEpisodes(true);
-    }
 
     const load = async () => {
       let allEps: GuideEpisode[] = [];
@@ -3102,7 +3206,9 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
         try {
           allEps = await fetchGuideSeriesEpisodes(seriesTarget.seriesId, seriesTarget.kind);
         } catch {
-          if (!cancelled) setIsLoadingEpisodes(false);
+          if (!cancelled) {
+            setLoadedUnit({ itemKey: currentItemKey, episodes: [], progress: {}, failed: true });
+          }
           return;
         }
       }
@@ -3125,9 +3231,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
         }
       }
       if (cancelled) return;
-      setEpProgress(progMap);
-      setIncludedEpisodes(inc);
-      setIsLoadingEpisodes(false);
+      setLoadedUnit({ itemKey: currentItemKey, episodes: inc, progress: progMap, failed: false });
       if (guideEpCacheKey) {
         const firstPending = inc.find((ep) => !progMap[ep.external_id]) || null;
         if (firstPending) {
@@ -3145,7 +3249,12 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       cancelled = true;
       window.removeEventListener('progress-updated', handleProgRefresh);
     };
-  }, [seriesTarget?.seriesId, seriesTarget?.kind, seriesTarget?.seasonNumber, g?.item_id, currentUser?.id]);
+  }, [currentItemKey, currentUser?.id]);
+
+  const isUnitDataFresh = Boolean(seriesTarget && currentItemKey && loadedUnit && loadedUnit.itemKey === currentItemKey);
+  const includedEpisodes = isUnitDataFresh ? loadedUnit!.episodes : null;
+  const epProgress = isUnitDataFresh ? loadedUnit!.progress : {};
+  const loadFailed = Boolean(isUnitDataFresh && loadedUnit?.failed);
 
   const pendingEpisodes = useMemo(() => {
     if (!seriesTarget || !includedEpisodes) return [];
@@ -3162,7 +3271,10 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     }
   }, [guideEpCacheKey, activeEpisode?.external_id]);
 
-  const isWaitingForUnit = Boolean(seriesTarget && !activeEpisode && (isLoadingEpisodes || includedEpisodes === null));
+  const canFallbackToParent =
+    !seriesTarget ||
+    (seriesTarget.kind === 'manga_chapters' && isUnitDataFresh && !loadFailed && (includedEpisodes?.length || 0) === 0);
+  const isWaitingForUnit = Boolean(seriesTarget && !activeEpisode && !canFallbackToParent);
 
   let insideTop = seriesTarget
     ? String(g.title || '')
@@ -3176,8 +3288,9 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
   let revealKey: string | number = g.item_id;
 
   if (isWaitingForUnit) {
-    bottomText1 =
-      seriesTarget?.kind === 'comic_volume'
+    bottomText1 = loadFailed
+      ? (language === 'es' ? 'No se pudo cargar' : 'Failed to load')
+      : seriesTarget?.kind === 'comic_volume'
         ? (language === 'es' ? 'Cargando número...' : 'Loading issue...')
         : (seriesTarget?.kind === 'manga_chapters' || seriesTarget?.kind === 'book_chapters')
         ? (language === 'es' ? 'Cargando capítulo...' : 'Loading chapter...')
@@ -3308,7 +3421,11 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     const epId = activeEpisode.external_id;
     const isLastPending = pendingEpisodes.length <= 1;
 
-    setEpProgress((prev) => ({ ...prev, [epId]: true }));
+    setLoadedUnit((prev) =>
+      prev && prev.itemKey === currentItemKey
+        ? { ...prev, progress: { ...prev.progress, [epId]: true } }
+        : prev
+    );
     if (!isLastPending) {
       onMoveGuideToFront?.(g.list_id);
     }
@@ -3343,7 +3460,11 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       }
     } catch (err) {
       console.error('Failed to mark guide episode from Home', err);
-      setEpProgress((prev) => ({ ...prev, [epId]: false }));
+      setLoadedUnit((prev) =>
+        prev && prev.itemKey === currentItemKey
+          ? { ...prev, progress: { ...prev.progress, [epId]: false } }
+          : prev
+      );
     } finally {
       setIsMarkingEp(false);
     }
@@ -3361,7 +3482,11 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     const epId = activeEpisode.external_id;
     const isLastPending = pendingEpisodes.length <= 1;
 
-    setEpProgress((prev) => ({ ...prev, [epId]: true }));
+    setLoadedUnit((prev) =>
+      prev && prev.itemKey === currentItemKey
+        ? { ...prev, progress: { ...prev.progress, [epId]: true } }
+        : prev
+    );
     try {
       const rawSk = localStorage.getItem('pathd_guide_skipped_eps_v1');
       const mapSk = rawSk ? JSON.parse(rawSk) : {};
@@ -3386,7 +3511,11 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       }
     } catch (err) {
       console.error('Failed to skip guide episode from Home', err);
-      setEpProgress((prev) => ({ ...prev, [epId]: false }));
+      setLoadedUnit((prev) =>
+        prev && prev.itemKey === currentItemKey
+          ? { ...prev, progress: { ...prev.progress, [epId]: false } }
+          : prev
+      );
     } finally {
       setIsMarkingEp(false);
     }
@@ -3474,6 +3603,7 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       importanceBadge={importanceBadge}
       onCheck={handleCheck}
       onSkip={handleSkip}
+      actionsDisabled={isWaitingForUnit || isMarkingEp}
       onClick={handleCardClick}
       onTitleClick={(e) => {
         e.stopPropagation();
@@ -5923,7 +6053,7 @@ export const Home: React.FC = () => {
                         {specificItems.length}
                       </span>
                       {homeCategoryFilter === 'game' && targetTab === 'watching' && playingGamesCount > 0 && endlessGamesCount > 0 && (
-                        <div style={{ display: "inline-flex", background: "var(--bg-tertiary)", padding: "3px", borderRadius: "8px", gap: "4px", border: "1px solid var(--border-color)", marginLeft: "0.25rem" }}>
+                        <div className="home-games-filter-toggle" style={{ display: "inline-flex", background: "var(--bg-tertiary)", padding: "3px", borderRadius: "8px", gap: "4px", border: "1px solid var(--border-color)", marginLeft: "0.25rem" }}>
                           <button
                             type="button"
                             onClick={() => setGameFilter("playing")}
@@ -5990,7 +6120,7 @@ export const Home: React.FC = () => {
                     }
 
                     const headerExtra = (category === "game" && targetTab === "watching" && playingGamesCount > 0 && endlessGamesCount > 0) ? (
-                      <div style={{ display: "flex", background: "var(--bg-tertiary)", padding: "3px", borderRadius: "8px", gap: "4px", border: "1px solid var(--border-color)" }}>
+                      <div className="home-games-filter-toggle" style={{ display: "flex", background: "var(--bg-tertiary)", padding: "3px", borderRadius: "8px", gap: "4px", border: "1px solid var(--border-color)" }}>
                         <button
                           type="button"
                           onClick={() => setGameFilter("playing")}
