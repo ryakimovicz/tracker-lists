@@ -23,7 +23,7 @@ import { ShareCardModal, type ProfileShareCardTab } from '../components/ShareCar
 import { PathdLoader } from '../components/PathdLoader';
 import { getOrderedCategories, getCategoryIcon, getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 import { getMaxFavoritesForCategory, hasPremiumBadge, getVisibleBannerUrl, getVisibleBackgroundUrl } from '../utils/planPermissions';
-import { resolveResponsivePosition } from '../utils/artworkPosition';
+import { resolveResponsivePosition, getAvatarImageStyle } from '../utils/artworkPosition';
 import { useContinuousScroll } from '../hooks/useContinuousScroll';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { SwipeViewPager } from '../components/SwipeViewPager';
@@ -34,6 +34,7 @@ import { ProfileStatsTab } from '../components/ProfileStatsTab';
 import {
   BarChart3,
   Check,
+  Flag,
   BookOpen,
   Calendar,
   Grid,
@@ -697,6 +698,11 @@ export const Profile: React.FC = () => {
   const [showBackgroundModal, setShowBackgroundModal] = useState(false);
   const [showProModal, setShowProModal] = useState(false);
   const [showShareCardModal, setShowShareCardModal] = useState(false);
+  const [showReportUserModal, setShowReportUserModal] = useState(false);
+  const [reportUserReason, setReportUserReason] = useState('offensive_username');
+  const [reportUserDetails, setReportUserDetails] = useState('');
+  const [isSubmittingUserReport, setIsSubmittingUserReport] = useState(false);
+  const [reportToastMsg, setReportToastMsg] = useState<string | null>(null);
   const [shareCardInitialTab, setShareCardInitialTab] = useState<ProfileShareCardTab>('profile');
   const [showMusicGuideModal, setShowMusicGuideModal] = useState(false);
   const [replaceModalState, setReplaceModalState] = useState<{
@@ -5632,146 +5638,189 @@ export const Profile: React.FC = () => {
       {/* Profile Header Card */}
       {profile && (
         <div 
-          className="glass-card profile-header-card" 
+          className={`profile-header-card${!(profile.is_pro && profile.banner_url) ? ' profile-header-no-banner' : ''}`} 
           style={{ 
             position: 'relative',
             display: 'flex', 
-            gap: '2rem', 
+            gap: '1.25rem', 
             alignItems: 'center', 
             flexWrap: 'wrap', 
-            padding: '2.5rem',
-            borderRadius: '20px',
+            padding: '2.25rem 2.25rem 1.75rem',
+            borderRadius: '0 0 20px 20px',
             overflow: 'hidden',
             minHeight: '220px',
-            border: profile.is_pro && profile.banner_url 
-              ? (isLight ? '1px solid rgba(0, 0, 0, 0.1)' : '1px solid rgba(255, 255, 255, 0.12)') 
-              : undefined,
-            boxShadow: profile.is_pro && profile.banner_url 
-              ? (isLight ? '0 12px 30px rgba(0, 0, 0, 0.08)' : '0 12px 30px rgba(0, 0, 0, 0.4)') 
-              : undefined,
+            background: profile.is_pro && profile.banner_url
+              ? 'transparent'
+              : (isLight ? 'rgba(255, 255, 255, 0.4)' : 'rgba(15, 23, 42, 0.28)'),
+            border: 'none',
+            boxShadow: 'none',
+            margin: '0 -1.5rem -1.25rem -1.5rem',
+            width: 'calc(100% + 3rem)',
+            boxSizing: 'border-box',
           }}
         >
           {profile.is_pro && profile.banner_url && (
-            <>
-              {/* Banner Image Layer */}
-              <div
-                className="profile-banner-image-layer"
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  backgroundImage: `url(${profile.banner_url})`,
-                  backgroundPosition: resolveResponsivePosition(profile.banner_position, isMobileViewport),
-                  backgroundSize: 'cover',
-                  backgroundRepeat: 'no-repeat',
-                  zIndex: 0,
-                }}
-              />
-              {/* Atmospheric Gradient overlay */}
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  background: isLight
-                    ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, rgba(241, 245, 249, 0.78) 55%, rgba(241, 245, 249, 0.94) 100%)'
-                    : 'linear-gradient(180deg, rgba(15, 15, 20, 0.45) 0%, rgba(15, 15, 20, 0.85) 55%, rgba(15, 15, 20, 0.98) 100%)',
-                  zIndex: 1,
-                }}
-              />
-            </>
-          )}
-
-          {/* Header Customize Profile Button */}
-          {isOwnProfile && (
-            <button
-              onClick={() => navigate('/customize')}
-              className="profile-customize-btn"
+            <div
+              className="profile-banner-image-layer"
               style={{
                 position: 'absolute',
-                top: '1.25rem',
-                right: '1.25rem',
-                width: '38px',
-                height: '38px',
-                minWidth: '38px',
-                minHeight: '38px',
-                aspectRatio: '1 / 1',
-                padding: 0,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: '50%',
-                background: isLight ? 'rgba(255, 255, 255, 0.8)' : 'rgba(0, 0, 0, 0.65)',
-                backdropFilter: 'blur(8px)',
-                border: isLight ? '1px solid rgba(0, 0, 0, 0.12)' : '1px solid rgba(255, 255, 255, 0.2)',
-                color: isLight ? 'var(--text-primary)' : 'white',
-                cursor: 'pointer',
-                zIndex: 3,
-                boxShadow: isLight ? '0 4px 12px rgba(0,0,0,0.1)' : '0 4px 12px rgba(0,0,0,0.3)',
-                transition: 'all 0.2s ease',
-                flexShrink: 0
+                inset: 0,
+                borderRadius: 'inherit',
+                backgroundImage: `${
+                  isLight
+                    ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(241, 245, 249, 0.72) 55%, rgba(241, 245, 249, 1) 98%, rgba(241, 245, 249, 1) 100%)'
+                    : 'linear-gradient(180deg, rgba(12, 14, 20, 0.32) 0%, rgba(12, 14, 20, 0.78) 55%, rgba(12, 14, 20, 1) 98%, rgba(12, 14, 20, 1) 100%)'
+                }, url(${profile.banner_url})`,
+                backgroundPosition: `center, ${resolveResponsivePosition(profile.banner_position, isMobileViewport)}`,
+                backgroundSize: 'cover, cover',
+                backgroundRepeat: 'no-repeat, no-repeat',
+                zIndex: 0,
               }}
-              title={language === 'es' ? 'Personalizar perfil' : 'Customize profile'}
-            >
-              <Pencil size={18} />
-            </button>
+            />
           )}
 
+          {/* Header Action Buttons (Share / Customize) */}
           {(isOwnProfile || !(profile as any).is_private) && (
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => {
-                setShareCardInitialTab(activeProfileTab === 'favorites' ? 'favorites' : 'profile');
-                setShowShareCardModal(true);
-              }}
+            <div
+              className="profile-header-actions"
               style={{
                 position: 'absolute',
-                top: '1.25rem',
-                right: isOwnProfile ? '4.15rem' : '1.25rem',
-                width: '38px',
-                height: '38px',
-                minWidth: '38px',
-                minHeight: '38px',
-                aspectRatio: '1 / 1',
-                padding: 0,
+                top: '1.15rem',
+                right: '1.15rem',
                 display: 'inline-flex',
                 alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: '50%',
-                background: isLight ? 'rgba(255, 255, 255, 0.8)' : 'rgba(0, 0, 0, 0.65)',
-                backdropFilter: 'blur(8px)',
-                border: isLight ? '1px solid rgba(0, 0, 0, 0.12)' : '1px solid rgba(255, 255, 255, 0.2)',
-                color: isLight ? 'var(--text-primary)' : 'white',
-                cursor: 'pointer',
+                gap: '0.5rem',
                 zIndex: 3,
-                boxShadow: isLight ? '0 4px 12px rgba(0,0,0,0.1)' : '0 4px 12px rgba(0,0,0,0.3)',
-                transition: 'all 0.2s ease',
-                flexShrink: 0
               }}
-              title={language === 'es' ? 'Compartir tarjeta de perfil' : 'Share profile card'}
-              aria-label={language === 'es' ? 'Compartir tarjeta de perfil' : 'Share profile card'}
             >
-              <Share2 size={17} />
-            </button>
+              <button
+                type="button"
+                className="btn-secondary profile-action-circle-btn"
+                onClick={() => {
+                  setShareCardInitialTab(activeProfileTab === 'favorites' ? 'favorites' : 'profile');
+                  setShowShareCardModal(true);
+                }}
+                style={{
+                  width: '38px',
+                  height: '38px',
+                  minWidth: '38px',
+                  minHeight: '38px',
+                  aspectRatio: '1 / 1',
+                  padding: 0,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: '50%',
+                  background: isLight ? 'rgba(255, 255, 255, 0.82)' : 'rgba(0, 0, 0, 0.58)',
+                  backdropFilter: 'blur(10px)',
+                  border: isLight ? '1px solid rgba(0, 0, 0, 0.12)' : '1px solid rgba(255, 255, 255, 0.2)',
+                  color: isLight ? 'var(--text-primary)' : 'white',
+                  cursor: 'pointer',
+                  boxShadow: isLight ? '0 4px 12px rgba(0,0,0,0.08)' : '0 4px 14px rgba(0,0,0,0.3)',
+                  transition: 'all 0.2s ease',
+                  flexShrink: 0
+                }}
+                title={language === 'es' ? 'Compartir tarjeta de perfil' : 'Share profile card'}
+                aria-label={language === 'es' ? 'Compartir tarjeta de perfil' : 'Share profile card'}
+              >
+                <Share2 size={18} />
+              </button>
+
+              {!isOwnProfile && currentUser && (
+                <button
+                  type="button"
+                  className="btn-secondary profile-action-circle-btn"
+                  onClick={() => {
+                    setReportUserReason('offensive_username');
+                    setReportUserDetails('');
+                    setShowReportUserModal(true);
+                  }}
+                  style={{
+                    width: '38px',
+                    height: '38px',
+                    minWidth: '38px',
+                    minHeight: '38px',
+                    aspectRatio: '1 / 1',
+                    padding: 0,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: '50%',
+                    background: isLight ? 'rgba(255, 255, 255, 0.82)' : 'rgba(0, 0, 0, 0.58)',
+                    backdropFilter: 'blur(10px)',
+                    border: isLight ? '1px solid rgba(0, 0, 0, 0.12)' : '1px solid rgba(255, 255, 255, 0.2)',
+                    color: isLight ? 'var(--text-primary)' : 'white',
+                    cursor: 'pointer',
+                    boxShadow: isLight ? '0 4px 12px rgba(0,0,0,0.08)' : '0 4px 14px rgba(0,0,0,0.3)',
+                    transition: 'all 0.2s ease',
+                    flexShrink: 0
+                  }}
+                  title={language === 'es' ? 'Reportar perfil' : 'Report profile'}
+                  aria-label={language === 'es' ? 'Reportar perfil' : 'Report profile'}
+                >
+                  <Flag size={16} />
+                </button>
+              )}
+
+              {isOwnProfile && (
+                <button
+                  onClick={() => navigate('/customize')}
+                  className="profile-customize-btn profile-action-circle-btn"
+                  style={{
+                    width: '38px',
+                    height: '38px',
+                    minWidth: '38px',
+                    minHeight: '38px',
+                    aspectRatio: '1 / 1',
+                    padding: 0,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: '50%',
+                    background: isLight ? 'rgba(255, 255, 255, 0.82)' : 'rgba(0, 0, 0, 0.58)',
+                    backdropFilter: 'blur(10px)',
+                    border: isLight ? '1px solid rgba(0, 0, 0, 0.12)' : '1px solid rgba(255, 255, 255, 0.2)',
+                    color: isLight ? 'var(--text-primary)' : 'white',
+                    cursor: 'pointer',
+                    boxShadow: isLight ? '0 4px 12px rgba(0,0,0,0.08)' : '0 4px 14px rgba(0,0,0,0.3)',
+                    transition: 'all 0.2s ease',
+                    flexShrink: 0
+                  }}
+                  title={language === 'es' ? 'Personalizar perfil' : 'Customize profile'}
+                >
+                  <Pencil size={18} />
+                </button>
+              )}
+            </div>
           )}
 
           {/* Top user row on mobile / Left avatar on desktop */}
           <div className="profile-header-top-row" style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', width: '100%', position: 'relative', zIndex: 2 }}>
             <div className="profile-avatar-wrap" style={{ position: 'relative', zIndex: 2, flexShrink: 0 }}>
               {profile.photo_url ? (
-                <img
-                  src={profile.photo_url}
-                  alt={profile.username}
+                <div
                   className="profile-avatar-img"
                   style={{
                     width: 100,
                     height: 100,
                     borderRadius: '50%',
-                    objectFit: 'cover',
-                    objectPosition: profile.photo_position || '50% 50%',
+                    overflow: 'hidden',
                     border: '3px solid var(--accent-primary)',
                     boxShadow: 'var(--shadow-md)',
                   }}
-                />
+                >
+                  <img
+                    src={profile.photo_url}
+                    alt={profile.username}
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      display: 'block',
+                      ...getAvatarImageStyle(profile.photo_position),
+                    }}
+                  />
+                </div>
               ) : (
                 <div
                   className="profile-avatar-img"
@@ -5857,13 +5906,13 @@ export const Profile: React.FC = () => {
                     onClick={handleToggleFollowProfileUser}
                     className={`profile-follow-btn-desktop ${profile.is_following || (profile as any).follow_request_pending ? 'btn-secondary' : 'btn-primary'}`}
                     style={{
-                      padding: '0.35rem 0.9rem',
-                      fontSize: '0.85rem',
+                      padding: '0.32rem 0.85rem',
+                      fontSize: '0.82rem',
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '0.4rem',
+                      gap: '0.35rem',
                       borderRadius: '8px',
-                      marginLeft: 'auto'
+                      marginLeft: '0.35rem'
                     }}
                   >
                     {profile.is_following ? (
@@ -5893,55 +5942,55 @@ export const Profile: React.FC = () => {
             </div>
           </div>
 
-          {/* Follow button on mobile (Full width row, cleanly positioned below avatar + identity) */}
-          {!isOwnProfile && currentUser && (
-            <div className="profile-follow-mobile-wrap" style={{ position: 'relative', zIndex: 2 }}>
-              <button
-                type="button"
-                onClick={handleToggleFollowProfileUser}
-                className={`profile-follow-btn-mobile ${profile.is_following || (profile as any).follow_request_pending ? 'btn-secondary' : 'btn-primary'}`}
-                style={{
-                  width: '100%',
-                  padding: '0.5rem 1rem',
-                  fontSize: '0.9rem',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.45rem',
-                  borderRadius: '10px'
-                }}
-              >
-                {profile.is_following ? (
-                  <>
-                    <UserCheck size={17} />
-                    {language === 'es' ? 'Siguiendo' : 'Following'}
-                  </>
-                ) : (profile as any).follow_request_pending ? (
-                  <>
-                    <UserCheck size={17} color="var(--accent-primary)" />
-                    {language === 'es' ? 'Solicitud enviada' : 'Requested'}
-                  </>
-                ) : (profile as any).is_private ? (
-                  <>
-                    <UserPlus size={17} />
-                    {language === 'es' ? 'Solicitar seguir' : 'Request to follow'}
-                  </>
-                ) : (
-                  <>
-                    <UserPlus size={17} />
-                    {language === 'es' ? 'Seguir' : 'Follow'}
-                  </>
-                )}
-              </button>
-            </div>
-          )}
-
-          {/* Details below top row: Join date, stats, and last.fm */}
+          {/* Details below top row: Join date, mobile follow button, stats, and last.fm */}
           <div className="profile-header-details-wrap" style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: '0.65rem', width: '100%', textAlign: 'left' }}>
             <p className="profile-join-date" style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <Calendar size={15} /> {language === 'es' ? 'Miembro desde' : 'Joined'} {formatDate(new Date(profile.created_at))}
             </p>
+
+            {/* Follow button on mobile (Full width row, below join date and above stats) */}
+            {!isOwnProfile && currentUser && (
+              <div className="profile-follow-mobile-wrap" style={{ position: 'relative', zIndex: 2 }}>
+                <button
+                  type="button"
+                  onClick={handleToggleFollowProfileUser}
+                  className={`profile-follow-btn-mobile ${profile.is_following || (profile as any).follow_request_pending ? 'btn-secondary' : 'btn-primary'}`}
+                  style={{
+                    width: '100%',
+                    padding: '0.5rem 1rem',
+                    fontSize: '0.9rem',
+                    fontWeight: 600,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.45rem',
+                    borderRadius: '10px'
+                  }}
+                >
+                  {profile.is_following ? (
+                    <>
+                      <UserCheck size={17} />
+                      {language === 'es' ? 'Siguiendo' : 'Following'}
+                    </>
+                  ) : (profile as any).follow_request_pending ? (
+                    <>
+                      <UserCheck size={17} color="var(--accent-primary)" />
+                      {language === 'es' ? 'Solicitud enviada' : 'Requested'}
+                    </>
+                  ) : (profile as any).is_private ? (
+                    <>
+                      <UserPlus size={17} />
+                      {language === 'es' ? 'Solicitar seguir' : 'Request to follow'}
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus size={17} />
+                      {language === 'es' ? 'Seguir' : 'Follow'}
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
 
             <div className="profile-stats-row" style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
               {isOwnProfile ? (
@@ -8523,6 +8572,172 @@ export const Profile: React.FC = () => {
           profileData={shareCardPayload.profileData}
           favoritesData={shareCardPayload.favoritesData}
         />
+      )}
+
+      {/* Report User Profile Modal */}
+      {showReportUserModal && profile && !isOwnProfile && (
+        <div
+          onClick={() => { if (!isSubmittingUserReport) setShowReportUserModal(false); }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10050,
+            background: isLight ? 'rgba(15, 23, 42, 0.55)' : 'rgba(0, 0, 0, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-card"
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              borderRadius: '18px',
+              padding: '1.35rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.9rem',
+              background: isLight ? 'rgba(255, 255, 255, 0.98)' : 'rgba(20, 22, 30, 0.98)',
+              border: '1px solid var(--border-color)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>
+                {language === 'es' ? `Reportar a @${profile.username}` : `Report @${profile.username}`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowReportUserModal(false)}
+                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.2rem' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              {[
+                { id: 'offensive_username', es: 'Nombre de usuario o contenido ofensivo', en: 'Offensive username or content' },
+                { id: 'inappropriate_image', es: 'Imagen inapropiada (NSFW / explícita)', en: 'Inappropriate image (NSFW / explicit)' },
+                { id: 'spam_fake', es: 'Spam o cuenta falsa / bot', en: 'Spam or fake account / bot' },
+                { id: 'impersonation', es: 'Suplantación de identidad', en: 'Impersonation' },
+                { id: 'other', es: 'Otro motivo', en: 'Other reason' },
+              ].map((opt) => (
+                <label
+                  key={opt.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.55rem',
+                    padding: '0.55rem 0.7rem',
+                    borderRadius: '10px',
+                    border: reportUserReason === opt.id ? '1px solid #ef4444' : '1px solid var(--border-color)',
+                    background: reportUserReason === opt.id ? 'rgba(239, 68, 68, 0.08)' : 'var(--bg-tertiary)',
+                    fontSize: '0.86rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="report_user_reason"
+                    checked={reportUserReason === opt.id}
+                    onChange={() => setReportUserReason(opt.id)}
+                  />
+                  <span>{language === 'es' ? opt.es : opt.en}</span>
+                </label>
+              ))}
+            </div>
+            <textarea
+              value={reportUserDetails}
+              onChange={(e) => setReportUserDetails(e.target.value)}
+              maxLength={500}
+              rows={3}
+              placeholder={language === 'es' ? 'Detalles adicionales (opcional)...' : 'Additional details (optional)...'}
+              style={{
+                width: '100%',
+                borderRadius: '10px',
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-primary)',
+                color: 'var(--text-primary)',
+                padding: '0.6rem 0.75rem',
+                fontSize: '0.84rem',
+                resize: 'vertical',
+                boxSizing: 'border-box',
+              }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={isSubmittingUserReport}
+                onClick={() => setShowReportUserModal(false)}
+                style={{ padding: '0.5rem 0.9rem', borderRadius: '10px', fontSize: '0.84rem', fontWeight: 600 }}
+              >
+                {language === 'es' ? 'Cancelar' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={isSubmittingUserReport}
+                onClick={async () => {
+                  setIsSubmittingUserReport(true);
+                  try {
+                    await apiClient.post(`/users/${profile.id}/report`, {
+                      reason: reportUserReason,
+                      details: reportUserDetails.trim() || undefined,
+                    });
+                    setShowReportUserModal(false);
+                    setReportToastMsg(language === 'es' ? 'Gracias, revisaremos este perfil.' : 'Thanks, we will review this profile.');
+                    window.setTimeout(() => setReportToastMsg(null), 3500);
+                  } catch {
+                    setReportToastMsg(language === 'es' ? 'No se pudo enviar el reporte.' : 'Could not submit report.');
+                    window.setTimeout(() => setReportToastMsg(null), 3500);
+                  } finally {
+                    setIsSubmittingUserReport(false);
+                  }
+                }}
+                style={{
+                  padding: '0.5rem 1rem',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: '#ef4444',
+                  color: '#ffffff',
+                  fontSize: '0.84rem',
+                  fontWeight: 700,
+                  cursor: isSubmittingUserReport ? 'wait' : 'pointer',
+                }}
+              >
+                {isSubmittingUserReport
+                  ? (language === 'es' ? 'Enviando...' : 'Sending...')
+                  : (language === 'es' ? 'Enviar reporte' : 'Submit report')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {reportToastMsg && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 'calc(72px + env(safe-area-inset-bottom, 0px))',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 10060,
+            background: 'var(--bg-secondary)',
+            color: 'var(--text-primary)',
+            border: '1px solid var(--border-color)',
+            boxShadow: 'var(--shadow-lg)',
+            borderRadius: '999px',
+            padding: '0.55rem 1.1rem',
+            fontSize: '0.85rem',
+            fontWeight: 600,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {reportToastMsg}
+        </div>
       )}
 
       {/* Replace Favorite Modal (Confirmation & 10/10 Selector) */}

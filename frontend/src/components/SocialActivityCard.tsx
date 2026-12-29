@@ -10,6 +10,7 @@ import { renderFormattedContentWithMentions, AuthorUsername } from './MentionTag
 import { ActivityModal } from './ActivityModal';
 import { ConfirmModal } from './ConfirmModal';
 import { getProfileTheme } from '../utils/profileThemes';
+import { getAvatarImageStyle } from '../utils/artworkPosition';
 
 export interface ActivityCardData {
   id: number;
@@ -916,11 +917,13 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
           style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', cursor: 'pointer', minWidth: 0, flex: 1 }}
         >
             {activity.user_photo_url ? (
-              <img
-                src={activity.user_photo_url}
-                alt={activity.username}
-                style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover', objectPosition: activity.user_photo_position || '50% 50%', flexShrink: 0 }}
-              />
+              <div style={{ width: '36px', height: '36px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0 }}>
+                <img
+                  src={activity.user_photo_url}
+                  alt={activity.username}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', ...getAvatarImageStyle(activity.user_photo_position) }}
+                />
+              </div>
             ) : (
               <div
                 style={{

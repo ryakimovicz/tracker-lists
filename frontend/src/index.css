@@ -891,7 +891,8 @@ button.glass-card:hover,
      Mobile Profile Page Spacing & Header Card
      ------------------------------------------------------------------------- */
   .profile-page-container {
-    padding-top: 0.25rem !important;
+    padding-top: 0 !important;
+    margin-top: 0 !important;
     padding-bottom: 0 !important;
     gap: 1.15rem !important;
     width: 100% !important;
@@ -901,16 +902,42 @@ button.glass-card:hover,
   }
 
   .profile-header-card {
-    padding: 0.85rem 0.85rem !important;
-    gap: 0.65rem !important;
-    min-height: auto !important;
-    border-radius: 14px !important;
+    padding: 1.15rem 1rem 1.15rem !important;
+    gap: 0.7rem !important;
+    min-height: 235px !important;
+    border-radius: 0 0 18px 18px !important;
+    border: none !important;
+    box-shadow: none !important;
+    margin: -1rem -1rem 0 -1rem !important;
+    width: calc(100% + 2rem) !important;
+    max-width: none !important;
     flex-direction: column !important;
     align-items: flex-start !important;
-    width: 100% !important;
-    max-width: 100% !important;
+    justify-content: flex-start !important;
     box-sizing: border-box !important;
     overflow: hidden !important;
+  }
+
+  .profile-header-card.profile-header-no-banner {
+    min-height: auto !important;
+    padding-bottom: 0.85rem !important;
+  }
+
+  .profile-header-card.profile-header-no-banner .profile-stats-row {
+    margin-top: 0.25rem !important;
+  }
+
+  .profile-header-actions {
+    top: 0.75rem !important;
+    right: 0.75rem !important;
+    gap: 0.45rem !important;
+  }
+
+  .profile-action-circle-btn {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
   }
 
   .profile-header-top-row {
@@ -919,6 +946,7 @@ button.glass-card:hover,
     gap: 0.85rem !important;
     width: 100% !important;
     max-width: 100% !important;
+    padding-right: 5.5rem !important;
     box-sizing: border-box !important;
   }
 
@@ -969,6 +997,7 @@ button.glass-card:hover,
     flex-direction: column !important;
     gap: 0.45rem !important;
     width: 100% !important;
+    flex: 1 !important;
   }
 
   .profile-join-date {
@@ -981,6 +1010,7 @@ button.glass-card:hover,
     gap: 0.75rem !important;
     font-size: 0.82rem !important;
     flex-wrap: wrap !important;
+    margin-top: auto !important;
   }
 
   .profile-lastfm-widget {
@@ -1453,6 +1483,39 @@ button.glass-card:hover,
   color: var(--user-hover-color, var(--accent-primary));
 }
 
+@media (max-width: 640px) {
+  .feed-update-card {
+    padding: 0.8rem 0.85rem !important;
+    gap: 0.55rem !important;
+  }
+  .feed-update-header {
+    gap: 0.65rem !important;
+    align-items: flex-start !important;
+  }
+  .feed-update-avatar img,
+  .feed-update-avatar > div {
+    width: 34px !important;
+    height: 34px !important;
+  }
+  .feed-update-title {
+    font-size: 0.88rem !important;
+    line-height: 1.3 !important;
+  }
+  .feed-update-meta {
+    gap: 0.3rem !important;
+    margin-top: 0.35rem !important;
+  }
+  .feed-update-chip {
+    font-size: 0.68rem !important;
+    padding: 0.14rem 0.45rem !important;
+  }
+  .feed-update-toggle {
+    padding: 0.34rem 0.55rem !important;
+    font-size: 0.72rem !important;
+    min-height: 32px;
+  }
+}
+
 @keyframes highlightFade {
   0% { background-color: rgba(124, 58, 237, 0.4) !important; box-shadow: 0 0 10px rgba(124, 58, 237, 0.5) !important; }
   100% { background-color: transparent !important; box-shadow: none !important; }
@@ -1777,7 +1840,64 @@ button.glass-card:hover,
 /* Desktop Profile Page Spacing */
 .profile-page-container {
   padding-top: 0 !important;
-  margin-top: -1rem;
+}
+
+.episode-item-row {
+  flex-shrink: 0;
+}
+
+.avatar-zoom-mobile-hint {
+  display: none;
+}
+
+@media (min-width: 769px) {
+  body:has(.sidebar) .avatar-reposition-modal-overlay {
+    left: 250px !important;
+    right: var(--main-content-margin-right, 0px) !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .avatar-zoom-slider-row {
+    display: none !important;
+  }
+  .episode-item-row {
+  flex-shrink: 0;
+}
+
+.avatar-zoom-mobile-hint {
+    display: block !important;
+  }
+  .avatar-reposition-modal-overlay {
+    top: 56px !important;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .avatar-reposition-actions {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.55rem !important;
+  }
+  .avatar-reposition-primary-group {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 0.55rem !important;
+    width: 100% !important;
+  }
+  .avatar-reposition-btn {
+    width: 100% !important;
+    min-height: 44px !important;
+  }
+}
+
+.profile-action-circle-btn:hover {
+  transform: scale(1.06);
+  border-color: rgba(255, 255, 255, 0.42) !important;
+}
+
+@media (min-width: 769px) {
+  .profile-page-container {
+    margin-top: -2rem !important;
+  }
 }
 
 /* Follow Button Display Handling across Viewports */
@@ -8244,17 +8364,17 @@ button.glass-card:hover,
   }
 }
 
-/* Exact Mobile Header Preview on Desktop (scaled proportionally to match desktop height) */
+/* Exact Mobile Header Preview on Desktop */
 .profile-header-card.mobile-preview-mode {
-  padding: 1.25rem 1.35rem !important;
-  gap: 0.95rem !important;
-  min-height: 240px !important;
-  border-radius: 18px !important;
+  padding: 1.15rem 1rem 1.15rem !important;
+  gap: 0.7rem !important;
+  min-height: 235px !important;
+  border-radius: 0 0 18px 18px !important;
   flex-direction: column !important;
-  justify-content: center !important;
+  justify-content: flex-start !important;
   align-items: flex-start !important;
   width: 100% !important;
-  max-width: 540px !important;
+  max-width: 375px !important;
   margin: 0 auto !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
@@ -8263,29 +8383,29 @@ button.glass-card:hover,
 .profile-header-card.mobile-preview-mode .profile-header-top-row {
   display: flex !important;
   align-items: center !important;
-  gap: 1.15rem !important;
+  gap: 0.85rem !important;
   width: 100% !important;
   max-width: 100% !important;
   box-sizing: border-box !important;
 }
 
 .profile-header-card.mobile-preview-mode .profile-avatar-wrap .profile-avatar-img {
-  width: 90px !important;
-  height: 90px !important;
-  min-width: 90px !important;
-  min-height: 90px !important;
-  font-size: 2rem !important;
+  width: 64px !important;
+  height: 64px !important;
+  min-width: 64px !important;
+  min-height: 64px !important;
+  font-size: 1.5rem !important;
 }
 
 .profile-header-card.mobile-preview-mode .profile-user-identity {
   min-width: 0 !important;
   flex: 1 !important;
-  max-width: calc(100% - 90px - 1.15rem) !important;
+  max-width: calc(100% - 64px - 0.85rem) !important;
   box-sizing: border-box !important;
 }
 
 .profile-header-card.mobile-preview-mode .profile-username-heading {
-  font-size: 1.75rem !important;
+  font-size: 1.25rem !important;
   line-height: 1.2 !important;
   word-break: break-word !important;
 }
@@ -8293,7 +8413,7 @@ button.glass-card:hover,
 .profile-header-card.mobile-preview-mode .profile-badges-row {
   display: flex !important;
   align-items: center !important;
-  gap: 0.45rem !important;
+  gap: 0.35rem !important;
   flex-wrap: wrap !important;
   width: 100% !important;
   box-sizing: border-box !important;
@@ -8302,20 +8422,22 @@ button.glass-card:hover,
 .profile-header-card.mobile-preview-mode .profile-header-details-wrap {
   display: flex !important;
   flex-direction: column !important;
-  gap: 0.6rem !important;
+  gap: 0.45rem !important;
   width: 100% !important;
+  flex: 1 !important;
 }
 
 .profile-header-card.mobile-preview-mode .profile-join-date {
-  font-size: 1rem !important;
+  font-size: 0.8rem !important;
 }
 
 .profile-header-card.mobile-preview-mode .profile-stats-row {
   display: flex !important;
   align-items: center !important;
-  gap: 1rem !important;
-  font-size: 1rem !important;
+  gap: 0.75rem !important;
+  font-size: 0.82rem !important;
   flex-wrap: wrap !important;
+  margin-top: auto !important;
 }
 
 /* =========================================================================

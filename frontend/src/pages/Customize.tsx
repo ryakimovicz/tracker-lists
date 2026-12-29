@@ -48,6 +48,7 @@ import {
   parseResponsivePosition,
   serializeResponsivePosition,
   resolveResponsivePosition,
+  getAvatarImageStyle,
 } from '../utils/artworkPosition';
 import { ProModal } from '../components/ProModal';
 import { isCategoryInPlan, canCustomizeColor, hasPremiumBadge, getVisibleBannerUrl, getVisibleBackgroundUrl } from '../utils/planPermissions';
@@ -237,7 +238,7 @@ export const CustomizePage: React.FC = () => {
     const saved = parseResponsivePosition(profile?.banner_position);
     setDraftBannerPositions(saved);
     if (bannerBgLayerRef.current) {
-      bannerBgLayerRef.current.style.backgroundPosition = isNarrowViewport ? saved.mobile : saved.desktop;
+      bannerBgLayerRef.current.style.backgroundPosition = `center, ${isNarrowViewport ? saved.mobile : saved.desktop}`;
     }
     setIsRepositioningBanner(false);
     setBannerPreviewDevice('desktop');
@@ -274,6 +275,9 @@ export const CustomizePage: React.FC = () => {
         banner_position: position,
       });
       setProfile((prev: any) => (prev ? { ...prev, banner_position: position } : prev));
+      if (bannerBgLayerRef.current) {
+        bannerBgLayerRef.current.style.backgroundPosition = `center, ${resolveResponsivePosition(position, isNarrowViewport)}`;
+      }
       try { sessionStorage.removeItem('pathd_me_cache'); } catch (_) {}
       refreshProfile();
       setIsRepositioningBanner(false);
@@ -647,15 +651,19 @@ export const CustomizePage: React.FC = () => {
 
   return (
     <div
+      className="profile-page-container"
       style={{
         position: 'relative',
         zIndex: 1,
         display: 'flex',
         flexDirection: 'column',
+        flex: '1 0 auto',
         gap: '2.5rem',
+        width: '100%',
+        minWidth: 0,
         maxWidth: '1200px',
         margin: '0 auto',
-        padding: '2rem 1rem',
+        padding: '2rem 0',
         ...(canCustomizeColor(profile) && profile?.profile_color ? activeProfileTheme.cssVariables : {})
       }}
     >
@@ -692,62 +700,59 @@ export const CustomizePage: React.FC = () => {
       {profile && (
         <div
           ref={headerPreviewRef}
-          className={`glass-card profile-header-card${isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? ' mobile-preview-mode' : ''}`}
+          className={`profile-header-card${!(profile.is_pro && profile.banner_url) ? ' profile-header-no-banner' : ''}${isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? ' mobile-preview-mode' : ''}`}
           style={{
             position: 'relative',
             display: 'flex',
-            gap: '2rem',
+            gap: '1.25rem',
             alignItems: 'center',
             flexWrap: 'wrap',
-            padding: '2.5rem',
-            borderRadius: '20px',
+            padding: '2.25rem 2.25rem 1.75rem',
+            borderRadius: isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? '0 0 18px 18px' : '0 0 20px 20px',
             overflow: 'hidden',
-            minHeight: '220px',
-            width: '100%',
-            maxWidth: isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? '540px' : '100%',
-            margin: isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? '0 auto' : undefined,
-            transition: 'max-width 0.25s ease',
-            border: profile.is_pro && profile.banner_url 
-              ? (isLight ? '1px solid rgba(0, 0, 0, 0.1)' : '1px solid rgba(255, 255, 255, 0.12)') 
-              : undefined,
-            boxShadow: profile.is_pro && profile.banner_url 
-              ? (isLight ? '0 12px 30px rgba(0, 0, 0, 0.08)' : '0 12px 30px rgba(0, 0, 0, 0.4)') 
-              : undefined,
+            minHeight: isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? '235px' : '220px',
+            background: profile.is_pro && profile.banner_url
+              ? 'transparent'
+              : (isLight ? 'rgba(255, 255, 255, 0.4)' : 'rgba(15, 23, 42, 0.28)'),
+            border: 'none',
+            boxShadow: 'none',
+            margin: isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? '0 auto' : '0 -1.5rem -1.25rem -1.5rem',
+            width: isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? '375px' : 'calc(100% + 3rem)',
+            maxWidth: isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? '100%' : 'none',
+            boxSizing: 'border-box',
+            transition: 'width 0.25s ease, min-height 0.25s ease',
           }}
         >
           {profile.is_pro && profile.banner_url && (
             <>
-              {/* Banner Image Layer */}
+              {/* Combined Banner Image + Gradient Overlay Layer (identical to Profile) */}
               <div
                 ref={bannerBgLayerRef}
                 className="profile-banner-image-layer"
                 style={{
                   position: 'absolute',
                   inset: 0,
-                  backgroundImage: `url(${profile.banner_url})`,
-                  backgroundPosition: isRepositioningBanner
-                    ? activeDraftBannerPosition
-                    : resolveResponsivePosition(profile.banner_position, isNarrowViewport),
-                  backgroundSize: 'cover',
-                  backgroundRepeat: 'no-repeat',
+                  borderRadius: 'inherit',
+                  backgroundImage: `${
+                    isLight
+                      ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(241, 245, 249, 0.72) 55%, rgba(241, 245, 249, 1) 98%, rgba(241, 245, 249, 1) 100%)'
+                      : 'linear-gradient(180deg, rgba(12, 14, 20, 0.32) 0%, rgba(12, 14, 20, 0.78) 55%, rgba(12, 14, 20, 1) 98%, rgba(12, 14, 20, 1) 100%)'
+                  }, url(${profile.banner_url})`,
+                  backgroundPosition: `center, ${
+                    isRepositioningBanner
+                      ? activeDraftBannerPosition
+                      : resolveResponsivePosition(profile.banner_position, isNarrowViewport)
+                  }`,
+                  backgroundSize: 'cover, cover',
+                  backgroundRepeat: 'no-repeat, no-repeat',
                   zIndex: 0,
-                }}
-              />
-              {/* Atmospheric Gradient overlay */}
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  background: isLight
-                    ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, rgba(241, 245, 249, 0.78) 55%, rgba(241, 245, 249, 0.94) 100%)'
-                    : 'linear-gradient(180deg, rgba(15, 15, 20, 0.45) 0%, rgba(15, 15, 20, 0.85) 55%, rgba(15, 15, 20, 0.98) 100%)',
-                  zIndex: 1,
                 }}
               />
               {isRepositioningBanner && (
                 <ProfileBannerRepositionOverlay
                   imageUrl={profile.banner_url}
                   position={activeDraftBannerPosition}
+                  mobilePosition={draftBannerPositions.mobile}
                   targetBgRef={bannerBgLayerRef}
                   previewDevice={bannerPreviewDevice}
                   showGuides={showBannerGuides}
@@ -757,6 +762,12 @@ export const CustomizePage: React.FC = () => {
                     setDraftBannerPositions((prev) => ({
                       ...prev,
                       [bannerPreviewDevice]: nextPos,
+                    }))
+                  }
+                  onCommitMobilePosition={(nextMob) =>
+                    setDraftBannerPositions((prev) => ({
+                      ...prev,
+                      mobile: nextMob,
                     }))
                   }
                   onCancel={cancelBannerReposition}
@@ -807,20 +818,29 @@ export const CustomizePage: React.FC = () => {
               title={isEs ? 'Cambiar imagen de perfil' : 'Change profile picture'}
             >
               {profile.photo_url ? (
-                <img
-                  src={profile.photo_url}
-                  alt={profile.username}
+                <div
                   className="profile-avatar-img"
                   style={{
                     width: 100,
                     height: 100,
                     borderRadius: '50%',
-                    objectFit: 'cover',
-                    objectPosition: profile.photo_position || '50% 50%',
+                    overflow: 'hidden',
                     border: '3px solid var(--accent-primary)',
                     boxShadow: 'var(--shadow-md)',
                   }}
-                />
+                >
+                  <img
+                    src={profile.photo_url}
+                    alt={profile.username}
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      display: 'block',
+                      ...getAvatarImageStyle(profile.photo_position),
+                    }}
+                  />
+                </div>
               ) : (
                 <div
                   className="profile-avatar-img"
@@ -1597,7 +1617,7 @@ export const CustomizePage: React.FC = () => {
             </div>
           )}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxWidth: '480px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', width: '100%' }}>
             {localCategoryOrder.map((cat, idx) => {
               const catColor = `var(--color-${cat})`;
               const catTextColor = `var(--color-text-${cat})`;

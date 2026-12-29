@@ -1368,13 +1368,49 @@ class AvatarUpdateRequest(BaseModel):
     photo_url: str | None = None
     photo_position: str | None = None
 
+def _filter_blocked_artwork(db: Session, results: list, text_keys: tuple[str, ...]) -> list:
+    from app.models.social import BlockedMediaItem, BlockedFranchise
+    try:
+        blocked_items = db.query(BlockedMediaItem).all()
+        blocked_franchises = db.query(BlockedFranchise).all()
+    except Exception:
+        return results
+
+    blocked_ext_ids = {str(b.external_id).strip().lower() for b in blocked_items if b.external_id}
+    blocked_titles = {str(b.title).strip().lower() for b in blocked_items if b.title and len(str(b.title).strip()) >= 3}
+    blocked_names = {str(f.name).strip().lower() for f in blocked_franchises if f.name and len(str(f.name).strip()) >= 3}
+    blocked_keywords = blocked_titles | blocked_names
+
+    if not blocked_ext_ids and not blocked_keywords:
+        return results
+
+    filtered = []
+    for item in results:
+        get_val = (lambda k: item.get(k)) if isinstance(item, dict) else (lambda k: getattr(item, k, None))
+        ext_id = str(get_val("external_id") or get_val("id") or "").strip().lower()
+        if ext_id and ext_id in blocked_ext_ids:
+            continue
+        is_blocked = False
+        for key in text_keys:
+            val = str(get_val(key) or "").strip().lower()
+            if not val:
+                continue
+            if any(kw in val for kw in blocked_keywords):
+                is_blocked = True
+                break
+        if not is_blocked:
+            filtered.append(item)
+    return filtered
+
+
 @router.get("/characters/search")
 def search_characters(
     query: str = Query("", description="Search term for character name"),
     category: str | None = Query(None, description="Category filter (e.g. 'comic')"),
     offset: int = Query(0, description="Offset for pagination"),
     limit: int = Query(4, description="Number of items to fetch"),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
     from app.core.sfw_filter import is_safe_text
     if not is_safe_text(query):
@@ -1391,7 +1427,7 @@ def search_characters(
         name = c.get("name") if isinstance(c, dict) else getattr(c, "name", "")
         if is_safe_text(name):
             clean_results.append(c)
-    return clean_results
+    return _filter_blocked_artwork(db, clean_results, ("name", "source", "media_title", "series"))
 
 @router.put("/me/avatar", response_model=UserResponse)
 def update_avatar(
@@ -1430,7 +1466,8 @@ class BannerUpdateRequest(BaseModel):
 def search_banners(
     query: str = Query("", description="Search term for banner wallpaper"),
     type: str = Query("banner", description="Target type: 'banner' or 'background'"),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
     from app.core.sfw_filter import is_safe_text
     if not is_safe_text(query):
@@ -1442,7 +1479,51 @@ def search_banners(
         title = b.get("title") if isinstance(b, dict) else getattr(b, "title", "")
         if is_safe_text(title):
             clean_results.append(b)
-    return clean_results
+    return _filter_blocked_artwork(db, clean_results, ("title", "name", "source", "media_title"))
+
+
+class UserReportRequest(BaseModel):
+    reason: str
+    details: str | None = None
+
+
+@router.post("/{user_id}/report")
+def report_user_profile(
+    user_id: int,
+    req: UserReportRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    from app.models.social import UserReport
+    if user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="No puedes reportar tu propio perfil")
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    clean_reason = (req.reason or "").strip()[:200]
+    if not clean_reason:
+        raise HTTPException(status_code=400, detail="Debes indicar un motivo")
+
+    existing = db.query(UserReport).filter(
+        UserReport.reporter_id == current_user.id,
+        UserReport.reported_user_id == user_id,
+    ).first()
+    if existing:
+        existing.reason = clean_reason
+        existing.details = (req.details or "").strip()[:500] or None
+        db.commit()
+        return {"status": "ok", "updated": True}
+
+    report = UserReport(
+        reporter_id=current_user.id,
+        reported_user_id=user_id,
+        reason=clean_reason,
+        details=(req.details or "").strip()[:500] or None,
+    )
+    db.add(report)
+    db.commit()
+    return {"status": "ok", "created": True}
 
 class BannerUpdateRequest(BaseModel):
     banner_url: str | None = None

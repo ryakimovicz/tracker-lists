@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Eye, EyeOff, Monitor, Move, RotateCcw, Smartphone, X } from 'lucide-react';
-import { parseResponsivePosition, serializeResponsivePosition } from '../utils/artworkPosition';
+import { Check, Eye, EyeOff, Minus, Monitor, Move, Plus, RotateCcw, Smartphone, X } from 'lucide-react';
+import { parseAvatarPosition, parseResponsivePosition, serializeAvatarPosition, serializeResponsivePosition } from '../utils/artworkPosition';
 
 const parsePosition = (pos?: string | null): { x: number; y: number } => {
   if (!pos || typeof pos !== 'string') return { x: 50, y: 50 };
@@ -53,35 +53,58 @@ const useImageNaturalSize = (src?: string | null) => {
 interface ProfileBannerRepositionOverlayProps {
   imageUrl: string;
   position: string;
+  mobilePosition?: string;
   targetBgRef: React.RefObject<HTMLDivElement | null>;
-  previewDevice: 'desktop' | 'mobile';
+  previewDevice?: 'desktop' | 'mobile';
   showGuides: boolean;
   isNarrowViewport: boolean;
   language: string;
   accentColor?: string;
   onCommitPosition: (position: string) => void;
+  onCommitMobilePosition?: (position: string) => void;
   onCancel: () => void;
 }
 
 export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOverlayProps> = ({
   imageUrl,
   position,
+  mobilePosition,
   targetBgRef,
-  previewDevice,
   showGuides,
   isNarrowViewport,
   language,
   accentColor = '#8b5cf6',
   onCommitPosition,
+  onCommitMobilePosition,
   onCancel,
 }) => {
   const isEs = language === 'es';
   const overlayRef = useRef<HTMLDivElement | null>(null);
+  const mobileZoneRef = useRef<HTMLDivElement | null>(null);
   const naturalSizeRef = useImageNaturalSize(imageUrl);
   const parsed = parsePosition(position);
   const formatted = formatPosition(parsed.x, parsed.y);
   const livePosRef = useRef<string>(formatted);
   const [isDragging, setIsDragging] = useState(false);
+
+  const parsedMobile = parsePosition(mobilePosition || position);
+  const [mobileX, setMobileX] = useState<number>(parsedMobile.x);
+  const mobileXRef = useRef<number>(parsedMobile.x);
+  const [isDraggingMobile, setIsDraggingMobile] = useState(false);
+  const mobileDragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startMobileX: number;
+    travel: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const nextX = parsePosition(mobilePosition || position).x;
+    if (!mobileDragRef.current) {
+      mobileXRef.current = nextX;
+      setMobileX(nextX);
+    }
+  }, [mobilePosition, position]);
 
   const dragStateRef = useRef<{
     pointerId: number;
@@ -96,7 +119,7 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
   useEffect(() => {
     livePosRef.current = formatted;
     if (targetBgRef.current && !dragStateRef.current) {
-      targetBgRef.current.style.backgroundPosition = formatted;
+      targetBgRef.current.style.backgroundPosition = `center, ${formatted}`;
     }
   }, [formatted, targetBgRef]);
 
@@ -113,7 +136,7 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
   const applyPosition = (pos: string) => {
     livePosRef.current = pos;
     if (targetBgRef.current) {
-      targetBgRef.current.style.backgroundPosition = pos;
+      targetBgRef.current.style.backgroundPosition = `center, ${pos}`;
     }
   };
 
@@ -207,87 +230,7 @@ export const ProfileBannerRepositionOverlay: React.FC<ProfileBannerRepositionOve
         borderRadius: 'inherit',
         boxShadow: `inset 0 0 0 2px ${accentColor}`,
       }}
-    >
-      {/* Safe-Zone Device Guides (cleanly shown without blocking buttons) */}
-      {showGuides && !isNarrowViewport && (
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            pointerEvents: 'none',
-            overflow: 'hidden',
-            borderRadius: 'inherit',
-          }}
-        >
-          <div
-            style={{
-              position: 'absolute',
-              inset: '6px',
-              border: '1.5px dashed rgba(255, 255, 255, 0.4)',
-              borderRadius: '14px',
-            }}
-          >
-            <span
-              style={{
-                position: 'absolute',
-                top: '6px',
-                left: '10px',
-                fontSize: '0.68rem',
-                fontWeight: 700,
-                color: '#f8fafc',
-                background: 'rgba(15, 23, 42, 0.72)',
-                padding: '0.15rem 0.45rem',
-                borderRadius: '6px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.25rem',
-              }}
-            >
-              {previewDevice === 'desktop' ? <Monitor size={11} /> : <Smartphone size={11} />}
-              {previewDevice === 'desktop' ? 'Desktop' : (isEs ? 'Móvil' : 'Mobile')}
-            </span>
-          </div>
-
-          {previewDevice === 'desktop' && (
-            <div
-              style={{
-                position: 'absolute',
-                top: '6px',
-                bottom: '6px',
-                left: '50%',
-                transform: 'translateX(-50%)',
-                height: 'calc(100% - 12px)',
-                aspectRatio: '2.25 / 1',
-                maxWidth: '58%',
-                border: `2px dashed ${accentColor}`,
-                borderRadius: '12px',
-                background: 'rgba(139, 92, 246, 0.05)',
-              }}
-            >
-              <span
-                style={{
-                  position: 'absolute',
-                  top: '6px',
-                  right: '8px',
-                  fontSize: '0.68rem',
-                  fontWeight: 700,
-                  color: '#ffffff',
-                  background: accentColor,
-                  padding: '0.15rem 0.45rem',
-                  borderRadius: '6px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.25rem',
-                }}
-              >
-                <Smartphone size={11} />
-                {isEs ? 'Zona móvil' : 'Mobile zone'}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+    />
   );
 };
 
@@ -365,83 +308,58 @@ export const ProfileBannerRepositionToolbar: React.FC<ProfileBannerRepositionToo
         }}
       >
         {!isNarrowViewport && (
-          <>
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                borderRadius: '10px',
-                overflow: 'hidden',
-                border: '1px solid var(--border-color)',
-                background: 'var(--bg-tertiary)',
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => onPreviewDeviceChange('desktop')}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.3rem',
-                  minHeight: '38px',
-                  padding: '0.45rem 0.75rem',
-                  border: 'none',
-                  background: previewDevice === 'desktop' ? accentColor : 'transparent',
-                  color: previewDevice === 'desktop' ? '#ffffff' : 'var(--text-primary)',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                <Monitor size={14} />
-                Desktop
-              </button>
-              <button
-                type="button"
-                onClick={() => onPreviewDeviceChange('mobile')}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.3rem',
-                  minHeight: '38px',
-                  padding: '0.45rem 0.75rem',
-                  border: 'none',
-                  borderLeft: '1px solid var(--border-color)',
-                  background: previewDevice === 'mobile' ? accentColor : 'transparent',
-                  color: previewDevice === 'mobile' ? '#ffffff' : 'var(--text-primary)',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                <Smartphone size={14} />
-                {isEs ? 'Móvil' : 'Mobile'}
-              </button>
-            </div>
-
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              borderRadius: '10px',
+              overflow: 'hidden',
+              border: '1px solid var(--border-color)',
+              background: 'var(--bg-tertiary)',
+            }}
+          >
             <button
               type="button"
-              onClick={onToggleGuides}
+              onClick={() => onPreviewDeviceChange('desktop')}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.35rem',
+                gap: '0.3rem',
                 minHeight: '38px',
-                padding: '0.45rem 0.85rem',
-                borderRadius: '10px',
-                border: '1px solid var(--border-color)',
-                background: 'var(--bg-tertiary)',
-                color: 'var(--text-primary)',
-                fontSize: '0.84rem',
+                padding: '0.45rem 0.75rem',
+                border: 'none',
+                background: previewDevice === 'desktop' ? accentColor : 'transparent',
+                color: previewDevice === 'desktop' ? '#ffffff' : 'var(--text-primary)',
+                fontSize: '0.82rem',
                 fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
-              {showGuides ? <EyeOff size={15} /> : <Eye size={15} />}
-              {isEs ? 'Guías' : 'Guides'}
+              <Monitor size={14} />
+              Desktop
             </button>
-          </>
+            <button
+              type="button"
+              onClick={() => onPreviewDeviceChange('mobile')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                minHeight: '38px',
+                padding: '0.45rem 0.75rem',
+                border: 'none',
+                borderLeft: '1px solid var(--border-color)',
+                background: previewDevice === 'mobile' ? accentColor : 'transparent',
+                color: previewDevice === 'mobile' ? '#ffffff' : 'var(--text-primary)',
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <Smartphone size={14} />
+              {isEs ? 'Móvil' : 'Mobile'}
+            </button>
+          </div>
         )}
 
         {!isCentered && (
@@ -1416,11 +1334,18 @@ export const ProfileAvatarRepositionModal: React.FC<ProfileAvatarRepositionModal
   const isEs = language === 'es';
   const imgRef = useRef<HTMLImageElement | null>(null);
   const naturalSizeRef = useImageNaturalSize(imageUrl);
-  const initialParsed = parsePosition(initialPosition);
+  const initialParsed = parseAvatarPosition(initialPosition);
   const initialFormatted = formatPosition(initialParsed.x, initialParsed.y);
   const livePosRef = useRef<string>(initialFormatted);
   const [committedPos, setCommittedPos] = useState<string>(initialFormatted);
+  const [zoom, setZoom] = useState<number>(initialParsed.zoom);
+  const zoomRef = useRef<number>(initialParsed.zoom);
   const [isDragging, setIsDragging] = useState(false);
+
+  const pinchStateRef = useRef<{
+    initialDistance: number;
+    initialZoom: number;
+  } | null>(null);
 
   const dragStateRef = useRef<{
     pointerId: number;
@@ -1436,10 +1361,14 @@ export const ProfileAvatarRepositionModal: React.FC<ProfileAvatarRepositionModal
     if (!isOpen) return;
     livePosRef.current = initialFormatted;
     setCommittedPos(initialFormatted);
+    zoomRef.current = initialParsed.zoom;
+    setZoom(initialParsed.zoom);
     if (imgRef.current) {
       imgRef.current.style.objectPosition = initialFormatted;
+      imgRef.current.style.transformOrigin = initialFormatted;
+      imgRef.current.style.transform = initialParsed.zoom > 1.01 ? `scale(${initialParsed.zoom})` : '';
     }
-  }, [isOpen, initialFormatted]);
+  }, [isOpen, initialFormatted, initialParsed.zoom]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1460,25 +1389,75 @@ export const ProfileAvatarRepositionModal: React.FC<ProfileAvatarRepositionModal
   if (!isOpen) return null;
 
   const parsedCurrent = parsePosition(committedPos);
-  const isCentered = Math.abs(parsedCurrent.x - 50) < 0.2 && Math.abs(parsedCurrent.y - 50) < 0.2;
+  const isCentered = Math.abs(parsedCurrent.x - 50) < 0.2 && Math.abs(parsedCurrent.y - 50) < 0.2 && zoom <= 1.01;
 
-  const applyPosition = (pos: string) => {
+  const applyTransform = (pos: string, nextZoom: number) => {
     livePosRef.current = pos;
+    zoomRef.current = nextZoom;
     if (imgRef.current) {
       imgRef.current.style.objectPosition = pos;
+      imgRef.current.style.transformOrigin = pos;
+      imgRef.current.style.transform = nextZoom > 1.01 ? `scale(${nextZoom})` : '';
+    }
+  };
+
+  const applyPosition = (pos: string) => {
+    applyTransform(pos, zoomRef.current);
+  };
+
+  const handleZoomChange = (nextZoom: number) => {
+    const clamped = Math.round(Math.max(1, Math.min(2.5, nextZoom)) * 100) / 100;
+    setZoom(clamped);
+    applyTransform(livePosRef.current, clamped);
+  };
+
+  const getTouchDistance = (t1: React.Touch, t2: React.Touch) => {
+    const dx = t1.clientX - t2.clientX;
+    const dy = t1.clientY - t2.clientY;
+    return Math.hypot(dx, dy);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2) {
+      dragStateRef.current = null;
+      setIsDragging(false);
+      pinchStateRef.current = {
+        initialDistance: Math.max(1, getTouchDistance(e.touches[0], e.touches[1])),
+        initialZoom: zoomRef.current,
+      };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2 && pinchStateRef.current) {
+      e.preventDefault();
+      const dist = getTouchDistance(e.touches[0], e.touches[1]);
+      const ratio = dist / pinchStateRef.current.initialDistance;
+      handleZoomChange(pinchStateRef.current.initialZoom * ratio);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (pinchStateRef.current) {
+      pinchStateRef.current = null;
     }
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pinchStateRef.current) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const size = 240;
+    const currentZoom = zoomRef.current;
     const { width: nw, height: nh } = naturalSizeRef.current;
     let overflowX = size;
     let overflowY = size;
     if (nw > 0 && nh > 0) {
       const scale = Math.max(size / nw, size / nh);
-      overflowX = Math.max(0, nw * scale - size);
-      overflowY = Math.max(0, nh * scale - size);
+      overflowX = Math.max(0, nw * scale * currentZoom - size);
+      overflowY = Math.max(0, nh * scale * currentZoom - size);
+    } else if (currentZoom > 1) {
+      overflowX = size * (currentZoom - 1);
+      overflowY = size * (currentZoom - 1);
     }
     const current = parsePosition(livePosRef.current);
     dragStateRef.current = {
@@ -1532,19 +1511,21 @@ export const ProfileAvatarRepositionModal: React.FC<ProfileAvatarRepositionModal
   };
 
   const handleReset = () => {
-    applyPosition('50% 50%');
+    setZoom(1);
+    applyTransform('50% 50%', 1);
     setCommittedPos('50% 50%');
   };
 
   return createPortal(
     <div
+      className="avatar-reposition-modal-overlay"
       onClick={() => {
         if (!isDragging && !isSaving) onClose();
       }}
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 10050,
+        zIndex: 95,
         background: isLight ? 'rgba(15, 23, 42, 0.55)' : 'rgba(0, 0, 0, 0.72)',
         backdropFilter: 'blur(8px)',
         display: 'flex',
@@ -1588,6 +1569,10 @@ export const ProfileAvatarRepositionModal: React.FC<ProfileAvatarRepositionModal
             onPointerMove={handlePointerMove}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchEnd}
             style={{
               position: 'relative',
               width: 240,
@@ -1611,6 +1596,8 @@ export const ProfileAvatarRepositionModal: React.FC<ProfileAvatarRepositionModal
                 height: '100%',
                 objectFit: 'cover',
                 objectPosition: committedPos,
+                transformOrigin: committedPos,
+                transform: zoom > 1.01 ? `scale(${zoom})` : undefined,
                 pointerEvents: 'none',
                 display: 'block',
               }}
@@ -1644,18 +1631,117 @@ export const ProfileAvatarRepositionModal: React.FC<ProfileAvatarRepositionModal
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
+        {/* Zoom Slider (desktop only) */}
+        <div
+          className="avatar-zoom-slider-row"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.65rem',
+            padding: '0 0.25rem',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => handleZoomChange(zoom - 0.1)}
+            disabled={zoom <= 1 || isSaving}
+            aria-label={isEs ? 'Alejar' : 'Zoom out'}
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: '50%',
+              border: '1px solid var(--border-color)',
+              background: 'var(--bg-tertiary)',
+              color: 'var(--text-primary)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: zoom <= 1 || isSaving ? 'not-allowed' : 'pointer',
+              opacity: zoom <= 1 ? 0.45 : 1,
+              flexShrink: 0,
+            }}
+          >
+            <Minus size={14} />
+          </button>
+          <input
+            type="range"
+            min={1}
+            max={2.5}
+            step={0.05}
+            value={zoom}
+            onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
+            disabled={isSaving}
+            aria-label={isEs ? 'Zoom de imagen' : 'Image zoom'}
+            style={{
+              flex: 1,
+              accentColor,
+              cursor: isSaving ? 'wait' : 'pointer',
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => handleZoomChange(zoom + 0.1)}
+            disabled={zoom >= 2.5 || isSaving}
+            aria-label={isEs ? 'Acercar' : 'Zoom in'}
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: '50%',
+              border: '1px solid var(--border-color)',
+              background: 'var(--bg-tertiary)',
+              color: 'var(--text-primary)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: zoom >= 2.5 || isSaving ? 'not-allowed' : 'pointer',
+              opacity: zoom >= 2.5 ? 0.45 : 1,
+              flexShrink: 0,
+            }}
+          >
+            <Plus size={14} />
+          </button>
+          <span
+            style={{
+              minWidth: '42px',
+              textAlign: 'right',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              fontVariantNumeric: 'tabular-nums',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            {Math.round(zoom * 100)}%
+          </span>
+        </div>
+
+        {/* Zoom hint (mobile only) */}
+        <p
+          className="avatar-zoom-mobile-hint"
+          style={{
+            margin: 0,
+            textAlign: 'center',
+            fontSize: '0.78rem',
+            color: 'var(--text-muted)',
+          }}
+        >
+          {isEs
+            ? `Pellizcá con dos dedos para hacer zoom${zoom > 1.01 ? ` (${Math.round(zoom * 100)}%)` : ''}`
+            : `Pinch with two fingers to zoom${zoom > 1.01 ? ` (${Math.round(zoom * 100)}%)` : ''}`}
+        </p>
+
+        <div className="avatar-reposition-actions" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
           <button
             type="button"
             onClick={handleReset}
             disabled={isCentered || isSaving}
-            className="btn-secondary"
+            className="btn-secondary avatar-reposition-btn avatar-reposition-btn-center"
             style={{
               minHeight: '38px',
               padding: '0.45rem 0.85rem',
               borderRadius: '10px',
               display: 'inline-flex',
               alignItems: 'center',
+              justifyContent: 'center',
               gap: '0.35rem',
               fontSize: '0.84rem',
               fontWeight: 600,
@@ -1666,18 +1752,19 @@ export const ProfileAvatarRepositionModal: React.FC<ProfileAvatarRepositionModal
             <RotateCcw size={14} />
             <span>{isEs ? 'Centrar' : 'Center'}</span>
           </button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div className="avatar-reposition-primary-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <button
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="btn-secondary"
+              className="btn-secondary avatar-reposition-btn avatar-reposition-btn-cancel"
               style={{
                 minHeight: '38px',
                 padding: '0.45rem 0.9rem',
                 borderRadius: '10px',
                 display: 'inline-flex',
                 alignItems: 'center',
+                justifyContent: 'center',
                 gap: '0.35rem',
                 fontSize: '0.84rem',
                 fontWeight: 600,
@@ -1688,8 +1775,12 @@ export const ProfileAvatarRepositionModal: React.FC<ProfileAvatarRepositionModal
             </button>
             <button
               type="button"
-              onClick={() => onSave(livePosRef.current)}
+              onClick={() => {
+                const p = parsePosition(livePosRef.current);
+                onSave(serializeAvatarPosition(p.x, p.y, zoomRef.current));
+              }}
               disabled={isSaving}
+              className="avatar-reposition-btn avatar-reposition-btn-save"
               style={{
                 minHeight: '38px',
                 padding: '0.45rem 1.05rem',
@@ -1699,6 +1790,7 @@ export const ProfileAvatarRepositionModal: React.FC<ProfileAvatarRepositionModal
                 color: '#ffffff',
                 display: 'inline-flex',
                 alignItems: 'center',
+                justifyContent: 'center',
                 gap: '0.35rem',
                 fontSize: '0.86rem',
                 fontWeight: 700,

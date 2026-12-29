@@ -12,6 +12,7 @@ import { ProModal } from './ProModal';
 import { BrandLogo } from './BrandLogo';
 import { NotificationFlyout } from './NotificationFlyout';
 import { apiClient } from '../api/client';
+import { getAvatarImageStyle } from '../utils/artworkPosition';
 
 interface NavItemProps {
   to: string;
@@ -265,7 +266,9 @@ export const Sidebar: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.5rem 1rem' }}>
                <Link to="/profile" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', textDecoration: 'none', color: 'inherit', minWidth: 0, cursor: 'pointer' }}>
                  {user?.photo_url ? (
-                   <img src={user.photo_url} alt="" style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', objectPosition: user.photo_position || '50% 50%' }} />
+                   <div style={{ width: 32, height: 32, borderRadius: '50%', overflow: 'hidden', flexShrink: 0 }}>
+                     <img src={user.photo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', ...getAvatarImageStyle(user.photo_position) }} />
+                   </div>
                  ) : (
                    <div style={{
                      width: 32,

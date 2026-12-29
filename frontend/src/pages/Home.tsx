@@ -5590,7 +5590,13 @@ export const Home: React.FC = () => {
               if (editChanges.length > 0) {
                 const changeText = formatEditChanges('edited:' + editChanges.join(','));
                 if (changeText) {
-                  summaryChips.push({ label: changeText, color: 'var(--text-secondary)' });
+                  const formatted = changeText
+                    .replace(/estructura\/bloques/gi, 'Estructura y bloques')
+                    .replace(/structure\/blocks/gi, 'Structure & blocks')
+                    .replace(/diseño\/portada/gi, 'Diseño y portada')
+                    .replace(/appearance\/cover/gi, 'Appearance & cover');
+                  const capitalized = formatted.charAt(0).toUpperCase() + formatted.slice(1);
+                  summaryChips.push({ label: capitalized, color: 'var(--text-secondary)' });
                 }
               }
 
@@ -5646,11 +5652,11 @@ export const Home: React.FC = () => {
                     "--user-hover-color": userHoverColor
                   } as React.CSSProperties}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
+                  <div className="feed-update-header" style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
                     <div
                       onClick={(e) => { e.stopPropagation(); if (userName) navigate(`/user/${encodeURIComponent(userName)}`); }}
                       style={{ cursor: "pointer", flexShrink: 0 }}
-                      className="feed-update-user-link"
+                      className="feed-update-user-link feed-update-avatar"
                     >
                       {photoUrl ? (
                         <img src={photoUrl} alt={userName} style={{ width: 38, height: 38, borderRadius: "50%", objectFit: "cover" }} />
@@ -5659,7 +5665,7 @@ export const Home: React.FC = () => {
                       )}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: "0.94rem", lineHeight: 1.35 }}>
+                      <div className="feed-update-title" style={{ fontSize: "0.94rem", lineHeight: 1.35 }}>
                         <span
                           className="feed-update-user-link"
                           onClick={(e) => { e.stopPropagation(); if (userName) navigate(`/user/${encodeURIComponent(userName)}`); }}
@@ -5672,53 +5678,72 @@ export const Home: React.FC = () => {
                           style={{ fontStyle: "italic", fontWeight: 600, cursor: "pointer", transition: "color 0.2s ease" }}
                         >{listTitle}</span>
                       </div>
-                      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.4rem", marginTop: "0.3rem" }}>
-                        <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                      <div className="feed-update-meta" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.4rem", marginTop: "0.4rem" }}>
+                        <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginRight: "0.15rem" }}>
                           {group.created_at ? new Date(group.created_at).toLocaleDateString() : ''}
                         </span>
-                        {isMulti && summaryChips.map((chip, cIdx) => (
-                          <span
-                            key={cIdx}
-                            style={{
-                              fontSize: "0.72rem",
-                              fontWeight: 600,
-                              padding: "0.1rem 0.45rem",
-                              borderRadius: "999px",
-                              background: "var(--bg-tertiary)",
-                              color: chip.color,
-                              border: "1px solid var(--border-color)"
-                            }}
-                          >
-                            {chip.label}
-                          </span>
-                        ))}
+                        {isMulti && summaryChips.map((chip, cIdx) => {
+                          const isNeutral = chip.color === 'var(--text-secondary)';
+                          return (
+                            <span
+                              key={cIdx}
+                              className="feed-update-chip"
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                fontSize: "0.72rem",
+                                fontWeight: 600,
+                                lineHeight: 1.2,
+                                padding: "0.18rem 0.55rem",
+                                borderRadius: "6px",
+                                background: isNeutral
+                                  ? "var(--bg-tertiary)"
+                                  : `color-mix(in srgb, ${chip.color} 12%, transparent)`,
+                                color: chip.color,
+                                border: isNeutral
+                                  ? "1px solid var(--border-color)"
+                                  : `1px solid color-mix(in srgb, ${chip.color} 32%, transparent)`,
+                                letterSpacing: "0.01em"
+                              }}
+                            >
+                              {chip.label}
+                            </span>
+                          );
+                        })}
                       </div>
                     </div>
                     {isMulti && (
                       <button
                         type="button"
+                        className="feed-update-toggle"
                         onClick={(e) => {
                           e.stopPropagation();
                           setExpandedGuideUpdateIds(prev => ({ ...prev, [groupId]: !prev[groupId] }));
                         }}
                         aria-label={isExpanded ? (language === 'es' ? 'Ocultar cambios' : 'Hide changes') : (language === 'es' ? 'Ver cambios' : 'Show changes')}
+                        title={isExpanded ? (language === 'es' ? 'Ocultar cambios' : 'Hide changes') : (language === 'es' ? 'Ver cambios' : 'Show changes')}
                         style={{
                           display: "inline-flex",
                           alignItems: "center",
-                          gap: "0.25rem",
-                          padding: "0.3rem 0.55rem",
-                          borderRadius: "6px",
-                          background: "var(--bg-tertiary)",
-                          border: "1px solid var(--border-color)",
-                          color: "var(--text-secondary)",
+                          gap: "0.35rem",
+                          padding: "0.38rem 0.65rem",
+                          borderRadius: "999px",
+                          background: isExpanded
+                            ? `color-mix(in srgb, ${guideHoverColor} 14%, transparent)`
+                            : "var(--bg-tertiary)",
+                          border: isExpanded
+                            ? `1px solid color-mix(in srgb, ${guideHoverColor} 45%, transparent)`
+                            : "1px solid var(--border-color)",
+                          color: isExpanded ? guideHoverColor : "var(--text-primary)",
                           fontSize: "0.76rem",
-                          fontWeight: 600,
+                          fontWeight: 700,
                           cursor: "pointer",
-                          flexShrink: 0
+                          flexShrink: 0,
+                          transition: "background 0.18s ease, border-color 0.18s ease, color 0.18s ease"
                         }}
                       >
-                        <span>{subUpdates.length}</span>
-                        <ChevronDown size={15} style={{ transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.18s ease' }} />
+                        <span style={{ fontVariantNumeric: "tabular-nums" }}>{subUpdates.length}</span>
+                        <ChevronDown size={14} strokeWidth={2.4} style={{ transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s ease' }} />
                       </button>
                     )}
                   </div>

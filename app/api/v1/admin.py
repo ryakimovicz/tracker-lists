@@ -578,6 +578,43 @@ def admin_unban_franchise(
     db.commit()
     return {"success": True, "message": f"'{blocked.name}' fue desbloqueada exitosamente."}
 
+@router.get("/reports/users")
+def admin_list_user_reports(
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    from app.models.social import UserReport
+    rows = db.query(UserReport).order_by(UserReport.created_at.desc()).all()
+    return [
+        {
+            "id": r.id,
+            "reporter_id": r.reporter_id,
+            "reporter_username": r.reporter.username if r.reporter else None,
+            "reported_user_id": r.reported_user_id,
+            "reported_username": r.reported_user.username if r.reported_user else None,
+            "reason": r.reason,
+            "details": r.details,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in rows
+    ]
+
+
+@router.delete("/reports/users/{report_id}")
+def admin_dismiss_user_report(
+    report_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    from app.models.social import UserReport
+    report = db.query(UserReport).filter(UserReport.id == report_id).first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Reporte no encontrado")
+    db.delete(report)
+    db.commit()
+    return {"status": "ok"}
+
+
 @router.delete("/reports/media/{report_id}")
 def admin_dismiss_media_report(
     report_id: int,
