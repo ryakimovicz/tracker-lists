@@ -2,6 +2,7 @@ from typing import List, Optional
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
+from pydantic import BaseModel
 
 from app.core.database import get_db
 from app.api.deps import get_current_user, get_current_user_optional
@@ -68,6 +69,51 @@ def toggle_review_vote(
         db.commit()
         votes_count = db.query(MediaReviewVote).filter(MediaReviewVote.review_id == review_id).count()
         return {"message": "Review upvoted", "is_voted": True, "is_voted_by_me": True, "vote_count": votes_count}
+
+class ReportByItemRequest(BaseModel):
+    user_id: int
+    external_id: str
+    reason: str
+
+
+@router.post("/report-by-item", status_code=status.HTTP_201_CREATED)
+def report_review_by_item(
+    report_in: ReportByItemRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    review = db.query(MediaReview).filter(
+        MediaReview.user_id == report_in.user_id,
+        MediaReview.external_id == report_in.external_id,
+        MediaReview.content.isnot(None),
+        MediaReview.content != "",
+    ).order_by(MediaReview.created_at.desc()).first()
+    if not review:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Review not found."
+        )
+    existing_report = db.query(MediaReviewReport).filter(
+        MediaReviewReport.user_id == current_user.id,
+        MediaReviewReport.review_id == review.id
+    ).first()
+    if existing_report:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You have already reported this content."
+        )
+    reason_clean = (report_in.reason or "").strip()
+    if not reason_clean:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please provide a reason for the report.")
+    report = MediaReviewReport(
+        user_id=current_user.id,
+        review_id=review.id,
+        reason=reason_clean
+    )
+    db.add(report)
+    db.commit()
+    return {"message": "Report submitted successfully"}
+
 
 @router.post("/{review_id}/report", status_code=status.HTTP_201_CREATED)
 def report_review(

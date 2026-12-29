@@ -5648,7 +5648,7 @@ export const Profile: React.FC = () => {
             padding: '2.25rem 2.25rem 1.75rem',
             borderRadius: '0 0 20px 20px',
             overflow: 'hidden',
-            minHeight: '220px',
+            minHeight: '248px',
             background: profile.is_pro && profile.banner_url
               ? 'transparent'
               : (isLight ? 'rgba(255, 255, 255, 0.4)' : 'rgba(15, 23, 42, 0.28)'),
@@ -5796,7 +5796,17 @@ export const Profile: React.FC = () => {
 
           {/* Top user row on mobile / Left avatar on desktop */}
           <div className="profile-header-top-row" style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', width: '100%', position: 'relative', zIndex: 2 }}>
-            <div className="profile-avatar-wrap" style={{ position: 'relative', zIndex: 2, flexShrink: 0 }}>
+            <div
+              className="profile-avatar-wrap"
+              onClick={isOwnProfile ? () => navigate('/customize?modal=avatar') : undefined}
+              title={isOwnProfile ? (language === 'es' ? 'Cambiar imagen de perfil' : 'Change profile picture') : undefined}
+              style={{
+                position: 'relative',
+                zIndex: 2,
+                flexShrink: 0,
+                cursor: isOwnProfile ? 'pointer' : 'default',
+              }}
+            >
               {profile.photo_url ? (
                 <div
                   className="profile-avatar-img"
@@ -8577,11 +8587,12 @@ export const Profile: React.FC = () => {
       {/* Report User Profile Modal */}
       {showReportUserModal && profile && !isOwnProfile && (
         <div
+          className="report-modal-overlay"
           onClick={() => { if (!isSubmittingUserReport) setShowReportUserModal(false); }}
           style={{
             position: 'fixed',
             inset: 0,
-            zIndex: 10050,
+            zIndex: 95,
             background: isLight ? 'rgba(15, 23, 42, 0.55)' : 'rgba(0, 0, 0, 0.72)',
             backdropFilter: 'blur(6px)',
             display: 'flex',
@@ -8592,7 +8603,7 @@ export const Profile: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="glass-card"
+            className="glass-card report-modal-card"
             style={{
               width: '100%',
               maxWidth: '420px',
@@ -8611,6 +8622,7 @@ export const Profile: React.FC = () => {
               </h3>
               <button
                 type="button"
+                className="report-modal-close-btn"
                 onClick={() => setShowReportUserModal(false)}
                 style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.2rem' }}
               >
@@ -8624,32 +8636,48 @@ export const Profile: React.FC = () => {
                 { id: 'spam_fake', es: 'Spam o cuenta falsa / bot', en: 'Spam or fake account / bot' },
                 { id: 'impersonation', es: 'Suplantación de identidad', en: 'Impersonation' },
                 { id: 'other', es: 'Otro motivo', en: 'Other reason' },
-              ].map((opt) => (
-                <label
-                  key={opt.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.55rem',
-                    padding: '0.55rem 0.7rem',
-                    borderRadius: '10px',
-                    border: reportUserReason === opt.id ? '1px solid #ef4444' : '1px solid var(--border-color)',
-                    background: reportUserReason === opt.id ? 'rgba(239, 68, 68, 0.08)' : 'var(--bg-tertiary)',
-                    fontSize: '0.86rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <input
-                    type="radio"
-                    name="report_user_reason"
-                    checked={reportUserReason === opt.id}
-                    onChange={() => setReportUserReason(opt.id)}
-                  />
-                  <span>{language === 'es' ? opt.es : opt.en}</span>
-                </label>
-              ))}
+              ].map((opt) => {
+                const active = reportUserReason === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className="report-modal-option"
+                    onClick={() => setReportUserReason(opt.id)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.6rem',
+                      padding: '0.6rem 0.8rem',
+                      borderRadius: '9px',
+                      border: active ? '1.5px solid #ef4444' : '1px solid var(--border-color)',
+                      background: active ? 'rgba(239, 68, 68, 0.1)' : 'var(--bg-secondary)',
+                      color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                      fontSize: '0.86rem',
+                      fontWeight: active ? 600 : 500,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    <span>{language === 'es' ? opt.es : opt.en}</span>
+                    <span
+                      style={{
+                        width: '14px',
+                        height: '14px',
+                        borderRadius: '50%',
+                        border: active ? '4px solid #ef4444' : '1.5px solid var(--text-muted)',
+                        boxSizing: 'border-box',
+                        flexShrink: 0,
+                      }}
+                    />
+                  </button>
+                );
+              })}
             </div>
             <textarea
+              className="report-modal-textarea"
               value={reportUserDetails}
               onChange={(e) => setReportUserDetails(e.target.value)}
               maxLength={500}
@@ -8667,10 +8695,10 @@ export const Profile: React.FC = () => {
                 boxSizing: 'border-box',
               }}
             />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+            <div className="report-modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
               <button
                 type="button"
-                className="btn-secondary"
+                className="btn-secondary report-modal-btn"
                 disabled={isSubmittingUserReport}
                 onClick={() => setShowReportUserModal(false)}
                 style={{ padding: '0.5rem 0.9rem', borderRadius: '10px', fontSize: '0.84rem', fontWeight: 600 }}
@@ -8679,6 +8707,7 @@ export const Profile: React.FC = () => {
               </button>
               <button
                 type="button"
+                className="report-modal-btn"
                 disabled={isSubmittingUserReport}
                 onClick={async () => {
                   setIsSubmittingUserReport(true);

@@ -9,6 +9,7 @@ import { prefetchRoute } from '../utils/prefetch';
 import { GuideIcon } from './CreateGuideIcon';
 
 import { ProModal } from './ProModal';
+import { ConfirmModal } from './ConfirmModal';
 import { BrandLogo } from './BrandLogo';
 import { NotificationFlyout } from './NotificationFlyout';
 import { apiClient } from '../api/client';
@@ -112,6 +113,8 @@ export const Sidebar: React.FC = () => {
       window.removeEventListener('focus', handleVisibilityOrFocus);
     };
   }, [isUserLoggedIn]);
+
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   const handleLogout = async () => {
     await logout();
@@ -289,10 +292,23 @@ export const Sidebar: React.FC = () => {
                    {user?.username}
                  </span>
                </Link>
-               <button onClick={handleLogout} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }} title={language === 'es' ? 'Cerrar sesión' : 'Log out'}>
+               <button onClick={() => setShowLogoutConfirm(true)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }} title={language === 'es' ? 'Cerrar sesión' : 'Log out'}>
                  <LogOut size={18} />
                </button>
             </div>
+
+            <ConfirmModal
+              isOpen={showLogoutConfirm}
+              title={language === 'es' ? 'Cerrar sesión' : 'Log out'}
+              message={language === 'es' ? '¿Estás seguro de que quieres cerrar sesión?' : 'Are you sure you want to log out?'}
+              confirmText={language === 'es' ? 'Cerrar sesión' : 'Log out'}
+              type="danger"
+              onConfirm={async () => {
+                setShowLogoutConfirm(false);
+                await handleLogout();
+              }}
+              onClose={() => setShowLogoutConfirm(false)}
+            />
 
           </>
         ) : (

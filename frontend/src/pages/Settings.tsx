@@ -122,14 +122,14 @@ export const SettingsPage: React.FC = () => {
   const [showProModal, setShowProModal] = useState(false);
 
   useEffect(() => {
-    if (showDeleteModal || showCancelSubModal || showLogoutModal || showLogoutAllModal || showEditUsernameModal || showChangePasswordModal || showChangeEmailModal) {
-      const originalStyle = window.getComputedStyle(document.body).overflow;
+    if (showDeleteModal || showCancelSubModal || showEditUsernameModal || showChangePasswordModal || showChangeEmailModal) {
+      const originalStyle = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
       return () => {
-        document.body.style.overflow = originalStyle;
+        document.body.style.overflow = originalStyle === 'hidden' ? '' : originalStyle;
       };
     }
-  }, [showDeleteModal, showCancelSubModal, showLogoutModal, showLogoutAllModal, showEditUsernameModal, showChangePasswordModal, showChangeEmailModal]);
+  }, [showDeleteModal, showCancelSubModal, showEditUsernameModal, showChangePasswordModal, showChangeEmailModal]);
 
   // Subscription management
   const [cancelSubLoading, setCancelSubLoading] = useState(false);

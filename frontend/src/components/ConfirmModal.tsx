@@ -47,6 +47,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   }, [user?.is_pro, user?.profile_color, isLight]);
 
   const pushedHistoryRef = useRef(false);
+  const modalIdRef = useRef(`cm_${Math.random().toString(36).slice(2)}`);
   const onCloseRef = useRef(onClose);
   const isLoadingRef = useRef(isLoading);
   onCloseRef.current = onClose;
@@ -56,7 +57,9 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     if (!isOpen) {
       if (pushedHistoryRef.current) {
         pushedHistoryRef.current = false;
-        window.history.back();
+        if (window.history.state?.confirmModalId === modalIdRef.current) {
+          window.history.back();
+        }
       }
       return;
     }
@@ -65,7 +68,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     document.body.style.overflow = 'hidden';
 
     if (!pushedHistoryRef.current) {
-      window.history.pushState({ ...(window.history.state || {}), confirmModalOpen: true }, '');
+      window.history.pushState({ ...(window.history.state || {}), confirmModalOpen: true, confirmModalId: modalIdRef.current }, '');
       pushedHistoryRef.current = true;
     }
 
@@ -87,7 +90,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     window.addEventListener('popstate', handlePopState);
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = originalOverflow;
+      document.body.style.overflow = originalOverflow === 'hidden' ? '' : originalOverflow;
       window.removeEventListener('popstate', handlePopState);
       window.removeEventListener('keydown', handleKeyDown);
     };

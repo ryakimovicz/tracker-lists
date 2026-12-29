@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ThumbsUp, MessageSquare, MoreVertical, Trash2, Star, Film, Tv, Sparkles, Book, Gamepad2, Compass, User, Eye, EyeOff, Mic, Headphones, Music } from 'lucide-react';
+import { ThumbsUp, MessageSquare, MoreVertical, Trash2, Star, Film, Tv, Sparkles, Book, Gamepad2, Compass, User, Eye, EyeOff, Mic, Headphones, Music, Flag } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AnimeVeinIcon } from './AnimeVeinIcon';
 import { apiClient } from '../api/client';
@@ -9,6 +9,7 @@ import { StarRatingDisplay } from './ItemDetailsModal';
 import { renderFormattedContentWithMentions, AuthorUsername } from './MentionTag';
 import { ActivityModal } from './ActivityModal';
 import { ConfirmModal } from './ConfirmModal';
+import { ReportModal } from './ReportModal';
 import { getProfileTheme } from '../utils/profileThemes';
 import { getAvatarImageStyle } from '../utils/artworkPosition';
 
@@ -71,6 +72,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
     return p.get('delete_post') === String(activity.id);
   });
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
   const [likeAnimating, setLikeAnimating] = useState(false);
   const [showDoubleTapBurst, setShowDoubleTapBurst] = useState(false);
   const lastTapRef = useRef<number>(0);
@@ -963,8 +965,49 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
             </div>
           </div>
 
-          {/* Top-right actions: Trash button (for owner) + optional closeButton (for modal) */}
+          {/* Top-right actions: Trash button (for owner), Report button (review/guide), + optional closeButton */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+            {/* Direct report button for review (with text) or guide events */}
+            {!isOwnActivity && user && (() => {
+              const isReportableReview = Boolean(isReviewComment);
+              const isReportableGuide = Boolean(activity.list_id && (activity.activity_type.startsWith('guide_') || activity.activity_type.startsWith('list_')));
+              if (!isReportableReview && !isReportableGuide) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowReportModal(true);
+                  }}
+                  title={isReportableReview
+                    ? (isEs ? 'Reportar reseña' : 'Report review')
+                    : (isEs ? 'Reportar guía' : 'Report guide')}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--text-muted)',
+                    cursor: 'pointer',
+                    padding: '0.25rem',
+                    borderRadius: '6px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'color 0.15s ease, background 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.color = '#ef4444';
+                    e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.color = 'var(--text-muted)';
+                    e.currentTarget.style.background = 'transparent';
+                  }}
+                >
+                  <Flag size={15} />
+                </button>
+              );
+            })()}
+
             {/* Direct trash button for owner */}
             {isOwnActivity && (
               <button
@@ -1867,6 +1910,32 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
         isLoading={isDeleting}
         onConfirm={handleDeleteActivity}
         onClose={() => closeDeleteConfirm(true)}
+      />
+
+      <ReportModal
+        isOpen={showReportModal}
+        onClose={() => setShowReportModal(false)}
+        targetLabel={isReviewComment ? (isEs ? 'reseña' : 'review') : (isEs ? 'guía' : 'guide')}
+        includeSpoilerOption={Boolean(isReviewComment)}
+        onSubmit={async (reason) => {
+          const metaObj = (() => {
+            if (!activity.metadata_json) return {} as Record<string, any>;
+            try { return typeof activity.metadata_json === 'string' ? JSON.parse(activity.metadata_json) : activity.metadata_json; } catch { return {} as Record<string, any>; }
+          })();
+          if (isReviewComment) {
+            if (metaObj?.review_id) {
+              await apiClient.post(`/reviews/${metaObj.review_id}/report`, { reason });
+            } else if (activity.external_id) {
+              await apiClient.post('/reviews/report-by-item', {
+                user_id: activity.user_id,
+                external_id: activity.external_id,
+                reason,
+              });
+            }
+          } else if (activity.list_id) {
+            await apiClient.post(`/lists/${activity.list_id}/report`, { reason });
+          }
+        }}
       />
     </div>
   );

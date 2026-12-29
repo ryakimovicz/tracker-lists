@@ -61,6 +61,11 @@ function isChristmasSeason(now: Date = new Date()): boolean {
   return (month === 11 && day >= 8) || (month === 0 && day <= 6);
 }
 
+// Active every year on January 1st (local device time)
+function isNewYearsDay(now: Date = new Date()): boolean {
+  return now.getMonth() === 0 && now.getDate() === 1;
+}
+
 export const BrandLogo: React.FC<BrandLogoProps> = ({
   fontSize = '2.15rem',
   disableLink = false,
@@ -451,11 +456,16 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   const laughWords = isEs ? ['JA!', 'JAJA', 'JEJE', 'JAJA!', 'JIJI'] : ['HA!', 'HAHA', 'HEHE', 'HAHA!', 'LOL'];
 
   const [isChristmas, setIsChristmas] = useState<boolean>(() => isChristmasSeason());
+  const [isNewYear, setIsNewYear] = useState<boolean>(() => isNewYearsDay());
 
   useEffect(() => {
-    const syncChristmas = () => setIsChristmas(isChristmasSeason());
-    syncChristmas();
-    const timer = window.setInterval(syncChristmas, 60_000);
+    const syncSeasonal = () => {
+      const now = new Date();
+      setIsChristmas(isChristmasSeason(now));
+      setIsNewYear(isNewYearsDay(now));
+    };
+    syncSeasonal();
+    const timer = window.setInterval(syncSeasonal, 60_000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -789,6 +799,61 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
               d="M 10 33 L 10.8 35.4 L 13.2 36.2 L 10.8 37 L 10 39.4 L 9.2 37 L 6.8 36.2 L 9.2 35.4 Z"
               fill="#e0f2fe"
             />
+          </svg>
+        </span>
+      )}
+
+      {/* Seasonal New Year's Day fireworks (Jan 1 inclusive, local device time) */}
+      {isNewYear && (
+        <span
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            overflow: 'visible',
+            zIndex: 6,
+          }}
+        >
+          <svg
+            viewBox="0 0 120 44"
+            style={{
+              position: 'absolute',
+              top: '-0.5em',
+              left: '-0.55em',
+              width: 'calc(100% + 1.1em)',
+              height: 'calc(100% + 0.8em)',
+              overflow: 'visible',
+              pointerEvents: 'none',
+            }}
+          >
+            {[
+              { cx: 12, cy: 10, r: 9, color: '#facc15', delay: '0s' },
+              { cx: 60, cy: 2, r: 8.5, color: '#38bdf8', delay: '0.9s' },
+              { cx: 110, cy: 9, r: 9.5, color: '#fb7185', delay: '1.8s' },
+            ].map((fw, i) => (
+              <g
+                key={i}
+                className="brand-newyear-firework"
+                style={{
+                  transformOrigin: `${fw.cx}px ${fw.cy}px`,
+                  animationDelay: fw.delay,
+                }}
+                stroke={fw.color}
+                strokeWidth="1.35"
+                strokeLinecap="round"
+              >
+                {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
+                  const rad = (deg * Math.PI) / 180;
+                  const x1 = fw.cx + Math.cos(rad) * (fw.r * 0.35);
+                  const y1 = fw.cy + Math.sin(rad) * (fw.r * 0.35);
+                  const x2 = fw.cx + Math.cos(rad) * fw.r;
+                  const y2 = fw.cy + Math.sin(rad) * fw.r;
+                  return <line key={deg} x1={x1} y1={y1} x2={x2} y2={y2} />;
+                })}
+                <circle cx={fw.cx} cy={fw.cy} r="1.4" fill="#ffffff" stroke="none" />
+              </g>
+            ))}
           </svg>
         </span>
       )}

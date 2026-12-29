@@ -143,12 +143,12 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 
   const modalNode = (
     <div
-      className="content-modal-overlay replace-favorite-modal-overlay"
+      className="content-modal-overlay replace-favorite-modal-overlay report-modal-overlay"
       onClick={handleClose}
-      style={{ zIndex: 13000 }}
+      style={{ zIndex: 95 }}
     >
       <div
-        className="modal-card"
+        className="modal-card report-modal-card"
         style={{
           maxWidth: '440px',
           width: '100%',
@@ -162,6 +162,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       >
         <button
           type="button"
+          className="report-modal-close-btn"
           onClick={handleClose}
           aria-label={isEs ? 'Cerrar' : 'Close'}
           style={{
@@ -235,6 +236,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                   <button
                     key={preset.id}
                     type="button"
+                    className="report-modal-option"
                     onClick={() => {
                       setSelectedPreset(preset.id);
                       setErrorMsg(null);
@@ -273,6 +275,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 
             <div>
               <textarea
+                className="report-modal-textarea"
                 value={extraDetails}
                 onChange={(e) => setExtraDetails(e.target.value)}
                 maxLength={200}
@@ -316,12 +319,12 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               </div>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.2rem' }}>
+            <div className="report-modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.2rem' }}>
               <button
                 type="button"
                 onClick={handleClose}
                 disabled={submitting}
-                className="btn-secondary"
+                className="btn-secondary report-modal-btn"
                 style={{ padding: '0.52rem 1rem', fontSize: '0.85rem' }}
               >
                 {isEs ? 'Cancelar' : 'Cancel'}
@@ -329,7 +332,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               <button
                 type="submit"
                 disabled={submitting}
-                className="btn-primary"
+                className="btn-primary report-modal-btn"
                 style={{
                   padding: '0.52rem 1.15rem',
                   fontSize: '0.85rem',

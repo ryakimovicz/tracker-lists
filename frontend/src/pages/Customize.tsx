@@ -710,7 +710,7 @@ export const CustomizePage: React.FC = () => {
             padding: '2.25rem 2.25rem 1.75rem',
             borderRadius: isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? '0 0 18px 18px' : '0 0 20px 20px',
             overflow: 'hidden',
-            minHeight: isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? '235px' : '220px',
+            minHeight: isRepositioningBanner && bannerPreviewDevice === 'mobile' && !isNarrowViewport ? '235px' : '248px',
             background: profile.is_pro && profile.banner_url
               ? 'transparent'
               : (isLight ? 'rgba(255, 255, 255, 0.4)' : 'rgba(15, 23, 42, 0.28)'),

@@ -276,6 +276,14 @@ def auto_migrate_schema():
                         "UPDATE users SET custom_photo_url = '/icon-512.png', photo_position = NULL "
                         "WHERE LOWER(username) = 'pathd' AND (custom_photo_url IS NULL OR custom_photo_url != '/icon-512.png');"
                     ))
+                    conn.execute(text(
+                        "UPDATE users SET custom_banner_url = '/pathd-profile-banner.svg', banner_position = NULL "
+                        "WHERE LOWER(username) = 'pathd' AND (custom_banner_url IS NULL OR custom_banner_url != '/pathd-profile-banner.svg');"
+                    ))
+                    conn.execute(text(
+                        "UPDATE users SET custom_background_url = '/pathd-profile-bg.svg', background_position = NULL "
+                        "WHERE LOWER(username) = 'pathd' AND (custom_background_url IS NULL OR custom_background_url != '/pathd-profile-bg.svg');"
+                    ))
             except Exception as e:
                 logger.warning(f"Auto-migration: Failed to set Pathd avatar: {e}")
 
