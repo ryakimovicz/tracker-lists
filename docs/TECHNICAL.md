@@ -1,6 +1,6 @@
 # Pathd - Especificación Técnica & Referencia de API ⚡
 
-Documento de referencia para desarrolladores, arquitectura del sistema y catálogo de endpoints REST de **Pathd (v1.0.0)**.
+Documento de referencia para desarrolladores, arquitectura del sistema y catálogo de endpoints REST de **Pathd (v0.14.3)**.
 
 ---
 
@@ -11,7 +11,7 @@ Documento de referencia para desarrolladores, arquitectura del sistema y catálo
 - **Base de Datos y ORM**: PostgreSQL gestionado en **Railway** (producción) / SQLite en modo WAL (desarrollo local) vía SQLAlchemy (`pool_size=10`, `max_overflow=20`, `pool_pre_ping=True`, `pool_recycle=240`).
 - **Migraciones y Esquema**: Alembic (`alembic/` y `alembic.ini`) + registro completo de modelos (`import app.models`) y migraciones incrementales seguras en el arranque (`app/main.py`).
 - **Autenticación & Criptografía**: OAuth2 Password Bearer con JWT, hash `bcrypt` (`gensalt()`), rotación de refresh tokens en cookies `HttpOnly`/`SameSite=Lax`/`Secure` en producción y Google OAuth2.
-- **Monitoreo & Observabilidad**: Sentry (`sentry-sdk`) para excepciones y rendimiento en producción + `GET /health` monitorizado 24/7.
+- **Monitoreo & Observabilidad**: Sentry (`sentry-sdk`) para excepciones y rendimiento en producción, monitor periódico de salud de APIs externas (`app/services/api_health_monitor.py`) con alertas por correo al administrador + `GET /health` monitorizado 24/7.
 - **Resiliencia & Rate Limiting**:
   - Patrón **Circuit Breaker** (`app/core/circuit_breaker.py`) por servicio externo (Trakt, TVMaze, AniList, IGDB, Open Library, Inventaire, Metron, Fanart.tv).
   - **Rate Limiter de TVMaze sin bloqueo de hilo** (`app/services/tvmaze.py`): cálculo de ventana deslizante (`18 req / 10s`) fuera del `Lock` con *fast-fail* para evitar convoys de hilos, uso de `?embed=seasons` en `get_series_detail` y conservación de títulos originales (manteniendo búsqueda por AKAs).
@@ -31,10 +31,13 @@ Documento de referencia para desarrolladores, arquitectura del sistema y catálo
   - **Wikimedia Pageviews**, **Wikidata / Inventaire (CC0)**, **Wikimedia Commons** y **Wikipedia** como fuentes complementarias de tendencias y metadatos abiertos.
 - **SEO / GEO / AEO**:
   - `app/api/v1/seo.py` expone `GET /api/v1/sitemap.xml` dinámico con rutas estáticas, guías públicas y perfiles públicos.
-  - `robots.txt`, `llms.txt` y `llms-full.txt` en el frontend público.
+  - `robots.txt`, `llms.txt` y `llms-full.txt` en `frontend/public/` con cobertura de seguimiento por categoría individual o cualquier combinación, catálogo completo de funcionalidades sociales/comunitarias (guías, extensiones, valoraciones, reseñas, comentarios KLIPY, feed social, favoritos, estadísticas, privacidad, notificaciones, importación, tema claro/oscuro, ES/EN y traducción) y detalle **Free vs. Premium**.
+  - `frontend/src/hooks/useDocumentMeta.ts` y `frontend/index.html` con metadatos dinámicos por ruta, Open Graph, Twitter Cards y **JSON-LD**.
+- **Arte Oficial de `Pathd`**:
+  - `app/main.py` aplica automáticamente al iniciar los assets estáticos SVG propios de `Pathd` (`/icon-512.png`, `/pathd-profile-banner.svg` y `/pathd-profile-bg.svg`) si la cuenta existe y no los tiene asignados.
 - **Email & Pagos**:
   - **Resend API** (`noreply@pathd.net`) con plantillas bilingües (ES/EN) despachadas vía `BackgroundTasks`.
-  - **Dodo Payments** (`app/api/v1/payments.py`) para planes **Pack Streaming**, **Pack Lectura** y **Pack Premium** (Checkout, Customer Portal y Webhooks).
+  - **Dodo Payments** (`app/api/v1/payments.py`) para el plan **Premium** mensual/anual (Checkout, Customer Portal y Webhooks).
 - **Integración Continua (CI)**: GitHub Actions con `pytest` y validación de migraciones Alembic.
 
 ### Frontend
@@ -92,6 +95,7 @@ Documento de referencia para desarrolladores, arquitectura del sistema y catálo
 | `GET` | `/me/feed/guides-updates`, `/me/feed/following-updates` | Actualizaciones recientes de guías y usuarios seguidos |
 | `POST` | `/me/progress/bulk-check` | Verificación en lote de progreso (`ItemProgress`) por `external_id` |
 | `GET` | `/profile/{id_or_username}` | Perfil público de un usuario |
+| `POST` | `/{user_id}/report` | Reportar el perfil de otro usuario (`UserReport`) |
 | `GET` | `/{user_id}/stats` | Estadísticas de perfil según plan del dueño del perfil (`range`, `year`, `date_from`, `date_to`, `category`, `status`, `min_rating`, `guide_id`, `include_reconsumptions`) |
 | `GET` | `/{user_id}/activity` | Historial de actividad pública de un usuario |
 | `GET` | `/search?q={query}` | Búsqueda de usuarios por nombre |
@@ -121,7 +125,7 @@ Documento de referencia para desarrolladores, arquitectura del sistema y catálo
 | `PUT` | `/favorites/reorder` | Persistir orden Drag & Drop de destacados (`favorite_order`) |
 | `DELETE` | `/{library_item_id}` | Eliminar obra de la estantería |
 | `POST` | `/{library_item_id}/mark-consumed` | Registrar nuevo re-consumo |
-| `GET` | `/{library_item_id}/consumption-history` | Historial cronológico de fechas de consumo (Packs / Premium) |
+| `GET` | `/{library_item_id}/consumption-history` | Historial cronológico de fechas de consumo (Premium) |
 | `DELETE` | `/{library_item_id}/consumption-history/latest` | Desmarcar último consumo |
 | `POST` | `/report-media` | Reportar una obra del catálogo |
 
@@ -154,9 +158,12 @@ Documento de referencia para desarrolladores, arquitectura del sistema y catálo
 | `POST` | `/items/additions/{addition_item_id}/toggle`, `.../toggle-skip` | Seguimiento de ítems dentro de extensiones |
 
 ### Social, Reseñas y Notificaciones
-- **Social (`/api/v1/social`)**: seguimiento de usuarios (`/users/{id}/follow`, `followers`, `following`), feeds (`/users/feed/activity`, `/lists/feed/social`), votos/comentarios/reportes en guías y publicaciones de actividad (`/activity/{id}/like`, `/comments`).
-- **Reseñas (`/api/v1/reviews`)**: publicar/editar/consultar reseñas con medias estrellas y KLIPY (`/{item_type}/{external_id}`), votos (`/{review_id}/vote`) y reportes (`/{review_id}/report`).
-- **Notificaciones (`/api/v1/notifications`)**: listado de notificaciones, conteo de no leídas y marcado como leídas.
+- **Social (`/api/v1/social`)**: seguimiento de usuarios (`/users/{id}/follow`, `followers`, `following`), feeds (`/feed/following`, `/feed/discover`, `/feed/reviews`, `/feed/me`, `/users/feed/activity`, `/lists/feed/social`), votos/comentarios/reportes en guías y publicaciones de actividad (`/activity/{id}/like`, `/comments`).
+- **Reseñas (`/api/v1/reviews`)**: publicar/editar/consultar reseñas con medias estrellas y KLIPY (`/{item_type}/{external_id}`), votos (`/{review_id}/vote`), reportes (`/{review_id}/report`) y reporte desde eventos de Social (`POST /report-by-item`).
+- **Notificaciones (`/api/v1/notifications`)**: listado de notificaciones, conteo de no leídas, marcado como leídas y suscripción Web Push / VAPID (`pushNotifications.ts` + `MobilePushPrompt.tsx`).
+
+### Importación de Bibliotecas (`/api/v1/import`)
+Importación de obras desde plataformas externas (`app/api/v1/imports.py`) con procesamiento en segundo plano y consulta de progreso (`GET /api/v1/import/jobs/latest`).
 
 ### Traducción (`/api/v1/translate`)
 | Método | Ruta | Descripción |
@@ -167,13 +174,13 @@ Documento de referencia para desarrolladores, arquitectura del sistema y catálo
 ### Suscripciones y Pagos (`/api/v1/payments`)
 | Método | Ruta | Descripción |
 |---|---|---|
-| `POST` | `/create-checkout-session` | Inicia checkout de Dodo Payments para Pack Streaming, Pack Lectura o Pack Premium |
+| `POST` | `/create-checkout-session` | Inicia checkout de Dodo Payments para el plan **Premium** (mensual o anual) |
 | `POST` | `/create-portal-session` | Abre portal de gestión de suscripción y facturación |
 | `POST` | `/cancel-subscription` | Cancela renovación automática |
 | `POST` | `/webhook` | Webhook de Dodo Payments para altas, cambios de plan, renovaciones y cancelaciones |
 
 ### Administración (`/api/v1/admin`)
-Gestión de métricas globales (`/stats`), usuarios (`/users`, cambio de ID, VIP, otorgar/cancelar plan, suspensión, advertencias, baneo), moderación de reportes (`/reports`) y listas negras de obras y franquicias (`/media/ban`, `/franchises/ban`).
+Gestión de métricas globales (`/stats`), usuarios (`/users`, cambio de ID, VIP, otorgar/cancelar plan, suspensión, advertencias, baneo), moderación de reportes (`/reports`, `GET/DELETE /reports/users`) y listas negras de obras y franquicias (`/media/ban`, `/franchises/ban`, aplicadas también en búsquedas de imágenes de perfil, portada y fondo de usuarios y guías).
 
 ---
 

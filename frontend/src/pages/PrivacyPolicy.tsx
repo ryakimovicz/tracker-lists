@@ -107,7 +107,7 @@ export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onClose, isModal }
           </h1>
         </div>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '2rem' }}>
-          {isEs ? 'Última actualización: 16 de diciembre de 2026' : 'Last updated: December 16, 2026'}
+          {isEs ? 'Última actualización: 29 de diciembre de 2026' : 'Last updated: December 29, 2026'}
         </p>
 
         <section style={{ marginBottom: '2rem' }}>

@@ -94,7 +94,7 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({ onClose, isModal
           </h1>
         </div>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '2rem' }}>
-          {isEs ? 'Última actualización: 16 de diciembre de 2026' : 'Last updated: December 16, 2026'}
+          {isEs ? 'Última actualización: 29 de diciembre de 2026' : 'Last updated: December 29, 2026'}
         </p>
 
         <section style={{ marginBottom: '2rem' }}>
@@ -359,8 +359,8 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({ onClose, isModal
           <ul style={{ color: 'var(--text-secondary)', paddingLeft: '1.5rem', marginTop: '0.5rem' }}>
             <li>
               {isEs
-                ? 'Los usuarios registrados pueden reportar cualquier obra, tomo, comentario o reseña que contenga material explícito, pornográfico, indebido o que infrinja los estándares SFW mediante el botón de reporte.'
-                : 'Registered users can report any work, volume, comment, or review containing explicit, pornographic, or inappropriate material that violates our SFW standards using the built-in report tool.'}
+                ? 'Los usuarios registrados pueden reportar cualquier perfil de usuario, guía, extensión, obra, tomo, comentario, reseña con texto o evento de Social que contenga material explícito, pornográfico, indebido o que infrinja los estándares SFW mediante el botón de reporte.'
+                : 'Registered users can report any user profile, guide, extension, work, volume, comment, text review, or Social event containing explicit, pornographic, or inappropriate material that violates our SFW standards using the built-in report tool.'}
             </li>
             <li>
               {isEs

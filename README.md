@@ -5,7 +5,7 @@
   <p><strong>La plataforma definitiva para el seguimiento de tu universo multimedia, guías cronológicas, estadísticas y biblioteca personal</strong></p>
 
   <p>
-    <a href="https://pathd.net"><img src="https://img.shields.io/badge/Version-v1.0.0-f59e0b?style=for-the-badge&logo=rocket" alt="Pathd Version" /></a>
+    <a href="https://pathd.net"><img src="https://img.shields.io/badge/Version-v0.14.3-f59e0b?style=for-the-badge&logo=rocket" alt="Pathd Version" /></a>
     <a href="https://github.com/ryakimovicz/tracker-lists/actions"><img src="https://img.shields.io/badge/CI-Passing-10b981?style=for-the-badge&logo=githubactions" alt="CI Status" /></a>
     <a href="https://pathd.net"><img src="https://img.shields.io/badge/Production-Online-10b981?style=for-the-badge&logo=cloudflare" alt="Production Status" /></a>
     <a href="https://react.dev/"><img src="https://img.shields.io/badge/Frontend-React_19_+_TypeScript-61dafb?style=for-the-badge&logo=react" alt="React" /></a>
@@ -35,18 +35,18 @@ Cuenta con un potente constructor de **Guías Cronológicas interactivas** con *
 
 ### 📊 Estadísticas de Perfil y Análisis Personal
 - **Resumen y Calificaciones (Gratis y todos los planes)**: Totales por categoría (completadas, en curso, guías completadas), nota promedio global, distribución de estrellas (1 a 5) y conteo de obras únicas vs. re-consumos.
-- **Volumen Real y Tendencias (Packs y Premium)**:
-  - *Pack Streaming / Premium*: Tiempo real visto (días/horas) y episodios totales en películas, series y anime.
-  - *Pack Lectura / Premium*: Páginas leídas en libros, números de cómics y capítulos de manga.
-  - *Pack Premium*: Todo Streaming + Lectura + estadísticas de **Juegos**, gráficos mensuales unificados *cross-media*, comparativa **año contra año**, filtro por guía específica y rangos personalizados de fecha.
+- **Volumen Real y Tendencias (Premium)**:
+  - Tiempo real visto (días/horas) y episodios totales en películas, series y anime.
+  - Páginas leídas en libros, números de cómics y capítulos de manga.
+  - Estadísticas de **Juegos**, gráficos mensuales unificados *cross-media*, comparativa **año contra año**, filtro por guía específica y rangos personalizados de fecha.
 - **Top Gustos, Ritmo y Rachas**: Géneros favoritos, décadas, estudios/directores, autores/editoriales, plataformas de juego, ritmo semanal y mes más activo, con switch para incluir o excluir re-consumos según historial fechado.
-- **Visibilidad Social**: Al visitar el perfil de un usuario con Pack o Premium, cualquier visitante puede ver sus estadísticas completas.
+- **Visibilidad Social**: Al visitar el perfil de un usuario Premium, cualquier visitante puede ver sus estadísticas completas.
 
 ### 🧭 Exploración, Búsqueda Multilingüe y Destacados
 - **Búsqueda Multilingüe Automática**: Escribe en español u otros idiomas en Explorar, Guías o Estantería y Pathd detecta automáticamente el idioma y consulta también la traducción al inglés en segundo plano, respetando siempre los títulos originales en series y anime y manteniendo búsqueda por AKAs.
 - **Tendencias y Novedades**: Descubre lo más popular y los últimos lanzamientos en las 7 categorías, además de una pestaña dedicada a **Guías Comunitarias**.
 - **Vitrina de Obras Destacadas (Favoritos)**:
-  - 1 obra por categoría (hasta 7 en Free), hasta 10 en las categorías de tu Pack o hasta 10 por categoría (Top 10 / hasta 70 en Premium).
+  - 1 obra por categoría (hasta 7 en Gratis) o hasta 10 por categoría (Top 10 / hasta 70 en Premium).
   - Reordenamiento mediante **Arrastrar y Soltar (*Drag & Drop*)**, filtros adaptativos y vistas en *Grid* o *Lista*.
 
 ### ✏️ Creador de Guías Cronológicas y Extensiones
@@ -58,14 +58,20 @@ Cuenta con un potente constructor de **Guías Cronológicas interactivas** con *
 - **Feed Social y Actividad Estandarizada**:
   - 4 pestañas especializadas (*Siguiendo, Descubrir, Reseñas y Mi Actividad*) con botón flotante inteligente de actualización y protección táctil contra likes accidentales al scrollear en móvil.
   - Agrupación inteligente de actividad en ventanas de 24 horas (*24h batching*) y likes idempotentes.
-- **Reseñas y Puntuaciones de Precisión**: Calificación con soporte para **medias estrellas** (0.5 a 5.0 ⭐), traducción bajo demanda de sinopsis y reseñas, y soporte multimedia KLIPY.
+- **Reseñas y Puntuaciones de Precisión**: Calificación con soporte para **medias estrellas** (0.5 a 5.0 ⭐), traducción bajo demanda de sinopsis, guías, reseñas y comentarios, y soporte multimedia KLIPY.
+- **Moderación y Reportes Unificados**: Reporte de **perfiles de usuario**, **guías**, **extensiones**, **reseñas con texto** (incluyendo eventos desde Social) y **obras del catálogo** mediante un modal unificado adaptado a móvil y escritorio. Las obras baneadas se bloquean en búsquedas de catálogo, guías y selección de imágenes de perfil, portada y fondo.
 - **Integración KLIPY**: Selector enriquecido de **GIFs, Stickers, Memes y Clips de Audio** en comentarios y reseñas con favoritos persistentes y auto-silenciado en scroll.
+- **Perfil y Personalización**: Banner de borde a borde con esquinas inferiores redondeadas y vista previa Desktop/Móvil en `/customize`, zoom de imagen de perfil (barra deslizable en escritorio y pellizco táctil en móvil), arte SVG oficial para la cuenta `Pathd`, perfiles públicos o privados, notificaciones push/in-app opcionales y personalizables, y confirmación al cerrar sesión desde la barra lateral o Ajustes.
 
 ### ⚡ Rendimiento, Experiencia Móvil (PWA) & SEO/GEO/AEO
 - **Carga Rápida incluso con Cientos de Obras**: Consultas SQL en lote en `GET /api/v1/library/` (cero llamadas HTTP externas), carga unificada de listas activas (`POST /api/v1/lists/batch-items`) y episodios en paralelo (`POST /api/v1/search/series/batch-episodes`), y rate-limiter de TVMaze sin bloqueo de hilos.
 - **Navegación Instantánea tipo App**: Caché persistente de pestañas principales (`MainTabsKeeper`), cambio por gestos táctiles con ventana de 3 slides (`SwipeViewPager`, 1 pestaña por deslizamiento) y barras ocultables en scroll sin rebotes (`useHideOnScroll`).
-- **Resiliencia y Observabilidad**: `React.lazy` code-splitting, `ErrorBoundary` global, `OfflineDetector`, `CircuitBreaker` por API externa, timeouts de red y monitoreo de errores en producción con Sentry.
-- **SEO, GEO y AEO**: `sitemap.xml` dinámico (`/api/v1/sitemap.xml`), `llms.txt` y `llms-full.txt`, `robots.txt`, metadatos dinámicos por página (`useDocumentMeta`) y datos estructurados JSON-LD.
+- **Resiliencia y Observabilidad**: `React.lazy` code-splitting, `ErrorBoundary` global, `OfflineDetector`, `CircuitBreaker` por API externa, monitor periódico de salud de APIs (`ServiceStatusBanner`), timeouts de red y monitoreo de errores en producción con Sentry.
+- **SEO, GEO y AEO**:
+  - `sitemap.xml` dinámico (`/api/v1/sitemap.xml`), `robots.txt`, `llms.txt` y `llms-full.txt`, metadatos dinámicos por ruta (`useDocumentMeta`) y datos estructurados **JSON-LD** (WebApplication, FAQPage, etc.).
+  - Cobertura explícita tanto para seguimiento de **una sola categoría** o **cualquier combinación** de las 7 categorías (Películas, Series, Anime, Libros, Cómics, Manga y Juegos).
+  - Descripción completa de funcionalidades clave (guías/listas y extensiones comunitarias, valoraciones, reseñas, comentarios con GIFs/stickers/memes/clips, social con likes y ordenamientos, seguidores, estantería con estados, favoritos, estadísticas, perfiles públicos/privados, notificaciones personalizables, importación desde otras plataformas, tema claro/oscuro, ES/EN y traducción automática) y comparativa detallada **Free vs. Premium**.
+- **Detalles de Producto**: Fuegos artificiales automáticos en el logo `Pathd` cada **1 de enero** según la hora local del dispositivo.
 
 ### 🔒 Seguridad y Privacidad
 - **Cifrado de Contraseñas**: `bcrypt` con sal dinámica (`gensalt()`).
@@ -77,17 +83,16 @@ Cuenta con un potente constructor de **Guías Cronológicas interactivas** con *
 
 ## 💎 Planes y Membresías
 
-| Beneficio | Gratis ($0) | Pack Streaming ($1.99/mes) | Pack Lectura ($1.99/mes) | Pack Premium ($3.99/mes · $29.99/año) |
-|---|:---:|:---:|:---:|:---:|
-| **Biblioteca y seguimiento en las 7 categorías** | ✅ Ilimitado | ✅ Ilimitado | ✅ Ilimitado | ✅ Ilimitado |
-| **Categorías mejoradas** | — | Películas, Series y Anime | Libros, Cómics y Manga | Todas las 7 (incl. Juegos) |
-| **Estadísticas de perfil** | Básicas (totales, notas, guías) | Avanzadas en Streaming | Avanzadas en Lectura | Completas + Juegos + Cross-Media + Año vs. Año |
-| **Filtros y rangos de estadísticas** | Histórico + Categoría | + Este año / Año pasado / 30 días / Estado / Nota | + Este año / Año pasado / 30 días / Estado / Nota | + Cualquier año / Rango personalizado / Filtro por Guía |
-| **Re-consumos** | Contador simple | Historial fechado en Streaming | Historial fechado en Lectura | Historial fechado en todas |
-| **Obras destacadas (Favoritos)** | 1 por categoría (hasta 7) | Hasta 10 en Streaming | Hasta 10 en Lectura | Hasta 10 por categoría (hasta 70) |
-| **Protección anti-spoilers** | — | En Streaming | En Lectura | En todas las categorías |
-| **Guías cronológicas** | Hasta 2 públicas | Hasta 2 públicas | Hasta 2 públicas | Ilimitadas (públicas, privadas y no listadas) |
-| **Personalización de interfaz** | Estándar | Colores y orden en sus categorías | Colores y orden en sus categorías | Color global, banner/fondo HD, orden libre e insignia |
+| Beneficio | Gratis ($0) | Premium ($3.99/mes · $29.99/año) |
+|---|:---:|:---:|
+| **Biblioteca y seguimiento en las 7 categorías** | ✅ Ilimitado | ✅ Ilimitado |
+| **Estadísticas de perfil** | Básicas (totales, notas, guías) | Completas + Juegos + Cross-Media + Año vs. Año |
+| **Filtros y rangos de estadísticas** | Histórico + Categoría | + Cualquier año / Rango personalizado / Estado / Nota / Filtro por Guía |
+| **Re-consumos** | Contador simple | Historial fechado en todas las categorías |
+| **Obras destacadas (Favoritos)** | 1 por categoría (hasta 7) | Hasta 10 por categoría (hasta 70) |
+| **Protección anti-spoilers** | — | En todas las categorías |
+| **Guías cronológicas** | Hasta 2 públicas | Ilimitadas (públicas, privadas y no listadas) |
+| **Personalización de interfaz** | Estándar | Color global, banner/fondo HD, orden libre e insignia |
 
 ---
 
