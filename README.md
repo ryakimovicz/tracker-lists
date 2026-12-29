@@ -32,6 +32,7 @@ Cuenta con un potente constructor de **Guías Cronológicas interactivas** con *
 - **Calendario de Próximos Estrenos**:
   - Pestaña *Próximos* con vista de *Calendario* mensual persistente y sección *Por Confirmar (TBA)* para obras anunciadas sin fecha exacta.
   - Persistencia permanente de fechas de estreno (`release_date`) en la base de datos para carga inmediata.
+- **Importación y Exportación de Biblioteca**: Respaldo completo descargable en **JSON** (estantería + guías propias) o **CSV** universal desde `/settings`, y soporte para re-importar el backup JSON nativo de Pathd u otras plataformas (hasta 5.000 obras por importación).
 
 ### 📊 Estadísticas de Perfil y Análisis Personal
 - **Resumen y Calificaciones (Gratis y todos los planes)**: Totales por categoría (completadas, en curso, guías completadas), nota promedio global, distribución de estrellas (1 a 5) y conteo de obras únicas vs. re-consumos.
@@ -68,7 +69,7 @@ Cuenta con un potente constructor de **Guías Cronológicas interactivas** con *
 - **Navegación Instantánea tipo App**: Caché persistente de pestañas principales (`MainTabsKeeper`), cambio por gestos táctiles con ventana de 3 slides (`SwipeViewPager`, 1 pestaña por deslizamiento) y barras ocultables en scroll sin rebotes (`useHideOnScroll`).
 - **Resiliencia y Observabilidad**: `React.lazy` code-splitting, `ErrorBoundary` global, `OfflineDetector`, `CircuitBreaker` por API externa, monitor periódico de salud de APIs (`ServiceStatusBanner`), timeouts de red y monitoreo de errores en producción con Sentry.
 - **SEO, GEO y AEO**:
-  - `sitemap.xml` dinámico (`/api/v1/sitemap.xml`), `robots.txt`, `llms.txt` y `llms-full.txt`, metadatos dinámicos por ruta (`useDocumentMeta`) y datos estructurados **JSON-LD** (WebApplication, FAQPage, etc.).
+  - `sitemap.xml` dinámico (`/api/v1/sitemap.xml`), `robots.txt`, `llms.txt` y `llms-full.txt`, metadatos dinámicos por ruta (`useDocumentMeta`), **Cloudflare Pages Functions** (`frontend/functions/`) para inyección Open Graph / SEO en el edge (`/guide/[id]`, `/item/[type]/[id]`, `/post/[id]`, `/user/[username]`) y datos estructurados **JSON-LD** (WebApplication, FAQPage, etc.).
   - Cobertura explícita tanto para seguimiento de **una sola categoría** o **cualquier combinación** de las 7 categorías (Películas, Series, Anime, Libros, Cómics, Manga y Juegos).
   - Descripción completa de funcionalidades clave (guías/listas y extensiones comunitarias, valoraciones, reseñas, comentarios con GIFs/stickers/memes/clips, social con likes y ordenamientos, seguidores, estantería con estados, favoritos, estadísticas, perfiles públicos/privados, notificaciones personalizables, importación desde otras plataformas, tema claro/oscuro, ES/EN y traducción automática) y comparativa detallada **Free vs. Premium**.
 - **Detalles de Producto**: Fuegos artificiales automáticos en el logo `Pathd` cada **1 de enero** según la hora local del dispositivo.

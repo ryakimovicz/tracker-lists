@@ -15,6 +15,7 @@ import {
   AlertCircle, 
   FileText, 
   Upload,
+  Download,
   Shield, 
   Trash2, 
   X, 
@@ -110,6 +111,41 @@ export const SettingsPage: React.FC = () => {
   }, []);
 
   const modalParam = activeModal;
+
+  // Library export state
+  const [exportingFormat, setExportingFormat] = useState<'json' | 'csv' | null>(null);
+  const [exportFeedback, setExportFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handleExportLibrary = async (fmt: 'json' | 'csv') => {
+    setExportingFormat(fmt);
+    setExportFeedback(null);
+    try {
+      const res = await apiClient.get(`/library/export?format=${fmt}`, { responseType: 'blob' });
+      const blob = new Blob([res.data], {
+        type: fmt === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8',
+      });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `pathd-library-${dateStr}.${fmt}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      setExportFeedback({
+        type: 'success',
+        text: isEs ? `Biblioteca exportada en formato ${fmt.toUpperCase()}.` : `Library exported as ${fmt.toUpperCase()}.`,
+      });
+    } catch {
+      setExportFeedback({
+        type: 'error',
+        text: isEs ? 'No se pudo exportar la biblioteca. Inténtalo de nuevo.' : 'Could not export your library. Please try again.',
+      });
+    } finally {
+      setExportingFormat(null);
+    }
+  };
 
   // Modal states
   const showDeleteModal = modalParam === 'delete';
@@ -1609,6 +1645,82 @@ export const SettingsPage: React.FC = () => {
           </button>
         </div>
 
+        {/* Section 4.6: Export Library */}
+        <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
+          <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: '0 0 0.5rem' }}>
+            <Download size={20} color="var(--accent-primary)" />
+            {isEs ? 'Exportar biblioteca' : 'Export Library'}
+          </h2>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1.15rem', lineHeight: 1.5 }}>
+            {isEs
+              ? 'Descarga una copia de respaldo de toda tu estantería (obras, estados, calificaciones, favoritos y fechas) en JSON o CSV. El archivo JSON incluye además tus guías propias.'
+              : 'Download a backup copy of your entire shelf (works, statuses, ratings, favorites, and dates) as JSON or CSV. The JSON file also includes your own guides.'}
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <button
+              type="button"
+              disabled={exportingFormat !== null}
+              onClick={() => handleExportLibrary('json')}
+              className="btn-secondary"
+              style={{
+                flex: '1 1 160px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.5rem',
+                padding: '0.75rem 1rem',
+                borderRadius: '10px',
+                fontSize: '0.9rem',
+                fontWeight: 600,
+                cursor: exportingFormat !== null ? 'wait' : 'pointer',
+              }}
+            >
+              <Download size={16} />
+              {exportingFormat === 'json'
+                ? (isEs ? 'Exportando JSON...' : 'Exporting JSON...')
+                : (isEs ? 'Descargar JSON' : 'Download JSON')}
+            </button>
+            <button
+              type="button"
+              disabled={exportingFormat !== null}
+              onClick={() => handleExportLibrary('csv')}
+              className="btn-secondary"
+              style={{
+                flex: '1 1 160px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.5rem',
+                padding: '0.75rem 1rem',
+                borderRadius: '10px',
+                fontSize: '0.9rem',
+                fontWeight: 600,
+                cursor: exportingFormat !== null ? 'wait' : 'pointer',
+              }}
+            >
+              <Download size={16} />
+              {exportingFormat === 'csv'
+                ? (isEs ? 'Exportando CSV...' : 'Exporting CSV...')
+                : (isEs ? 'Descargar CSV' : 'Download CSV')}
+            </button>
+          </div>
+          {exportFeedback && (
+            <div
+              style={{
+                marginTop: '0.85rem',
+                fontSize: '0.85rem',
+                color: exportFeedback.type === 'success' ? '#10b981' : '#ef4444',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+              }}
+            >
+              {exportFeedback.type === 'success' ? <CheckCircle size={15} /> : <AlertCircle size={15} />}
+              <span>{exportFeedback.text}</span>
+            </div>
+          )}
+        </div>
+
         {/* Section 5: Membership & Subscription Management */}
         <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem', marginBottom: '1rem' }}>
@@ -1620,9 +1732,6 @@ export const SettingsPage: React.FC = () => {
                     if (!user?.is_pro && !user?.is_admin && !user?.is_vip) {
                       return isEs ? 'Membresía Pathd' : 'Pathd Membership';
                     }
-                    const tier = getUserPlanTier(user);
-                    if (tier === 'streaming') return isEs ? 'Membresía Pack de Streaming' : 'Streaming Pack Membership';
-                    if (tier === 'reading') return isEs ? 'Membresía Pack de Lectura' : 'Reading Pack Membership';
                     if (user?.billing_cycle === 'annual') return isEs ? 'Membresía Pathd Premium Anual' : 'Annual Pathd Premium Membership';
                     return isEs ? 'Membresía Pathd Premium' : 'Pathd Premium Membership';
                   })()}
@@ -1791,12 +1900,7 @@ export const SettingsPage: React.FC = () => {
                     : 'You have exclusive unlimited access to all Pathd Premium features as an honored guest.')
                   : user?.has_active_subscription
                   ? (() => {
-                    const tier = getUserPlanTier(user);
-                    const planName = tier === 'streaming'
-                      ? (isEs ? 'Pack de Streaming' : 'Streaming Pack')
-                      : tier === 'reading'
-                        ? (isEs ? 'Pack de Lectura' : 'Reading Pack')
-                        : (isEs ? 'Pack Premium' : 'Premium Pack');
+                    const planName = isEs ? 'Pathd Premium' : 'Pathd Premium';
                     const dateStr = user?.pro_expires_at ? new Date(user.pro_expires_at).toLocaleDateString() : (isEs ? 'el próximo ciclo de facturación' : 'the next billing cycle');
                     return isEs
                       ? `Tu suscripción a ${planName} está activa. Tu próximo cobro automático está programado para el ${dateStr}. Puedes cambiar de plan o cancelar la renovación automática en cualquier momento.`

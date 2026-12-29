@@ -17,7 +17,7 @@ from app.services.import_parsers import detect_and_parse_import
 router = APIRouter()
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
-MAX_IMPORT_ITEMS = 2000
+MAX_IMPORT_ITEMS = 5000
 _PREVIEW_TTL_SECONDS = 1800  # 30 minutes
 _PREVIEW_STORE: Dict[str, Dict[str, Any]] = {}
 

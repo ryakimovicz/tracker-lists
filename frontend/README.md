@@ -25,7 +25,7 @@ Frontend oficial de **Pathd (v0.14.3)**, desarrollado como una Single Page Appli
   - **Estadísticas de Perfil (`ProfileStatsTab.tsx`)**: bloques diferenciados por plan (Gratis y Premium), gráficos de estrellas, actividad mensual, top gustos, comparativa anual, filtro por guía y switch de re-consumos.
   - **Búsqueda Multilingüe & Avisos de Límite**: soporte de traducción automática de consultas en Explorar, Guías (`SearchPanel.tsx`), Extensiones (`ExtensionEditor.tsx`) y Estantería, con botones de limpieza inmediata y avisos de espera ante límites temporales de API (`X-Category-Rate-Limited` / `429`).
   - **KLIPY API Integrada (`KlipyPicker.tsx`)**: selector de GIFs, Stickers, Memes y Clips de Audio en comentarios y reseñas con favoritos persistentes y auto-silenciado en scroll.
-  - **SEO / GEO / AEO en Cliente**: `useDocumentMeta.ts` para títulos, descripciones, Open Graph y JSON-LD dinámico por vista, junto a `index.html`, `robots.txt`, `llms.txt` y `llms-full.txt` con cobertura de seguimiento por categoría individual o combinada, funcionalidades sociales/comunitarias completas y comparativa detallada Free vs. Premium.
+  - **SEO / GEO / AEO en Cliente y Edge**: `useDocumentMeta.ts` para títulos, descripciones, Open Graph y JSON-LD dinámico por vista, **Cloudflare Pages Functions** (`frontend/functions/_seo.ts`) para previsualizaciones dinámicas al compartir enlaces (`/guide/[id]`, `/item/[type]/[id]`, `/post/[id]`, `/user/[username]`), junto a `index.html`, `robots.txt`, `llms.txt` y `llms-full.txt` con cobertura de seguimiento por categoría individual o combinada, funcionalidades sociales/comunitarias completas y comparativa detallada Free vs. Premium.
 - **PWA**:
   - Service Worker **Network-First** (`public/sw.js`) para instalabilidad sin bloquear actualizaciones de producción.
 
@@ -60,7 +60,14 @@ npm run lint
 ## 🗂️ Estructura del Proyecto
 
 ```text
-frontend/src/
+frontend/
+├── functions/    # Cloudflare Pages Functions (inyección SEO / Open Graph en el edge):
+│   ├── _seo.ts                      # Helper compartido de metadatos dinámicos
+│   ├── guide/[id].ts                # Metadatos OG para guías públicas
+│   ├── item/[type]/[id].ts          # Metadatos OG para obras
+│   ├── post/[id].ts                 # Metadatos OG para publicaciones sociales
+│   └── user/[username].ts           # Metadatos OG para perfiles públicos
+└── src/
 ├── api/          # Cliente Axios centralizado (timeout 20s, auth JWT, refresh, Accept-Language)
 ├── components/   # Componentes modulares y reutilizables:
 │   ├── ItemDetailsModal.tsx         # Modal de obra: sinopsis + traducir, progreso, temporadas/episodios, números, reseñas y comentarios

@@ -341,69 +341,9 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
           </p>
         </div>
 
-        {/* 3-Tab Plan Switcher */}
+        {/* Plan Details */}
         {(() => {
-          const hasSubTab = Boolean(user?.has_active_subscription && !user?.is_pro_cancelled);
-          const currentTierTab = String(user?.plan_tier || (user?.is_pro ? 'premium' : 'free')).toLowerCase();
-          const hasLowerPack = hasSubTab && (currentTierTab === 'streaming' || currentTierTab === 'reading');
-
           const planMeta = {
-            streaming: {
-              accent: 'var(--color-movie)',
-              accentBg: 'color-mix(in srgb, var(--color-movie) 11%, transparent)',
-              accentBorder: 'color-mix(in srgb, var(--color-movie) 45%, transparent)',
-              title: isEs ? 'Pack de Streaming' : 'Streaming Pack',
-              tagline: isEs ? 'Ideal si vives al día con tus películas, series y anime.' : 'Ideal if you stay up to date with movies, TV shows, and anime.',
-              categories: [
-                { key: 'movie', label: isEs ? 'Películas' : 'Movies' },
-                { key: 'series', label: isEs ? 'Series' : 'TV Shows' },
-                { key: 'anime', label: 'Anime' }
-              ],
-              benefits: isEs
-                ? [
-                    { icon: EyeOff, text: 'Evita spoilers desenfocando portadas de episodios pendientes' },
-                    { icon: Heart, text: 'Hasta 10 favoritos en Películas, Series y Anime' },
-                    { icon: ImageIcon, text: 'Portadas y fondos de perfil con tus obras de Streaming' },
-                    { icon: RotateCcw, text: 'Historial completo de reconsumo en Streaming' },
-                    { icon: BarChart3, text: 'Estadísticas avanzadas en Streaming (tiempo visto, top gustos, tendencias y rachas)' },
-                    { icon: ArrowUpDown, text: 'Reordena tus categorías de Streaming a tu gusto' }
-                  ]
-                : [
-                    { icon: EyeOff, text: 'Avoid spoilers by blurring unwatched episode covers' },
-                    { icon: Heart, text: 'Up to 10 favorites in Movies, TV Shows & Anime' },
-                    { icon: ImageIcon, text: 'Profile banners & backgrounds from your Streaming titles' },
-                    { icon: RotateCcw, text: 'Full re-consumption history across Streaming' },
-                    { icon: BarChart3, text: 'Advanced Streaming statistics (watch time, top genres, trends & streaks)' },
-                    { icon: ArrowUpDown, text: 'Freely reorder your Streaming categories' }
-                  ]
-            },
-            reading: {
-              accent: 'var(--color-manga)',
-              accentBg: 'color-mix(in srgb, var(--color-manga) 11%, transparent)',
-              accentBorder: 'color-mix(in srgb, var(--color-manga) 45%, transparent)',
-              title: isEs ? 'Pack de Lectura' : 'Reading Pack',
-              tagline: isEs ? 'Para lectores que quieren su estantería al detalle.' : 'Built for readers who want their shelf dialed in.',
-              categories: [
-                { key: 'book', label: isEs ? 'Libros' : 'Books' },
-                { key: 'comic', label: isEs ? 'Cómics' : 'Comics' },
-                { key: 'manga', label: isEs ? 'Mangas' : 'Manga' }
-              ],
-              benefits: isEs
-                ? [
-                    { icon: Heart, text: 'Hasta 10 favoritos en Libros, Cómics y Mangas' },
-                    { icon: ImageIcon, text: 'Portadas y fondos de perfil con tus obras de Lectura' },
-                    { icon: RotateCcw, text: 'Historial completo de reconsumo en Lectura' },
-                    { icon: BarChart3, text: 'Estadísticas avanzadas en Lectura (páginas, números, capítulos, top gustos y rachas)' },
-                    { icon: ArrowUpDown, text: 'Reordena tus categorías de Lectura a tu gusto' }
-                  ]
-                : [
-                    { icon: Heart, text: 'Up to 10 favorites in Books, Comics & Manga' },
-                    { icon: ImageIcon, text: 'Profile banners & backgrounds from your Reading titles' },
-                    { icon: RotateCcw, text: 'Full re-consumption history across Reading' },
-                    { icon: BarChart3, text: 'Advanced Reading statistics (pages, issues, chapters, top genres & streaks)' },
-                    { icon: ArrowUpDown, text: 'Freely reorder your Reading categories' }
-                  ]
-            },
             premium: {
               accent: premiumAccent,
               accentBg: premiumAccentBg,
@@ -559,23 +499,6 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                     >
                       {isEs ? 'Anual · -37%' : 'Annual · -37%'}
                     </button>
-                  </div>
-                )}
-
-                {/* Contextual Upgrade Hint if user already has Streaming or Reading and views Premium */}
-                {hasLowerPack && selectedPlan === 'premium' && (
-                  <div style={{
-                    padding: '0.5rem 0.7rem',
-                    borderRadius: '9px',
-                    background: 'rgba(245, 158, 11, 0.12)',
-                    border: '1px solid rgba(245, 158, 11, 0.3)',
-                    fontSize: '0.76rem',
-                    color: 'var(--text-primary)',
-                    lineHeight: 1.4
-                  }}>
-                    {isEs
-                      ? 'Desbloquea todas las funciones en las 7 categorías, guías y extensiones privadas, color de interfaz e insignia Premium.'
-                      : 'Unlocks every feature across all 7 categories, private guides & extensions, custom UI color, and the Premium badge.'}
                   </div>
                 )}
 

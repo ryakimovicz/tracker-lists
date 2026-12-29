@@ -954,6 +954,60 @@ def _parse_generic_csv(
 # Auto-detection & unified entry point
 # ---------------------------------------------------------------------------
 
+def _parse_pathd_json(text: str) -> List[NormalizedImportItem]:
+    payload = json.loads(text)
+    if not isinstance(payload, dict):
+        return []
+    raw_items = payload.get("library")
+    if not isinstance(raw_items, list):
+        return []
+
+    results: List[NormalizedImportItem] = []
+    for entry in raw_items:
+        if not isinstance(entry, dict):
+            continue
+        title = _clean_str(entry.get("title"))
+        item_type = _clean_str(entry.get("item_type")).lower()
+        if not title or item_type not in VALID_ITEM_TYPES:
+            continue
+
+        status_raw = _clean_str(entry.get("status")) or "plan_to_watch"
+        rating_val: Optional[float] = None
+        if entry.get("rating") is not None:
+            try:
+                r = float(entry["rating"])
+                if 0.5 <= r <= 5.0:
+                    rating_val = round(r * 2) / 2
+            except (TypeError, ValueError):
+                rating_val = None
+
+        completed_at = _clean_str(entry.get("completion_date")) or None
+        consumption_count = 0
+        try:
+            consumption_count = max(0, int(entry.get("consumption_count") or 0))
+        except (TypeError, ValueError):
+            consumption_count = 0
+
+        progress_val: Optional[int] = None
+        if entry.get("progress_value") is not None:
+            try:
+                progress_val = int(entry["progress_value"])
+            except (TypeError, ValueError):
+                progress_val = None
+
+        results.append(NormalizedImportItem(
+            title=title,
+            item_type=item_type,
+            status=status_raw,
+            rating=rating_val,
+            completed_at=completed_at,
+            rewatch_count=max(0, consumption_count - 1) if consumption_count > 1 else 0,
+            pages_read=progress_val if item_type in ("book", "comic", "manga") else None,
+            episodes_watched_count=progress_val if item_type in ("series", "anime") else None,
+        ))
+    return results
+
+
 def detect_and_parse_import(
     filename: str,
     raw_bytes: bytes,
@@ -999,8 +1053,13 @@ def detect_and_parse_import(
 
     text = _decode_bytes(raw_bytes)
 
-    # 3. JSON (Trakt or AniList)
+    # 3. JSON (Pathd backup, AniList, or Trakt)
     if fname_lower.endswith(".json") or text.lstrip().startswith(("{", "[")):
+        if hint == "pathd" or (
+            ('"source": "pathd"' in text or '"exported_at"' in text)
+            and '"library"' in text
+        ):
+            return {"detected_source": "pathd", "items": _parse_pathd_json(text), "csv_headers": []}
         if hint == "anilist" or '"MediaListCollection"' in text or '"idMal"' in text or '"romaji"' in text:
             return {"detected_source": "anilist", "items": _parse_anilist_json(text), "csv_headers": []}
         return {"detected_source": "trakt", "items": _parse_trakt_json_files({fname_lower or "export.json": raw_bytes}), "csv_headers": []}

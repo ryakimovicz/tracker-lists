@@ -841,6 +841,132 @@ def lookup_library_item(
     }
 
 
+@router.get("/export")
+def export_user_library(
+    format: str = Query("json", pattern="^(json|csv)$"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Export the authenticated user's library (and own guides for JSON) as a downloadable JSON or CSV file."""
+    import csv
+    import io
+    import json
+    from fastapi import Response
+    from app.models.review import MediaReview
+    from app.models.list import ReadingList
+
+    items = (
+        db.query(UserLibraryItem)
+        .filter(UserLibraryItem.user_id == current_user.id)
+        .order_by(UserLibraryItem.item_type.asc(), UserLibraryItem.title.asc())
+        .all()
+    )
+
+    reviews = (
+        db.query(MediaReview.item_type, MediaReview.external_id, MediaReview.rating)
+        .filter(
+            MediaReview.user_id == current_user.id,
+            MediaReview.parent_id == None,
+            MediaReview.rating != None,
+        )
+        .all()
+    )
+    rating_map = {
+        (str(r.item_type or "").lower(), str(r.external_id or "")): r.rating
+        for r in reviews
+    }
+
+    now_utc = datetime.now(timezone.utc)
+    date_str = now_utc.strftime("%Y-%m-%d")
+    filename = f"pathd-library-{date_str}.{format}"
+
+    def _iso(val):
+        if val is None:
+            return None
+        return val.isoformat() if hasattr(val, "isoformat") else str(val)
+
+    rows = []
+    for item in items:
+        item_type = str(item.item_type.value if hasattr(item.item_type, "value") else (item.item_type or "")).lower()
+        status_val = str(item.status.value if hasattr(item.status, "value") else (item.status or ""))
+        ext_id = str(item.external_id or "")
+        if item_type == "app" or ext_id.lower() == "pathd":
+            continue
+        rows.append({
+            "item_type": item_type,
+            "external_id": ext_id,
+            "title": item.title or "",
+            "status": status_val,
+            "rating": rating_map.get((item_type, ext_id)),
+            "is_favorite": bool(item.is_favorite),
+            "progress_value": getattr(item, "progress_value", None),
+            "consumption_count": getattr(item, "consumption_count", None) or 0,
+            "completion_date": _iso(getattr(item, "completion_date", None)),
+            "release_date": _iso(getattr(item, "release_date", None)),
+            "created_at": _iso(getattr(item, "created_at", None)),
+            "updated_at": _iso(getattr(item, "updated_at", None)),
+        })
+
+    if format == "csv":
+        fieldnames = [
+            "item_type",
+            "external_id",
+            "title",
+            "status",
+            "rating",
+            "is_favorite",
+            "progress_value",
+            "consumption_count",
+            "completion_date",
+            "release_date",
+            "created_at",
+            "updated_at",
+        ]
+        buf = io.StringIO()
+        buf.write("\ufeff")
+        writer = csv.DictWriter(buf, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+        return Response(
+            content=buf.getvalue().encode("utf-8"),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    guides = (
+        db.query(ReadingList)
+        .filter(ReadingList.creator_id == current_user.id)
+        .order_by(ReadingList.created_at.desc())
+        .all()
+    )
+    guides_data = [
+        {
+            "id": g.id,
+            "title": g.title or "",
+            "description": g.description or "",
+            "visibility": g.visibility.value if hasattr(g.visibility, "value") else str(g.visibility or "public"),
+            "created_at": _iso(getattr(g, "created_at", None)),
+        }
+        for g in guides
+    ]
+
+    payload = {
+        "source": "pathd",
+        "format_version": 1,
+        "exported_at": now_utc.isoformat(),
+        "username": current_user.username,
+        "total_items": len(rows),
+        "library": rows,
+        "guides": guides_data,
+    }
+    return Response(
+        content=json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8"),
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.get("/shelf")
 def get_user_shelf(
     current_user: User = Depends(get_current_user),

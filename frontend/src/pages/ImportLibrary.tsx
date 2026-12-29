@@ -318,6 +318,7 @@ const ImportLibrary: React.FC = () => {
   const [sourceHint, setSourceHint] = useState<string>('auto');
   const [defaultType, setDefaultType] = useState<string>('movie');
   const [openSheet, setOpenSheet] = useState<'source' | 'defaultType' | null>(null);
+  const [openCsvFieldSheet, setOpenCsvFieldSheet] = useState<{ key: string; label: string } | null>(null);
   const [conflictMode, setConflictMode] = useState<'skip' | 'merge'>('merge');
   const [isDragging, setIsDragging] = useState(false);
 
@@ -560,7 +561,7 @@ const ImportLibrary: React.FC = () => {
 
       {/* Active or Finished Job View */}
       {activeJob ? (
-        <div className="glass-card" style={{ padding: '1.5rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
               {['pending', 'running'].includes(activeJob.status) ? (
@@ -751,7 +752,7 @@ const ImportLibrary: React.FC = () => {
       ) : (
         <>
           {/* Step 1: Upload & Mode Selection */}
-          <div className="glass-card" style={{ padding: '1.5rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.85rem' }}>
 
               {(sourceHint === 'generic_csv' || preview?.detected_source === 'generic_csv') && (
@@ -879,7 +880,7 @@ const ImportLibrary: React.FC = () => {
 
           {/* Step 2: Preview & Start */}
           {preview && (
-            <div className="glass-card" style={{ padding: '1.5rem', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
                   <FileSpreadsheet size={20} color="var(--accent-primary)" />
@@ -940,7 +941,7 @@ const ImportLibrary: React.FC = () => {
                   <div style={{ fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.55rem' }}>
                     {isEs ? 'Mapeo opcional de columnas CSV' : 'Optional CSV column mapping'}
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.5rem' }}>
+                  <div className="import-csv-mapping-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.5rem' }}>
                     {[
                       { key: 'title', label: isEs ? 'Título' : 'Title' },
                       { key: 'item_type', label: isEs ? 'Tipo' : 'Type' },
@@ -950,22 +951,27 @@ const ImportLibrary: React.FC = () => {
                     ].map((f) => (
                       <div key={f.key}>
                         <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: '0.2rem' }}>{f.label}</label>
-                        <select
-                          className="input-field"
-                          style={{ padding: '0.35rem 0.5rem', fontSize: '0.78rem' }}
-                          value={columnMapping[f.key] || ''}
-                          onChange={(e) => {
-                            const updated = { ...columnMapping, [f.key]: e.target.value };
-                            if (!e.target.value) delete updated[f.key];
-                            setColumnMapping(updated);
-                            if (selectedFile) runPreview(selectedFile, 'generic_csv', defaultType, updated);
+                        <button
+                          type="button"
+                          className="input-field import-csv-mapping-select"
+                          onClick={() => setOpenCsvFieldSheet({ key: f.key, label: f.label })}
+                          style={{
+                            width: '100%',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '0.5rem',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                            padding: '0.45rem 0.65rem',
+                            fontSize: '0.8rem',
                           }}
                         >
-                          <option value="">{isEs ? 'Automático' : 'Auto'}</option>
-                          {preview.csv_headers.map((h) => (
-                            <option key={h} value={h}>{h}</option>
-                          ))}
-                        </select>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {columnMapping[f.key] || (isEs ? 'Automático' : 'Auto')}
+                          </span>
+                          <ChevronDown size={15} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+                        </button>
                       </div>
                     ))}
                   </div>
@@ -1133,6 +1139,33 @@ const ImportLibrary: React.FC = () => {
           if (selectedFile) runPreview(selectedFile, sourceHint, nextT);
         }}
         onClose={() => setOpenSheet(null)}
+      />
+
+      <OptionBottomSheet
+        isOpen={openCsvFieldSheet !== null}
+        title={
+          openCsvFieldSheet
+            ? (isEs ? `Columna para ${openCsvFieldSheet.label}` : `Column for ${openCsvFieldSheet.label}`)
+            : ''
+        }
+        selectedValue={openCsvFieldSheet ? (columnMapping[openCsvFieldSheet.key] || '') : ''}
+        options={[
+          { value: '', label: isEs ? 'Automático' : 'Auto' },
+          ...(preview?.csv_headers || []).map((h) => ({ value: h, label: h })),
+        ]}
+        onSelect={(val) => {
+          if (!openCsvFieldSheet) return;
+          const updated = { ...columnMapping };
+          if (!val) {
+            delete updated[openCsvFieldSheet.key];
+          } else {
+            updated[openCsvFieldSheet.key] = val;
+          }
+          setColumnMapping(updated);
+          if (selectedFile) runPreview(selectedFile, 'generic_csv', defaultType, updated);
+          setOpenCsvFieldSheet(null);
+        }}
+        onClose={() => setOpenCsvFieldSheet(null)}
       />
     </div>
   );

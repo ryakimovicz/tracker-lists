@@ -33,6 +33,7 @@ Documento de referencia para desarrolladores, arquitectura del sistema y catálo
   - `app/api/v1/seo.py` expone `GET /api/v1/sitemap.xml` dinámico con rutas estáticas, guías públicas y perfiles públicos.
   - `robots.txt`, `llms.txt` y `llms-full.txt` en `frontend/public/` con cobertura de seguimiento por categoría individual o cualquier combinación, catálogo completo de funcionalidades sociales/comunitarias (guías, extensiones, valoraciones, reseñas, comentarios KLIPY, feed social, favoritos, estadísticas, privacidad, notificaciones, importación, tema claro/oscuro, ES/EN y traducción) y detalle **Free vs. Premium**.
   - `frontend/src/hooks/useDocumentMeta.ts` y `frontend/index.html` con metadatos dinámicos por ruta, Open Graph, Twitter Cards y **JSON-LD**.
+  - **Cloudflare Pages Functions** (`frontend/functions/_seo.ts`) para inyección de metadatos Open Graph / SEO en el edge en `/guide/[id]`, `/item/[type]/[id]`, `/post/[id]` y `/user/[username]`.
 - **Arte Oficial de `Pathd`**:
   - `app/main.py` aplica automáticamente al iniciar los assets estáticos SVG propios de `Pathd` (`/icon-512.png`, `/pathd-profile-banner.svg` y `/pathd-profile-bg.svg`) si la cuenta existe y no los tiene asignados.
 - **Email & Pagos**:
@@ -53,7 +54,7 @@ Documento de referencia para desarrolladores, arquitectura del sistema y catálo
   - `useDocumentMeta.ts` para metadatos dinámicos por página y `sw.js` (*Network-First*) para PWA.
 
 ### Infraestructura de Despliegue
-- **Frontend SPA**: [Cloudflare Pages](https://pages.cloudflare.com/) (Auto-deploy desde `main` / `dev`).
+- **Frontend SPA**: [Cloudflare Pages](https://pages.cloudflare.com/) (Auto-deploy desde `main` / `dev` + Pages Functions en `frontend/functions/` para SEO/OG en el edge).
 - **Backend API**: [Railway](https://railway.com/) (FastAPI / Uvicorn en `https://api.pathd.net`).
 - **Base de Datos**: **PostgreSQL en Railway** (producción) / SQLite local (desarrollo).
 - **DNS & SSL**: [Cloudflare](https://cloudflare.com/) (`pathd.net` y `api.pathd.net`).
@@ -121,6 +122,7 @@ Documento de referencia para desarrolladores, arquitectura del sistema y catálo
 | `POST` | `/` | Añadir obra a la estantería (con persistencia de `release_date`) |
 | `GET` | `/` | Obtener estantería completa mediante consultas SQL en lote (0 llamadas externas) |
 | `GET` | `/shelf` | Listado ligero ultrarrápido para indexación $O(1)$ en Explorar y modales |
+| `GET` | `/export?format=json\|csv` | Exportar estantería completa en JSON (con guías propias) o CSV |
 | `PUT` | `/{library_item_id}` | Actualizar estado, tiempo, páginas/capítulos, fecha, favorito o badge 100% |
 | `PUT` | `/favorites/reorder` | Persistir orden Drag & Drop de destacados (`favorite_order`) |
 | `DELETE` | `/{library_item_id}` | Eliminar obra de la estantería |
