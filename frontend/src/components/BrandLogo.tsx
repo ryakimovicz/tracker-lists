@@ -81,6 +81,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   // Sliding window buffer (last 4 letters)
   const bufferRef = useRef<string>('');
+  const rawBufferRef = useRef<string>('');
   const bufferResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const eggTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
@@ -232,8 +233,10 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         scheduleEggTimer('ahh', () => setComicAnchor(null), 2600);
         break;
       case 'adhd':
+        if (!isEs) triggerAdhdScatter();
+        break;
       case 'tdah':
-        triggerAdhdScatter();
+        if (isEs) triggerAdhdScatter();
         break;
       case 'hd': {
         const enabled = toggleLowResMode(isEs);
@@ -253,14 +256,20 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   const recordLetterInput = useCallback((char: string) => {
     if (!enableEasterEggs) return;
     const next = (bufferRef.current + char.toLowerCase()).slice(-4);
+    const nextRaw = (rawBufferRef.current + char.toLowerCase()).slice(-5);
     bufferRef.current = next;
+    rawBufferRef.current = nextRaw;
 
     if (bufferResetTimerRef.current) clearTimeout(bufferResetTimerRef.current);
     bufferResetTimerRef.current = setTimeout(() => {
       bufferRef.current = '';
+      rawBufferRef.current = '';
     }, 2200);
 
     for (const seq of EASTER_SEQUENCES) {
+      if (seq === 'adhd' && isEs) continue;
+      if (seq === 'tdah' && !isEs) continue;
+      if (seq === 'hd' && nextRaw.endsWith('athd')) continue;
       if (next.endsWith(seq)) {
         bufferRef.current = '';
         if (bufferResetTimerRef.current) {
@@ -271,7 +280,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         break;
       }
     }
-  }, [enableEasterEggs, triggerEasterEgg]);
+  }, [enableEasterEggs, isEs, triggerEasterEgg]);
 
   // Run the back-and-forth wave animation with a subtle pause on 'P'
   const runWave = () => {

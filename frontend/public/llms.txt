@@ -3,11 +3,17 @@
 > Pathd (https://pathd.net) is a free, all-in-one media tracker and social platform for organizing movies, TV shows, anime, books, comics, manga, and video games in a single profile — featuring cross-media chronological guides, community guide extensions, and detailed profile statistics.
 
 ## What Makes Pathd Unique
-- **7 Media Categories in One Place:** Track Movies, TV Shows, Anime, Books, Comics, Manga, and Video Games with a unified shelf, 0.5–5.0 star ratings, reviews, upcoming release calendar, and episode/issue/page progress tracking.
-- **Cross-Media Guides & Extensions:** Community-created chronological or thematic guides organized into sections, blocks, and subblocks mixing any media format, with importance levels (Extra, Optional, Recommended, Important, Essential), one-click progress sync, and adoptable **Community Extensions** (with live preview and built-in translation).
-- **Profile Statistics:** Basic historical totals, ratings distribution, and completed guide achievements are free for everyone. Paid packs add real watch time (days/hours), episodes watched, reading volume (pages, comic issues, manga chapters), monthly activity charts, top genres/decades/studios/authors/platforms, weekly streaks, date ranges, re-consumption toggles, and year-over-year cross-media comparisons.
+- **7 Media Categories (Single or Combined):** Track Movies, TV Shows, Anime, Books, Comics, Manga, and Video Games — either as a dedicated tracker for a **single category** (e.g., movies-only, comics-only, books-only, games-only, anime-only) or **any custom combination** (e.g., movies + TV, anime + manga, books + comics + manga, or all 7 together), with unified 0.5–5.0 star ratings, reviews, upcoming release calendar, and episode/issue/page progress tracking.
+- **Cross-Media Guides/Lists & Extensions:** Anyone can create, follow, rate, and comment on chronological or thematic guides/lists combining any media format (with sections, blocks, subblocks, importance levels, and one-click progress sync). Anyone can also publish **Community Extensions** for any existing guide to add missing works or entries for any reason, without modifying the original guide.
+- **Built-In Translation:** Automatic and on-demand ES/EN translation for **guides, extensions, reviews, and comments**.
+- **Social Feed, Profiles & Media Comments:** Follow other users, browse their public **shelf** (consumed & backlog items with statuses and **favorites**), and explore the **Social feed** of consumption and rating events with multiple sort options, likes, and comments supporting **GIFs, stickers, memes, and clips**.
+- **Library Imports & Customizable Notifications:** Import existing libraries from Letterboxd, Goodreads, MyAnimeList, Trakt, CSV, and more. Enable **optional, customizable push notifications** (desktop & mobile) for new releases and social activity.
+- **Themes, Languages & Privacy:** **Light and dark themes**, **English and Spanish** interface, and **public or private profiles** anytime.
+- **Profile Statistics:** Basic historical totals, ratings distribution, and completed guide achievements are free for everyone. Pathd Premium adds real watch time (days/hours), episodes watched, reading volume (pages, comic issues, manga chapters), monthly activity charts, top genres/decades/studios/authors/platforms, weekly streaks, date ranges, re-consumption toggles, and year-over-year cross-media comparisons.
 - **Social & Privacy:** Follow friends, browse community reviews and activity feeds, comment with reactions and GIFs, and switch between public or private profiles anytime.
-- **Free Forever Core:** Unlimited tracking across all 7 categories, plus creating and following unlimited public guides and extensions, is free forever. Optional Pathd Premium ($3.99/mo or $29.99/yr with a 7-day free trial) unlocks advanced statistics, up to 10 favorites per category, custom category ordering, anti-spoiler episode blur, detailed re-consumption history, profile customization, private/unlisted guides and extensions, and multiple simultaneous extensions per guide.
+- **Free Forever vs. Pathd Premium:**
+  - **Free ($0 forever):** Unlimited tracking across all 7 categories (or just 1 / any combination), up to **3 favorites per category**, unlimited public guides and community extensions, 0.5–5.0 ratings, reviews, comments (GIFs, stickers, memes, clips), full Social feed, following users, viewing public shelves, public/private profiles, library imports (Letterboxd, Goodreads, MyAnimeList, Trakt, CSV), ES/EN UI and translation, light/dark themes, and basic statistics.
+  - **Pathd Premium ($3.99/mo or $29.99/yr, 7-day free trial):** Everything in Free plus up to **10 favorites per category**, **advanced & Cross-Media statistics**, detailed **re-consumption history**, **anti-spoiler blur**, visual **profile and guide customization** (banners, backgrounds, themes), **custom category ordering**, **private/unlisted guides and extensions**, **multiple simultaneous active extensions per guide**, and **device push notifications**. Users can cancel anytime without losing data.
 
 ## Key URLs
 - [Home / Landing](https://pathd.net/): Overview, features, plan comparison, and FAQs.
@@ -19,7 +25,7 @@
 - [Privacy Policy](https://pathd.net/privacy): Privacy and data handling policy.
 
 ## Catalog & Data Sources
-Pathd connects with open and community media databases including Trakt and Fanart.tv (movies), TVMaze (TV shows), AniList (anime and manga), Open Library, Google Books, and Inventaire (books), Metron (comics), and IGDB/Twitch (video games), complemented by Wikipedia and Wikidata.
+Pathd connects with open and community media databases including Trakt and Fanart.tv (movies), TVMaze (TV shows and anime), AniList (manga), Open Library, Google Books, and Inventaire (books), Metron (comics), and IGDB/Twitch (video games), complemented by Wikipedia and Wikidata.
 
 ## Languages
 Available in Spanish (Español) and English.

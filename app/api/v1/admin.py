@@ -2045,8 +2045,7 @@ async def admin_check_apis_health(
 
     trakt_key = getattr(settings, "TRAKT_CLIENT_ID", None) or ""
     fanart_key = getattr(settings, "FANART_API_KEY", None) or ""
-    metron_user = getattr(settings, "METRON_USERNAME", None) or ""
-    metron_pass = getattr(settings, "METRON_PASSWORD", None) or ""
+    metron_token = getattr(settings, "METRON_API_TOKEN", None) or ""
     dodo_key = getattr(settings, "DODO_PAYMENTS_API_KEY", None) or ""
     dodo_env = (getattr(settings, "DODO_PAYMENTS_ENVIRONMENT", "test_mode") or "test_mode").lower()
     dodo_base = "https://live.dodopayments.com" if dodo_env == "live_mode" else "https://test.dodopayments.com"
@@ -2084,10 +2083,9 @@ async def admin_check_apis_health(
         probe(
             "Metron", "Cómics",
             "https://metron.cloud/api/publisher/?page_size=1",
-            headers={"User-Agent": "Pathd/1.0 (https://pathd.net)"},
-            auth=(metron_user, metron_pass) if (metron_user and metron_pass) else None,
-            configured=bool(metron_user and metron_pass),
-            unconfigured_reason="METRON_USERNAME / PASSWORD no configurados",
+            headers={"User-Agent": "Pathd/1.0 (https://pathd.net)", "Authorization": f"Bearer {metron_token}"},
+            configured=bool(metron_token),
+            unconfigured_reason="METRON_API_TOKEN no configurado",
         ),
         probe_igdb(),
         probe(
@@ -2108,7 +2106,7 @@ async def admin_check_apis_health(
         probe(
             "Klipy", "GIFs y Stickers",
             "https://api.klipy.com/api/v1",
-            accept_statuses=(200, 401, 403, 404),
+            accept_statuses=(200, 204, 401, 403, 404),
         ),
         probe(
             f"Dodo Payments ({dodo_env})", "Pagos",

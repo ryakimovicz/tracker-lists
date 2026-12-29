@@ -263,7 +263,9 @@ def auto_migrate_schema():
         try:
             import app.services.push_notifications  # noqa: F401 - registers SQLAlchemy push hooks
             from app.services.release_notifications import start_background_release_push_scheduler
+            from app.services.api_health_monitor import start_api_health_monitor
             start_background_release_push_scheduler()
+            start_api_health_monitor()
         except Exception as e:
             logger.warning(f"Could not register push notification hooks: {e}")
 

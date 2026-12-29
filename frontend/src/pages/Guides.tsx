@@ -10,6 +10,7 @@ import { GuideMediaTypeBar } from '../components/GuideMediaTypeBar';
 import { GuideIcon, CreateGuideIcon } from '../components/CreateGuideIcon';
 import { ProModal } from '../components/ProModal';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import {
   ArrowUpDown,
   Bookmark,
@@ -342,7 +343,7 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
               }}
             >
               {guide.creator_photo_url ? (
-                <img src={guide.creator_photo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                <img src={guide.creator_photo_url} alt={guide.creator_username || ''} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
                 creatorName.charAt(0).toUpperCase() || 'P'
               )}
@@ -453,6 +454,35 @@ export const Guides: React.FC = () => {
   const { t, language } = useTranslation();
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === 'light';
+
+  const guidesJsonLd = useMemo(() => ({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'CollectionPage',
+        name: language === 'es' ? 'Guías • Pathd' : 'Guides • Pathd',
+        url: 'https://pathd.net/guides',
+        inLanguage: language === 'es' ? 'es' : 'en',
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Pathd', item: 'https://pathd.net/' },
+          { '@type': 'ListItem', position: 2, name: language === 'es' ? 'Guías' : 'Guides', item: 'https://pathd.net/guides' },
+        ],
+      },
+    ],
+  }), [language]);
+
+  useDocumentMeta({
+    title: language === 'es' ? 'Guías • Pathd' : 'Guides • Pathd',
+    description: language === 'es'
+      ? 'Explora y crea guías cronológicas y temáticas combinando películas, series, anime, libros, cómics, manga y videojuegos.'
+      : 'Explore and create chronological and thematic guides combining movies, TV shows, anime, books, comics, manga, and video games.',
+    canonical: 'https://pathd.net/guides',
+    lang: language,
+    jsonLd: guidesJsonLd,
+  });
   const navigate = useNavigate();
   const { effectiveSearchParams, searchParams, setSearchParams } = useEffectiveSearchParams('/guides');
 

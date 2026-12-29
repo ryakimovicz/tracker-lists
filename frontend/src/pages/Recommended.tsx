@@ -5,6 +5,7 @@ import { useTranslation } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { getCategoryColor, getCategorySingularLabel } from '../utils/categoryOrder';
 import { PathdLoader } from '../components/PathdLoader';
+import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import {
   Flame,
   Star,
@@ -34,6 +35,35 @@ export const Recommended: React.FC = () => {
   const { language } = useTranslation();
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
+
+  const recommendedJsonLd = React.useMemo(() => ({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'CollectionPage',
+        name: language === 'es' ? 'Guías recomendadas • Pathd' : 'Recommended Guides • Pathd',
+        url: 'https://pathd.net/recommended',
+        inLanguage: language === 'es' ? 'es' : 'en',
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Pathd', item: 'https://pathd.net/' },
+          { '@type': 'ListItem', position: 2, name: language === 'es' ? 'Guías recomendadas' : 'Recommended Guides', item: 'https://pathd.net/recommended' },
+        ],
+      },
+    ],
+  }), [language]);
+
+  useDocumentMeta({
+    title: language === 'es' ? 'Guías recomendadas • Pathd' : 'Recommended Guides • Pathd',
+    description: language === 'es'
+      ? 'Descubre las guías cronológicas más populares de la comunidad en Pathd.'
+      : 'Discover the most popular community chronological guides on Pathd.',
+    canonical: 'https://pathd.net/recommended',
+    lang: language,
+    jsonLd: recommendedJsonLd,
+  });
   const isEs = language === 'es';
 
   const [guides, setGuides] = useState<PopularGuideItem[]>([]);

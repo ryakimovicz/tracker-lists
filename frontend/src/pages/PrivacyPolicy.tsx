@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { Shield, Lock, Eye, Database, Mail, X, Ban } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { CopyEmailButton } from '../components/CopyEmailButton';
+import { useDocumentMeta } from '../hooks/useDocumentMeta';
 
 interface PrivacyPolicyProps {
   onClose?: () => void;
@@ -16,6 +17,15 @@ export const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onClose, isModal }
   const location = useLocation();
   const isSuspended = Boolean(user?.is_suspended);
   const isEs = language === 'es';
+
+  useDocumentMeta(!isModal ? {
+    title: isEs ? 'Política de privacidad • Pathd' : 'Privacy Policy • Pathd',
+    description: isEs
+      ? 'Conoce cómo Pathd protege tus datos, tu perfil privado y tus preferencias.'
+      : 'Learn how Pathd protects your data, private profile, and preferences.',
+    canonical: 'https://pathd.net/privacy',
+    lang: language,
+  } : {});
 
   useEffect(() => {
     if (isModal || !location.hash) return;

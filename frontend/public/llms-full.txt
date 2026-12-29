@@ -9,6 +9,7 @@ Most media enthusiasts juggle 4–6 disconnected apps (such as Letterboxd for mo
 
 ### 1. Unified 7-Category Tracking
 - **Movies, TV Shows, Anime, Books, Comics, Manga, Video Games.**
+- **Flexible Usage (Single Category or Any Combination):** Works equally well as a dedicated tracker for just one format (movies-only, TV-only, anime-only, books-only, comics-only, manga-only, or games-only) or any custom combination of 2+ formats (such as movies + TV shows, anime + manga, or books + comics + manga), without forcing users to track all 7.
 - Statuses tailored per format (Watching/Reading/Playing, Completed/Read, Plan to Watch/Read/Play, Dropped, Endless, and 100% completion for games).
 - Granular tracking: individual TV/anime episodes, comic issues, book pages, 0.5–5.0 star ratings, reviews (with spoiler protection), favorites, and re-consumptions.
 - Upcoming release calendar & TBA tracker for followed works.
@@ -16,8 +17,10 @@ Most media enthusiasts juggle 4–6 disconnected apps (such as Letterboxd for mo
 ### 2. Cross-Media Chronological Guides & Community Extensions
 - Guides organize works from **any combination of the 7 formats** into Sections, Blocks, and Subblocks (for example, a Star Wars or Marvel guide mixing movies, series, comics, novels, and games in exact timeline order).
 - Every item supports importance tiers (Essential, Important, Recommended, Optional, Extra) and custom creator notes.
-- **Guide Extensions:** Community members can publish modular extensions (e.g., spin-offs, alternate timelines, expanded universe arcs) that other users can preview live and adopt into their own tracking of a guide without altering the base guide.
-- **One-Click Sync & Translation:** Sync already-consumed shelf items into a guide (including adopted extensions) and translate guide/extension text between Spanish and English.
+- **Guide Extensions:** Anyone can add a modular extension to any existing guide to include missing works or entries (spin-offs, alternate timelines, expanded universe arcs, or personal additions) that other users can preview live and adopt without altering the base guide.
+- **Guide & Work Ratings + Comments:** Both guides and individual works support 0.5–5.0 star ratings, reviews, and comments featuring **GIFs, stickers, memes, and clips**.
+- **One-Click Sync & Translation:** Sync already-consumed shelf items into a guide (including adopted extensions) and translate **guides, extensions, reviews, and comments** between Spanish and English.
+- **Library Imports & Device Push Notifications:** Import existing collections from Letterboxd, Goodreads, MyAnimeList, Trakt, and CSV files. Receive optional desktop and mobile push notifications for upcoming releases and social activity.
 - **Completed Guides:** Completing 100% of a guide (and its adopted extensions) awards a completed guide badge on the user's profile with base and extension breakdown stats.
 
 ### 3. Profile Statistics
@@ -28,6 +31,8 @@ Most media enthusiasts juggle 4–6 disconnected apps (such as Letterboxd for mo
 ### 4. Privacy & Business Model
 - No third-party ad networks or advertising tracking cookies.
 - Payments and subscriptions are securely processed via Dodo Payments (Merchant of Record).
+- **Social Feed, Following & Public Shelves:** Follow other users, browse their public profile shelves (all consumed and to-consume works with statuses and favorites), and interact with the Social feed of consumption and rating events featuring multiple sort modes, likes, and comments with GIFs, stickers, memes, and clips.
+- **Themes & Languages:** Full **light and dark themes** plus **English and Spanish** UI with built-in translation for guides, reviews, and comments.
 - Public or private profile toggle at any time.
 
 ## Frequently Asked Questions
@@ -36,11 +41,63 @@ Most media enthusiasts juggle 4–6 disconnected apps (such as Letterboxd for mo
 - **Can I follow chronological watch/reading orders across movies, shows, comics, and games?** Yes. Pathd Guides let creators and readers combine any format into ordered sections and blocks, with optional community extensions and step-by-step progress tracking.
 - **What languages does Pathd support?** English and Spanish (Español), including built-in translation for guides and extensions.
 
+## Comparison Summary (All-in-One vs. Single-Format Trackers)
+| Platform | Formats Covered | Cross-Media Chronological Guides | Community Extensions | Auto ES/EN Guide Translation |
+|---|---|---|---|---|
+| **Pathd** | All 7 (Movies, TV, Anime, Books, Comics, Manga, Games) | Yes (Sections, Blocks, Importance tiers) | Yes | Yes |
+| Letterboxd | Movies (single format) | No | No | No |
+| TV Time / Trakt | Movies & TV Shows | No | No | No |
+| MyAnimeList / AniList | Anime & Manga | No | No | No |
+| Goodreads / StoryGraph | Books | No | No | No |
+| League of Comic Geeks | Comics | No | No | No |
+| Backloggd | Video Games | No | No | No |
+
+## Supported Library Imports
+Users can import existing watch, read, and play histories from:
+- **Letterboxd** (movies)
+- **Goodreads** (books)
+- **MyAnimeList** (anime & manga)
+- **Trakt** (movies & TV shows)
+- **CSV files** (custom exports)
+
+## Device Push Notifications & Release Alerts
+- **Web Push** on both desktop and mobile browsers (including installed PWA).
+- Granular toggles to receive only new release alerts, only social activity notifications, or both.
+- Automated background release checks run periodically (every 6 hours) to notify users of newly aired episodes and releases.
+
+## Example Use Cases
+- Following the **MCU**, **Star Wars**, or **DC** timeline across movies, TV series, comics, novels, and video games in a single chronological checklist.
+- Tracking an **anime** and continuing directly with its **manga** chapters inside the same unified profile.
+- Importing years of movie ratings from Letterboxd, books from Goodreads, and anime from MyAnimeList into one cross-media statistics dashboard.
+
+## Free vs. Pathd Premium (Complete Feature Breakdown)
+
+### Free Plan ($0 forever)
+- **Unlimited Tracking:** Track Movies, TV Shows, Anime, Books, Comics, Manga, and Video Games (all 7, just 1, or any custom combination) with granular episode, issue, chapter, and page progress.
+- **Favorites:** Up to **3 favorite works per category** on the user's profile.
+- **Guides & Community Extensions:** Create, follow, rate, and comment on **unlimited public guides/lists**, and publish or adopt **community extensions** to add missing works to any existing guide.
+- **Social & Interaction:** Full Social activity feed (multiple sort modes, likes, comments), user following, viewing other users' public shelves, 0.5–5.0 star ratings, reviews, and comments with **GIFs, stickers, memes, and clips**.
+- **Privacy & Utilities:** Switch between **public or private profile** anytime, **import libraries** (Letterboxd, Goodreads, MyAnimeList, Trakt, CSV), **light & dark themes**, **English & Spanish** UI, and built-in **translation** for guides, extensions, reviews, and comments.
+- **Basic Statistics:** Historical totals (unique works, re-consumptions count, completed, in progress, completed guides), 0.5–5.0 rating distribution, and category filter.
+
+### Pathd Premium ($3.99/mo or $29.99/yr — 7-day free trial)
+- **Everything in Free**, plus:
+- **Expanded Favorites:** Up to **10 favorite works per category** on the profile.
+- **Advanced & Cross-Media Statistics:** Real watch time (days/hours), episodes watched, reading volume (pages, comic issues, manga chapters), games completed & 100%, monthly cross-media activity charts, top genres/decades/studios/authors/platforms, weekly streaks, date ranges, specific year selector, re-consumption toggles, year-over-year comparisons, and per-guide filtering.
+- **Detailed Re-Consumption History:** Full timestamped history of re-watches, re-reads, and replays.
+- **Anti-Spoiler Blur:** Automatic visual blur for unwatched episodes and unread comic issues.
+- **Profile & Guide Visual Customization:** Custom banners, backgrounds, accent themes, and **desktop/mobile framing**.
+- **Custom Category Ordering:** Reorder the 7 media categories across the profile and navigation to match personal priorities.
+- **Private & Unlisted Guides/Extensions:** Create private or unlisted guides and extensions visible only to you or people with the link.
+- **Multiple Simultaneous Extensions:** Activate and track multiple community extensions at the same time on a single guide.
+- **Device Push Notifications:** Optional, customizable Web Push notifications on desktop and mobile for new releases and social activity.
+- **No Lock-In:** Cancel anytime from Settings; shelf data, progress, ratings, reviews, and guides are never lost.
+
 ## Official Links
 - Website: https://pathd.net/
 - Explore Catalog: https://pathd.net/search
 - Community Guides: https://pathd.net/guides
 - Recommended Guides: https://pathd.net/recommended
-- Dynamic Sitemap: https://pathd.net/api/v1/sitemap.xml
+- Dynamic Sitemap: https://api.pathd.net/api/v1/sitemap.xml
 - Terms of Service: https://pathd.net/terms
 - Privacy Policy: https://pathd.net/privacy

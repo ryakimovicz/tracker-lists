@@ -21,6 +21,7 @@ import { removeCachedSeries, clearCachedSeriesMatching } from '../utils/seriesCa
 import { getCachedShelfItems, setCachedShelfItems, updateCachedShelfItem, createShelfMap, findInShelfMap } from '../utils/shelfCache';
 import { SwipeViewPager } from '../components/SwipeViewPager';
 import { GuideMediaTypeBar } from '../components/GuideMediaTypeBar';
+import { useDocumentMeta } from '../hooks/useDocumentMeta';
 
 import { Search as SearchIcon, AlertCircle, CheckCircle, Plus, X, Heart, Star, Users, BookOpen, Package, Puzzle, Sparkles, Gamepad2, Trash2, Flame, TrendingUp, Trophy, Bookmark, BookmarkPlus, Film, Tv, Book, MessageSquare, MessageCircle, Rocket, Clock, Tag, RefreshCw, Zap, Calendar } from 'lucide-react';
 
@@ -533,6 +534,15 @@ export const Search: React.FC = () => {
   const { user } = useAuth();
   const { t, language } = useTranslation();
   const { resolvedTheme } = useTheme();
+
+  useDocumentMeta({
+    title: language === 'es' ? 'Explorar • Pathd' : 'Explore • Pathd',
+    description: language === 'es'
+      ? 'Descubre estrenos, tendencias y próximos lanzamientos de películas, series, anime, libros, cómics, manga y videojuegos.'
+      : 'Discover trending titles, new releases, and upcoming movies, TV shows, anime, books, comics, manga, and video games.',
+    canonical: 'https://pathd.net/search',
+    lang: language,
+  });
   const isLight = resolvedTheme === 'light';
   const navigate = useNavigate();
 

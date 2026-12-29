@@ -1113,8 +1113,6 @@ export const AdminPanel: React.FC = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.75rem' }}>
                   {[
                     { key: 'free', label: isEs ? 'Gratis' : 'Free', val: metrics.users.plans.free, color: '#94a3b8' },
-                    { key: 'streaming', label: 'Streaming', val: metrics.users.plans.streaming, color: 'var(--color-movie, #10b981)' },
-                    { key: 'reading', label: isEs ? 'Lectura' : 'Reading', val: metrics.users.plans.reading, color: 'var(--color-manga, #ec4899)' },
                     { key: 'premium', label: 'Premium', val: metrics.users.plans.premium, color: '#f59e0b' },
                     { key: 'vip', label: 'VIP / Admin', val: metrics.users.plans.vip, color: '#8b5cf6' },
                     { key: 'suspended', label: isEs ? 'Suspendidos' : 'Suspended', val: metrics.users.suspended, color: '#ef4444' },

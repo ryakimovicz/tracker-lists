@@ -1190,7 +1190,7 @@ export const SettingsPage: React.FC = () => {
         </div>
 
         {/* Device Push Notifications */}
-        <div className="glass-card" style={{ padding: '2rem', borderRadius: '16px' }}>
+        <div className="glass-card settings-push-card" style={{ padding: '2rem', borderRadius: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.5rem' }}>
             <h2 style={{ fontSize: '1.2rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
               <Bell size={20} color="var(--accent-primary)" />
@@ -1216,9 +1216,17 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1rem', lineHeight: 1.5 }}>
-            {isEs
-              ? 'Recibe avisos directamente en tu PC o celular (incluso con la pestaña cerrada) y elige exactamente qué quieres recibir.'
-              : 'Receive alerts directly on your desktop or phone (even with the tab closed) and choose exactly what to get notified about.'}
+            {(() => {
+              const isMobileDevice = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+              if (isMobileDevice) {
+                return isEs
+                  ? 'Recibe avisos directamente en tu celular (incluso con la app cerrada) y elige exactamente qué quieres recibir.'
+                  : 'Receive alerts directly on your phone (even with the app closed) and choose exactly what to get notified about.';
+              }
+              return isEs
+                ? 'Recibe avisos directamente en tu PC (incluso con la pestaña cerrada) y elige exactamente qué quieres recibir.'
+                : 'Receive alerts directly on your desktop (even with the tab closed) and choose exactly what to get notified about.';
+            })()}
           </p>
 
           {iosNeedsPwa && (
@@ -1269,7 +1277,7 @@ export const SettingsPage: React.FC = () => {
             <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
               {isEs ? 'Qué recibir en el dispositivo' : 'What to receive on device'}
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div className="settings-push-presets" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
               {([
                 { id: 'all', labelEs: 'Todo', labelEn: 'All' },
                 { id: 'releases', labelEs: 'Solo obras nuevas', labelEn: 'New releases only' },
@@ -1313,7 +1321,7 @@ export const SettingsPage: React.FC = () => {
               )}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '0.6rem', marginTop: '0.2rem' }}>
+            <div className="settings-push-toggles" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '0.6rem', marginTop: '0.2rem' }}>
               {([
                 { key: 'releases', labelEs: 'Obras nuevas y episodios', labelEn: 'New releases & episodes' },
                 { key: 'social_likes', labelEs: 'Me gusta', labelEn: 'Likes' },

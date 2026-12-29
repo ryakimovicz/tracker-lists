@@ -28,10 +28,22 @@ import { getCategoryIcon } from '../utils/categoryOrder';
 import { PROFILE_THEME_COLORS, getProfileTheme } from '../utils/profileThemes';
 import { GuideIcon } from '../components/CreateGuideIcon';
 import { AdBanner } from '../components/AdBanner';
+import { useDocumentMeta } from '../hooks/useDocumentMeta';
 
 export const Landing: React.FC = () => {
   const { t, language } = useTranslation();
   const isEs = language === 'es';
+
+  useDocumentMeta({
+    title: isEs
+      ? 'Pathd • Tracker de Películas, Series, Anime, Libros, Cómics, Manga y Juegos'
+      : 'Pathd • Media Tracker & Cross-Media Guides',
+    description: isEs
+      ? 'Organiza películas, series, anime, libros, cómics, manga y videojuegos en un solo perfil. Crea y sigue guías cronológicas de la comunidad.'
+      : 'Track movies, TV shows, anime, books, comics, manga, and video games in one unified profile. Create and follow community chronological guides.',
+    canonical: 'https://pathd.net/',
+    lang: language,
+  });
 
   // FAQ Accordion State
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -199,6 +211,36 @@ export const Landing: React.FC = () => {
       a: isEs
         ? 'Por supuesto. Desde Ajustes puedes configurar tu cuenta como Privada en cualquier momento. De este modo, únicamente los seguidores que apruebes previamente podrán ver tu estantería y progreso.'
         : 'Absolutely. From Settings you can toggle your account to Private at any time. Only followers you personally approve will be able to see your shelf and progress.'
+    },
+    {
+      q: isEs ? '¿Puedo importar mi biblioteca desde Letterboxd, Goodreads, MyAnimeList o Trakt?' : 'Can I import my library from Letterboxd, Goodreads, MyAnimeList, or Trakt?',
+      a: isEs
+        ? 'Sí. Desde la herramienta de importación puedes traer tu historial desde Letterboxd, Goodreads, MyAnimeList, Trakt y archivos CSV para no empezar desde cero.'
+        : 'Yes. With our import tool you can bring over your history from Letterboxd, Goodreads, MyAnimeList, Trakt, and CSV files so you do not have to start from scratch.'
+    },
+    {
+      q: isEs ? '¿Qué diferencia a Pathd de usar apps separadas como Letterboxd, Goodreads o MyAnimeList?' : 'How is Pathd different from separate apps like Letterboxd, Goodreads, or MyAnimeList?',
+      a: isEs
+        ? 'En lugar de dividir tu historial entre apps distintas (Letterboxd, TV Time, MyAnimeList, Goodreads, League of Comic Geeks, Backloggd), Pathd unifica las 7 categorías en un solo perfil con estadísticas cruzadas, notificaciones de estrenos y guías cronológicas que combinan cualquier formato.'
+        : 'Instead of splitting your history across separate apps (Letterboxd, TV Time, MyAnimeList, Goodreads, League of Comic Geeks, Backloggd), Pathd unifies all 7 categories in one profile with cross-media stats, release notifications, and chronological guides that combine any format.'
+    },
+    {
+      q: isEs ? '¿Pathd tiene app para el celular?' : 'Does Pathd have a mobile app?',
+      a: isEs
+        ? 'Sí. Pathd es una PWA instalable en Android, iOS y escritorio, con experiencia tipo app nativa y soporte para notificaciones push.'
+        : 'Yes. Pathd is an installable Progressive Web App (PWA) for Android, iOS, and desktop, offering a native-like experience with Web Push notifications.'
+    },
+    {
+      q: isEs ? '¿Pathd me avisa cuando salen nuevos episodios o estrenos?' : 'Can Pathd notify me when new episodes or releases come out?',
+      a: isEs
+        ? 'Sí. Puedes activar notificaciones push en tu computadora o celular y elegir si quieres recibir solo estrenos, solo actividad social o todo.'
+        : 'Yes. You can enable push notifications on desktop or mobile and choose whether to receive new release alerts, social activity, or both.'
+    },
+    {
+      q: isEs ? '¿Puedo usar Pathd solo para una categoría o algunas?' : 'Can I use Pathd to track just one category or only a few?',
+      a: isEs
+        ? 'Sí. Puedes usar Pathd como tracker dedicado de una sola categoría (solo películas, solo series, solo anime, solo libros, solo cómics, solo manga o solo videojuegos) o cualquier combinación personalizada (por ejemplo películas y series, anime y manga, o libros y cómics), sin necesidad de usar las 7.'
+        : 'Yes. You can use Pathd as a dedicated tracker for a single category (movies only, TV shows only, anime only, books only, comics only, manga only, or video games only) or any custom combination (like movies + TV, anime + manga, or books + comics), with no need to use all 7.'
     },
     {
       q: isEs ? '¿De dónde proviene el catálogo de obras y su información?' : 'Where do the catalog of works and their information come from?',

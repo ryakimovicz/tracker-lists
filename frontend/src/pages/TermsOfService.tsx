@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { FileText, CheckCircle, AlertTriangle, HelpCircle, ExternalLink, ShieldAlert, CreditCard, MessageSquare, Mail, X, Ban } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { CopyEmailButton } from '../components/CopyEmailButton';
+import { useDocumentMeta } from '../hooks/useDocumentMeta';
 
 interface TermsOfServiceProps {
   onClose?: () => void;
@@ -15,6 +16,15 @@ export const TermsOfService: React.FC<TermsOfServiceProps> = ({ onClose, isModal
   const { user } = useAuth();
   const isSuspended = Boolean(user?.is_suspended);
   const isEs = language === 'es';
+
+  useDocumentMeta(!isModal ? {
+    title: isEs ? 'Términos de servicio • Pathd' : 'Terms of Service • Pathd',
+    description: isEs
+      ? 'Términos de servicio, atribuciones de datos y políticas de uso de Pathd.'
+      : 'Pathd terms of service, data attributions, and usage policies.',
+    canonical: 'https://pathd.net/terms',
+    lang: language,
+  } : {});
 
   return (
     <div style={{ maxWidth: '800px', margin: isModal ? '0 auto' : '2rem auto', padding: isModal ? '0.5rem' : '1rem 1.5rem', lineHeight: 1.7 }}>

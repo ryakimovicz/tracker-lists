@@ -263,7 +263,7 @@ export const Sidebar: React.FC = () => {
             })()}
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.5rem 1rem' }}>
-               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+               <Link to="/profile" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', textDecoration: 'none', color: 'inherit', minWidth: 0, cursor: 'pointer' }}>
                  {user?.photo_url ? (
                    <img src={user.photo_url} alt="" style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', objectPosition: user.photo_position || '50% 50%' }} />
                  ) : (
@@ -285,7 +285,7 @@ export const Sidebar: React.FC = () => {
                  <span style={{ fontWeight: 600, fontSize: '0.9rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '110px' }}>
                    {user?.username}
                  </span>
-               </div>
+               </Link>
                <button onClick={handleLogout} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }} title={language === 'es' ? 'Cerrar sesión' : 'Log out'}>
                  <LogOut size={18} />
                </button>

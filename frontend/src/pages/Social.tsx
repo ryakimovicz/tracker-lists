@@ -11,6 +11,7 @@ import { PathdLoader } from '../components/PathdLoader';
 import { SwipeViewPager } from '../components/SwipeViewPager';
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useEffectiveSearchParams } from '../hooks/useEffectiveSearchParams';
+import { useDocumentMeta } from '../hooks/useDocumentMeta';
 
 type SocialTab = 'following' | 'discover' | 'reviews' | 'me';
 
@@ -81,6 +82,15 @@ export const Social: React.FC = () => {
   const { user } = useAuth();
   const { language } = useTranslation();
   const isEs = language === 'es';
+
+  useDocumentMeta({
+    title: isEs ? 'Social • Pathd' : 'Social • Pathd',
+    description: isEs
+      ? 'Actividad reciente, reseñas y recomendaciones de la comunidad de Pathd.'
+      : 'Recent activity, reviews, and recommendations from the Pathd community.',
+    canonical: 'https://pathd.net/social',
+    lang: language,
+  });
   const navigate = useNavigate();
   const location = useLocation();
   const { effectiveSearchParams, searchParams, setSearchParams } = useEffectiveSearchParams('/social');

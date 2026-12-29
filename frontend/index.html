@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
     <link rel="canonical" href="https://pathd.net/" />
+    <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://pathd.net/llms.txt" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Pathd • Media Tracker & Guides</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -27,7 +28,11 @@
     <meta property="og:title" content="Pathd • Media Tracker & Cross-Media Guides" />
     <meta property="og:description" content="Track movies, TV shows, anime, books, comics, manga, and video games in one place. Follow and create community chronological guides combining any format." />
     <meta property="og:image" content="https://pathd.net/logo-horizontal-tagline-dark.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Pathd — Everything you watch, read, and play in a single place" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="es_ES" />
 
     <!-- Twitter Cards -->
     <meta name="twitter:card" content="summary_large_image" />
@@ -41,20 +46,54 @@
         "@context": "https://schema.org",
         "@graph": [
           {
+            "@type": "Organization",
+            "name": "Pathd",
+            "url": "https://pathd.net/",
+            "logo": "https://pathd.net/icon-512.png"
+          },
+          {
             "@type": "WebApplication",
             "name": "Pathd",
+            "alternateName": "Pathd Media Tracker",
+            "softwareVersion": "0.14",
             "url": "https://pathd.net/",
             "applicationCategory": "EntertainmentApplication",
             "operatingSystem": "Web, Android, iOS",
-            "description": "Unified media tracker and cross-media community guide platform for movies, TV shows, anime, books, comics, manga, and video games.",
+            "description": "Unified media tracker and cross-media community guide platform for movies, TV shows, anime, books, comics, manga, and video games, featuring automatic ES/EN guide translation, device push notifications, library imports, and private profiles.",
             "inLanguage": ["es", "en"],
             "image": "https://pathd.net/logo-horizontal-tagline-dark.png",
-            "offers": {
-              "@type": "Offer",
-              "price": "0",
-              "priceCurrency": "USD",
-              "description": "Free forever for unlimited tracking across all 7 categories and public guides, with optional Pathd Premium ($3.99/mo or $29.99/yr) for advanced stats, customization, and private guides."
-            }
+            "featureList": [
+              "Track movies, TV shows, anime, books, comics, manga, and video games in one profile",
+              "Use Pathd for a single media category or any custom combination of formats",
+              "Granular episode, comic issue, manga chapter, and book page progress tracking",
+              "Public profile shelves with consumed and backlog statuses, favorites, and viewing other users' public shelves",
+              "Community guides and lists anyone can create, follow, rate, and comment on",
+              "Community guide extensions allowing anyone to add missing works to any existing guide with live preview",
+              "Ratings (0.5 to 5.0 stars), reviews, and comments with GIFs, stickers, memes, and clips",
+              "Social activity feed of consumed and rated works with multiple sort options, likes, comments, and user following",
+              "Built-in translation for guides, extensions, reviews, and comments (English and Spanish)",
+              "Library imports from Letterboxd, Goodreads, MyAnimeList, Trakt, and CSV",
+              "Optional, customizable desktop and mobile Web Push notifications for releases and social activity",
+              "Public or private profiles with granular privacy controls",
+              "Light and dark themes, English and Spanish interface",
+              "Cross-media profile statistics, ratings distribution, and streaks"
+            ],
+            "offers": [
+              {
+                "@type": "Offer",
+                "name": "Free Plan",
+                "price": "0",
+                "priceCurrency": "USD",
+                "description": "Free forever: unlimited tracking across all 7 categories (single or combined), up to 3 favorites per category, unlimited public guides and community extensions, ratings (0.5-5.0), reviews, comments with GIFs/stickers/memes/clips, social feed, following users, viewing public shelves, private profiles, library imports, ES/EN UI and translation, light/dark themes, and basic statistics."
+              },
+              {
+                "@type": "Offer",
+                "name": "Pathd Premium",
+                "price": "3.99",
+                "priceCurrency": "USD",
+                "description": "$3.99/mo or $29.99/yr (7-day free trial): everything in Free plus up to 10 favorites per category, advanced cross-media statistics (watch time, pages/chapters/issues, monthly charts, top genres/creators, streaks, YoY comparisons), detailed re-consumption history, anti-spoiler blur, visual profile & guide customization, custom category ordering, private/unlisted guides and extensions, multiple simultaneous active extensions per guide, and device push notifications."
+              }
+            ]
           },
           {
             "@type": "FAQPage",
@@ -72,7 +111,7 @@
                 "name": "Is Pathd completely free?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. Unlimited tracking across all 7 categories (movies, TV shows, anime, books, comics, manga, and games) plus unlimited public guides and extensions are free forever. Optional Pathd Premium ($3.99/mo or $29.99/yr) unlocks extra profile customization, advanced statistics, anti-spoiler blur, detailed re-consumption history, private/unlisted guides, and multiple simultaneous guide extensions."
+                  "text": "Yes. Unlimited tracking across all 7 categories (movies, TV shows, anime, books, comics, manga, and games) plus library imports (Letterboxd, Goodreads, MyAnimeList, Trakt, etc.), private profiles, unlimited public guides and extensions with automatic ES/EN translation are free forever. Optional Pathd Premium ($3.99/mo or $29.99/yr) unlocks extra profile customization, advanced statistics, anti-spoiler blur, device push notifications for new releases and social activity, detailed re-consumption history, private/unlisted guides, and multiple simultaneous guide extensions."
                 }
               },
               {
@@ -106,6 +145,86 @@
                   "@type": "Answer",
                   "text": "Pathd unifies all 7 media categories in a single free account with episode, issue, and page tracking, an upcoming release calendar, cross-media chronological guides, community reviews, and profile statistics."
                 }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I import my library from Letterboxd, Goodreads, MyAnimeList, or Trakt into Pathd?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Pathd includes a built-in import tool supporting Letterboxd, Goodreads, MyAnimeList, Trakt, and CSV exports so users can bring their existing history without starting from scratch."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How is Pathd different from using separate apps like Letterboxd, Goodreads, or MyAnimeList?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Instead of splitting tracking across separate apps (Letterboxd, TV Time, MyAnimeList, Goodreads, League of Comic Geeks, Backloggd), Pathd unifies all 7 categories in one profile with cross-media statistics, release push notifications, and chronological guides combining any format."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Pathd have a mobile app?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Pathd is an installable Progressive Web App (PWA) for Android, iOS, and desktop, offering a native-like experience with offline-ready caching and Web Push notifications."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can Pathd notify me when new episodes or releases come out?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Pathd supports Web Push notifications on desktop and mobile devices with granular settings to receive new release alerts, social activity updates, or both."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I use Pathd to track just one category or only a few?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Pathd works equally well as a dedicated tracker for a single category (movies only, TV shows only, anime only, books only, comics only, manga only, or video games only) or any custom combination of formats (such as movies + TV, anime + manga, or books + comics), with custom category ordering."
+                }
+              }
+            ]
+          },
+          {
+            "@type": "WebPage",
+            "name": "Pathd • Media Tracker & Cross-Media Guides",
+            "url": "https://pathd.net/",
+            "inLanguage": ["en", "es"],
+            "speakable": {
+              "@type": "SpeakableSpecification",
+              "cssSelector": ["h1", "h2"]
+            }
+          },
+          {
+            "@type": "HowTo",
+            "name": "How to track movies, TV shows, anime, books, comics, manga, and video games in one place with Pathd",
+            "step": [
+              {
+                "@type": "HowToStep",
+                "position": 1,
+                "name": "Create a free account",
+                "text": "Sign up at pathd.net with email or Google to unlock unlimited tracking across all 7 media categories."
+              },
+              {
+                "@type": "HowToStep",
+                "position": 2,
+                "name": "Import or search your library",
+                "text": "Import existing history from Letterboxd, Goodreads, MyAnimeList, Trakt, or CSV, or search titles directly in Explore."
+              },
+              {
+                "@type": "HowToStep",
+                "position": 3,
+                "name": "Track progress and follow cross-media guides",
+                "text": "Log episodes, comic issues, manga chapters, and book pages, or follow community chronological guides mixing any format."
+              },
+              {
+                "@type": "HowToStep",
+                "position": 4,
+                "name": "Enable release notifications and view stats",
+                "text": "Turn on desktop or mobile push alerts for new releases and social activity, and review your unified profile statistics."
               }
             ]
           },

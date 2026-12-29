@@ -2,12 +2,19 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Compass, Home, Search as SearchIcon, ArrowLeft } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
+import { useDocumentMeta } from '../hooks/useDocumentMeta';
 
 export const NotFound: React.FC = () => {
   const { language } = useTranslation();
   const navigate = useNavigate();
 
   const isEs = language === 'es';
+
+  useDocumentMeta({
+    title: isEs ? 'Página no encontrada • Pathd' : 'Page not found • Pathd',
+    noindex: true,
+    lang: language,
+  });
 
   return (
     <div

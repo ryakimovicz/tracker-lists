@@ -174,6 +174,7 @@ interface ShelfCardItemProps {
   item: LibraryItem;
   mediaFilter: string;
   isEffectiveFav: boolean;
+  isOwnProfile: boolean;
   language: string;
   t: (key: string) => string;
   renderBadges: (item: LibraryItem) => React.ReactNode;
@@ -186,6 +187,7 @@ const ShelfCardItem = React.memo<ShelfCardItemProps>(({
   item,
   mediaFilter,
   isEffectiveFav,
+  isOwnProfile,
   language,
   t,
   renderBadges,
@@ -292,7 +294,7 @@ const ShelfCardItem = React.memo<ShelfCardItemProps>(({
         })()}
 
         {/* Favorite Heart Button (Unified Pink) */}
-        {!isPathdApp && (
+        {isOwnProfile && !isPathdApp && (
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -468,6 +470,7 @@ interface ShelfListItemRowProps {
   item: LibraryItem;
   mediaFilter: string;
   isEffectiveFav: boolean;
+  isOwnProfile: boolean;
   language: string;
   renderBadges: (item: LibraryItem) => React.ReactNode;
   onOpenDetails: (item: LibraryItem) => void;
@@ -479,6 +482,7 @@ const ShelfListItemRow = React.memo<ShelfListItemRowProps>(({
   item,
   mediaFilter,
   isEffectiveFav,
+  isOwnProfile,
   language,
   renderBadges,
   onOpenDetails,
@@ -621,7 +625,7 @@ const ShelfListItemRow = React.memo<ShelfListItemRowProps>(({
       </div>
 
       {/* Right: Favorite Heart button */}
-      {item.item_type !== 'app' && (
+      {isOwnProfile && item.item_type !== 'app' && (
       <div className="shelf-row-heart-wrap" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
@@ -1097,6 +1101,8 @@ export const Profile: React.FC = () => {
         ? `https://pathd.net/user/${profile.username}`
         : undefined,
     ogImage: isPublicUserRoute ? profile?.banner_url || profile?.photo_url || undefined : undefined,
+    noindex: Boolean(profile && !isOwnProfile && (profile as any).is_private),
+    lang: language,
     jsonLd: profileJsonLd,
   });
 
@@ -7068,6 +7074,7 @@ export const Profile: React.FC = () => {
                               item={item}
                               mediaFilter={mediaFilter}
                               isEffectiveFav={isEffectiveFav}
+                              isOwnProfile={isOwnProfile}
                               language={language}
                               t={t}
                               renderBadges={renderBadges}
@@ -7098,6 +7105,7 @@ export const Profile: React.FC = () => {
                               item={item}
                               mediaFilter={mediaFilter}
                               isEffectiveFav={isEffectiveFav}
+                              isOwnProfile={isOwnProfile}
                               language={language}
                               renderBadges={renderBadges}
                               onOpenDetails={handleOpenItemDetails}

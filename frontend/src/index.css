@@ -340,6 +340,26 @@ body {
   box-sizing: border-box;
 }
 
+.service-status-banner-wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 995;
+  display: flex;
+  justify-content: center;
+  padding: 0 1rem;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+@media (min-width: 769px) {
+  body:has(.sidebar) .service-status-banner-wrap {
+    left: 250px !important;
+    right: var(--main-content-margin-right, 0px) !important;
+  }
+}
+
 .ext-card-desktop-actions {
   display: flex;
   align-items: center;
@@ -422,6 +442,17 @@ body {
     box-sizing: border-box;
   }
 
+  .service-status-banner-wrap {
+    left: 0 !important;
+    right: 0 !important;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px) + 0.65rem) !important;
+    padding: 0 0.75rem !important;
+  }
+
+  .settings-push-card {
+    padding: 1.25rem !important;
+  }
+
   .settings-push-actions-row {
     flex-direction: column !important;
     align-items: stretch !important;
@@ -435,7 +466,36 @@ body {
 
   .settings-push-actions-buttons > button {
     width: 100% !important;
+    min-height: 44px !important;
     justify-content: center !important;
+  }
+
+  .settings-push-presets {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.45rem !important;
+  }
+
+  .settings-push-presets > button,
+  .settings-push-presets > span {
+    width: 100% !important;
+    min-height: 38px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+    padding: 0.45rem 0.6rem !important;
+    box-sizing: border-box !important;
+  }
+
+  .settings-push-toggles {
+    grid-template-columns: 1fr !important;
+    gap: 0.5rem !important;
+  }
+
+  .settings-push-toggles > button {
+    min-height: 44px !important;
+    width: 100% !important;
   }
 
 .ext-card-desktop-actions {
@@ -3117,6 +3177,22 @@ button.glass-card:hover,
     display: none;
     width: 0;
     height: 0;
+  }
+
+  body,
+  body * {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable="true"],
+  [contenteditable=""] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
   }
 
   .guides-create-fab {

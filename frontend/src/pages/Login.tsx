@@ -7,11 +7,18 @@ import { Mail, Lock, AlertCircle, LogIn, Eye, EyeOff } from 'lucide-react';
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { GoogleUsernameModal } from '../components/GoogleUsernameModal';
 import { AdBanner } from '../components/AdBanner';
+import { useDocumentMeta } from '../hooks/useDocumentMeta';
 
 export const Login: React.FC = () => {
   const { login, isAuthenticated } = useAuth();
   const { t, language } = useTranslation();
   const navigate = useNavigate();
+
+  useDocumentMeta({
+    title: language === 'es' ? 'Iniciar sesión • Pathd' : 'Sign in • Pathd',
+    noindex: true,
+    lang: language,
+  });
   const [searchParams] = useSearchParams();
   const rawNext = searchParams.get('next') || '';
   const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/';

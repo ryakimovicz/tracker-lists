@@ -1850,6 +1850,12 @@ def lookup_media_item(
     return result_data
 
 
+@router.get("/service-status")
+def get_service_status():
+    from app.services.api_health_monitor import get_public_degraded_services
+    return {"degraded": get_public_degraded_services()}
+
+
 @router.get("/popular", response_model=List[SearchResultItem])
 @limiter.limit("60/minute")
 def get_popular_works(

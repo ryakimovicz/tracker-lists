@@ -7,11 +7,18 @@ import { User, Mail, Lock, AlertCircle, CheckCircle, Eye, EyeOff } from 'lucide-
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { GoogleUsernameModal } from '../components/GoogleUsernameModal';
 import { AdBanner } from '../components/AdBanner';
+import { useDocumentMeta } from '../hooks/useDocumentMeta';
 
 export const Register: React.FC = () => {
   const { login, isAuthenticated } = useAuth();
   const { language, t } = useTranslation();
   const navigate = useNavigate();
+
+  useDocumentMeta({
+    title: language === 'es' ? 'Crear cuenta • Pathd' : 'Create account • Pathd',
+    noindex: true,
+    lang: language,
+  });
   const [searchParams] = useSearchParams();
   const rawNext = searchParams.get('next') || '';
   const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/';

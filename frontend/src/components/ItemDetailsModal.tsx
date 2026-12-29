@@ -2020,6 +2020,49 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
   
   const [zoomedImage, setZoomedImage] = useState<string | null>(null);
+  const zoomedImagePushedHistoryRef = useRef(false);
+
+  const closeZoomedImage = useCallback(() => {
+    if (zoomedImagePushedHistoryRef.current && typeof window !== 'undefined') {
+      zoomedImagePushedHistoryRef.current = false;
+      window.history.back();
+    } else {
+      setZoomedImage(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!zoomedImage) return;
+    if (typeof window !== 'undefined' && !zoomedImagePushedHistoryRef.current) {
+      window.history.pushState(
+        { ...(window.history.state || {}), itemZoomedImage: true },
+        '',
+        window.location.href
+      );
+      zoomedImagePushedHistoryRef.current = true;
+    }
+
+    const handlePopState = () => {
+      if (zoomedImagePushedHistoryRef.current) {
+        zoomedImagePushedHistoryRef.current = false;
+      }
+      setZoomedImage(null);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeZoomedImage();
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [zoomedImage, closeZoomedImage]);
   const [showMenu, setShowMenu] = useState(false);
   const [showShelfMenu, setShowShelfMenu] = useState(false);
   const [showEpisodeMenu, setShowEpisodeMenu] = useState(false);
@@ -15240,6 +15283,65 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     : (language === 'es' ? 'comentario' : 'comment')
                 }
               />
+              {zoomedImage && (
+                <div
+                  role="dialog"
+                  aria-label={language === 'es' ? 'Vista ampliada de la imagen' : 'Enlarged image view'}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeZoomedImage();
+                  }}
+                  style={{
+                    position: 'fixed',
+                    inset: 0,
+                    zIndex: 10060,
+                    background: 'rgba(0, 0, 0, 0.88)',
+                    backdropFilter: 'blur(6px)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '1.25rem',
+                    cursor: 'zoom-out',
+                  }}
+                >
+                  <button
+                    type="button"
+                    aria-label={language === 'es' ? 'Cerrar' : 'Close'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      closeZoomedImage();
+                    }}
+                    style={{
+                      position: 'fixed',
+                      top: 'calc(1rem + env(safe-area-inset-top, 0px))',
+                      right: '1rem',
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#ffffff',
+                      cursor: 'pointer',
+                      padding: '0.4rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <X size={28} />
+                  </button>
+                  <img
+                    src={zoomedImage}
+                    alt={selectedItem?.title || ''}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      maxWidth: '92vw',
+                      maxHeight: '88vh',
+                      objectFit: 'contain',
+                      borderRadius: '12px',
+                      boxShadow: '0 20px 50px rgba(0, 0, 0, 0.65)',
+                      cursor: 'default',
+                    }}
+                  />
+                </div>
+              )}
     </div>
   );
 };

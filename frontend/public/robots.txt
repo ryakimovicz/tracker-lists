@@ -8,6 +8,9 @@ Disallow: /verify-email
 Disallow: /reset-password
 Disallow: /forgot-password
 Disallow: /suspended
+Disallow: /login
+Disallow: /register
+Disallow: /notifications
 
 # Explicitly welcome AI search & answer engine crawlers (GEO / AEO)
 User-agent: OAI-SearchBot
@@ -23,6 +26,15 @@ User-agent: PerplexityBot
 Allow: /
 
 User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
+User-agent: Amazonbot
 Allow: /
 
 # LLM discovery files: https://pathd.net/llms.txt and https://pathd.net/llms-full.txt

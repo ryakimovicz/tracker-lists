@@ -49,6 +49,8 @@ import { MusicRouteModal } from './components/MusicRouteModal';
 import { PremiumRouteModal } from './components/PremiumRouteModal';
 import { MobileHeader } from './components/MobileHeader';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { MobilePushPrompt } from './components/MobilePushPrompt';
+import { ServiceStatusBanner } from './components/ServiceStatusBanner';
 import { MainTabsKeeper } from './components/MainTabsKeeper';
 import type { MainTabType } from './components/MainTabsKeeper';
 import React, { useEffect, Suspense } from 'react';
@@ -493,6 +495,8 @@ function AppContent() {
         <CookieBanner />
         {!isSuspended && <ImportProgressToast />}
         {!isSuspended && <MobileBottomNav />}
+        {!isSuspended && <ServiceStatusBanner />}
+        {!isSuspended && <MobilePushPrompt />}
       </div>
   );
 }
