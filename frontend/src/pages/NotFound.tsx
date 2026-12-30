@@ -17,32 +17,65 @@ export const NotFound: React.FC = () => {
   });
 
   return (
-    <div
-      style={{
-        minHeight: '75vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '2rem 1rem',
-        boxSizing: 'border-box',
-      }}
-    >
-      <div
-        style={{
-          maxWidth: '540px',
-          width: '100%',
-          textAlign: 'center',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: '1.5rem',
-          background: 'var(--bg-secondary, #111827)',
-          border: '1px solid var(--border-color, rgba(255, 255, 255, 0.1))',
-          borderRadius: '20px',
-          padding: '3rem 2rem',
-          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.4)',
-        }}
-      >
+    <div className="not-found-page">
+      <style>{`
+        .not-found-page {
+          min-height: 75vh;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 2rem 1rem;
+          box-sizing: border-box;
+        }
+        .not-found-card {
+          max-width: 480px;
+          width: 100%;
+          text-align: center;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 1.4rem;
+          padding: 0;
+          box-sizing: border-box;
+        }
+        .not-found-actions {
+          display: flex;
+          gap: 0.75rem;
+          flex-wrap: wrap;
+          justify-content: center;
+          width: 100%;
+          margin-top: 0.5rem;
+        }
+        .not-found-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 0.5rem;
+          padding: 0.65rem 1.4rem;
+          font-size: 0.92rem;
+          text-decoration: none;
+          box-sizing: border-box;
+        }
+        @media (max-width: 640px) {
+          .not-found-page {
+            min-height: calc(100dvh - 140px);
+            padding: 1.5rem 1.25rem;
+          }
+          .not-found-card {
+            gap: 1.25rem;
+          }
+          .not-found-actions {
+            flex-direction: column;
+            gap: 0.65rem;
+            width: 100%;
+          }
+          .not-found-btn {
+            width: 100%;
+            min-height: 46px;
+          }
+        }
+      `}</style>
+      <div className="not-found-card">
         {/* Subtle luminous badge */}
         <div
           style={{
@@ -84,7 +117,7 @@ export const NotFound: React.FC = () => {
         <div>
           <div
             style={{
-              fontSize: '4.5rem',
+              fontSize: 'clamp(3.4rem, 12vw, 4.5rem)',
               fontWeight: 900,
               letterSpacing: '-0.04em',
               lineHeight: 1,
@@ -123,27 +156,10 @@ export const NotFound: React.FC = () => {
         </div>
 
         {/* Action buttons */}
-        <div
-          style={{
-            display: 'flex',
-            gap: '0.75rem',
-            flexWrap: 'wrap',
-            justifyContent: 'center',
-            width: '100%',
-            marginTop: '0.5rem',
-          }}
-        >
+        <div className="not-found-actions">
           <Link
             to="/"
-            className="btn-primary"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              padding: '0.65rem 1.4rem',
-              fontSize: '0.92rem',
-              textDecoration: 'none',
-            }}
+            className="btn-primary not-found-btn"
           >
             <Home size={16} />
             {isEs ? 'Volver al Inicio' : 'Back to Home'}
@@ -151,12 +167,8 @@ export const NotFound: React.FC = () => {
 
           <Link
             to="/search"
+            className="not-found-btn"
             style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              padding: '0.65rem 1.4rem',
-              fontSize: '0.92rem',
               background: 'var(--bg-tertiary, #1f2937)',
               border: '1px solid var(--border-color, rgba(255, 255, 255, 0.1))',
               borderRadius: '8px',

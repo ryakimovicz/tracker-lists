@@ -213,7 +213,10 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
 
     onClose();
 
-    if (notif.notification_type === 'admin_warning' || notif.entity_type === 'moderation') {
+    if (notif.entity_type === 'system') {
+      navigate('/admin');
+      return;
+    } else if (notif.notification_type === 'admin_warning' || notif.entity_type === 'moderation') {
       return;
     } else if (notif.notification_type === 'new_follower' || notif.notification_type === 'follow_request') {
       navigate(`/user/${encodeURIComponent(notif.actor_username)}`);
@@ -357,6 +360,15 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
 
     switch (notif.notification_type) {
       case 'admin_warning':
+        if (notif.entity_type === 'system') {
+          const detail = extra.reason || extra.message || (notif.entity_id ? `${notif.entity_id}` : '');
+          return (
+            <span style={{ color: '#f59e0b' }}>
+              <strong>{isEs ? 'Alerta de sistema:' : 'System Alert:'}</strong>{' '}
+              {detail || (isEs ? 'Se detectó un problema en un servicio externo.' : 'An external service issue was detected.')}
+            </span>
+          );
+        }
         return (
           <span style={{ color: '#ef4444' }}>
             <strong>{isEs ? 'Aviso de moderación:' : 'Moderation Notice:'}</strong>{' '}

@@ -8632,7 +8632,8 @@ button.glass-card:hover,
   animation: easterLaughFloat 1.6s ease-out forwards;
 }
 
-html.easter-low-res main.main-content {
+html.easter-low-res main.main-content,
+html.easter-low-res .item-details-modal-card {
   filter: url(#easter-pixelate-filter);
   image-rendering: pixelated;
 }

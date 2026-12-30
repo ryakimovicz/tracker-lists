@@ -366,8 +366,8 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                     { icon: Lock, text: 'Guías y extensiones privadas o no listadas, más banner y color en tus guías' },
                     { icon: Palette, text: 'Color de tema personalizado en toda la app' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con cualquier obra del catálogo' },
-                    { icon: EyeOff, text: 'Desenfoque anti-spoilers e historial completo de reconsumo' },
-                    { icon: BarChart3, text: 'Estadísticas completas y Cross-Media (comparativa anual y filtros por guía)' },
+                    { icon: EyeOff, text: 'Desenfoque anti-spoilers, reconsumos ilimitados e historial completo' },
+                    { icon: BarChart3, text: 'Estadísticas avanzadas de todo tu catálogo (comparativa anual, ritmo y rachas)' },
                     { icon: Crown, text: 'Insignia Premium destacada en tu perfil y comentarios' }
                   ]
                 : [
@@ -376,8 +376,8 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                     { icon: Lock, text: 'Private & unlisted guides and extensions, plus custom guide banners & colors' },
                     { icon: Palette, text: 'Custom theme color across the entire app' },
                     { icon: ImageIcon, text: 'Profile banners & backgrounds from any title in the catalog' },
-                    { icon: EyeOff, text: 'Anti-spoiler episode blur & full re-consumption history' },
-                    { icon: BarChart3, text: 'Full & Cross-Media statistics (year-over-year comparison & guide filters)' },
+                    { icon: EyeOff, text: 'Anti-spoiler episode blur, unlimited reconsumptions & full history' },
+                    { icon: BarChart3, text: 'Advanced statistics across your entire catalog (year-over-year comparison, pace & streaks)' },
                     { icon: Crown, text: 'Premium badge featured on your profile and comments' }
                   ]
             }
@@ -523,11 +523,11 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                       letterSpacing: '0.04em',
                       padding: '0.18rem 0.5rem',
                       borderRadius: '6px',
-                      background: premiumAccentBg,
-                      border: `1px solid ${premiumAccentBorder}`,
-                      color: premiumAccent
+                      background: 'rgba(245, 158, 11, 0.14)',
+                      border: '1px solid rgba(245, 158, 11, 0.4)',
+                      color: '#f59e0b'
                     }}>
-                      <Crown size={13} color={premiumAccent} /> PREMIUM
+                      <Crown size={13} color="#f59e0b" /> PREMIUM
                     </span>
                     <button
                       ref={colorTriggerRef}

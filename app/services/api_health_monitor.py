@@ -35,6 +35,11 @@ _PROBES_META: Dict[str, Dict[str, Any]] = {
 }
 
 
+_GT_PROBE_INTERVAL_SECONDS = 7200  # 2 hours to avoid HTTP 429 on Google Translate
+_LAST_GT_PROBE_TS: float = 0.0
+_LAST_GT_RESULT: Dict[str, Any] | None = None
+
+
 def _http_probe(
     name: str,
     url: str,
@@ -113,10 +118,21 @@ def _run_sync_probes() -> List[Dict[str, Any]]:
         "https://api.klipy.com/api/v1",
         accept_statuses=(200, 204, 401, 403, 404),
     ))
-    results.append(_http_probe(
-        "Google Translate",
-        "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=hello",
-    ))
+    global _LAST_GT_PROBE_TS, _LAST_GT_RESULT
+    now_ts = time.time()
+    if _LAST_GT_RESULT is None or (now_ts - _LAST_GT_PROBE_TS) >= _GT_PROBE_INTERVAL_SECONDS:
+        gt_res = _http_probe(
+            "Google Translate",
+            "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=hello",
+            headers={
+                "User-Agent": "Mozilla/5.0 (compatible; PathdHealthMonitor/1.0; +https://pathd.net)"
+            },
+        )
+        _LAST_GT_PROBE_TS = now_ts
+        _LAST_GT_RESULT = gt_res
+        results.append(gt_res)
+    else:
+        results.append(_LAST_GT_RESULT)
 
     if dodo_key:
         results.append(_http_probe(

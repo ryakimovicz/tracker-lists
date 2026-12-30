@@ -40,6 +40,26 @@ const readRaw = (fullKey: string) => {
   return null;
 };
 
+export const isCachedSeriesStale = (key: string, maxAgeMs: number): boolean => {
+  if (!key) return true;
+  const mem = memoryCache.get(key);
+  if (mem) {
+    return Date.now() - mem.timestamp > maxAgeMs;
+  }
+  try {
+    const item = localStorage.getItem(`series_cache_v2_${key}`);
+    if (item) {
+      const parsed = JSON.parse(item);
+      if (typeof parsed?.timestamp === 'number') {
+        return Date.now() - parsed.timestamp > maxAgeMs;
+      }
+    }
+  } catch {
+    // ignore read errors
+  }
+  return true;
+};
+
 export const getCachedSeries = (key: string) => {
   if (!key) return null;
   const lang = getLangPrefix();

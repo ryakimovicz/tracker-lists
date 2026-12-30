@@ -833,6 +833,7 @@ export const Profile: React.FC = () => {
       setSuccessMsg(prev => prev === msg ? '' : prev);
     }, durationMs);
   }, []);
+  const [profileNotFound, setProfileNotFound] = useState(false);
   const [loading, setLoading] = useState(() => {
     if (!targetUserIdentifier) {
       try {
@@ -2947,6 +2948,7 @@ export const Profile: React.FC = () => {
     if (libraryItemsRef.current.length === 0) {
       setIsLibraryLoading(true);
     }
+    setProfileNotFound(false);
     setErrorMsg('');
     try {
       // 1. Parallelize current user and target profile requests
@@ -3183,6 +3185,10 @@ export const Profile: React.FC = () => {
       }
       
     } catch (err: any) {
+      if (targetUserIdentifier && err?.response?.status === 404) {
+        setProfileNotFound(true);
+        setProfile(null);
+      }
       // Do not display raw or background fetch errors on the profile page
       console.warn('Could not refresh profile data in background:', err?.message || err);
     } finally {
@@ -4305,6 +4311,108 @@ export const Profile: React.FC = () => {
     li.external_id === selectedItem.external_id &&
     li.is_favorite
   );
+
+  if (profileNotFound && !loading) {
+    const isEs = language === 'es';
+    return (
+      <div className="profile-not-found-page">
+        <style>{`
+          .profile-not-found-page {
+            min-height: 75vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem 1rem;
+            box-sizing: border-box;
+          }
+          .profile-not-found-inner {
+            max-width: 480px;
+            width: 100%;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1.25rem;
+          }
+          .profile-not-found-actions {
+            display: flex;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            justify-content: center;
+            width: 100%;
+            margin-top: 0.4rem;
+          }
+          .profile-not-found-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.65rem 1.4rem;
+            font-size: 0.92rem;
+            text-decoration: none;
+            box-sizing: border-box;
+            border-radius: 10px;
+          }
+          @media (max-width: 640px) {
+            .profile-not-found-page {
+              min-height: calc(100dvh - 140px);
+              padding: 1.5rem 1.25rem;
+            }
+            .profile-not-found-actions {
+              flex-direction: column;
+              gap: 0.65rem;
+            }
+            .profile-not-found-btn {
+              width: 100%;
+              min-height: 46px;
+            }
+          }
+        `}</style>
+        <div className="profile-not-found-inner">
+          <div style={{
+            width: '72px',
+            height: '72px',
+            borderRadius: '50%',
+            background: 'color-mix(in srgb, var(--accent-primary) 12%, transparent)',
+            border: '1.5px solid color-mix(in srgb, var(--accent-primary) 35%, transparent)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'var(--accent-primary)',
+          }}>
+            <Users size={34} />
+          </div>
+          <div>
+            <h1 style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 0.45rem 0' }}>
+              {isEs ? 'Usuario no encontrado' : 'User not found'}
+            </h1>
+            <p style={{ fontSize: '0.94rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
+              {isEs
+                ? `El perfil "@${targetUserIdentifier || ''}" no existe o cambió su nombre de usuario.`
+                : `The profile "@${targetUserIdentifier || ''}" does not exist or changed their username.`}
+            </p>
+          </div>
+          <div className="profile-not-found-actions">
+            <Link to="/" className="btn-primary profile-not-found-btn">
+              {isEs ? 'Volver al Inicio' : 'Back to Home'}
+            </Link>
+            <Link
+              to="/search"
+              className="profile-not-found-btn"
+              style={{
+                background: 'var(--bg-tertiary)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-color)',
+                fontWeight: 600,
+              }}
+            >
+              {isEs ? 'Explorar' : 'Explore'}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

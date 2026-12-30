@@ -13,6 +13,7 @@ import { MediaPoster } from '../components/MediaPoster';
 import { AdBanner } from '../components/AdBanner';
 import { ReplaceFavoriteModal } from '../components/ReplaceFavoriteModal';
 import { ProModal } from '../components/ProModal';
+import { AuthorUsername } from '../components/MentionTag';
 import { PathdLoader } from '../components/PathdLoader';
 import { getOrderedCategories, sortFilterTabs, getCategoryIcon } from '../utils/categoryOrder';
 import { getMaxFavoritesForCategory } from '../utils/planPermissions';
@@ -2047,7 +2048,9 @@ export const Search: React.FC = () => {
                       )}
                     </div>
                     <div>
-                      <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '1.1rem', fontWeight: 600 }}>{item.title}</h4>
+                      <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '1.1rem', fontWeight: 600 }}>
+                        <AuthorUsername username={item.title} style={{ fontSize: '1.1rem', fontWeight: 600 }} />
+                      </h4>
                       <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>
                         {language === 'es' ? 'Usuario' : 'User'}
                       </span>

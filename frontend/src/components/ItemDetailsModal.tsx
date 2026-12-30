@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { canUseAntiSpoiler, canUseComicAntiSpoiler, canUseReconsumptionHistory } from '../utils/planPermissions';
 import { useTheme } from '../context/ThemeContext';
@@ -1650,6 +1651,27 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const effectiveColor = profileColor || user?.profile_color;
   const isProActive = Boolean(user?.is_pro || (profileId && profileId === user?.id && user?.is_pro));
   const profileTheme = getProfileTheme(effectiveColor, isLight);
+  const [modalNotice, setModalNotice] = useState<string | null>(null);
+  const modalNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showModalNotice = (msg: string) => {
+    setModalNotice(msg);
+    if (modalNoticeTimerRef.current) clearTimeout(modalNoticeTimerRef.current);
+    modalNoticeTimerRef.current = setTimeout(() => setModalNotice(null), 4000);
+  };
+  const handleApiErrorNotice = (err: any, fallbackLog?: string) => {
+    const detail = err?.response?.data?.detail;
+    if (err?.response?.status === 403 && typeof detail === 'string' && /premium|pro|only log up to/i.test(detail)) {
+      window.dispatchEvent(new CustomEvent('open-pro-modal'));
+      return;
+    }
+    if (detail) {
+      showModalNotice(String(detail));
+    } else if (fallbackLog) {
+      console.error(fallbackLog, err);
+    } else {
+      console.error(err);
+    }
+  };
 
   
   const getKeptHistoryKeys = (it: any): string[] => {
@@ -2645,7 +2667,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         }
       }));
       if (err.response?.data?.detail) {
-        alert(err.response.data.detail);
+        handleApiErrorNotice(err);
       }
       return;
     }
@@ -2680,7 +2702,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updatedItem } }));
         onUpdate && onUpdate(updatedItem);
         
-        if (user?.is_pro) {
+        if (user) {
           apiClient.get(`/library/${selectedItem.id}/consumption-history`)
             .then(hRes => {
               if (hRes.data && hRes.data.history) {
@@ -2697,7 +2719,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         onUpdate && onUpdate(rollbackItem);
 
         if (e.response?.data?.detail) {
-          alert(e.response.data.detail);
+          handleApiErrorNotice(e);
         } else {
           console.error(e);
         }
@@ -3013,7 +3035,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       }
       onUpdate && onUpdate(updatedSelected);
 
-      if (targetId && user?.is_pro) {
+      if (targetId && user) {
         apiClient.get(`/library/${targetId}/consumption-history`)
           .then(hRes => {
             if (hRes.data) {
@@ -3173,7 +3195,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updatedItem } }));
         onUpdate && onUpdate(updatedItem);
 
-        if (['completed', 'read'].includes(newStatus) && user?.is_pro) {
+        if (['completed', 'read'].includes(newStatus) && user) {
           apiClient.get(`/library/${selectedItem.id}/consumption-history`)
             .then(hRes => {
               if (hRes.data) {
@@ -3196,7 +3218,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         onUpdate && onUpdate(rollbackItem);
 
         if (e.response?.data?.detail) {
-          alert(e.response.data.detail);
+          handleApiErrorNotice(e);
         } else {
           console.error(e);
         }
@@ -3230,7 +3252,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       // User chose to replace/remove the latest completion record
       try {
         await apiClient.delete(`/library/${selectedItem.id}/consumption-history/latest`);
-        if (user?.is_pro) {
+        if (user) {
           apiClient.get(`/library/${selectedItem.id}/consumption-history`)
             .then(hRes => {
               if (hRes.data) {
@@ -3270,7 +3292,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       updateCachedShelfItem(updatedItem);
       
       // Refresh history list
-      if (user?.is_pro) {
+      if (user) {
         apiClient.get(`/library/${selectedItem.id}/consumption-history`)
           .then(hRes => {
             if (hRes.data) {
@@ -3284,7 +3306,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       onUpdate && onUpdate(updatedItem);
     } catch (e: any) {
       if (e.response?.data?.detail) {
-        alert(e.response.data.detail);
+        handleApiErrorNotice(e);
       } else {
         console.error(e);
       }
@@ -3323,7 +3345,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         setSelectedItem((prev: any) => prev ? updatedItem : null);
         updateCachedShelfItem(updatedItem);
 
-        if (user?.is_pro) {
+        if (user) {
           apiClient.get(`/library/${selectedItem.id}/consumption-history`)
             .then(hRes => {
               if (hRes.data) {
@@ -3340,7 +3362,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       const tracked = await ensureTracked('completed', true);
       if (tracked && tracked.id) {
         setSelectedItem((prev: any) => prev ? { ...prev, status: 'completed', is_hundred_percent: true, ...tracked } : null);
-        if (user?.is_pro) {
+        if (user) {
           apiClient.get(`/library/${tracked.id}/consumption-history`)
             .then(hRes => {
               if (hRes.data) {
@@ -3363,7 +3385,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         is_hundred_percent: true
       });
       setSelectedItem((prev: any) => prev ? { ...prev, is_hundred_percent: true, ...res.data } : null);
-      if (user?.is_pro) {
+      if (user) {
         apiClient.get(`/library/${selectedItem.id}/consumption-history`)
           .then(hRes => {
             if (hRes.data) {
@@ -3416,7 +3438,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       }
 
       // Refresh history and entries
-      if (user?.is_pro) {
+      if (user) {
         apiClient.get(`/library/${selectedItem.id}/consumption-history`)
           .then(hRes => {
             if (hRes.data) {
@@ -4980,7 +5002,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       const historyTargetKey = isComicIssueInit
         ? (item.external_id ? `cv_issue_${String(item.external_id).replace('cv_issue_', '').replace('cv_', '')}` : item.id)
         : (item.id || item.external_id || (isActualEpisode ? item.rawEpisodeId : null));
-      if (historyTargetKey && user?.is_pro) {
+      if (historyTargetKey && user) {
         const itemTypeParam = isComicIssueInit ? '?item_type=episode' : (item.item_type ? `?item_type=${item.item_type}` : '');
         apiClient.get(`/library/${historyTargetKey}/consumption-history${itemTypeParam}`)
           .then(hRes => {
@@ -5764,7 +5786,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       setEditingCommentMedia(null);
     } catch (err: any) {
       if (err.response?.data?.detail) {
-        alert(err.response.data.detail);
+        handleApiErrorNotice(err);
       } else {
         console.error("Failed to edit comment", err);
       }
@@ -5907,7 +5929,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       setEditingReplyMedia(null);
     } catch (err: any) {
       if (err.response?.data?.detail) {
-        alert(err.response.data.detail);
+        handleApiErrorNotice(err);
       } else {
         console.error("Failed to edit reply", err);
       }
@@ -6495,7 +6517,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
     // Refresh consumption history
     const targetHistoryKey = extId || cleanId || selectedItem?.external_id || selectedItem?.id;
-    if (targetHistoryKey && user?.is_pro) {
+    if (targetHistoryKey && user) {
       try {
         const hRes = await apiClient.get(`/library/${targetHistoryKey}/consumption-history?item_type=episode`);
         if (hRes.data) {
@@ -6558,7 +6580,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
     // Refresh consumption history
     const targetHistoryKey = extId || cleanId || selectedItem?.external_id || selectedItem?.id;
-    if (targetHistoryKey && user?.is_pro) {
+    if (targetHistoryKey && user) {
       try {
         const hRes = await apiClient.get(`/library/${targetHistoryKey}/consumption-history?item_type=episode`);
         if (hRes.data) {
@@ -6740,7 +6762,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }));
 
     const targetHistoryKey = extId || cleanId || selectedItem.external_id || selectedItem.id;
-    if (targetHistoryKey && user?.is_pro) {
+    if (targetHistoryKey && user) {
       apiClient.get(`/library/${targetHistoryKey}/consumption-history?item_type=episode`)
         .then(hRes => {
           if (hRes.data) {
@@ -6831,7 +6853,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
 
     const targetHistoryKey = extId || cleanId || selectedItem?.external_id || selectedItem?.id;
-    if (targetHistoryKey && user?.is_pro) {
+    if (targetHistoryKey && user) {
       try {
         const hRes = await apiClient.get(`/library/${targetHistoryKey}/consumption-history?item_type=episode`);
         if (hRes.data) {
@@ -6892,7 +6914,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     setPagesReadVal(0);
 
     const targetHistoryKey = extId || cleanId || selectedItem?.external_id || selectedItem?.id;
-    if (targetHistoryKey && user?.is_pro) {
+    if (targetHistoryKey && user) {
       try {
         const hRes = await apiClient.get(`/library/${targetHistoryKey}/consumption-history?item_type=episode`);
         if (hRes.data) {
@@ -7094,7 +7116,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }));
 
     const targetHistoryKey = extId || cleanId || selectedItem.external_id || selectedItem.id;
-    if (targetHistoryKey && user?.is_pro) {
+    if (targetHistoryKey && user) {
       apiClient.get(`/library/${targetHistoryKey}/consumption-history?item_type=episode`)
         .then(hRes => {
           if (hRes.data) {
@@ -7625,7 +7647,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       if (isTargetEpisode) {
         setSelectedItem((prev: any) => prev ? { ...prev, completed_at: res.data.completed_at, is_completed: res.data.is_completed } : null);
         const targetFetchKey = selectedItem.id || selectedItem.external_id || `tvm-ep-${ep.id}`;
-        if (targetFetchKey && user?.is_pro) {
+        if (targetFetchKey && user) {
           apiClient.get(`/library/${targetFetchKey}/consumption-history?item_type=${selectedItem.item_type || 'episode'}`)
             .then(hRes => {
               if (hRes.data) {
@@ -7751,7 +7773,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
   if (!selectedItem) return null;
   
-  return (
+  return createPortal(
     <div
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
@@ -7779,6 +7801,35 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         ...modalTheme.cssVariables
       }}
     >
+      {modalNotice && (
+        <div
+          onClick={(e) => { e.stopPropagation(); setModalNotice(null); }}
+          role="alert"
+          style={{
+            position: 'fixed',
+            top: '1.25rem',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 2500,
+            maxWidth: 'calc(100vw - 2rem)',
+            padding: '0.65rem 1rem',
+            borderRadius: '12px',
+            background: 'rgba(15, 23, 42, 0.96)',
+            border: '1px solid rgba(239, 68, 68, 0.45)',
+            color: '#f8fafc',
+            fontSize: '0.84rem',
+            fontWeight: 600,
+            boxShadow: '0 12px 30px rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.6rem',
+            cursor: 'pointer',
+          }}
+        >
+          <span>{modalNotice}</span>
+          <X size={14} style={{ opacity: 0.75, flexShrink: 0 }} />
+        </div>
+      )}
       <div
         className="glass-card item-details-modal-card"
         onMouseDown={(e) => e.stopPropagation()}
@@ -9792,81 +9843,159 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   )}
 
                   {/* PRO Consumption History for Single Items (Movies, Games, Books, Comic Issues, Manga Volumes) */}
-                  {canUseReconsumptionHistory(user, selectedItem?.item_type) && (!['series', 'anime', 'comic'].includes(selectedItem?.item_type) || isEpisode || isComicIssue) && consumptionHistory.length > 1 && (
-                    <div style={{
+                  {(!['series', 'anime', 'comic'].includes(selectedItem?.item_type) || isEpisode || isComicIssue) && consumptionHistory.length > 1 && (() => {
+                    const hasHistoryAccess = canUseReconsumptionHistory(user, selectedItem?.item_type);
+                    const openPro = () => window.dispatchEvent(new CustomEvent('open-pro-modal'));
+                    const placeholderRows = [
+                      { num: consumptionHistory.length, date: '18 oct 2026', time: '21:30', latest: true, first: false },
+                      { num: Math.max(1, consumptionHistory.length - 1), date: '04 jul 2026', time: '19:15', latest: false, first: consumptionHistory.length === 2 },
+                      { num: Math.max(1, consumptionHistory.length - 2), date: '12 feb 2026', time: '16:40', latest: false, first: consumptionHistory.length === 3 },
+                    ].slice(0, Math.min(consumptionHistory.length, 3));
+                    return (
+                    <div
+                      onClick={!hasHistoryAccess ? openPro : undefined}
+                      role={!hasHistoryAccess ? 'button' : undefined}
+                      tabIndex={!hasHistoryAccess ? 0 : undefined}
+                      style={{
+                        cursor: !hasHistoryAccess ? 'pointer' : undefined,
                       marginTop: '0.75rem',
-                      padding: '0.65rem 0.85rem',
-                      background: 'rgba(124, 58, 237, 0.05)',
-                      border: '1px solid rgba(124, 58, 237, 0.2)',
-                      borderRadius: '8px',
+                      padding: '0.75rem 0.9rem',
+                      background: 'rgba(255, 255, 255, 0.025)',
+                      border: '1px solid var(--border-color)',
+                      borderRadius: '12px',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '0.4rem'
+                      gap: '0.6rem'
                     }}>
                       <div style={{
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        fontSize: '0.78rem',
+                        gap: '0.5rem',
+                        fontSize: '0.75rem',
                         fontWeight: 700,
                         color: 'var(--accent-primary)',
                         textTransform: 'uppercase',
                         letterSpacing: '0.5px'
                       }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                          <Calendar size={13} />
-                          <span>{language === 'es' ? 'Historial de registros' : 'Consumption History'} ({consumptionHistory.length})</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <Calendar size={14} />
+                          <span>{language === 'es' ? 'Historial de registros' : 'Consumption History'}</span>
+                          <span style={{
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            padding: '0.08rem 0.42rem',
+                            borderRadius: '999px',
+                            background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
+                            color: 'var(--accent-primary)',
+                          }}>
+                            {consumptionHistory.length}
+                          </span>
                         </div>
                         <span style={{
-                          fontSize: '0.68rem',
-                          background: 'var(--accent-primary)',
-                          color: '#ffffff',
-                          padding: '0.15rem 0.45rem',
-                          borderRadius: '4px',
+                          fontSize: '0.65rem',
+                          background: 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
+                          border: '1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent)',
+                          color: 'var(--accent-primary)',
+                          padding: '0.12rem 0.5rem',
+                          borderRadius: '999px',
                           fontWeight: 700,
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: '0.25rem'
                         }}>
-                          <Crown size={13} />
+                          <Crown size={11} />
                           PREMIUM
                         </span>
                       </div>
+                      {hasHistoryAccess ? (
                       <div style={{
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: '0.25rem',
-                        maxHeight: '130px',
+                        gap: '0.35rem',
+                        maxHeight: '124px',
                         overflowY: 'auto',
-                        paddingRight: '0.25rem'
+                        paddingRight: '0.35rem'
                       }}>
                         {consumptionHistory.map((dStr, idx) => {
                           const dateObj = new Date(dStr);
-                          const dateFormatted = !isNaN(dateObj.getTime())
+                          const isValidDate = !isNaN(dateObj.getTime());
+                          const datePart = isValidDate
                             ? dateObj.toLocaleDateString(language === 'es' ? 'es-ES' : 'en-US', {
                                 year: 'numeric',
                                 month: 'short',
                                 day: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit'
                               })
                             : dStr;
+                          const timePart = isValidDate
+                            ? dateObj.toLocaleTimeString(language === 'es' ? 'es-ES' : 'en-US', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : '';
 
                           const matchingEntry = consumptionEntries.find(e => e.consumed_at === dStr);
                           const isEntryHundred = matchingEntry ? matchingEntry.is_hundred_percent : (idx === 0 && selectedItem?.is_hundred_percent);
+                          const isLatest = idx === 0;
+                          const isFirst = idx === consumptionHistory.length - 1 && consumptionHistory.length > 1;
 
                           return (
                             <div key={idx} style={{
+                              minHeight: '34px',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'space-between',
+                              gap: '0.65rem',
+                              padding: '0.35rem 0.55rem',
+                              borderRadius: '8px',
+                              background: isLatest ? 'color-mix(in srgb, var(--accent-primary) 8%, transparent)' : 'rgba(255, 255, 255, 0.02)',
+                              border: isLatest ? '1px solid color-mix(in srgb, var(--accent-primary) 22%, transparent)' : '1px solid transparent',
                               fontSize: '0.78rem',
                               color: 'var(--text-secondary)'
                             }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                                <span style={{ fontWeight: 500 }}>
-                                  #{consumptionHistory.length - idx} {idx === 0 ? (language === 'es' ? '(Última vez)' : '(Latest)') : ''}
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+                                <span style={{
+                                  width: '8px',
+                                  height: '8px',
+                                  borderRadius: '50%',
+                                  flexShrink: 0,
+                                  background: isLatest ? 'var(--accent-primary)' : 'rgba(148, 163, 184, 0.45)',
+                                  boxShadow: isLatest ? '0 0 8px color-mix(in srgb, var(--accent-primary) 60%, transparent)' : 'none',
+                                }} />
+                                <span style={{
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
+                                  color: isLatest ? 'var(--text-primary)' : 'var(--text-secondary)',
+                                  background: 'rgba(255, 255, 255, 0.06)',
+                                  padding: '0.08rem 0.4rem',
+                                  borderRadius: '6px',
+                                }}>
+                                  #{consumptionHistory.length - idx}
                                 </span>
+                                {isLatest && (
+                                  <span style={{
+                                    fontSize: '0.66rem',
+                                    fontWeight: 700,
+                                    color: 'var(--accent-primary)',
+                                    background: 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
+                                    padding: '0.06rem 0.38rem',
+                                    borderRadius: '999px',
+                                  }}>
+                                    {language === 'es' ? 'Última vez' : 'Latest'}
+                                  </span>
+                                )}
+                                {isFirst && (
+                                  <span style={{
+                                    fontSize: '0.66rem',
+                                    fontWeight: 600,
+                                    color: 'var(--text-secondary)',
+                                    background: 'rgba(255, 255, 255, 0.05)',
+                                    padding: '0.06rem 0.38rem',
+                                    borderRadius: '999px',
+                                  }}>
+                                    {language === 'es' ? '1.ª vez' : '1st time'}
+                                  </span>
+                                )}
                                 {isEntryHundred && (
                                   <span style={{
                                     fontSize: '0.68rem',
@@ -9885,15 +10014,70 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
-                                {dateFormatted}
-                              </span>
+                              <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.35rem', flexShrink: 0 }}>
+                                <span style={{ color: 'var(--text-primary)', fontWeight: 600, fontSize: '0.78rem' }}>
+                                  {datePart}
+                                </span>
+                                {timePart && (
+                                  <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: '0.72rem' }}>
+                                    {timePart}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           );
                         })}
                       </div>
+                      ) : (
+                        <div style={{ position: 'relative' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', filter: 'blur(5px)', userSelect: 'none', pointerEvents: 'none', opacity: 0.65 }}>
+                            {placeholderRows.map((row, rIdx) => (
+                              <div key={rIdx} style={{
+                                minHeight: '34px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '0.65rem',
+                                padding: '0.35rem 0.55rem',
+                                borderRadius: '8px',
+                                background: row.latest ? 'color-mix(in srgb, var(--accent-primary) 8%, transparent)' : 'rgba(255, 255, 255, 0.02)',
+                                border: row.latest ? '1px solid color-mix(in srgb, var(--accent-primary) 22%, transparent)' : '1px solid transparent',
+                                fontSize: '0.78rem',
+                              }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: row.latest ? 'var(--accent-primary)' : 'rgba(148, 163, 184, 0.45)' }} />
+                                  <span style={{ fontSize: '0.72rem', fontWeight: 700, background: 'rgba(255, 255, 255, 0.06)', padding: '0.08rem 0.4rem', borderRadius: '6px' }}>#{row.num}</span>
+                                </div>
+                                <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.35rem' }}>
+                                  <span style={{ color: 'var(--text-primary)', fontWeight: 600, fontSize: '0.78rem' }}>{row.date}</span>
+                                  <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: '0.72rem' }}>{row.time}</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              fontSize: '0.76rem',
+                              fontWeight: 700,
+                              color: 'var(--text-primary)',
+                              background: 'color-mix(in srgb, var(--bg-secondary) 88%, transparent)',
+                              border: '1px solid color-mix(in srgb, var(--accent-primary) 45%, transparent)',
+                              padding: '0.32rem 0.75rem',
+                              borderRadius: '999px',
+                              boxShadow: '0 6px 18px rgba(0, 0, 0, 0.35)',
+                            }}>
+                              <Crown size={13} color="var(--accent-primary)" />
+                              {language === 'es' ? 'Desbloquear con Premium' : 'Unlock with Premium'}
+                            </span>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* TV Series Season / Comic Volume Accordion Tracking */}
                   {(selectedItem.item_type === 'series' || selectedItem.item_type === 'anime' || selectedItem.item_type === 'comic') && !isEpisode && (
@@ -11138,8 +11322,21 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       </div>
 
                       {/* PRO Consumption History for Series (Rendered below seasons & episodes) */}
-                      {canUseReconsumptionHistory(user, selectedItem?.item_type) && consumptionHistory.length > 1 && (
-                        <div style={{
+                      {consumptionHistory.length > 1 && (() => {
+                        const hasHistoryAccess = canUseReconsumptionHistory(user, selectedItem?.item_type);
+                        const openPro = () => window.dispatchEvent(new CustomEvent('open-pro-modal'));
+                        const placeholderRows = [
+                          { num: consumptionHistory.length, date: '18 oct 2026', time: '21:30', latest: true },
+                          { num: Math.max(1, consumptionHistory.length - 1), date: '04 jul 2026', time: '19:15', latest: false },
+                          { num: Math.max(1, consumptionHistory.length - 2), date: '12 feb 2026', time: '16:40', latest: false },
+                        ].slice(0, Math.min(consumptionHistory.length, 3));
+                        return (
+                        <div
+                          onClick={!hasHistoryAccess ? openPro : undefined}
+                          role={!hasHistoryAccess ? 'button' : undefined}
+                          tabIndex={!hasHistoryAccess ? 0 : undefined}
+                          style={{
+                            cursor: !hasHistoryAccess ? 'pointer' : undefined,
                           marginTop: '0.85rem',
                           padding: '0.65rem 0.85rem',
                           background: 'rgba(124, 58, 237, 0.05)',
@@ -11153,73 +11350,193 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            fontSize: '0.78rem',
+                            gap: '0.5rem',
+                            fontSize: '0.75rem',
                             fontWeight: 700,
                             color: 'var(--accent-primary)',
                             textTransform: 'uppercase',
                             letterSpacing: '0.5px'
                           }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                              <Calendar size={13} />
-                              <span>{language === 'es' ? (selectedItem?.item_type === 'comic' ? 'Historial de registros (volumen completo)' : 'Historial de registros (serie completa)') : (selectedItem?.item_type === 'comic' ? 'Full Volume Consumption History' : 'Full Series Consumption History')} ({consumptionHistory.length})</span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                              <Calendar size={14} />
+                              <span>{language === 'es' ? (selectedItem?.item_type === 'comic' ? 'Historial de registros (volumen completo)' : 'Historial de registros (serie completa)') : (selectedItem?.item_type === 'comic' ? 'Full Volume Consumption History' : 'Full Series Consumption History')}</span>
+                              <span style={{
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                padding: '0.08rem 0.42rem',
+                                borderRadius: '999px',
+                                background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
+                                color: 'var(--accent-primary)',
+                              }}>
+                                {consumptionHistory.length}
+                              </span>
                             </div>
                             <span style={{
-                              fontSize: '0.68rem',
-                              background: 'var(--accent-primary)',
-                              color: '#ffffff',
-                              padding: '0.15rem 0.45rem',
-                              borderRadius: '4px',
+                              fontSize: '0.65rem',
+                              background: 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
+                              border: '1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent)',
+                              color: 'var(--accent-primary)',
+                              padding: '0.12rem 0.5rem',
+                              borderRadius: '999px',
                               fontWeight: 700,
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '0.25rem'
                             }}>
-                              <Crown size={13} />
+                              <Crown size={11} />
                               PREMIUM
                             </span>
                           </div>
+                          {hasHistoryAccess ? (
                           <div style={{
                             display: 'flex',
                             flexDirection: 'column',
-                            gap: '0.25rem',
-                            maxHeight: '130px',
+                            gap: '0.35rem',
+                            maxHeight: '124px',
                             overflowY: 'auto',
-                            paddingRight: '0.25rem'
+                            paddingRight: '0.35rem'
                           }}>
                             {consumptionHistory.map((dStr, idx) => {
                               const dateObj = new Date(dStr);
-                              const dateFormatted = !isNaN(dateObj.getTime())
+                              const isValidDate = !isNaN(dateObj.getTime());
+                              const datePart = isValidDate
                                 ? dateObj.toLocaleDateString(language === 'es' ? 'es-ES' : 'en-US', {
                                     year: 'numeric',
                                     month: 'short',
                                     day: 'numeric',
-                                    hour: '2-digit',
-                                    minute: '2-digit'
                                   })
                                 : dStr;
+                              const timePart = isValidDate
+                                ? dateObj.toLocaleTimeString(language === 'es' ? 'es-ES' : 'en-US', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })
+                                : '';
+                              const isLatest = idx === 0;
+                              const isFirst = idx === consumptionHistory.length - 1 && consumptionHistory.length > 1;
 
                               return (
                                 <div key={idx} style={{
+                                  minHeight: '34px',
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'space-between',
+                                  gap: '0.65rem',
+                                  padding: '0.35rem 0.55rem',
+                                  borderRadius: '8px',
+                                  background: isLatest ? 'color-mix(in srgb, var(--accent-primary) 8%, transparent)' : 'rgba(255, 255, 255, 0.02)',
+                                  border: isLatest ? '1px solid color-mix(in srgb, var(--accent-primary) 22%, transparent)' : '1px solid transparent',
                                   fontSize: '0.78rem',
                                   color: 'var(--text-secondary)'
                                 }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                                    <span style={{ fontWeight: 500 }}>
-                                      #{consumptionHistory.length - idx} {idx === 0 ? (language === 'es' ? '(Última vez completada)' : '(Latest completed run)') : ''}
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+                                    <span style={{
+                                      width: '8px',
+                                      height: '8px',
+                                      borderRadius: '50%',
+                                      flexShrink: 0,
+                                      background: isLatest ? 'var(--accent-primary)' : 'rgba(148, 163, 184, 0.45)',
+                                      boxShadow: isLatest ? '0 0 8px color-mix(in srgb, var(--accent-primary) 60%, transparent)' : 'none',
+                                    }} />
+                                    <span style={{
+                                      fontSize: '0.72rem',
+                                      fontWeight: 700,
+                                      color: isLatest ? 'var(--text-primary)' : 'var(--text-secondary)',
+                                      background: 'rgba(255, 255, 255, 0.06)',
+                                      padding: '0.08rem 0.4rem',
+                                      borderRadius: '6px',
+                                    }}>
+                                      #{consumptionHistory.length - idx}
                                     </span>
+                                    {isLatest && (
+                                      <span style={{
+                                        fontSize: '0.66rem',
+                                        fontWeight: 700,
+                                        color: 'var(--accent-primary)',
+                                        background: 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
+                                        padding: '0.06rem 0.38rem',
+                                        borderRadius: '999px',
+                                      }}>
+                                        {language === 'es' ? 'Última vez' : 'Latest'}
+                                      </span>
+                                    )}
+                                    {isFirst && (
+                                      <span style={{
+                                        fontSize: '0.66rem',
+                                        fontWeight: 600,
+                                        color: 'var(--text-secondary)',
+                                        background: 'rgba(255, 255, 255, 0.05)',
+                                        padding: '0.06rem 0.38rem',
+                                        borderRadius: '999px',
+                                      }}>
+                                        {language === 'es' ? '1.ª vez' : '1st time'}
+                                      </span>
+                                    )}
                                   </div>
-                                  <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
-                                    {dateFormatted}
-                                  </span>
+                                  <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.35rem', flexShrink: 0 }}>
+                                    <span style={{ color: 'var(--text-primary)', fontWeight: 600, fontSize: '0.78rem' }}>
+                                      {datePart}
+                                    </span>
+                                    {timePart && (
+                                      <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: '0.72rem' }}>
+                                        {timePart}
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
                               );
                             })}
                           </div>
+                          ) : (
+                            <div style={{ position: 'relative' }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', filter: 'blur(5px)', userSelect: 'none', pointerEvents: 'none', opacity: 0.65 }}>
+                                {placeholderRows.map((row, rIdx) => (
+                                  <div key={rIdx} style={{
+                                    minHeight: '34px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: '0.65rem',
+                                    padding: '0.35rem 0.55rem',
+                                    borderRadius: '8px',
+                                    background: row.latest ? 'color-mix(in srgb, var(--accent-primary) 8%, transparent)' : 'rgba(255, 255, 255, 0.02)',
+                                    border: row.latest ? '1px solid color-mix(in srgb, var(--accent-primary) 22%, transparent)' : '1px solid transparent',
+                                    fontSize: '0.78rem',
+                                  }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: row.latest ? 'var(--accent-primary)' : 'rgba(148, 163, 184, 0.45)' }} />
+                                      <span style={{ fontSize: '0.72rem', fontWeight: 700, background: 'rgba(255, 255, 255, 0.06)', padding: '0.08rem 0.4rem', borderRadius: '6px' }}>#{row.num}</span>
+                                    </div>
+                                    <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.35rem' }}>
+                                      <span style={{ color: 'var(--text-primary)', fontWeight: 600, fontSize: '0.78rem' }}>{row.date}</span>
+                                      <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: '0.72rem' }}>{row.time}</span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                <span style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.35rem',
+                                  fontSize: '0.76rem',
+                                  fontWeight: 700,
+                                  color: 'var(--text-primary)',
+                                  background: 'color-mix(in srgb, var(--bg-secondary) 88%, transparent)',
+                                  border: '1px solid color-mix(in srgb, var(--accent-primary) 45%, transparent)',
+                                  padding: '0.32rem 0.75rem',
+                                  borderRadius: '999px',
+                                  boxShadow: '0 6px 18px rgba(0, 0, 0, 0.35)',
+                                }}>
+                                  <Crown size={13} color="var(--accent-primary)" />
+                                  {language === 'es' ? 'Desbloquear con Premium' : 'Unlock with Premium'}
+                                </span>
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   )}
 
@@ -13111,6 +13428,37 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                      {!canUseReconsumptionHistory(user, selectedItem?.item_type) && consumptionHistory.length >= 2 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                          <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', paddingLeft: '0.15rem' }}>
+                            {language === 'es' ? 'Límite de 2 registros en el plan gratis' : '2-log limit reached on the Free plan'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              closeSubModal(false);
+                              window.dispatchEvent(new CustomEvent('open-pro-modal'));
+                            }}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.65rem',
+                              padding: '0.75rem 1rem',
+                              borderRadius: '8px',
+                              background: 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
+                              border: '1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent)',
+                              color: 'var(--text-primary)',
+                              fontWeight: 600,
+                              fontSize: '0.9rem',
+                              cursor: 'pointer',
+                              textAlign: 'left'
+                            }}
+                          >
+                            <Crown size={16} style={{ flexShrink: 0, color: 'var(--accent-primary)' }} />
+                            <span>{language === 'es' ? 'Actualizar a Premium' : 'Upgrade to Premium'}</span>
+                          </button>
+                        </div>
+                      ) : (
                       <button
                         type="button"
                         onClick={async () => {
@@ -13171,6 +13519,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           }
                         </span>
                       </button>
+                      )}
 
                       {selectedItem.item_type === 'game' && (
                         <button
@@ -15342,6 +15691,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   />
                 </div>
               )}
-    </div>
+    </div>,
+    document.body
   );
 };

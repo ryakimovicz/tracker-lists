@@ -1344,7 +1344,29 @@ def update_username(
             detail="Username already taken"
         )
         
+    old_username = (current_user.username or "").strip()
     current_user.username = clean_username
+
+    if old_username and old_username.lower() != clean_username.lower():
+        try:
+            import re as _re
+            from app.models.social import Comment, ActivityComment
+            from app.models.review import MediaReview
+            from app.models.addition import AdditionComment
+
+            mention_pattern = _re.compile(
+                rf"(?i)(^|[^a-zA-Z0-9_\-.])@{_re.escape(old_username)}(?![a-zA-Z0-9_\-.])"
+            )
+            for model in (Comment, ActivityComment, MediaReview, AdditionComment):
+                rows = db.query(model).filter(model.content.ilike(f"%@{old_username}%")).all()
+                for row in rows:
+                    if row.content:
+                        updated = mention_pattern.sub(rf"\1@{clean_username}", row.content)
+                        if updated != row.content:
+                            row.content = updated
+        except Exception as exc:
+            logger.warning("Failed updating @mentions from %s to %s: %s", old_username, clean_username, exc)
+
     db.commit()
     db.refresh(current_user)
 
@@ -2709,6 +2731,7 @@ def get_user_profile_stats(
     min_rating: Optional[float] = Query(None),
     guide_id: Optional[int] = Query(None),
     include_reconsumptions: bool = Query(True),
+    for_recap: bool = Query(False),
     current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ):
@@ -2721,9 +2744,12 @@ def get_user_profile_stats(
     if not _can_view_private_profile(db, target_user, current_user):
         raise HTTPException(status_code=403, detail="This profile is private")
 
+    RECAP_ENABLED = False
     owner_tier = get_effective_plan_tier(target_user)
+    if RECAP_ENABLED and for_recap and current_user and current_user.id == target_user.id and year is not None:
+        owner_tier = "premium"
     try:
-        return compute_user_profile_stats(
+        result = compute_user_profile_stats(
             db=db,
             target_user=target_user,
             owner_tier=owner_tier,
@@ -2737,6 +2763,71 @@ def get_user_profile_stats(
             guide_id=guide_id,
             include_reconsumptions=include_reconsumptions,
         )
+        if RECAP_ENABLED and for_recap and year is not None and isinstance(result, dict):
+            from sqlalchemy import or_, extract
+            from app.models.library import UserLibraryItem
+            from app.models.review import MediaReview
+
+            year_items = (
+                db.query(UserLibraryItem)
+                .filter(
+                    UserLibraryItem.user_id == target_user.id,
+                    UserLibraryItem.image_url != None,
+                    UserLibraryItem.image_url != "",
+                    UserLibraryItem.item_type != "app",
+                    or_(
+                        extract("year", UserLibraryItem.completed_at) == year,
+                        extract("year", UserLibraryItem.updated_at) == year,
+                    ),
+                )
+                .order_by(UserLibraryItem.completed_at.desc().nullslast(), UserLibraryItem.updated_at.desc())
+                .limit(60)
+                .all()
+            )
+            reviews = (
+                db.query(MediaReview.item_type, MediaReview.external_id, MediaReview.rating)
+                .filter(
+                    MediaReview.user_id == target_user.id,
+                    MediaReview.parent_id == None,
+                    MediaReview.rating != None,
+                )
+                .all()
+            )
+            rating_map = {
+                (str(r.item_type or "").lower(), str(r.external_id or "")): float(r.rating)
+                for r in reviews
+            }
+            seen_urls = set()
+            featured = []
+            rated_pool = []
+            streaming_posters = []
+            for it in year_items:
+                img = str(it.image_url or "").strip()
+                if not img or img in seen_urls:
+                    continue
+                seen_urls.add(img)
+                itype = str(it.item_type.value if hasattr(it.item_type, "value") else (it.item_type or "")).lower()
+                ext_id = str(it.external_id or "")
+                rating_val = rating_map.get((itype, ext_id))
+                entry = {
+                    "title": it.title or "",
+                    "item_type": itype,
+                    "image_url": img,
+                    "rating": rating_val,
+                }
+                if len(featured) < 6:
+                    featured.append(entry)
+                if itype in ("movie", "series", "anime") and len(streaming_posters) < 4:
+                    streaming_posters.append(entry)
+                if rating_val is not None and rating_val >= 4.0:
+                    rated_pool.append(entry)
+            rated_pool.sort(key=lambda x: x["rating"] or 0, reverse=True)
+            result["recap_works"] = {
+                "featured_posters": featured,
+                "streaming_posters": streaming_posters,
+                "top_rated": rated_pool[:5],
+            }
+        return result
     except Exception as exc:
         logger.exception("Failed computing profile stats for user %s: %s", user_id, exc)
         raise HTTPException(status_code=500, detail=f"Stats error: {type(exc).__name__}: {str(exc)}")

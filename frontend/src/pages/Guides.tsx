@@ -9,6 +9,7 @@ import { SwipeViewPager } from '../components/SwipeViewPager';
 import { GuideMediaTypeBar } from '../components/GuideMediaTypeBar';
 import { GuideIcon, CreateGuideIcon } from '../components/CreateGuideIcon';
 import { ProModal } from '../components/ProModal';
+import { AuthorUsername } from '../components/MentionTag';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import {
@@ -357,7 +358,7 @@ const GuideHubCard: React.FC<GuideCardProps> = React.memo(({
                 whiteSpace: 'nowrap',
               }}
             >
-              {creatorName}
+              <AuthorUsername username={creatorName} style={{ fontSize: '0.75rem', fontWeight: 600 }} />
             </span>
           </div>
         )}

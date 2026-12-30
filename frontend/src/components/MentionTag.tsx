@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Crown } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { findProfileThemeColor } from '../utils/profileThemes';
 import { useTheme } from '../context/ThemeContext';
@@ -82,19 +84,17 @@ export function useMentionColor(username: string) {
     };
   }, [clean]);
 
-  if (!colorInfo || !colorInfo.is_pro || !colorInfo.profile_color) {
-    const defaultTheme = findProfileThemeColor('amber');
-    const defaultMode = defaultTheme ? (isLight ? defaultTheme.light : defaultTheme.dark) : null;
+  if (!colorInfo || !colorInfo.is_pro) {
     return {
-      textColor: defaultMode?.accent ?? (isLight ? '#d97706' : '#f59e0b'),
-      background: defaultMode?.border ?? (isLight ? 'rgba(217, 119, 6, 0.25)' : 'rgba(245, 158, 11, 0.28)')
+      textColor: 'var(--text-primary)',
+      background: isLight ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.1)'
     };
   }
 
-  const themeColor = findProfileThemeColor(colorInfo.profile_color);
+  const themeColor = findProfileThemeColor(colorInfo.profile_color || 'amber');
   if (!themeColor) {
     return {
-      textColor: colorInfo.profile_color,
+      textColor: colorInfo.profile_color || (isLight ? '#d97706' : '#f59e0b'),
       background: isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.08)'
     };
   }
@@ -111,23 +111,22 @@ export function useMentionColor(username: string) {
  */
 export const MentionTag: React.FC<{ username: string }> = ({ username }) => {
   const cleanName = username.startsWith('@') ? username.slice(1) : username;
-  const { textColor, background } = useMentionColor(cleanName);
+  const { textColor } = useMentionColor(cleanName);
 
   return (
-    <span
+    <Link
+      to={`/user/${encodeURIComponent(cleanName)}`}
+      onClick={(e) => e.stopPropagation()}
       style={{
         color: textColor,
         fontWeight: 600,
-        background: background,
-        padding: '0.1rem 0.35rem',
-        borderRadius: '4px',
-        marginRight: '0.2rem',
-        display: 'inline-block',
-        transition: 'color 0.2s ease, background 0.2s ease'
+        textDecoration: 'none',
+        cursor: 'pointer',
+        transition: 'color 0.2s ease'
       }}
     >
       @{cleanName}
-    </span>
+    </Link>
   );
 };
 
@@ -179,11 +178,11 @@ export const AuthorUsername: React.FC<{
   }
 
   let color = 'var(--text-primary)';
-  if (colorInfo && colorInfo.is_pro && colorInfo.profile_color) {
-    const themeColor = findProfileThemeColor(colorInfo.profile_color);
+  if (colorInfo && colorInfo.is_pro) {
+    const themeColor = findProfileThemeColor(colorInfo.profile_color || 'amber');
     if (themeColor) {
       color = isLight ? themeColor.light.accent : themeColor.dark.accent;
-    } else {
+    } else if (colorInfo.profile_color) {
       color = colorInfo.profile_color;
     }
   }
@@ -192,6 +191,9 @@ export const AuthorUsername: React.FC<{
     <span
       className={className}
       style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '0.26rem',
         fontWeight: 700,
         color,
         transition: 'color 0.2s ease',
@@ -199,6 +201,18 @@ export const AuthorUsername: React.FC<{
       }}
     >
       {username}
+      {colorInfo?.is_pro && (
+        <span title="Premium" style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
+          <Crown
+            size={12}
+            style={{
+              color: '#f59e0b',
+              flexShrink: 0,
+            }}
+            aria-label="Premium"
+          />
+        </span>
+      )}
     </span>
   );
 };

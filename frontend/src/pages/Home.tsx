@@ -6,7 +6,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { getGuideImportanceStyle, type ImportanceBadgeStyle } from '../utils/guideImportance';
 import { useEffectiveSearchParams } from '../hooks/useEffectiveSearchParams';
-import { getCachedSeries, setCachedSeries, clearCachedSeriesMatching, getCachedSeriesMetadata, setCachedSeriesMetadata, isItemMarkedCaughtUp, setItemMarkedCaughtUp } from '../utils/seriesCache';
+import { getCachedSeries, setCachedSeries, isCachedSeriesStale, clearCachedSeriesMatching, getCachedSeriesMetadata, setCachedSeriesMetadata, isItemMarkedCaughtUp, setItemMarkedCaughtUp } from '../utils/seriesCache';
 import { updateCachedShelfItem, getCachedShelfItems } from '../utils/shelfCache';
 import { sortComicIssues } from '../utils/comicOrder';
 import {
@@ -1020,15 +1020,16 @@ const CustomCard = ({
 
 const inFlightSeriesEpisodes = new Map<string, Promise<any[]>>();
 
-const prefetchBatchSeriesEpisodes = (externalIds: string[]) => {
+const prefetchBatchSeriesEpisodes = (externalIds: string[], maxAgeMs = 60 * 60 * 1000) => {
   const missing: string[] = [];
   const seen = new Set<string>();
   for (const raw of externalIds) {
     const extId = String(raw || '').trim();
     if (!extId || seen.has(extId)) continue;
     seen.add(extId);
-    const cached = getCachedSeries(`${extId}_all_episodes`);
-    if (Array.isArray(cached) && cached.length > 0) continue;
+    const cacheKey = `${extId}_all_episodes`;
+    const cached = getCachedSeries(cacheKey);
+    if (Array.isArray(cached) && cached.length > 0 && !isCachedSeriesStale(cacheKey, maxAgeMs)) continue;
     if (inFlightSeriesEpisodes.has(extId)) continue;
     missing.push(extId);
   }
@@ -4339,6 +4340,129 @@ export const Home: React.FC = () => {
           } finally {
             setIsSyncingEpisodes(false);
           }
+        })();
+      }
+
+      // Throttled background re-check for completed series/animes (at most every 6h)
+      // If a completed show now has future episodes, move it back to 'watching' ("Al día") and add to Próximos
+      const completedRecheckCandidates = currentLib
+        .filter((i: any) =>
+          i.external_id &&
+          i.tracking_list_id &&
+          i.custom_badge !== 'from_guide' &&
+          i.status === 'completed' &&
+          (i.item_type === 'series' || i.item_type === 'anime')
+        )
+        .sort((a: any, b: any) => {
+          const ta = new Date(a.updated_at || a.completed_at || 0).getTime();
+          const tb = new Date(b.updated_at || b.completed_at || 0).getTime();
+          return tb - ta;
+        })
+        .slice(0, 40);
+
+      let shouldRunCompletedRecheck = false;
+      if (completedRecheckCandidates.length > 0) {
+        try {
+          const lastTs = Number(localStorage.getItem('pathd_completed_recheck_ts') || '0');
+          if (!Number.isFinite(lastTs) || Date.now() - lastTs > 6 * 60 * 60 * 1000) {
+            shouldRunCompletedRecheck = true;
+          }
+        } catch {
+          shouldRunCompletedRecheck = true;
+        }
+      }
+
+      if (shouldRunCompletedRecheck) {
+        (async () => {
+          try {
+            const ids = Array.from(new Set(completedRecheckCandidates.map((i: any) => String(i.external_id))));
+            const res = await apiClient.post('/search/series/batch-episodes', { external_ids: ids });
+            const batchMap = (res.data && typeof res.data === 'object') ? res.data : {};
+            const newlyActiveIds = new Set<number>();
+            const newlyUpcoming: any[] = [];
+            const checkNowMs = Date.now();
+
+            for (const item of completedRecheckCandidates) {
+              const eps = Array.isArray(batchMap[String(item.external_id)]) ? batchMap[String(item.external_id)] : [];
+              if (eps.length === 0) continue;
+
+              const futureEps = eps.filter((ep: any) => {
+                let ts = 0;
+                if (ep.airstamp) {
+                  ts = new Date(ep.airstamp).getTime();
+                } else if (ep.airdate || ep.air_date) {
+                  const ad = ep.airdate || ep.air_date;
+                  const at = ep.airtime || '00:00';
+                  ts = new Date(`${ad}T${at}:00Z`).getTime();
+                }
+                return ts > checkNowMs;
+              });
+
+              if (futureEps.length > 0) {
+                setCachedSeries(`${item.external_id}_all_episodes`, eps);
+                try {
+                  await apiClient.put(`/library/${item.id}`, { status: 'watching' });
+                  setItemMarkedCaughtUp(item.id, true);
+                  newlyActiveIds.add(item.id);
+                  const updatedItem = { ...item, status: 'watching' };
+                  updateCachedShelfItem(updatedItem);
+
+                  futureEps.forEach((ep: any) => {
+                    let ts = 0;
+                    if (ep.airstamp) {
+                      ts = new Date(ep.airstamp).getTime();
+                    } else if (ep.airdate || ep.air_date) {
+                      const ad = ep.airdate || ep.air_date;
+                      const at = ep.airtime || '00:00';
+                      ts = new Date(`${ad}T${at}:00Z`).getTime();
+                    }
+                    newlyUpcoming.push({
+                      id: `ep-${ep.id || ep.external_id}-${ep.season_number}-${ep.episode_number}`,
+                      title: item.title,
+                      coverUrl: ep.still_path || ep.image_url || ep.image?.medium || ep.image?.original || item.image_url,
+                      themeColor: `var(--color-${item.item_type})`,
+                      themeTextColor: `var(--color-text-${item.item_type})`,
+                      season_number: ep.season_number,
+                      episode_number: ep.episode_number,
+                      airdate: ep.air_date || ep.airdate,
+                      airstamp: ep.airstamp,
+                      timestamp: ts,
+                      name: ep.name,
+                      item_type: item.item_type,
+                      parent_series: updatedItem,
+                      rawEpisode: ep
+                    });
+                  });
+                } catch {}
+              }
+            }
+
+            if (newlyActiveIds.size > 0) {
+              setLibraryItems(prev => {
+                const next = prev.map(it => newlyActiveIds.has(it.id) ? { ...it, status: 'watching' } : it);
+                try {
+                  localStorage.setItem('pathd_lib_cache', JSON.stringify(next));
+                  sessionStorage.setItem('pathd_lib_cache', JSON.stringify(next));
+                } catch {}
+                return next;
+              });
+              if (newlyUpcoming.length > 0) {
+                setUpcomingEpisodes(prev => {
+                  const existingIds = new Set(prev.map(x => x.id));
+                  const merged = [...prev, ...newlyUpcoming.filter(x => !existingIds.has(x.id))];
+                  try {
+                    localStorage.setItem('pathd_upcoming_episodes_cache', JSON.stringify(merged));
+                    sessionStorage.setItem('pathd_upcoming_episodes_cache', JSON.stringify(merged));
+                  } catch {}
+                  return merged;
+                });
+              }
+            }
+
+            try {
+              localStorage.setItem('pathd_completed_recheck_ts', String(Date.now()));
+            } catch {}
+          } catch {}
         })();
       }
 

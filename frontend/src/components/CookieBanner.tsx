@@ -48,6 +48,16 @@ export const CookieBanner: React.FC = () => {
         animation: 'fadeInUp 0.3s ease-out forwards',
       }}
     >
+      <style>{`
+        @media (max-width: 768px) {
+          .cookie-banner {
+            bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+            left: 0.85rem !important;
+            right: 0.85rem !important;
+            padding: 1rem 1.15rem !important;
+          }
+        }
+      `}</style>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '1rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
           <div
@@ -55,7 +65,7 @@ export const CookieBanner: React.FC = () => {
               display: 'inline-flex',
               padding: '0.4rem',
               borderRadius: '8px',
-              background: 'rgba(124, 58, 237, 0.15)',
+              background: 'color-mix(in srgb, var(--accent-primary) 15%, transparent)',
               color: 'var(--accent-primary)',
             }}
           >
@@ -78,6 +88,7 @@ export const CookieBanner: React.FC = () => {
             justifyContent: 'center',
           }}
           title={isEs ? 'Cerrar' : 'Close'}
+          aria-label={isEs ? 'Cerrar' : 'Close'}
         >
           <X size={16} />
         </button>
@@ -107,7 +118,7 @@ export const CookieBanner: React.FC = () => {
             borderRadius: '8px',
           }}
         >
-          {isEs ? 'Aceptar esenciales' : 'Accept essential'}
+          {isEs ? 'Entendido' : 'Got it'}
         </button>
       </div>
     </aside>
