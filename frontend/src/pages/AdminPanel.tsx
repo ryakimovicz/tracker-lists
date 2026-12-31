@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
 
@@ -27,7 +28,9 @@ import {
   ExternalLink,
   BarChart3,
   History,
-  Activity
+  Activity,
+  ChevronDown,
+  Check
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -47,6 +50,7 @@ interface AdminUser {
   plan_tier?: string;
   billing_cycle?: string | null;
   is_pro_cancelled?: boolean;
+  has_active_subscription?: boolean;
   pro_expires_at?: string;
   is_suspended: boolean;
   suspended_until?: string;
@@ -80,7 +84,7 @@ export const AdminPanel: React.FC = () => {
     : 'overview';
 
   const subtabParam = searchParams.get('subtab');
-  const validReportTabs = ['media', 'reviews', 'comments'] as const;
+  const validReportTabs = ['media', 'reviews', 'comments', 'lists', 'extensions', 'users'] as const;
   type ReportTabType = typeof validReportTabs[number];
   const reportTab: ReportTabType = (subtabParam && validReportTabs.includes(subtabParam as any))
     ? (subtabParam as ReportTabType)
@@ -132,6 +136,42 @@ export const AdminPanel: React.FC = () => {
   const [giftMonths, setGiftMonths] = useState<number>(1);
   const [giftPlanTier, setGiftPlanTier] = useState<'premium' | 'streaming' | 'reading'>('premium');
   const [warningMessage, setWarningMessage] = useState('');
+  const [userWarnings, setUserWarnings] = useState<{ id: number; action: string; details?: string; admin_username?: string; created_at?: string }[]>([]);
+  const [loadingWarnings, setLoadingWarnings] = useState(false);
+  const [mobileFilterSheet, setMobileFilterSheet] = useState<'plan' | 'status' | null>(null);
+  const [sheetDragY, setSheetDragY] = useState(0);
+  const sheetTouchStartYRef = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!mobileFilterSheet) {
+      setSheetDragY(0);
+      return;
+    }
+    let closedByPopState = false;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    window.history.pushState({ ...(window.history.state || {}), adminFilterSheet: true }, '');
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileFilterSheet(null);
+    };
+    const onPopState = () => {
+      closedByPopState = true;
+      setMobileFilterSheet(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('popstate', onPopState);
+      if (!closedByPopState && window.history.state?.adminFilterSheet) {
+        window.history.back();
+      }
+    };
+  }, [mobileFilterSheet]);
   const [newUserIdInput, setNewUserIdInput] = useState<number | string>('');
   const [newUsernameInput, setNewUsernameInput] = useState<string>('');
   
@@ -620,6 +660,26 @@ export const AdminPanel: React.FC = () => {
     }
   };
 
+  const fetchUserWarnings = async (userId: number) => {
+    setLoadingWarnings(true);
+    try {
+      const res = await apiClient.get(`/admin/users/${userId}/warnings`);
+      setUserWarnings(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      setUserWarnings([]);
+    } finally {
+      setLoadingWarnings(false);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedUser?.id) {
+      fetchUserWarnings(selectedUser.id);
+    } else {
+      setUserWarnings([]);
+    }
+  }, [selectedUser?.id]);
+
   const handleSendWarning = async () => {
     if (!selectedUser || !warningMessage.trim()) return;
     setActionLoading(true);
@@ -628,12 +688,34 @@ export const AdminPanel: React.FC = () => {
       const updated = { ...selectedUser, admin_warning: res.data.admin_warning };
       setSelectedUser(updated);
       setUsers(prev => prev.map(u => u.id === selectedUser.id ? updated : u));
+      fetchUserWarnings(selectedUser.id);
       setModalFeedback({
         type: 'success',
         text: isEs ? 'Alerta/Advertencia enviada al usuario.' : 'Warning alert sent to user.'
       });
     } catch (err: any) {
       setModalFeedback({ type: 'error', text: err.response?.data?.detail || 'Error sending warning.' });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleClearWarning = async () => {
+    if (!selectedUser) return;
+    setActionLoading(true);
+    try {
+      await apiClient.delete(`/admin/users/${selectedUser.id}/warn`);
+      const updated = { ...selectedUser, admin_warning: undefined, admin_warning_at: undefined };
+      setSelectedUser(updated);
+      setUsers(prev => prev.map(u => u.id === selectedUser.id ? updated : u));
+      setWarningMessage('');
+      fetchUserWarnings(selectedUser.id);
+      setModalFeedback({
+        type: 'success',
+        text: isEs ? 'Advertencia quitada correctamente.' : 'Warning cleared successfully.'
+      });
+    } catch (err: any) {
+      setModalFeedback({ type: 'error', text: err.response?.data?.detail || 'Error clearing warning.' });
     } finally {
       setActionLoading(false);
     }
@@ -973,9 +1055,9 @@ export const AdminPanel: React.FC = () => {
   };
 
   return (
-    <div style={{ maxWidth: 1100, margin: '2rem auto', padding: '0 1rem', textAlign: 'left' }}>
+    <div className="admin-page-container" style={{ maxWidth: 1100, margin: '2rem auto', padding: '0 1rem', textAlign: 'left' }}>
       {/* Header */}
-      <div className="glass-card" style={{ padding: '1.75rem 2rem', borderRadius: 16, marginBottom: '2rem' }}>
+      <div className="glass-card admin-header-card" style={{ padding: '1.75rem 2rem', borderRadius: 16, marginBottom: '2rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
             <h1 style={{ margin: 0, fontSize: '1.8rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -987,7 +1069,7 @@ export const AdminPanel: React.FC = () => {
           </div>
 
           {/* Quick Tab Switcher */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', background: 'rgba(255, 255, 255, 0.05)', padding: '0.3rem', borderRadius: 12 }}>
+          <div className="admin-tabs-bar" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', background: 'rgba(255, 255, 255, 0.05)', padding: '0.3rem', borderRadius: 12 }}>
             <button
               onClick={() => handleActiveTabChange('overview')}
               className={activeTab === 'overview' ? 'btn-primary' : 'btn-secondary'}
@@ -1058,7 +1140,7 @@ export const AdminPanel: React.FC = () => {
           ) : metrics ? (
             <>
               {/* KPI Row */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1rem' }}>
+              <div className="admin-kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1rem' }}>
                 <div className="glass-card" style={{ padding: '1.25rem', borderRadius: 14 }}>
                   <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>{isEs ? 'Usuarios totales' : 'Total Users'}</div>
                   <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--text-primary)', margin: '0.25rem 0' }}>{metrics.users.total}</div>
@@ -1110,7 +1192,7 @@ export const AdminPanel: React.FC = () => {
                 <h4 style={{ margin: '0 0 1rem', fontSize: '1rem', color: 'var(--text-primary)' }}>
                   {isEs ? 'Distribución de cuentas por plan y estado' : 'Account Breakdown by Plan & Status'}
                 </h4>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.75rem' }}>
+                <div className="admin-dist-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.75rem' }}>
                   {[
                     { key: 'free', label: isEs ? 'Gratis' : 'Free', val: metrics.users.plans.free, color: '#94a3b8' },
                     { key: 'premium', label: 'Premium', val: metrics.users.plans.premium, color: '#f59e0b' },
@@ -1155,7 +1237,7 @@ export const AdminPanel: React.FC = () => {
         <div>
 
           {/* Search bar and refresh */}
-          <div style={{ display: 'flex', gap: '1rem', marginBottom: '0.85rem', flexWrap: 'wrap' }}>
+          <div className="admin-search-bar" style={{ display: 'flex', gap: '1rem', marginBottom: '0.85rem', flexWrap: 'wrap' }}>
             <form onSubmit={handleSearchSubmit} style={{ flex: 1, minWidth: 280, display: 'flex', gap: '0.5rem' }}>
               <div style={{ position: 'relative', flex: 1 }}>
                 <Search size={18} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
@@ -1185,54 +1267,230 @@ export const AdminPanel: React.FC = () => {
           </div>
 
           {/* Quick Filters by Plan & Status */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', alignItems: 'center', marginBottom: '1.25rem' }}>
-            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginRight: '0.15rem' }}>
-              {isEs ? 'Plan:' : 'Plan:'}
-            </span>
-            {[
-              { id: '', label: isEs ? 'Todos' : 'All' },
-              { id: 'free', label: isEs ? 'Gratis' : 'Free' },
-              { id: 'streaming', label: 'Streaming' },
-              { id: 'reading', label: isEs ? 'Lectura' : 'Reading' },
-              { id: 'premium', label: 'Premium' },
-              { id: 'vip', label: 'VIP' },
-            ].map((p) => (
-              <button
-                key={p.id || 'all-plans'}
-                type="button"
-                onClick={() => {
-                  setUserPlanFilter(p.id);
-                  fetchUsers(searchQuery, p.id, userStatusFilter);
-                }}
-                className={userPlanFilter === p.id ? 'btn-primary' : 'btn-secondary'}
-                style={{ padding: '0.28rem 0.7rem', fontSize: '0.78rem', borderRadius: 999 }}
-              >
-                {p.label}
-              </button>
-            ))}
+          <div className="admin-filters-desktop" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1.25rem' }}>
+            <div className="admin-filter-row" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginRight: '0.15rem', flexShrink: 0 }}>
+                {isEs ? 'Plan:' : 'Plan:'}
+              </span>
+              {[
+                { id: '', label: isEs ? 'Todos' : 'All' },
+                { id: 'free', label: isEs ? 'Gratis' : 'Free' },
+                { id: 'premium', label: 'Premium' },
+                { id: 'vip', label: 'VIP' },
+              ].map((p) => (
+                <button
+                  key={p.id || 'all-plans'}
+                  type="button"
+                  onClick={() => {
+                    setUserPlanFilter(p.id);
+                    fetchUsers(searchQuery, p.id, userStatusFilter);
+                  }}
+                  className={userPlanFilter === p.id ? 'btn-primary' : 'btn-secondary'}
+                  style={{ padding: '0.28rem 0.7rem', fontSize: '0.78rem', borderRadius: 999, whiteSpace: 'nowrap', flexShrink: 0 }}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
 
-            <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginLeft: '0.6rem', marginRight: '0.15rem' }}>
-              {isEs ? 'Estado:' : 'Status:'}
-            </span>
-            {[
-              { id: '', label: isEs ? 'Todos' : 'All' },
-              { id: 'suspended', label: isEs ? 'Suspendidos' : 'Suspended' },
-              { id: 'cancelling', label: isEs ? 'Cancelando' : 'Cancelling' },
-            ].map((st) => (
-              <button
-                key={st.id || 'all-status'}
-                type="button"
-                onClick={() => {
-                  setUserStatusFilter(st.id);
-                  fetchUsers(searchQuery, userPlanFilter, st.id);
-                }}
-                className={userStatusFilter === st.id ? 'btn-primary' : 'btn-secondary'}
-                style={{ padding: '0.28rem 0.7rem', fontSize: '0.78rem', borderRadius: 999 }}
-              >
-                {st.label}
-              </button>
-            ))}
+            <div className="admin-filter-row" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginRight: '0.15rem', flexShrink: 0 }}>
+                {isEs ? 'Estado:' : 'Status:'}
+              </span>
+              {[
+                { id: '', label: isEs ? 'Todos' : 'All' },
+                { id: 'suspended', label: isEs ? 'Suspendidos' : 'Suspended' },
+                { id: 'cancelling', label: isEs ? 'Cancelando' : 'Cancelling' },
+              ].map((st) => (
+                <button
+                  key={st.id || 'all-status'}
+                  type="button"
+                  onClick={() => {
+                    setUserStatusFilter(st.id);
+                    fetchUsers(searchQuery, userPlanFilter, st.id);
+                  }}
+                  className={userStatusFilter === st.id ? 'btn-primary' : 'btn-secondary'}
+                  style={{ padding: '0.28rem 0.7rem', fontSize: '0.78rem', borderRadius: 999, whiteSpace: 'nowrap', flexShrink: 0 }}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
           </div>
+
+          <div className="admin-filters-mobile" style={{ marginBottom: '1rem' }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setMobileFilterSheet('plan')}
+              style={{
+                width: '100%',
+                minHeight: 42,
+                padding: '0.45rem 0.75rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.4rem',
+                borderRadius: 10,
+              }}
+            >
+              <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.2 }}>
+                <span style={{ fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                  {isEs ? 'Plan' : 'Plan'}
+                </span>
+                <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {userPlanFilter === 'free'
+                    ? (isEs ? 'Gratis' : 'Free')
+                    : userPlanFilter === 'premium'
+                    ? 'Premium'
+                    : userPlanFilter === 'vip'
+                    ? 'VIP'
+                    : (isEs ? 'Todos' : 'All')}
+                </span>
+              </span>
+              <ChevronDown size={16} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+            </button>
+
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setMobileFilterSheet('status')}
+              style={{
+                width: '100%',
+                minHeight: 42,
+                padding: '0.45rem 0.75rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.4rem',
+                borderRadius: 10,
+              }}
+            >
+              <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.2 }}>
+                <span style={{ fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                  {isEs ? 'Estado' : 'Status'}
+                </span>
+                <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {userStatusFilter === 'suspended'
+                    ? (isEs ? 'Suspendidos' : 'Suspended')
+                    : userStatusFilter === 'cancelling'
+                    ? (isEs ? 'Cancelando' : 'Cancelling')
+                    : (isEs ? 'Todos' : 'All')}
+                </span>
+              </span>
+              <ChevronDown size={16} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+            </button>
+          </div>
+
+          {mobileFilterSheet && createPortal(
+            <div
+              onClick={() => setMobileFilterSheet(null)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                zIndex: 10050,
+                background: 'rgba(0, 0, 0, 0.6)',
+                backdropFilter: 'blur(4px)',
+                display: 'flex',
+                alignItems: 'flex-end',
+                justifyContent: 'center',
+                touchAction: 'none',
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                onTouchStart={(e) => {
+                  sheetTouchStartYRef.current = e.touches[0].clientY;
+                }}
+                onTouchMove={(e) => {
+                  if (sheetTouchStartYRef.current === null) return;
+                  const dy = e.touches[0].clientY - sheetTouchStartYRef.current;
+                  setSheetDragY(dy > 0 ? dy : 0);
+                }}
+                onTouchEnd={() => {
+                  if (sheetDragY > 70) {
+                    setMobileFilterSheet(null);
+                  }
+                  setSheetDragY(0);
+                  sheetTouchStartYRef.current = null;
+                }}
+                style={{
+                  width: '100%',
+                  background: 'var(--bg-card-solid, #121826)',
+                  borderTop: '1px solid var(--border-color)',
+                  borderRadius: '20px 20px 0 0',
+                  padding: '0.75rem 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px))',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.45rem',
+                  boxShadow: '0 -12px 40px rgba(0, 0, 0, 0.5)',
+                  transform: `translateY(${sheetDragY}px)`,
+                  transition: sheetDragY === 0 ? 'transform 0.2s ease' : 'none',
+                  touchAction: 'none',
+                }}
+              >
+                <div style={{ width: 38, height: 4, borderRadius: 999, background: 'rgba(148, 163, 184, 0.45)', margin: '0 auto 0.5rem' }} />
+                <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.25rem', paddingLeft: '0.25rem' }}>
+                  {mobileFilterSheet === 'plan'
+                    ? (isEs ? 'Filtrar por plan' : 'Filter by plan')
+                    : (isEs ? 'Filtrar por estado' : 'Filter by status')}
+                </div>
+                {(mobileFilterSheet === 'plan'
+                  ? [
+                      { id: '', label: isEs ? 'Todos' : 'All' },
+                      { id: 'free', label: isEs ? 'Gratis' : 'Free' },
+                      { id: 'premium', label: 'Premium' },
+                      { id: 'vip', label: 'VIP' },
+                    ]
+                  : [
+                      { id: '', label: isEs ? 'Todos' : 'All' },
+                      { id: 'suspended', label: isEs ? 'Suspendidos' : 'Suspended' },
+                      { id: 'cancelling', label: isEs ? 'Cancelando' : 'Cancelling' },
+                    ]
+                ).map((opt) => {
+                  const isActive =
+                    mobileFilterSheet === 'plan'
+                      ? userPlanFilter === opt.id
+                      : userStatusFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id || 'all'}
+                      type="button"
+                      onClick={() => {
+                        if (mobileFilterSheet === 'plan') {
+                          setUserPlanFilter(opt.id);
+                          fetchUsers(searchQuery, opt.id, userStatusFilter);
+                        } else {
+                          setUserStatusFilter(opt.id);
+                          fetchUsers(searchQuery, userPlanFilter, opt.id);
+                        }
+                        setMobileFilterSheet(null);
+                      }}
+                      style={{
+                        width: '100%',
+                        minHeight: 46,
+                        padding: '0.65rem 0.9rem',
+                        borderRadius: 12,
+                        border: isActive ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                        background: isActive ? 'color-mix(in srgb, var(--accent-primary) 14%, transparent)' : 'rgba(255, 255, 255, 0.03)',
+                        color: isActive ? 'var(--accent-primary)' : 'var(--text-primary)',
+                        fontSize: '0.92rem',
+                        fontWeight: isActive ? 700 : 500,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span>{opt.label}</span>
+                      {isActive && <Check size={17} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>,
+            document.body
+          )}
 
           {/* Users List Grid */}
           {loading ? (
@@ -1245,7 +1503,7 @@ export const AdminPanel: React.FC = () => {
               {isEs ? 'No se encontraron usuarios coincidentes.' : 'No matching users found.'}
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1rem' }}>
+            <div className="admin-users-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1rem' }}>
               {users.map(u => (
                 <div
                   key={u.id}
@@ -1372,14 +1630,14 @@ export const AdminPanel: React.FC = () => {
 
       {/* Reports Tab */}
       {activeTab === 'reports' && (
-        <div className="glass-card" style={{ padding: '2rem', borderRadius: 16 }}>
+        <div className="glass-card admin-section-card" style={{ padding: '2rem', borderRadius: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem' }}>
             <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <ShieldAlert size={20} color="#ef4444" /> {isEs ? 'Reportes pendientes de moderación' : 'Pending Content Reports'}
             </h3>
 
-            {/* Sub-tabs: Obras, Reseñas, Comentarios */}
-            <div style={{ display: 'flex', gap: '0.4rem', background: 'rgba(255, 255, 255, 0.05)', padding: '0.3rem', borderRadius: 10 }}>
+            {/* Sub-tabs: Obras, Reseñas, Comentarios, Guías, Extensiones, Usuarios */}
+            <div className="admin-tabs-bar" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', background: 'rgba(255, 255, 255, 0.05)', padding: '0.3rem', borderRadius: 10 }}>
               <button
                 type="button"
                 onClick={() => handleReportTabChange('media')}
@@ -1404,8 +1662,195 @@ export const AdminPanel: React.FC = () => {
               >
                 <MessageSquare size={14} /> {isEs ? 'Comentarios' : 'Comments'} ({reports?.comments?.length || 0})
               </button>
+              <button
+                type="button"
+                onClick={() => handleReportTabChange('lists')}
+                className={reportTab === 'lists' ? 'btn-primary' : 'btn-secondary'}
+                style={{ padding: '0.35rem 0.85rem', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '0.35rem', borderRadius: 6 }}
+              >
+                <FileText size={14} /> {isEs ? 'Guías' : 'Guides'} ({reports?.lists?.length || 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => handleReportTabChange('extensions')}
+                className={reportTab === 'extensions' ? 'btn-primary' : 'btn-secondary'}
+                style={{ padding: '0.35rem 0.85rem', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '0.35rem', borderRadius: 6 }}
+              >
+                <Sparkles size={14} /> {isEs ? 'Extensiones' : 'Extensions'} ({reports?.extensions?.length || 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => handleReportTabChange('users')}
+                className={reportTab === 'users' ? 'btn-primary' : 'btn-secondary'}
+                style={{ padding: '0.35rem 0.85rem', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '0.35rem', borderRadius: 6 }}
+              >
+                <Users size={14} /> {isEs ? 'Usuarios' : 'Users'} ({reports?.users?.length || 0})
+              </button>
             </div>
           </div>
+
+          {/* Sub-tab 4: GUÍAS */}
+          {reportTab === 'lists' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              {reports?.lists && reports.lists.length > 0 ? reports.lists.map((r: any) => (
+                <div key={r.id} style={{ padding: '1rem', borderRadius: 12, border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap' }}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)' }}>
+                        {r.list_title || r.title || (isEs ? 'Guía' : 'Guide')}
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                        {isEs ? 'Autor:' : 'Author:'} @{r.author_username || r.creator_username || 'Unknown'} · {isEs ? 'Reportado por:' : 'Reported by:'} @{r.reporter_username || 'Unknown'}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      {r.created_at ? new Date(r.created_at).toLocaleDateString() : ''}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                    <strong>{isEs ? 'Motivo:' : 'Reason:'}</strong> {r.reason}
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
+                    {r.list_id && (
+                      <a href={`/guide/${r.list_id}`} className="btn-secondary" style={{ fontSize: '0.78rem', padding: '0.35rem 0.75rem', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                        <ExternalLink size={13} /> {isEs ? 'Ver guía' : 'View guide'}
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={async () => {
+                        try {
+                          await apiClient.delete(`/admin/reports/list/${r.id}`);
+                          fetchReports();
+                        } catch {}
+                      }}
+                      style={{ fontSize: '0.78rem', padding: '0.35rem 0.75rem', color: '#10b981', borderColor: 'rgba(16,185,129,0.4)' }}
+                    >
+                      {isEs ? 'Desestimar' : 'Dismiss'}
+                    </button>
+                  </div>
+                </div>
+              )) : (
+                <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)', border: '1px dashed var(--border-color)', borderRadius: 12 }}>
+                  {isEs ? 'No hay reportes de guías pendientes.' : 'No pending guide reports.'}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Sub-tab 5: EXTENSIONES */}
+          {reportTab === 'extensions' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              {reports?.extensions && reports.extensions.length > 0 ? reports.extensions.map((r: any) => (
+                <div key={r.id} style={{ padding: '1rem', borderRadius: 12, border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap' }}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)' }}>
+                        {r.extension_title || r.title || (isEs ? 'Extensión' : 'Extension')}
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                        {r.guide_title ? `${r.guide_title} · ` : ''}
+                        {isEs ? 'Autor:' : 'Author:'} @{r.author_username || 'Unknown'} · {isEs ? 'Reportado por:' : 'Reported by:'} @{r.reporter_username || 'Unknown'}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      {r.created_at ? new Date(r.created_at).toLocaleDateString() : ''}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                    <strong>{isEs ? 'Motivo:' : 'Reason:'}</strong> {r.reason}
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
+                    {r.guide_id && (
+                      <a href={`/guide/${r.guide_id}`} className="btn-secondary" style={{ fontSize: '0.78rem', padding: '0.35rem 0.75rem', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                        <ExternalLink size={13} /> {isEs ? 'Ver guía' : 'View guide'}
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={async () => {
+                        try {
+                          await apiClient.delete(`/admin/reports/extension/${r.id}`);
+                          fetchReports();
+                        } catch {}
+                      }}
+                      style={{ fontSize: '0.78rem', padding: '0.35rem 0.75rem', color: '#10b981', borderColor: 'rgba(16,185,129,0.4)' }}
+                    >
+                      {isEs ? 'Desestimar' : 'Dismiss'}
+                    </button>
+                  </div>
+                </div>
+              )) : (
+                <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)', border: '1px dashed var(--border-color)', borderRadius: 12 }}>
+                  {isEs ? 'No hay reportes de extensiones pendientes.' : 'No pending extension reports.'}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Sub-tab 6: USUARIOS */}
+          {reportTab === 'users' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              {reports?.users && reports.users.length > 0 ? reports.users.map((r: any) => (
+                <div key={r.id} style={{ padding: '1rem', borderRadius: 12, border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap' }}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)' }}>
+                        @{r.reported_username || 'Unknown'}
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                        {isEs ? 'Reportado por:' : 'Reported by:'} @{r.reporter_username || 'Unknown'}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      {r.created_at ? new Date(r.created_at).toLocaleDateString() : ''}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                    <strong>{isEs ? 'Motivo:' : 'Reason:'}</strong> {r.reason}
+                    {r.details ? <div style={{ marginTop: '0.2rem', color: 'var(--text-muted)' }}>{r.details}</div> : null}
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
+                    {r.reported_user_id && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => {
+                          const newParams = new URLSearchParams(searchParams);
+                          newParams.set('tab', 'users');
+                          newParams.set('user', String(r.reported_user_id));
+                          newParams.delete('subtab');
+                          setSearchParams(newParams);
+                        }}
+                        style={{ fontSize: '0.78rem', padding: '0.35rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                      >
+                        <Users size={13} /> {isEs ? 'Gestionar usuario' : 'Manage user'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={async () => {
+                        try {
+                          await apiClient.delete(`/admin/reports/users/${r.id}`);
+                          fetchReports();
+                        } catch {}
+                      }}
+                      style={{ fontSize: '0.78rem', padding: '0.35rem 0.75rem', color: '#10b981', borderColor: 'rgba(16,185,129,0.4)' }}
+                    >
+                      {isEs ? 'Desestimar' : 'Dismiss'}
+                    </button>
+                  </div>
+                </div>
+              )) : (
+                <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)', border: '1px dashed var(--border-color)', borderRadius: 12 }}>
+                  {isEs ? 'No hay reportes de usuarios pendientes.' : 'No pending user reports.'}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Sub-tab 1: OBRAS */}
           {reportTab === 'media' && (
@@ -2051,6 +2496,7 @@ export const AdminPanel: React.FC = () => {
                 <option value="revoke_pro">{isEs ? 'Revocar plan' : 'Revoke plan'}</option>
                 <option value="toggle_vip">{isEs ? 'Cambio VIP' : 'VIP toggle'}</option>
                 <option value="warn_user">{isEs ? 'Advertencias' : 'Warnings'}</option>
+                <option value="clear_warning">{isEs ? 'Advertencias quitadas' : 'Cleared warnings'}</option>
                 <option value="suspend_user">{isEs ? 'Suspensiones' : 'Suspensions'}</option>
                 <option value="unsuspend_user">{isEs ? 'Reactivaciones' : 'Unsuspensions'}</option>
                 <option value="delete_list">{isEs ? 'Guías eliminadas' : 'Deleted guides'}</option>
@@ -2280,6 +2726,7 @@ export const AdminPanel: React.FC = () => {
       {/* User Actions Modal */}
       {selectedUser && (
         <div
+          className="admin-user-modal-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -2293,7 +2740,7 @@ export const AdminPanel: React.FC = () => {
           }}
         >
           <div
-            className="glass-card"
+            className="glass-card admin-user-modal-content"
             style={{
               width: '100%',
               maxWidth: 600,
@@ -2356,10 +2803,16 @@ export const AdminPanel: React.FC = () => {
                         }}
                       >
                         <Clock size={12} />
-                        {selectedUser.is_pro_cancelled
+                        {selectedUser.is_vip || selectedUser.is_admin
+                          ? (isEs ? 'Vitalicio (sin renovación)' : 'Lifetime (no renewal)')
+                          : selectedUser.is_pro_cancelled
                           ? (isEs
                               ? `Acceso vigente hasta: ${selectedUser.pro_expires_at ? new Date(selectedUser.pro_expires_at).toLocaleDateString() : 'Fin de ciclo'}`
                               : `Access active until: ${selectedUser.pro_expires_at ? new Date(selectedUser.pro_expires_at).toLocaleDateString() : 'Cycle end'}`)
+                          : !selectedUser.has_active_subscription
+                          ? (isEs
+                              ? `Regalo vigente hasta: ${selectedUser.pro_expires_at ? new Date(selectedUser.pro_expires_at).toLocaleDateString() : 'Sin fecha'}`
+                              : `Gift active until: ${selectedUser.pro_expires_at ? new Date(selectedUser.pro_expires_at).toLocaleDateString() : 'No date'}`)
                           : (isEs
                               ? `Próxima renovación: ${selectedUser.pro_expires_at ? new Date(selectedUser.pro_expires_at).toLocaleDateString() : 'Activa (ciclo mensual)'}`
                               : `Next renewal: ${selectedUser.pro_expires_at ? new Date(selectedUser.pro_expires_at).toLocaleDateString() : 'Active (monthly cycle)'}`)}
@@ -2371,8 +2824,8 @@ export const AdminPanel: React.FC = () => {
 
               <a
                 href={`/user/${encodeURIComponent(selectedUser.username)}`}
-                target="_blank"
-                rel="noopener noreferrer"
+                target={typeof window !== 'undefined' && window.innerWidth <= 768 ? undefined : '_blank'}
+                rel={typeof window !== 'undefined' && window.innerWidth <= 768 ? undefined : 'noopener noreferrer'}
                 className="btn-secondary"
                 style={{
                   display: 'inline-flex',
@@ -2643,10 +3096,12 @@ export const AdminPanel: React.FC = () => {
               {selectedUser.is_pro && !selectedUser.is_admin && !selectedUser.is_vip && (
                 <div style={{ background: selectedUser.is_pro_cancelled ? 'rgba(245, 158, 11, 0.04)' : 'rgba(239, 68, 68, 0.04)', padding: '1rem 1.25rem', borderRadius: 12, border: selectedUser.is_pro_cancelled ? '1px solid rgba(245, 158, 11, 0.25)' : '1px solid rgba(239, 68, 68, 0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem', color: selectedUser.is_pro_cancelled ? '#f59e0b' : '#ef4444' }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem', color: selectedUser.is_pro_cancelled ? '#f59e0b' : !selectedUser.has_active_subscription ? '#f59e0b' : '#ef4444' }}>
                       <Crown size={16} />
-                      {selectedUser.is_pro_cancelled 
+                      {selectedUser.is_pro_cancelled
                         ? (isEs ? 'Renovación de suscripción cancelada' : 'Subscription Renewal Cancelled')
+                        : !selectedUser.has_active_subscription
+                        ? (isEs ? 'Premium por regalo activo' : 'Gifted Premium active')
                         : (isEs ? 'Suscripción Premium activa' : 'Active Premium Subscription')}
                     </div>
                     <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
@@ -2654,6 +3109,10 @@ export const AdminPanel: React.FC = () => {
                         ? (isEs
                           ? `El usuario canceló la renovación automática. Mantiene acceso Premium hasta el fin de ciclo${selectedUser.pro_expires_at ? ` (${new Date(selectedUser.pro_expires_at).toLocaleDateString()})` : ''} y no se cobrará de nuevo.`
                           : `User cancelled auto-renewal. Premium access remains active until the end of their period${selectedUser.pro_expires_at ? ` (${new Date(selectedUser.pro_expires_at).toLocaleDateString()})` : ''} without future charges.`)
+                        : !selectedUser.has_active_subscription
+                        ? (isEs
+                          ? `Acceso Premium por regalo sin renovación automática. Vence el ${selectedUser.pro_expires_at ? new Date(selectedUser.pro_expires_at).toLocaleDateString() : 'Sin fecha'}. Puedes revocar el acceso de inmediato si lo necesitas.`
+                          : `Gifted Premium access without auto-renewal. Expires on ${selectedUser.pro_expires_at ? new Date(selectedUser.pro_expires_at).toLocaleDateString() : 'No date'}. You can revoke access immediately if needed.`)
                         : (isEs
                           ? `Suscripción recurrente activa. Próxima fecha de cobro / renovación: ${selectedUser.pro_expires_at ? new Date(selectedUser.pro_expires_at).toLocaleDateString() : 'Pendiente de sincronizar'}. Puedes cancelar la renovación automática o revocar el acceso de inmediato.`
                           : `Active subscription. Next billing / renewal date: ${selectedUser.pro_expires_at ? new Date(selectedUser.pro_expires_at).toLocaleDateString() : 'Pending sync'}. You can cancel auto-renewal or revoke access immediately.`)}
@@ -2661,18 +3120,20 @@ export const AdminPanel: React.FC = () => {
                   </div>
 
                   <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      disabled={actionLoading}
-                      onClick={handleSyncUserSubscription}
-                      className="btn-secondary"
-                      style={{ fontSize: '0.8rem', padding: '0.4rem 0.8rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-                      title={isEs ? 'Consultar estado real en Dodo Payments' : 'Check real status in Dodo Payments'}
-                    >
-                      <RefreshCw size={13} className={actionLoading ? 'animate-spin' : ''} /> {isEs ? 'Sincronizar Dodo' : 'Sync Dodo'}
-                    </button>
+                    {selectedUser.has_active_subscription && (
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={handleSyncUserSubscription}
+                        className="btn-secondary"
+                        style={{ fontSize: '0.8rem', padding: '0.4rem 0.8rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                        title={isEs ? 'Consultar estado real en Dodo Payments' : 'Check real status in Dodo Payments'}
+                      >
+                        <RefreshCw size={13} className={actionLoading ? 'animate-spin' : ''} /> {isEs ? 'Sincronizar Dodo' : 'Sync Dodo'}
+                      </button>
+                    )}
 
-                    {!selectedUser.is_pro_cancelled && (
+                    {selectedUser.has_active_subscription && !selectedUser.is_pro_cancelled && (
                       <button
                         type="button"
                         disabled={actionLoading}
@@ -2717,7 +3178,18 @@ export const AdminPanel: React.FC = () => {
                     style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical', fontSize: '0.85rem' }}
                   />
 
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    {selectedUser.admin_warning && (
+                      <button
+                        type="button"
+                        disabled={actionLoading || selectedUser.is_admin}
+                        onClick={handleClearWarning}
+                        className="btn-secondary"
+                        style={{ fontSize: '0.85rem', padding: '0.4rem 1rem', color: '#10b981', borderColor: 'rgba(16, 185, 129, 0.5)' }}
+                      >
+                        {isEs ? 'Quitar Advertencia' : 'Clear Warning'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={actionLoading || !warningMessage.trim() || selectedUser.is_admin}
@@ -2727,6 +3199,59 @@ export const AdminPanel: React.FC = () => {
                     >
                       {isEs ? 'Enviar Advertencia' : 'Send Warning'}
                     </button>
+                  </div>
+
+                  {/* Warning History */}
+                  <div style={{ marginTop: '0.5rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border-color)' }}>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.45rem' }}>
+                      {isEs ? 'Historial de advertencias' : 'Warning History'}
+                    </div>
+                    {loadingWarnings ? (
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        {isEs ? 'Cargando historial...' : 'Loading history...'}
+                      </div>
+                    ) : userWarnings.length === 0 ? (
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        {isEs ? 'Sin advertencias previas.' : 'No previous warnings.'}
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', maxHeight: '160px', overflowY: 'auto', paddingRight: '0.25rem' }}>
+                        {userWarnings.map((w) => {
+                          const isClear = w.action === 'clear_warning';
+                          const dateStr = w.created_at
+                            ? new Date(w.created_at).toLocaleString(isEs ? 'es-ES' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                            : '';
+                          return (
+                            <div
+                              key={w.id}
+                              style={{
+                                fontSize: '0.76rem',
+                                padding: '0.45rem 0.6rem',
+                                borderRadius: 8,
+                                background: isClear ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.08)',
+                                border: `1px solid ${isClear ? 'rgba(16, 185, 129, 0.25)' : 'rgba(245, 158, 11, 0.25)'}`,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '0.2rem',
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                <span style={{ fontWeight: 700, color: isClear ? '#10b981' : '#f59e0b' }}>
+                                  {isClear ? (isEs ? 'Quitada' : 'Cleared') : (isEs ? 'Enviada' : 'Sent')}
+                                  {w.admin_username ? ` · @${w.admin_username}` : ''}
+                                </span>
+                                <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>{dateStr}</span>
+                              </div>
+                              {w.details && (
+                                <div style={{ color: 'var(--text-secondary)', lineHeight: 1.35 }}>
+                                  {w.details}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

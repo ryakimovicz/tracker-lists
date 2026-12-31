@@ -265,6 +265,25 @@ def get_all_reports(
 
     formatted_comments.sort(key=lambda x: x["created_at"], reverse=True)
 
+    from app.models.social import UserReport
+    user_report_rows = db.query(UserReport).options(
+        joinedload(UserReport.reporter),
+        joinedload(UserReport.reported_user),
+    ).order_by(UserReport.created_at.desc()).all()
+    formatted_users = [
+        {
+            "id": r.id,
+            "reporter_id": r.reporter_id,
+            "reporter_username": r.reporter.username if r.reporter else "Unknown",
+            "reported_user_id": r.reported_user_id,
+            "reported_username": r.reported_user.username if r.reported_user else "Unknown",
+            "reason": r.reason,
+            "details": r.details,
+            "created_at": r.created_at,
+        }
+        for r in user_report_rows
+    ]
+
     return {
         "media": formatted_media,
         "blocked_media": formatted_blocked,
@@ -272,7 +291,8 @@ def get_all_reports(
         "lists": formatted_lists,
         "extensions": formatted_extensions,
         "comments": formatted_comments,
-        "reviews": formatted_reviews
+        "reviews": formatted_reviews,
+        "users": formatted_users,
     }
 
 class BanMediaRequest(BaseModel):
@@ -1123,6 +1143,7 @@ def admin_get_users(
             "plan_tier": get_effective_plan_tier(u),
             "billing_cycle": getattr(u, "billing_cycle", None),
             "is_pro_cancelled": bool(u.is_pro_cancelled),
+            "has_active_subscription": bool(u.dodo_subscription_id and not u.is_pro_cancelled),
             "pro_expires_at": u.pro_expires_at,
             "is_suspended": bool(u.is_suspended),
             "suspended_until": (u.suspended_until.replace(tzinfo=timezone.utc).isoformat() if u.suspended_until and u.suspended_until.tzinfo is None else (u.suspended_until.isoformat() if u.suspended_until else None)),
@@ -1252,6 +1273,7 @@ def admin_warn_user(
     clean_msg = req.message.strip()
     user.admin_warning = clean_msg
     user.admin_warning_at = datetime.now(timezone.utc)
+    user.admin_warning_seen_at = None
 
     # Send in-app notification to the warned user
     from app.models.social import Notification
@@ -1274,6 +1296,61 @@ def admin_warn_user(
         details=user.admin_warning
     )
     return {"message": "Warning sent to user", "admin_warning": user.admin_warning}
+
+
+@router.delete("/users/{user_id}/warn")
+def admin_clear_warning(
+    user_id: int,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    prev_warning = user.admin_warning
+    user.admin_warning = None
+    user.admin_warning_at = None
+    user.admin_warning_seen_at = None
+    db.commit()
+    db.refresh(user)
+
+    record_admin_action(
+        db, current_admin, "clear_warning",
+        target_type="user", target_id=user.id, target_label=f"@{user.username}",
+        details=prev_warning or "Cleared warning"
+    )
+    return {"message": "Warning cleared", "admin_warning": None, "admin_warning_at": None}
+
+
+@router.get("/users/{user_id}/warnings")
+def admin_get_user_warnings(
+    user_id: int,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    from app.models.admin_log import AdminAuditLog
+    logs = (
+        db.query(AdminAuditLog)
+        .filter(
+            AdminAuditLog.target_type == "user",
+            AdminAuditLog.target_id == user_id,
+            AdminAuditLog.action.in_(["warn_user", "clear_warning"])
+        )
+        .order_by(AdminAuditLog.created_at.desc())
+        .limit(50)
+        .all()
+    )
+    return [
+        {
+            "id": log.id,
+            "action": log.action,
+            "details": log.details,
+            "admin_username": log.admin_username,
+            "created_at": log.created_at.isoformat() if log.created_at else None,
+        }
+        for log in logs
+    ]
 
 
 class SuspendUserRequest(BaseModel):

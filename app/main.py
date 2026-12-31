@@ -198,6 +198,7 @@ def auto_migrate_schema():
                 ("suspension_reason", "VARCHAR(500)"),
                 ("admin_warning", "VARCHAR(500)"),
                 ("admin_warning_at", "TIMESTAMP"),
+                ("admin_warning_seen_at", "TIMESTAMP"),
                 ("is_verified", "BOOLEAN DEFAULT TRUE"),
                 ("verification_token", "VARCHAR(250)"),
                 ("dodo_subscription_id", "VARCHAR(100)"),

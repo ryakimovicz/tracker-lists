@@ -1216,7 +1216,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
       })()}
 
       {/* 7. Secretos / Easter Eggs */}
-      {easterEggs && easterEggs.unlocked_count > 0 && (
+      {easterEggs && easterEggs.items.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', marginTop: '0.5rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>

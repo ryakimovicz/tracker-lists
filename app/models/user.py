@@ -44,6 +44,7 @@ class User(Base):
     suspension_reason = Column(String(500), nullable=True)
     admin_warning = Column(String(500), nullable=True)
     admin_warning_at = Column(DateTime(timezone=True), nullable=True)
+    admin_warning_seen_at = Column(DateTime(timezone=True), nullable=True)
     dodo_subscription_id = Column(String(100), nullable=True)
     dodo_customer_id = Column(String(100), nullable=True)
     profile_color = Column(String(20), nullable=True)

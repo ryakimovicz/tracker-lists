@@ -23,6 +23,8 @@ interface UserProfile {
   suspended_until?: string;
   suspension_reason?: string;
   admin_warning?: string;
+  admin_warning_at?: string | null;
+  admin_warning_seen_at?: string | null;
   profile_color?: string;
   category_order?: string;
   lastfm_username?: string;

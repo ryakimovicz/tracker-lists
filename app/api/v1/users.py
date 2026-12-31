@@ -545,6 +545,8 @@ async def get_user_dashboard(
             suspended_until=(current_user.suspended_until.replace(tzinfo=timezone.utc) if current_user.suspended_until and current_user.suspended_until.tzinfo is None else current_user.suspended_until),
             suspension_reason=current_user.suspension_reason,
             admin_warning=current_user.admin_warning,
+            admin_warning_at=current_user.admin_warning_at,
+            admin_warning_seen_at=current_user.admin_warning_seen_at,
             profile_color=eff["profile_color"],
             category_order=eff["category_order"],
             lastfm_username=current_user.lastfm_username,
@@ -2079,8 +2081,20 @@ def dismiss_admin_warning(
 ):
     current_user.admin_warning = None
     current_user.admin_warning_at = None
+    current_user.admin_warning_seen_at = None
     db.commit()
     return {"message": "Warning dismissed"}
+
+
+@router.post("/me/acknowledge-warning")
+def acknowledge_admin_warning(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    now = datetime.now(timezone.utc)
+    current_user.admin_warning_seen_at = now
+    db.commit()
+    return {"admin_warning_seen_at": now.isoformat()}
 
 
 @router.get("/me/activity")

@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate } from
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Sidebar } from './components/Sidebar';
 import { RouteGuard } from './components/RouteGuard';
+import { AdminWarningModal } from './components/AdminWarningModal';
 // Lazy-loaded page components for Code-Splitting and instant initial page load
 const Landing = React.lazy(() => import('./pages/Landing'));
 const Login = React.lazy(() => import('./pages/Login'));
@@ -497,6 +498,7 @@ function AppContent() {
         {!isSuspended && <MobileBottomNav />}
         {!isSuspended && <ServiceStatusBanner />}
         {!isSuspended && <MobilePushPrompt />}
+        <AdminWarningModal />
       </div>
   );
 }

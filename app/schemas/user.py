@@ -46,6 +46,8 @@ class UserResponse(UserBase):
     suspended_until: datetime | None = None
     suspension_reason: str | None = None
     admin_warning: str | None = None
+    admin_warning_at: datetime | None = None
+    admin_warning_seen_at: datetime | None = None
     profile_color: str | None = None
     category_order: str | None = None
     lastfm_username: str | None = None
@@ -102,6 +104,8 @@ class UserDashboardResponse(BaseModel):
     suspended_until: datetime | None = None
     suspension_reason: str | None = None
     admin_warning: str | None = None
+    admin_warning_at: datetime | None = None
+    admin_warning_seen_at: datetime | None = None
     profile_color: str | None = None
     category_order: str | None = None
     lastfm_username: str | None = None

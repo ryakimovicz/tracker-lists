@@ -217,6 +217,18 @@ export const NotificationFlyout: React.FC<NotificationFlyoutProps> = ({
       navigate('/admin');
       return;
     } else if (notif.notification_type === 'admin_warning' || notif.entity_type === 'moderation') {
+      let msg = '';
+      try {
+        const parsed = notif.extra_data_json ? JSON.parse(notif.extra_data_json) : {};
+        msg = parsed?.message || '';
+      } catch {
+        msg = '';
+      }
+      window.dispatchEvent(
+        new CustomEvent('open-admin-warning-modal', {
+          detail: { message: msg, date: notif.created_at },
+        })
+      );
       return;
     } else if (notif.notification_type === 'new_follower' || notif.notification_type === 'follow_request') {
       navigate(`/user/${encodeURIComponent(notif.actor_username)}`);

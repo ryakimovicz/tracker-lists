@@ -5964,7 +5964,54 @@ export const Profile: React.FC = () => {
             </div>
 
             <div className="profile-user-identity" style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', minWidth: 0, flex: 1, textAlign: 'left' }}>
-              <h1 className="profile-username-heading" style={{ margin: 0, fontSize: '2rem', fontWeight: 800, lineHeight: 1.2 }}>{profile.username}</h1>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <h1 className="profile-username-heading" style={{ margin: 0, fontSize: '2rem', fontWeight: 800, lineHeight: 1.2 }}>{profile.username}</h1>
+
+                {/* VIP Badge - only visible if viewer is Admin or VIP */}
+                {profile.is_vip && (currentUser?.is_admin || currentUser?.is_vip) && (
+                  <span
+                    style={{
+                      fontSize: '0.75rem',
+                      background: 'rgba(139, 92, 246, 0.15)',
+                      color: '#a78bfa',
+                      padding: '0.2rem 0.55rem',
+                      borderRadius: '6px',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                      border: '1px solid rgba(139, 92, 246, 0.3)',
+                      cursor: 'default',
+                      userSelect: 'none',
+                    }}
+                    title={language === 'es' ? 'Usuario VIP (Insignia visible solo para Admins y VIPs)' : 'VIP User (Badge visible only to Admins & VIPs)'}
+                  >
+                    <Crown size={13} />
+                    VIP
+                  </span>
+                )}
+
+                {profile.is_admin && (
+                  <span
+                    style={{
+                      fontSize: '0.75rem',
+                      background: 'rgba(239, 68, 68, 0.15)',
+                      color: '#ef4444',
+                      padding: '0.2rem 0.55rem',
+                      borderRadius: '6px',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                      border: '1px solid rgba(239, 68, 68, 0.3)',
+                      cursor: 'default',
+                      userSelect: 'none',
+                    }}
+                  >
+                    ADMIN
+                  </span>
+                )}
+              </div>
               
               {/* Badges / Labels row below username */}
               <div className="profile-badges-row" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
@@ -5987,34 +6034,6 @@ export const Profile: React.FC = () => {
                   >
                     <Crown size={13} />
                     PREMIUM
-                  </span>
-                )}
-
-                {/* VIP Badge - only visible if viewer is Admin or VIP */}
-                {profile.is_vip && (currentUser?.is_admin || currentUser?.is_vip) && (
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.3rem',
-                      background: 'linear-gradient(135deg, #8b5cf6, #6d28d9)',
-                      color: 'white',
-                      padding: '0.2rem 0.6rem',
-                      borderRadius: '12px',
-                      fontSize: '0.8rem',
-                      fontWeight: 700,
-                      boxShadow: '0 2px 8px rgba(139, 92, 246, 0.4)'
-                    }}
-                    title={language === 'es' ? 'Usuario VIP (Insignia visible solo para Admins y VIPs)' : 'VIP User (Badge visible only to Admins & VIPs)'}
-                  >
-                    <Crown size={12} fill="white" />
-                    VIP
-                  </span>
-                )}
-
-                {profile.is_admin && (
-                  <span style={{ fontSize: '0.75rem', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', padding: '0.2rem 0.5rem', borderRadius: '4px', fontWeight: 600 }}>
-                    ADMIN
                   </span>
                 )}
 
