@@ -539,7 +539,7 @@ async def get_user_dashboard(
             billing_cycle=current_user.billing_cycle,
             is_vip=bool(current_user.is_vip),
             claimed_easter_egg_premium=bool(getattr(current_user, 'claimed_easter_egg_premium', False)),
-            has_active_subscription=bool(current_user.dodo_subscription_id and not current_user.is_pro_cancelled),
+            has_active_subscription=bool(check_user_is_pro(current_user) and current_user.dodo_subscription_id and not current_user.is_pro_cancelled),
             pro_expires_at=current_user.pro_expires_at,
             is_suspended=bool(current_user.is_suspended),
             suspended_until=(current_user.suspended_until.replace(tzinfo=timezone.utc) if current_user.suspended_until and current_user.suspended_until.tzinfo is None else current_user.suspended_until),
@@ -2048,7 +2048,7 @@ def get_any_user_profile(
         plan_tier=eff["plan_tier"],
         billing_cycle=user.billing_cycle,
         is_vip=bool(user.is_vip),
-        has_active_subscription=bool(user.dodo_subscription_id and not user.is_pro_cancelled),
+        has_active_subscription=bool(check_user_is_pro(user) and user.dodo_subscription_id and not user.is_pro_cancelled),
         pro_expires_at=user.pro_expires_at,
         is_suspended=bool(user.is_suspended),
         suspended_until=(user.suspended_until.replace(tzinfo=timezone.utc) if user.suspended_until and user.suspended_until.tzinfo is None else user.suspended_until),
@@ -2831,5 +2831,134 @@ def get_user_profile_stats(
     except Exception as exc:
         logger.exception("Failed computing profile stats for user %s: %s", user_id, exc)
         raise HTTPException(status_code=500, detail=f"Stats error: {type(exc).__name__}: {str(exc)}")
+
+
+VALID_EASTER_EGG_IDS = (
+    "pat",
+    "dad",
+    "hat",
+    "add",
+    "haha",
+    "tada",
+    "aha",
+    "php",
+    "app",
+    "data",
+    "ahh",
+    "adhd",
+    "hd",
+    "http",
+    "tap",
+)
+
+
+@router.post("/me/easter-eggs/{egg_id}")
+def record_easter_egg(
+    egg_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from app.models.easter_egg import UserEasterEgg
+
+    normalized = egg_id.strip().lower()
+    if normalized == "tdah":
+        normalized = "adhd"
+    if normalized not in VALID_EASTER_EGG_IDS:
+        raise HTTPException(status_code=400, detail="Invalid easter egg ID")
+
+    existing = (
+        db.query(UserEasterEgg)
+        .filter(
+            UserEasterEgg.user_id == current_user.id,
+            UserEasterEgg.easter_egg_id == normalized,
+        )
+        .first()
+    )
+    newly_discovered = False
+    if not existing:
+        db.add(UserEasterEgg(user_id=current_user.id, easter_egg_id=normalized))
+        db.commit()
+        newly_discovered = True
+
+    discovered_count = (
+        db.query(UserEasterEgg)
+        .filter(UserEasterEgg.user_id == current_user.id)
+        .count()
+    )
+    return {
+        "egg_id": normalized,
+        "newly_discovered": newly_discovered,
+        "discovered_count": discovered_count,
+        "total_count": len(VALID_EASTER_EGG_IDS),
+    }
+
+
+@router.get("/{user_id}/easter-eggs")
+def get_user_easter_eggs(
+    user_id: int,
+    current_user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+):
+    from sqlalchemy import func
+    from app.models.easter_egg import UserEasterEgg
+
+    target_user = db.query(User).filter(User.id == user_id).first()
+    if not target_user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if not _can_view_private_profile(db, target_user, current_user):
+        raise HTTPException(status_code=403, detail="This profile is private")
+
+    target_rows = (
+        db.query(UserEasterEgg.easter_egg_id, UserEasterEgg.discovered_at)
+        .filter(UserEasterEgg.user_id == target_user.id)
+        .all()
+    )
+    target_eggs = {row.easter_egg_id: row.discovered_at for row in target_rows}
+
+    if current_user and current_user.id == target_user.id:
+        viewer_eggs = set(target_eggs.keys())
+    elif current_user:
+        viewer_rows = (
+            db.query(UserEasterEgg.easter_egg_id)
+            .filter(UserEasterEgg.user_id == current_user.id)
+            .all()
+        )
+        viewer_eggs = {row.easter_egg_id for row in viewer_rows}
+    else:
+        viewer_eggs = set()
+
+    total_users = db.query(func.count(User.id)).filter(User.is_verified == True).scalar() or 0
+    if total_users <= 0:
+        total_users = db.query(func.count(User.id)).scalar() or 1
+    total_users = max(1, total_users)
+
+    global_rows = (
+        db.query(UserEasterEgg.easter_egg_id, func.count(UserEasterEgg.user_id))
+        .group_by(UserEasterEgg.easter_egg_id)
+        .all()
+    )
+    counts = {eid: int(cnt) for eid, cnt in global_rows}
+
+    items = []
+    for idx, eid in enumerate(VALID_EASTER_EGG_IDS):
+        unlocked = eid in target_eggs
+        revealed = unlocked and (eid in viewer_eggs)
+        global_pct = round(min(100.0, (counts.get(eid, 0) / total_users) * 100.0), 1)
+        items.append({
+            "id": eid if revealed else None,
+            "slot_index": idx,
+            "unlocked": unlocked,
+            "revealed": revealed,
+            "discovered_at": target_eggs[eid].isoformat() if unlocked else None,
+            "global_pct": global_pct,
+        })
+
+    return {
+        "total_count": len(VALID_EASTER_EGG_IDS),
+        "unlocked_count": len(target_eggs),
+        "items": items,
+    }
+
 
 

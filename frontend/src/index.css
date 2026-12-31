@@ -8638,6 +8638,353 @@ html.easter-low-res .item-details-modal-card {
   image-rendering: pixelated;
 }
 
+/* Easter egg: HTTP (1995 raw web mode — adapts to dark and light theme) */
+html.easter-retro-1995 {
+  --bg-primary: #1a1a1a !important;
+  --bg-secondary: #262626 !important;
+  --bg-card-solid: #262626 !important;
+  --bg-tertiary: #303030 !important;
+  --bg-card: #262626 !important;
+  --card-bg: #262626 !important;
+  --surface-bg: #262626 !important;
+  --text-primary: #e5e5e5 !important;
+  --text-secondary: #b5b5b5 !important;
+  --text-muted: #8a8a8a !important;
+  --border-color: #666666 !important;
+  --scrollbar-thumb: #666666 !important;
+  --scrollbar-thumb-hover: #888888 !important;
+  --scrollbar-track: #1a1a1a !important;
+}
+
+html[data-theme="light"].easter-retro-1995 {
+  --bg-primary: #c0c0c0 !important;
+  --bg-secondary: #d4d0c8 !important;
+  --bg-card-solid: #d4d0c8 !important;
+  --bg-tertiary: #dfdfdf !important;
+  --bg-card: #d4d0c8 !important;
+  --card-bg: #d4d0c8 !important;
+  --surface-bg: #d4d0c8 !important;
+  --text-primary: #000000 !important;
+  --text-secondary: #222222 !important;
+  --text-muted: #444444 !important;
+  --border-color: #808080 !important;
+  --scrollbar-thumb: #a0a0a0 !important;
+  --scrollbar-thumb-hover: #808080 !important;
+  --scrollbar-track: #dfdfdf !important;
+}
+
+html.easter-retro-1995,
+html.easter-retro-1995 * {
+  scrollbar-width: auto !important;
+  scrollbar-color: auto !important;
+}
+
+html.easter-retro-1995 ::-webkit-scrollbar {
+  width: 17px !important;
+  height: 17px !important;
+}
+
+html.easter-retro-1995 ::-webkit-scrollbar-track {
+  background: repeating-conic-gradient(#1f1f1f 0% 25%, #2b2b2b 0% 50%) 0 0 / 4px 4px !important;
+  border: 1px inset #555555 !important;
+}
+
+html[data-theme="light"].easter-retro-1995 ::-webkit-scrollbar-track {
+  background: repeating-conic-gradient(#dfdfdf 0% 25%, #ffffff 0% 50%) 0 0 / 4px 4px !important;
+  border: 1px inset #808080 !important;
+}
+
+html.easter-retro-1995 ::-webkit-scrollbar-thumb {
+  background: #444444 !important;
+  border: 2px outset #888888 !important;
+  border-radius: 0 !important;
+}
+
+html[data-theme="light"].easter-retro-1995 ::-webkit-scrollbar-thumb {
+  background: #c0c0c0 !important;
+  border: 2px outset #ffffff !important;
+  border-radius: 0 !important;
+}
+
+html.easter-retro-1995 ::-webkit-scrollbar-button {
+  background: #3a3a3a !important;
+  border: 2px outset #888888 !important;
+  width: 17px !important;
+  height: 17px !important;
+  display: block !important;
+}
+
+html[data-theme="light"].easter-retro-1995 ::-webkit-scrollbar-button {
+  background: #c0c0c0 !important;
+  border: 2px outset #ffffff !important;
+}
+
+html.easter-retro-1995 ::-webkit-scrollbar-button:vertical:start:increment,
+html.easter-retro-1995 ::-webkit-scrollbar-button:vertical:end:decrement,
+html.easter-retro-1995 ::-webkit-scrollbar-button:horizontal:start:increment,
+html.easter-retro-1995 ::-webkit-scrollbar-button:horizontal:end:decrement {
+  display: none !important;
+}
+
+html.easter-retro-1995 ::-webkit-scrollbar-corner {
+  background: var(--bg-secondary) !important;
+}
+
+html.easter-retro-1995,
+html.easter-retro-1995 body,
+html.easter-retro-1995 main.main-content {
+  background: var(--bg-primary) !important;
+  background-image: none !important;
+  color: var(--text-primary) !important;
+  font-family: "Times New Roman", Times, serif !important;
+}
+
+html.easter-retro-1995 main.main-content {
+  padding-bottom: 56px !important;
+}
+
+html.easter-retro-1995 * {
+  font-family: "Times New Roman", Times, serif !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  text-shadow: none !important;
+}
+
+html.easter-retro-1995 a {
+  color: #66b2ff !important;
+  text-decoration: underline !important;
+}
+
+html[data-theme="light"].easter-retro-1995 a {
+  color: #0000ee !important;
+  text-decoration: underline !important;
+}
+
+html.easter-retro-1995 .profile-banner-image-layer,
+html.easter-retro-1995 .profile-bg-image-layer,
+html.easter-retro-1995 .guide-bg-image-layer,
+html.easter-retro-1995 .guide-banner-image-layer {
+  display: none !important;
+}
+
+html.easter-retro-1995 .guide-scroll-fab,
+html.easter-retro-1995 .guides-create-fab,
+html.easter-retro-1995 .ext-fab-btn {
+  bottom: 52px !important;
+}
+
+html.easter-retro-1995 .guide-comments-composer-bar {
+  bottom: 42px !important;
+}
+
+html.easter-retro-1995 .guide-comments-composer-inner,
+html.easter-retro-1995 .work-comments-composer-sticky,
+html.easter-retro-1995 .guide-comment-input-row {
+  background: var(--bg-secondary) !important;
+  background-image: none !important;
+  border-color: var(--border-color) !important;
+}
+
+html.easter-retro-1995 .easter-lowres-pill {
+  bottom: 52px !important;
+}
+
+html.easter-retro-1995 .cookie-banner {
+  bottom: 52px !important;
+}
+
+html.easter-retro-1995 .profile-header-card {
+  background: var(--bg-secondary) !important;
+  background-image: none !important;
+  border: 2px outset var(--border-color) !important;
+}
+
+html.easter-retro-1995 .glass-card,
+html.easter-retro-1995 .sidebar,
+html.easter-retro-1995 header,
+html.easter-retro-1995 nav,
+html.easter-retro-1995 .home-tabs-container,
+html.easter-retro-1995 .social-tabs-container,
+html.easter-retro-1995 .explore-sticky-header-wrapper,
+html.easter-retro-1995 .profile-sticky-header-wrapper,
+html.easter-retro-1995 button:not(.color-swatch-btn):not(.brand-logo-text):not(.view-guide-progress-btn.is-active),
+html.easter-retro-1995 .btn-primary,
+html.easter-retro-1995 .btn-secondary {
+  background: var(--bg-secondary) !important;
+  background-image: none !important;
+  color: var(--text-primary) !important;
+  border: 2px outset #666666 !important;
+}
+
+html[data-theme="light"].easter-retro-1995 .glass-card,
+html[data-theme="light"].easter-retro-1995 .sidebar,
+html[data-theme="light"].easter-retro-1995 header,
+html[data-theme="light"].easter-retro-1995 nav,
+html[data-theme="light"].easter-retro-1995 .home-tabs-container,
+html[data-theme="light"].easter-retro-1995 .social-tabs-container,
+html[data-theme="light"].easter-retro-1995 .explore-sticky-header-wrapper,
+html[data-theme="light"].easter-retro-1995 .profile-sticky-header-wrapper,
+html[data-theme="light"].easter-retro-1995 button:not(.color-swatch-btn):not(.brand-logo-text):not(.view-guide-progress-btn.is-active),
+html[data-theme="light"].easter-retro-1995 .btn-primary,
+html[data-theme="light"].easter-retro-1995 .btn-secondary {
+  border-color: #ffffff !important;
+}
+
+html.easter-retro-1995 input,
+html.easter-retro-1995 textarea,
+html.easter-retro-1995 select,
+html.easter-retro-1995 option {
+  background: #1a1a1a !important;
+  color: #e5e5e5 !important;
+  border: 2px inset #555555 !important;
+}
+
+html[data-theme="light"].easter-retro-1995 input,
+html[data-theme="light"].easter-retro-1995 textarea,
+html[data-theme="light"].easter-retro-1995 select,
+html[data-theme="light"].easter-retro-1995 option {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border: 2px inset #808080 !important;
+}
+
+html.easter-retro-1995 .guide-color-picker-popover {
+  background: var(--bg-secondary) !important;
+  background-image: none !important;
+  border: 2px outset var(--border-color) !important;
+}
+
+html.easter-retro-1995 .extension-comments-composer-inner {
+  margin-bottom: 42px !important;
+}
+
+html.easter-retro-1995 button:active,
+html.easter-retro-1995 .btn-primary:active,
+html.easter-retro-1995 .btn-secondary:active {
+  border-style: inset !important;
+}
+
+#easter-retro-1995-bar {
+  position: fixed;
+  bottom: 0;
+  left: 250px;
+  right: 0;
+  z-index: 2000;
+  background: #262626;
+  border-top: 2px outset #666666;
+  padding: 4px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-family: "Times New Roman", Times, serif;
+  color: #e5e5e5;
+  font-size: 13px;
+}
+
+html[data-theme="light"] #easter-retro-1995-bar {
+  background: #c0c0c0;
+  border-top: 2px outset #ffffff;
+  color: #000000;
+}
+
+#easter-retro-1995-bar .retro-counter {
+  background: #000000;
+  color: #00ff00;
+  font-family: "Courier New", Courier, monospace !important;
+  padding: 2px 8px;
+  border: 2px inset #808080;
+  letter-spacing: 0.06em;
+}
+
+#easter-retro-1995-bar #retro-exit-btn {
+  background: #333333;
+  color: #e5e5e5;
+  border: 2px outset #666666;
+  padding: 4px 14px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+html[data-theme="light"] #easter-retro-1995-bar #retro-exit-btn {
+  background: #d4d0c8;
+  color: #000000;
+  border: 2px outset #ffffff;
+}
+
+@media (max-width: 768px) {
+  #easter-retro-1995-bar {
+    left: 0;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 10px;
+    gap: 10px;
+    font-size: 12px;
+  }
+
+  html.easter-retro-1995 main.main-content {
+    padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  html.easter-retro-1995 .guide-comments-composer-bar {
+    bottom: calc(106px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  html.easter-retro-1995 .extension-comments-composer-inner {
+    margin-bottom: calc(106px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  html.easter-retro-1995 .guide-scroll-fab,
+  html.easter-retro-1995 .guides-create-fab,
+  html.easter-retro-1995 .ext-fab-btn {
+    bottom: calc(122px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  html.easter-retro-1995 .easter-lowres-pill {
+    bottom: calc(116px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  html.easter-retro-1995 .cookie-banner {
+    bottom: calc(122px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+/* Easter egg: TAP (knock-knock bounce) */
+@keyframes easter-tap-knock {
+  0%, 100% { transform: scale(1) translateY(0); }
+  12% { transform: scale(0.9) translateY(2px); }
+  24% { transform: scale(1.06) translateY(-2px); }
+  40% { transform: scale(1) translateY(0); }
+  58% { transform: scale(0.9) translateY(2px); }
+  70% { transform: scale(1.06) translateY(-2px); }
+  85% { transform: scale(1) translateY(0); }
+}
+
+.easter-tap-knock {
+  animation: easter-tap-knock 0.65s ease-in-out;
+}
+
+.easter-matrix-canvas {
+  top: 0;
+  left: 250px;
+  right: 0;
+  bottom: 0;
+  width: calc(100vw - 250px);
+  height: 100vh;
+}
+
+@media (max-width: 768px) {
+  .easter-matrix-canvas {
+    left: 0;
+    right: 0;
+    top: 56px;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    width: 100vw;
+    height: calc(100vh - 56px - 64px - env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .easter-lowres-pill {
   position: fixed;
   bottom: 1.25rem;

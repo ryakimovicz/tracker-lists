@@ -2111,7 +2111,7 @@ export const GuideExtensionsTab: React.FC<GuideExtensionsTabProps> = ({
 
                   {/* In-flow edge-to-edge bottom composer bar */}
                   <div
-                    className="guide-comments-composer-inner"
+                    className="guide-comments-composer-inner extension-comments-composer-inner"
                     style={{
                       flexShrink: 0,
                     }}

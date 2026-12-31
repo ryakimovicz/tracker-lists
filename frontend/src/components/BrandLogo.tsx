@@ -13,6 +13,7 @@ import {
   ComicAhhBubble,
   triggerAdhdScatter,
   toggleLowResMode,
+  toggleRetro1995Mode,
   type EasterEggId,
 } from './BrandLogoEasterEggs';
 
@@ -37,7 +38,9 @@ const EASTER_SEQUENCES: EasterEggId[] = [
   'data',
   'adhd',
   'tdah',
+  'http',
   'pat',
+  'tap',
   'dad',
   'hat',
   'add',
@@ -78,6 +81,8 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   // activeLetter is the letter currently highlighted by wave or hover (-1 when in idle state)
   const [activeLetter, setActiveLetter] = useState<number>(-1);
+  const [clickedLetter, setClickedLetter] = useState<number>(-1);
+  const clickedLetterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isHoveredRef = useRef(false);
   const lastHoveredIndexRef = useRef<number>(4);
   const timeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -86,20 +91,35 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   // Sliding window buffer (last 4 letters)
   const bufferRef = useRef<string>('');
-  const rawBufferRef = useRef<string>('');
   const bufferResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const eggTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const reportedEggsRef = useRef<Set<string>>(new Set());
+
+  const recordEasterEgg = useCallback((id: EasterEggId) => {
+    if (!user) return;
+    const canonical = id === 'tdah' ? 'adhd' : id;
+    if (reportedEggsRef.current.has(canonical)) return;
+    reportedEggsRef.current.add(canonical);
+    apiClient.post(`/users/me/easter-eggs/${canonical}`)
+      .then(() => {
+        window.dispatchEvent(new CustomEvent('easter-egg-discovered', { detail: { eggId: canonical } }));
+      })
+      .catch(() => {
+        reportedEggsRef.current.delete(canonical);
+      });
+  }, [user]);
 
   // Easter egg active states
   const [patKey, setPatKey] = useState<number>(0);
   const [showPat, setShowPat] = useState<boolean>(false);
+  const [showTap, setShowTap] = useState<boolean>(false);
   const [showHat, setShowHat] = useState<boolean>(false);
   const [showHaha, setShowHaha] = useState<boolean>(false);
   const [hahaKey, setHahaKey] = useState<number>(0);
   const [confettiOrigin, setConfettiOrigin] = useState<{ x: number; y: number } | null>(null);
   const [showTakeOnMe, setShowTakeOnMe] = useState<boolean>(false);
   const [showMatrix, setShowMatrix] = useState<boolean>(false);
-  const [toastState, setToastState] = useState<{ variant: 'dad' | 'php' | 'app' | 'add' | 'hd'; message: string; key: number } | null>(null);
+  const [toastState, setToastState] = useState<{ variant: 'dad' | 'php' | 'app' | 'add' | 'hd' | 'http' | 'http-exit' | 'tap'; message: string; key: number } | null>(null);
   const [comicAnchor, setComicAnchor] = useState<{ x: number; y: number; key: number } | null>(null);
 
   const clearAllTimeouts = () => {
@@ -120,6 +140,14 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     const center = rect
       ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
       : { x: 100, y: 40 };
+
+    if (id === 'adhd') {
+      if (!isEs) recordEasterEgg(id);
+    } else if (id === 'tdah') {
+      if (isEs) recordEasterEgg(id);
+    } else {
+      recordEasterEgg(id);
+    }
 
     switch (id) {
       case 'pat':
@@ -224,8 +252,8 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         setToastState({
           variant: 'app',
           message: isEs
-            ? '¡Próximamente optimizada en tiendas móviles!'
-            : 'Coming soon to mobile app stores — stay tuned!',
+            ? '¡Instala Pathd en tu teléfono directo desde el navegador!'
+            : 'Install Pathd on your phone right from your browser!',
           key: Date.now(),
         });
         scheduleEggTimer('toast', () => setToastState(null), 3800);
@@ -255,26 +283,44 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         scheduleEggTimer('toast', () => setToastState(null), 2200);
         break;
       }
+      case 'http': {
+        const enabled = toggleRetro1995Mode(isEs);
+        setToastState({
+          variant: enabled ? 'http' : 'http-exit',
+          message: enabled
+            ? (isEs ? 'Modo Web 1995' : '1995 Web Mode')
+            : (isEs ? 'De vuelta al presente' : 'Back to the present'),
+          key: Date.now(),
+        });
+        scheduleEggTimer('toast', () => setToastState(null), 2600);
+        break;
+      }
+      case 'tap':
+        setShowTap(true);
+        scheduleEggTimer('tap', () => setShowTap(false), 900);
+        setToastState({
+          variant: 'tap',
+          message: isEs ? 'Toc, toc...' : 'Knock, knock...',
+          key: Date.now(),
+        });
+        scheduleEggTimer('toast', () => setToastState(null), 2200);
+        break;
     }
-  }, [isEs, scheduleEggTimer, user]);
+  }, [isEs, scheduleEggTimer, user, recordEasterEgg]);
 
   const recordLetterInput = useCallback((char: string) => {
     if (!enableEasterEggs) return;
     const next = (bufferRef.current + char.toLowerCase()).slice(-4);
-    const nextRaw = (rawBufferRef.current + char.toLowerCase()).slice(-5);
     bufferRef.current = next;
-    rawBufferRef.current = nextRaw;
 
     if (bufferResetTimerRef.current) clearTimeout(bufferResetTimerRef.current);
     bufferResetTimerRef.current = setTimeout(() => {
       bufferRef.current = '';
-      rawBufferRef.current = '';
     }, 2200);
 
     for (const seq of EASTER_SEQUENCES) {
       if (seq === 'adhd' && isEs) continue;
       if (seq === 'tdah' && !isEs) continue;
-      if (seq === 'hd' && nextRaw.endsWith('athd')) continue;
       if (next.endsWith(seq)) {
         bufferRef.current = '';
         if (bufferResetTimerRef.current) {
@@ -345,7 +391,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     lastHoveredIndexRef.current = index;
     clearAllTimeouts();
     setActiveLetter(index);
-    recordLetterInput(LETTERS[index].char);
   };
 
   const triggerForwardCascade = (fromIndex: number) => {
@@ -437,6 +482,13 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   const handleClickLetter = (e: React.MouseEvent, idx: number) => {
     const ch = LETTERS[idx].char.toLowerCase();
+    if (clickedLetterTimerRef.current) clearTimeout(clickedLetterTimerRef.current);
+    setClickedLetter(idx);
+    clickedLetterTimerRef.current = setTimeout(() => {
+      setClickedLetter(-1);
+      clickedLetterTimerRef.current = null;
+    }, 220);
+
     if (disableLink) {
       e.preventDefault();
       e.stopPropagation();
@@ -445,8 +497,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       return;
     }
 
-    // On desktop, allow clicking a letter to repeat it (e.g. a-d-d, a-p-p, a-h-h) without navigating away
-    if (enableEasterEggs && (bufferRef.current.endsWith(ch) || location.pathname === '/')) {
+    if (enableEasterEggs) {
       e.preventDefault();
       e.stopPropagation();
       recordLetterInput(ch);
@@ -473,7 +524,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     const isDynamicActive = activeLetter === idx;
     const isIdleD = activeLetter === -1 && idx === 4;
     const isColored = isDynamicActive || isIdleD;
-    const isLifted = isDynamicActive;
+    const isLifted = clickedLetter === idx;
 
     return (
       <span
@@ -491,7 +542,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           cursor: 'pointer',
           color: isColored ? letter.colorVar : 'var(--text-primary)',
           textShadow: isDynamicActive ? `0 0 16px ${letter.glow}` : 'none',
-          transform: isLifted ? 'translateY(-2.5px)' : 'translateY(0)',
+          transform: isLifted ? 'translateY(-4px)' : 'translateY(0)',
           animationDelay: showHaha ? `${idx * 65}ms` : undefined,
           transition: 'color 0.18s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), text-shadow 0.18s cubic-bezier(0.4, 0, 0.2, 1)',
         }}
@@ -629,6 +680,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   return (
     <span
       ref={logoWrapRef}
+      className={showTap ? 'easter-tap-knock' : undefined}
       style={{
         position: 'relative',
         display: 'inline-flex',

@@ -236,7 +236,7 @@ export const Sidebar: React.FC = () => {
 
           <>
             {user && !(user.is_admin || user.is_vip || (user.is_pro && user.has_active_subscription && (!user.plan_tier || String(user.plan_tier).toLowerCase() === 'premium'))) && (() => {
-              const hasLowerPack = Boolean(user.is_pro && user.plan_tier && ['streaming', 'reading'].includes(String(user.plan_tier).toLowerCase()));
+              const isTemporaryPremium = Boolean(user.is_pro && !user.has_active_subscription);
               return (
               <button
                 onClick={() => {
@@ -259,8 +259,8 @@ export const Sidebar: React.FC = () => {
                 }}
               >
                 <Crown size={16} />{' '}
-                {hasLowerPack
-                  ? (language === 'es' ? 'Mejorar a Premium' : 'Upgrade to Premium')
+                {isTemporaryPremium
+                  ? (language === 'es' ? 'Mantener Premium' : 'Keep Premium')
                   : (t('navUpgradePro') || (language === 'es' ? 'Hacerse Premium' : 'Get Premium'))}
               </button>
               );

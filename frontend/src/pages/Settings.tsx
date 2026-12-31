@@ -262,7 +262,11 @@ export const SettingsPage: React.FC = () => {
     try {
       const res = await apiClient.post('/payments/customer-portal');
       if (res.data?.link) {
-        window.location.href = res.data.link;
+        const opened = window.open(res.data.link, '_blank', 'noopener,noreferrer');
+        if (!opened) {
+          window.location.href = res.data.link;
+        }
+        setPortalLoading(false);
       } else {
         throw new Error('No portal link');
       }
@@ -277,7 +281,11 @@ export const SettingsPage: React.FC = () => {
     try {
       const res = await apiClient.post('/payments/update-payment-method');
       if (res.data?.payment_link) {
-        window.location.href = res.data.payment_link;
+        const opened = window.open(res.data.payment_link, '_blank', 'noopener,noreferrer');
+        if (!opened) {
+          window.location.href = res.data.payment_link;
+        }
+        setPaymentMethodLoading(false);
       } else {
         throw new Error('No payment link');
       }
@@ -2535,7 +2543,7 @@ export const SettingsPage: React.FC = () => {
           marginBottom: '0.5rem'
         }}>
           <img src="/logo-transparent.svg" alt="Pathd" style={{ width: 16, height: 16 }} />
-          Pathd v0.14.3
+          Pathd v0.14.4
         </div>
         <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
           {isEs ? 'Seguimiento multimedia y guías' : 'Media Tracker & Guides'}

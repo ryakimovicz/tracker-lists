@@ -2716,16 +2716,27 @@ def bulk_set_episodes_progress(
                 ))
             updated += 1
         else:
-            for p in progs:
-                p.is_completed = False
-                p.is_skipped = False
-                p.completed_at = None
             latest_ch = db.query(ConsumptionHistory).filter(
                 ConsumptionHistory.user_id == current_user.id,
                 ConsumptionHistory.external_id.in_(vlist)
             ).order_by(ConsumptionHistory.consumed_at.desc(), ConsumptionHistory.id.desc()).first()
             if latest_ch:
                 db.delete(latest_ch)
+                db.flush()
+            remaining_ch = db.query(ConsumptionHistory).filter(
+                ConsumptionHistory.user_id == current_user.id,
+                ConsumptionHistory.external_id.in_(vlist)
+            ).order_by(ConsumptionHistory.consumed_at.desc(), ConsumptionHistory.id.desc()).first()
+            if remaining_ch:
+                for p in progs:
+                    p.is_completed = True
+                    p.is_skipped = False
+                    p.completed_at = remaining_ch.consumed_at
+            else:
+                for p in progs:
+                    p.is_completed = False
+                    p.is_skipped = False
+                    p.completed_at = None
             updated += 1
 
     db.commit()

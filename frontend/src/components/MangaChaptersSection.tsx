@@ -242,8 +242,16 @@ export const MangaChaptersSection: React.FC<MangaChaptersSectionProps> = ({
       setCompletedNums((prev) => {
         const next = new Set(prev);
         for (const n of sendChapters) {
-          if (completed) next.add(n);
-          else next.delete(n);
+          if (completed) {
+            next.add(n);
+          } else {
+            const cur = prevCounts[String(n)] || 1;
+            if (cur > 1) {
+              next.add(n);
+            } else {
+              next.delete(n);
+            }
+          }
         }
         return next;
       });
@@ -254,7 +262,12 @@ export const MangaChaptersSection: React.FC<MangaChaptersSectionProps> = ({
           if (completed) {
             next[k] = options?.reRead ? (next[k] || 1) + 1 : Math.max(next[k] || 0, 1);
           } else {
-            delete next[k];
+            const cur = prevCounts[k] || 1;
+            if (cur > 1) {
+              next[k] = cur - 1;
+            } else {
+              delete next[k];
+            }
           }
         }
         return next;
@@ -746,7 +759,9 @@ export const MangaChaptersSection: React.FC<MangaChaptersSectionProps> = ({
                       cursor: 'pointer',
                     }}
                   >
-                    {isEs ? 'Desmarcar capítulo' : 'Unmark chapter'}
+                    {promptChapter.count > 1
+                      ? (isEs ? 'Desmarcar última lectura' : 'Unmark last read')
+                      : (isEs ? 'Desmarcar capítulo' : 'Unmark chapter')}
                   </button>
                   <button
                     type="button"

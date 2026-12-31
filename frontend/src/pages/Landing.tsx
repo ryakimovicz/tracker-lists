@@ -22,9 +22,13 @@ import {
   Infinity as InfinityIcon,
   Sparkles,
   Shield,
-  BarChart3
+  BarChart3,
+  Upload,
+  Bell,
+  Calendar,
+  Share2
 } from 'lucide-react';
-import { getCategoryIcon } from '../utils/categoryOrder';
+import { getCategoryIcon, getCategoryColor } from '../utils/categoryOrder';
 import { PROFILE_THEME_COLORS, getProfileTheme } from '../utils/profileThemes';
 import { GuideIcon } from '../components/CreateGuideIcon';
 import { AdBanner } from '../components/AdBanner';
@@ -197,8 +201,8 @@ export const Landing: React.FC = () => {
     {
       q: isEs ? '¿Para qué sirve Pathd Premium si todas las categorías son gratis?' : 'What is Pathd Premium for if all categories are free?',
       a: isEs
-        ? 'El seguimiento de obras en las 7 categorías y las guías públicas son gratis para todos. Pathd Premium es una mejora opcional que desbloquea funciones extra en las 7 categorías: hasta 10 favoritos por categoría, estadísticas avanzadas y Cross-Media, historial detallado de reconsumo, desenfoque anti-spoilers, personalización visual del perfil y guías, guías/extensiones privadas y múltiples extensiones activas por guía.'
-        : 'Tracking works across all 7 categories and public guides are free for everyone. Pathd Premium is an optional upgrade unlocking extra perks across all 7 categories: up to 10 favorites per category, advanced & Cross-Media statistics, detailed re-consumption history, anti-spoiler blur, profile & guide visual customization, private/unlisted guides and extensions, and multiple active extensions per guide.'
+        ? 'El seguimiento de obras en las 7 categorías y las guías públicas son gratis para todos. Pathd Premium es una mejora opcional que desbloquea funciones extra en las 7 categorías: hasta 10 favoritos por categoría, estadísticas avanzadas de todo tu catálogo, reconsumos ilimitados e historial detallado, desenfoque anti-spoilers, personalización visual del perfil y guías, guías/extensiones privadas y múltiples extensiones activas por guía.'
+        : 'Tracking works across all 7 categories and public guides are free for everyone. Pathd Premium is an optional upgrade unlocking extra perks across all 7 categories: up to 10 favorites per category, advanced statistics across your entire catalog, unlimited reconsumptions & detailed history, anti-spoiler blur, profile & guide visual customization, private/unlisted guides and extensions, and multiple active extensions per guide.'
     },
     {
       q: isEs ? '¿Puedo cancelar Premium cuando quiera y conservar mis datos?' : 'Can I cancel Premium anytime and keep my data?',
@@ -227,8 +231,8 @@ export const Landing: React.FC = () => {
     {
       q: isEs ? '¿Pathd tiene app para el celular?' : 'Does Pathd have a mobile app?',
       a: isEs
-        ? 'Sí. Pathd es una PWA instalable en Android, iOS y escritorio, con experiencia tipo app nativa y soporte para notificaciones push.'
-        : 'Yes. Pathd is an installable Progressive Web App (PWA) for Android, iOS, and desktop, offering a native-like experience with Web Push notifications.'
+        ? 'Sí. Puedes instalar Pathd directamente desde el navegador en Android, iOS y escritorio para usarla como una app normal, con ícono en tu pantalla de inicio y soporte para notificaciones push.'
+        : 'Yes. You can install Pathd directly from your browser on Android, iOS, and desktop to use it like a regular app, with a home screen icon and push notifications.'
     },
     {
       q: isEs ? '¿Pathd me avisa cuando salen nuevos episodios o estrenos?' : 'Can Pathd notify me when new episodes or releases come out?',
@@ -239,8 +243,8 @@ export const Landing: React.FC = () => {
     {
       q: isEs ? '¿Puedo usar Pathd solo para una categoría o algunas?' : 'Can I use Pathd to track just one category or only a few?',
       a: isEs
-        ? 'Sí. Puedes usar Pathd como tracker dedicado de una sola categoría (solo películas, solo series, solo anime, solo libros, solo cómics, solo manga o solo videojuegos) o cualquier combinación personalizada (por ejemplo películas y series, anime y manga, o libros y cómics), sin necesidad de usar las 7.'
-        : 'Yes. You can use Pathd as a dedicated tracker for a single category (movies only, TV shows only, anime only, books only, comics only, manga only, or video games only) or any custom combination (like movies + TV, anime + manga, or books + comics), with no need to use all 7.'
+        ? 'Sí. Puedes usar Pathd solo para el formato que te interese o combinar únicamente los que consumes, sin necesidad de usar las 7 categorías.'
+        : 'Yes. You can use Pathd just for the format you care about or combine only the ones you follow, without needing to use all 7 categories.'
     },
     {
       q: isEs ? '¿De dónde proviene el catálogo de obras y su información?' : 'Where do the catalog of works and their information come from?',
@@ -253,35 +257,219 @@ export const Landing: React.FC = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '4.5rem', padding: '2rem 0', maxWidth: '1120px', margin: '0 auto', width: '100%' }}>
       {/* 1. Hero Section */}
-      <section style={{ textAlign: 'center', maxWidth: '920px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1.5rem', alignItems: 'center' }}>
-        <img
-          src="/logo-transparent.svg"
-          alt="Pathd"
-          style={{ width: '68px', height: '68px', filter: 'drop-shadow(0 6px 20px rgba(245, 158, 11, 0.35))', marginBottom: '0.25rem' }}
-        />
-        <h1 className="gradient-text" style={{ fontSize: 'clamp(2.4rem, 5vw, 3.6rem)', fontWeight: 800, lineHeight: 1.15, margin: 0 }}>
-          {t('heroTitleLine1')}
-          <br />
-          {t('heroTitleLine2')}
-        </h1>
-        <p style={{ color: 'var(--text-secondary)', fontSize: 'clamp(1.05rem, 2vw, 1.25rem)', lineHeight: 1.55, maxWidth: '780px', margin: '0 auto' }}>
-          {t('heroSubtitle')}
-        </p>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', justifyContent: 'center', marginTop: '0.5rem' }}>
-          <Link to="/register" className="btn-primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.8rem 1.6rem', fontSize: '1rem' }}>
-            {t('btnStartCollection')} <ArrowRight size={18} />
-          </Link>
-          <Link to="/recommended" className="btn-secondary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.8rem 1.4rem', fontSize: '1rem' }}>
-            <Compass size={18} /> {t('btnExploreGuides')}
-          </Link>
+      <section
+        style={{
+          position: 'relative',
+          overflow: 'hidden',
+          borderRadius: '24px',
+          padding: 'clamp(2rem, 4.5vw, 3.25rem) 1rem 0.75rem 1rem',
+          textAlign: 'center',
+          maxWidth: '1040px',
+          width: '100%',
+          margin: '0 auto',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '1.5rem',
+          alignItems: 'center',
+          boxSizing: 'border-box',
+        }}
+      >
+        <style>{`
+          @keyframes landingMarqueeLeft {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+          }
+          @keyframes landingMarqueeRight {
+            0% { transform: translateX(-50%); }
+            100% { transform: translateX(0); }
+          }
+          .landing-hero-track-left {
+            animation: landingMarqueeLeft 38s linear infinite;
+          }
+          .landing-hero-track-right {
+            animation: landingMarqueeRight 42s linear infinite;
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .landing-hero-track-left,
+            .landing-hero-track-right {
+              animation: none;
+            }
+          }
+        `}</style>
+        {/* 100% legal decorative drifting Pathd category cards */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            zIndex: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'flex-start',
+            padding: '0.5rem 0',
+            opacity: 0.42,
+            maskImage: 'radial-gradient(ellipse 72% 76% at 50% 25%, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.85) 45%, transparent 100%)',
+            WebkitMaskImage: 'radial-gradient(ellipse 72% 76% at 50% 25%, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.85) 45%, transparent 100%)',
+          }}
+        >
+          {[
+            { cls: 'landing-hero-track-left', items: [...categories, ...categories, ...categories, ...categories] },
+          ].map((row, rowIdx) => (
+            <div key={rowIdx} style={{ overflow: 'hidden', width: '100%' }}>
+              <div className={row.cls} style={{ display: 'flex', gap: '0.85rem', width: 'max-content' }}>
+                {row.items.map((cat, idx) => {
+                  const catColor = getCategoryColor(cat.key);
+                  return (
+                  <div
+                    key={`${rowIdx}-${cat.key}-${idx}`}
+                    style={{
+                      width: '104px',
+                      height: '142px',
+                      borderRadius: '14px',
+                      border: `1px solid color-mix(in srgb, ${catColor} 38%, transparent)`,
+                      background: `linear-gradient(155deg, color-mix(in srgb, ${catColor} 16%, var(--bg-secondary)) 0%, var(--bg-secondary) 100%)`,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.6rem',
+                      padding: '0.75rem',
+                      boxSizing: 'border-box',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '38px',
+                        height: '38px',
+                        borderRadius: '10px',
+                        background: `color-mix(in srgb, ${catColor} 20%, transparent)`,
+                        color: catColor,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {getCategoryIcon(cat.key, { size: 19 })}
+                    </div>
+                    <div style={{ width: '68%', height: '5px', borderRadius: '999px', background: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
+                      <div style={{ width: `${40 + ((idx * 19 + rowIdx * 23) % 55)}%`, height: '100%', background: catColor, borderRadius: '999px' }} />
+                    </div>
+                  </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
-        <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-          {isEs ? 'Seguimiento gratis para siempre · Registro en 30 segundos' : 'Free tracking forever · 30-second signup'}
-        </span>
+
+        <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', gap: '1.5rem', alignItems: 'center', maxWidth: '920px' }}>
+          <img
+            src="/logo-transparent.svg"
+            alt="Pathd"
+            style={{ width: '68px', height: '68px', filter: 'drop-shadow(0 6px 20px rgba(245, 158, 11, 0.35))', marginBottom: '0.25rem' }}
+          />
+          <h1 className="gradient-text" style={{ fontSize: 'clamp(2.4rem, 5vw, 3.6rem)', fontWeight: 800, lineHeight: 1.15, margin: 0 }}>
+            {t('heroTitleLine1')}
+            <br />
+            {t('heroTitleLine2')}
+          </h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: 'clamp(1.05rem, 2vw, 1.25rem)', lineHeight: 1.55, maxWidth: '780px', margin: '0 auto' }}>
+            {t('heroSubtitle')}
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', justifyContent: 'center', marginTop: '0.5rem' }}>
+            <Link to="/register" className="btn-primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.8rem 1.6rem', fontSize: '1rem' }}>
+              {t('btnStartCollection')} <ArrowRight size={18} />
+            </Link>
+            <Link to="/recommended" className="btn-secondary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.8rem 1.4rem', fontSize: '1rem' }}>
+              <Compass size={18} /> {t('btnExploreGuides')}
+            </Link>
+          </div>
+          <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+            {isEs ? 'Seguimiento gratis para siempre · Registro en 30 segundos' : 'Free tracking forever · 30-second signup'}
+          </span>
+        </div>
       </section>
 
       {/* 2. Category Chips Ribbon */}
-      <section style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.5rem', maxWidth: '1000px', margin: '0 auto', width: '100%' }}>
+      <section
+        style={{
+          position: 'relative',
+          overflow: 'hidden',
+          minHeight: '164px',
+          padding: '0.75rem 1rem',
+          maxWidth: '1040px',
+          width: '100%',
+          margin: '-2.75rem auto 0 auto',
+          borderRadius: '20px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          boxSizing: 'border-box',
+        }}
+      >
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            alignItems: 'center',
+            pointerEvents: 'none',
+            zIndex: 0,
+            opacity: 0.42,
+            maskImage: 'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.9) 18%, rgba(0,0,0,0.9) 82%, transparent 100%)',
+            WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.9) 18%, rgba(0,0,0,0.9) 82%, transparent 100%)',
+          }}
+        >
+          <div style={{ overflow: 'hidden', width: '100%' }}>
+            <div className="landing-hero-track-right" style={{ display: 'flex', gap: '0.85rem', width: 'max-content' }}>
+              {[...categories.slice().reverse(), ...categories.slice().reverse(), ...categories.slice().reverse(), ...categories.slice().reverse()].map((cat, idx) => {
+                const catColor = getCategoryColor(cat.key);
+                return (
+                  <div
+                    key={`cat-row-${cat.key}-${idx}`}
+                    style={{
+                      width: '104px',
+                      height: '142px',
+                      borderRadius: '14px',
+                      border: `1px solid color-mix(in srgb, ${catColor} 38%, transparent)`,
+                      background: `linear-gradient(155deg, color-mix(in srgb, ${catColor} 16%, var(--bg-secondary)) 0%, var(--bg-secondary) 100%)`,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.6rem',
+                      padding: '0.75rem',
+                      boxSizing: 'border-box',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '38px',
+                        height: '38px',
+                        borderRadius: '10px',
+                        background: `color-mix(in srgb, ${catColor} 20%, transparent)`,
+                        color: catColor,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {getCategoryIcon(cat.key, { size: 19 })}
+                    </div>
+                    <div style={{ width: '68%', height: '5px', borderRadius: '999px', background: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
+                      <div style={{ width: `${40 + ((idx * 19 + 23) % 55)}%`, height: '100%', background: catColor, borderRadius: '999px' }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+        <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.5rem' }}>
         {categories.map(cat => (
           <div
             key={cat.key}
@@ -304,6 +492,7 @@ export const Landing: React.FC = () => {
             <span>{cat.label}</span>
           </div>
         ))}
+        </div>
       </section>
 
       {/* 2.5 Hero App Preview (Desktop + Mobile) */}
@@ -526,6 +715,190 @@ export const Landing: React.FC = () => {
         </div>
       </section>
 
+      {/* 3b. Import Library + Upcoming/Push + Social/Share Showcase */}
+      <section style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', width: '100%' }}>
+        <div
+          style={{
+            padding: '0.5rem 0',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            textAlign: 'center',
+            gap: '1rem',
+          }}
+        >
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              padding: '0.3rem 0.75rem',
+              borderRadius: '999px',
+              background: 'rgba(245, 158, 11, 0.14)',
+              border: '1px solid rgba(245, 158, 11, 0.35)',
+              color: '#f59e0b',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+            }}
+          >
+            <Upload size={14} />
+            {isEs ? 'Importación instantánea' : 'Instant import'}
+          </span>
+          <h2 style={{ fontSize: 'clamp(1.45rem, 2.8vw, 1.9rem)', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>
+            {isEs ? 'Trae tu biblioteca en 1 minuto' : 'Bring your library in 1 minute'}
+          </h2>
+          <p style={{ margin: 0, maxWidth: '640px', color: 'var(--text-secondary)', fontSize: '0.96rem', lineHeight: 1.55 }}>
+            {isEs
+              ? 'No hace falta empezar desde cero. Importa todas tus obras de tus plataformas favoritas y mantenlas en un solo lugar.'
+              : 'No need to start from scratch. Import all your titles from your favorite platforms and keep them in one place.'}
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.55rem', marginTop: '0.25rem' }}>
+            {[
+              { name: 'Letterboxd', color: '#4ade80' },
+              { name: 'Goodreads', color: '#d97706' },
+              { name: 'MyAnimeList', color: '#60a5fa' },
+              { name: 'Trakt', color: '#f87171' },
+              { name: 'CSV', color: '#a78bfa' },
+              { name: 'JSON', color: '#f59e0b' },
+            ].map((src) => (
+              <span
+                key={src.name}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  padding: '0.42rem 0.85rem',
+                  borderRadius: '999px',
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-color)',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                }}
+              >
+                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: src.color, flexShrink: 0 }} />
+                {src.name}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '1.25rem', marginTop: '1.25rem' }}>
+          {/* Upcoming + Push */}
+          <div
+            className="glass-card"
+            style={{
+              padding: '1.5rem',
+              borderRadius: '20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.85rem',
+            }}
+          >
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: '#38bdf8' }}>
+              <span style={{ display: 'inline-flex', padding: '0.42rem', borderRadius: '10px', background: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
+                <Calendar size={18} />
+              </span>
+              <span style={{ display: 'inline-flex', padding: '0.42rem', borderRadius: '10px', background: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
+                <Bell size={18} />
+              </span>
+            </div>
+            <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+              {isEs ? 'Calendario de próximos y alertas Push' : 'Upcoming calendar & Push alerts'}
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-secondary)', lineHeight: 1.55, flex: 1 }}>
+              {isEs
+                ? 'Pathd arma automáticamente tu calendario con los próximos episodios de tus series y animes. Activa notificaciones Push opcionales en escritorio o móvil para no perderte ningún estreno.'
+                : 'Pathd automatically builds your upcoming episode calendar for your series and anime. Enable optional desktop or mobile Push notifications so you never miss a release.'}
+            </p>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                padding: '0.65rem 0.85rem',
+                borderRadius: '12px',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
+                fontSize: '0.82rem',
+              }}
+            >
+              <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
+                {isEs ? 'T3 · E1 · Próximamente' : 'S3 · E1 · Coming soon'}
+              </span>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  color: '#38bdf8',
+                  fontWeight: 700,
+                  fontSize: '0.74rem',
+                  padding: '0.18rem 0.55rem',
+                  borderRadius: '999px',
+                  background: 'rgba(56, 189, 248, 0.14)',
+                }}
+              >
+                <Bell size={12} />
+                {isEs ? 'Alerta activa' : 'Alert on'}
+              </span>
+            </div>
+          </div>
+
+          {/* Social + Shareable Cards */}
+          <div
+            className="glass-card"
+            style={{
+              padding: '1.5rem',
+              borderRadius: '20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.85rem',
+            }}
+          >
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: '#f59e0b' }}>
+              <span style={{ display: 'inline-flex', padding: '0.42rem', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.14)', border: '1px solid rgba(245, 158, 11, 0.3)' }}>
+                <Users size={18} />
+              </span>
+              <span style={{ display: 'inline-flex', padding: '0.42rem', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.14)', border: '1px solid rgba(245, 158, 11, 0.3)' }}>
+                <Share2 size={18} />
+              </span>
+            </div>
+            <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+              {isEs ? 'Social, reseñas y tarjetas compartibles' : 'Social, reviews & shareable cards'}
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-secondary)', lineHeight: 1.55, flex: 1 }}>
+              {isEs
+                ? 'Sigue a otros usuarios, comenta con GIFs y menciones @usuario, escribe reseñas con estrellas y descarga tarjetas listas para compartir tu perfil, guías o reseñas en Stories y X.'
+                : 'Follow other users, comment with GIFs and @username mentions, write star reviews, and download ready-to-share cards of your profile, guides, or reviews for Stories and X.'}
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+              {[
+                isEs ? 'Feed social' : 'Social feed',
+                isEs ? '@Menciones' : '@Mentions',
+                'Stories / X',
+              ].map((tag) => (
+                <span
+                  key={tag}
+                  style={{
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    padding: '0.28rem 0.65rem',
+                    borderRadius: '999px',
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* 4. Interactive Plans Showcase (Matches In-App ProModal) */}
       <section style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', maxWidth: '640px', margin: '0 auto', width: '100%' }}>
         <div style={{ textAlign: 'center' }}>
@@ -644,8 +1017,8 @@ export const Landing: React.FC = () => {
                     { icon: Lock, text: 'Guías y extensiones privadas o no listadas, más banner y color en tus guías' },
                     { icon: Palette, text: 'Color de tema personalizado en toda la app' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con cualquier obra del catálogo' },
-                    { icon: EyeOff, text: 'Desenfoque anti-spoilers e historial completo de reconsumo' },
-                    { icon: BarChart3, text: 'Estadísticas completas y Cross-Media (comparativa anual y filtros por guía)' },
+                    { icon: EyeOff, text: 'Desenfoque anti-spoilers, reconsumos ilimitados e historial completo' },
+                    { icon: BarChart3, text: 'Estadísticas avanzadas de todo tu catálogo (comparativa anual, ritmo y rachas)' },
                     { icon: Crown, text: 'Insignia Premium destacada en tu perfil y comentarios' }
                   ]
                 : [
@@ -654,8 +1027,8 @@ export const Landing: React.FC = () => {
                     { icon: Lock, text: 'Private & unlisted guides and extensions, plus custom guide banners & colors' },
                     { icon: Palette, text: 'Custom theme color across the entire app' },
                     { icon: ImageIcon, text: 'Profile banners & backgrounds from any title in the catalog' },
-                    { icon: EyeOff, text: 'Anti-spoiler episode blur & full re-consumption history' },
-                    { icon: BarChart3, text: 'Full & Cross-Media statistics (year-over-year comparison & guide filters)' },
+                    { icon: EyeOff, text: 'Anti-spoiler episode blur, unlimited reconsumptions & full history' },
+                    { icon: BarChart3, text: 'Advanced statistics across your entire catalog (year-over-year comparison, pace & streaks)' },
                     { icon: Crown, text: 'Premium badge featured on your profile and comments' }
                   ]
             }
@@ -892,11 +1265,11 @@ export const Landing: React.FC = () => {
                       letterSpacing: '0.04em',
                       padding: '0.18rem 0.5rem',
                       borderRadius: '6px',
-                      background: premiumAccentBg,
-                      border: `1px solid ${premiumAccentBorder}`,
-                      color: premiumAccent
+                      background: 'rgba(245, 158, 11, 0.14)',
+                      border: '1px solid rgba(245, 158, 11, 0.4)',
+                      color: '#f59e0b'
                     }}>
-                      <Crown size={13} color={premiumAccent} /> PREMIUM
+                      <Crown size={13} color="#f59e0b" /> PREMIUM
                     </span>
                     <button
                       ref={colorTriggerRef}
@@ -1011,7 +1384,7 @@ export const Landing: React.FC = () => {
           </p>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           {faqs.map((faq, idx) => {
             const isOpen = openFaq === idx;
             return (
@@ -1019,7 +1392,7 @@ export const Landing: React.FC = () => {
                 key={idx}
                 className="glass-card"
                 style={{
-                  borderRadius: '12px',
+                  borderRadius: '10px',
                   border: '1px solid var(--border-color)',
                   overflow: 'hidden',
                   transition: 'all 0.2s ease'
@@ -1030,15 +1403,15 @@ export const Landing: React.FC = () => {
                   onClick={() => toggleFaq(idx)}
                   style={{
                     width: '100%',
-                    padding: '1.1rem 1.25rem',
+                    padding: '0.78rem 1.05rem',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: '1rem',
+                    gap: '0.75rem',
                     background: 'none',
                     border: 'none',
                     color: 'var(--text-primary)',
-                    fontSize: '1rem',
+                    fontSize: '0.94rem',
                     fontWeight: 600,
                     textAlign: 'left',
                     cursor: 'pointer'
@@ -1046,11 +1419,11 @@ export const Landing: React.FC = () => {
                 >
                   <span>{faq.q}</span>
                   <span style={{ color: 'var(--accent-primary)', flexShrink: 0 }}>
-                    {isOpen ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+                    {isOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                   </span>
                 </button>
                 {isOpen && (
-                  <div style={{ padding: '0 1.25rem 1.1rem 1.25rem', color: 'var(--text-secondary)', lineHeight: 1.6, fontSize: '0.92rem' }}>
+                  <div style={{ padding: '0 1.05rem 0.9rem 1.05rem', color: 'var(--text-secondary)', lineHeight: 1.55, fontSize: '0.9rem' }}>
                     {faq.a}
                   </div>
                 )}
@@ -1062,17 +1435,13 @@ export const Landing: React.FC = () => {
 
       {/* 6. Final Call to Action Banner */}
       <section
-        className="glass-card"
         style={{
-          borderRadius: '20px',
-          padding: '2.5rem 2rem',
+          padding: '2rem 1rem',
           textAlign: 'center',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           gap: '1.25rem',
-          border: '1px solid var(--border-color)',
-          boxShadow: 'var(--card-shadow)'
         }}
       >
         <h2 style={{ fontSize: 'clamp(1.8rem, 3.5vw, 2.4rem)', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>

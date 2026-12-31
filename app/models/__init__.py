@@ -24,6 +24,7 @@ from app.models.media_metadata import MediaMetadataCache
 from app.models.import_job import ImportJob
 from app.models.session import UserSession
 from app.models.push import PushSubscription, PushVapidConfig
+from app.models.easter_egg import UserEasterEgg
 
 __all__ = [
     "Base",
@@ -67,5 +68,6 @@ __all__ = [
     "TranslationCache",
     "ExploreGlobalCache",
     "MediaMetadataCache",
-    "ImportJob"
+    "ImportJob",
+    "UserEasterEgg"
 ]

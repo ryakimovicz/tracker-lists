@@ -2184,6 +2184,7 @@ export const ViewGuide: React.FC = () => {
       <style>{`:root, html, body { --scrollbar-thumb: color-mix(in srgb, ${guideAccentTheme.accent} 72%, transparent) !important; --scrollbar-thumb-hover: ${guideAccentTheme.accent} !important; }`}</style>
       {canShowGuideImages && guide.section_descriptions?.background_url && createPortal(
         <div
+          className="guide-bg-image-layer"
           style={{
             position: 'fixed',
             inset: 0,
@@ -2420,7 +2421,7 @@ export const ViewGuide: React.FC = () => {
           </div>
         )}
         {canShowGuideImages && guide.section_descriptions?.banner_url && (
-          <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
+          <div className="guide-banner-image-layer" style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
             <img src={guide.section_descriptions.banner_url} alt={guide.title} decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: guide.section_descriptions?.banner_position || '50% 50%' }} />
           </div>
         )}
@@ -3552,7 +3553,7 @@ export const ViewGuide: React.FC = () => {
                 return (
                   <React.Fragment key={el.id}>
                     {canShowGuideImages && el.banner_url && (
-                      <div style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
+                      <div className="guide-banner-image-layer" style={{ width: '100%', aspectRatio: '3 / 1', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
                         <img src={el.banner_url} alt={el.title || 'Section cover'} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: el.banner_position || '50% 50%' }} />
                       </div>
                     )}

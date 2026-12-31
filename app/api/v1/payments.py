@@ -197,6 +197,10 @@ async def create_checkout_session(
             trial_days = max(1, math.ceil(remaining_seconds / 86400))
             subscription_data["trial_period_days"] = trial_days
 
+    # Prevent repeat free trial abuse for accounts that already had a Dodo subscription/customer
+    if "trial_period_days" not in subscription_data and current_user.dodo_customer_id:
+        subscription_data["trial_period_days"] = 0
+
     checkout_payload: dict = {
         "product_cart": [{
             "product_id": product_id,
@@ -532,6 +536,16 @@ async def get_subscription_status(
     try:
         client = get_dodo_client()
         sub = await client.subscriptions.retrieve(subscription_id=current_user.dodo_subscription_id)
+        live_status = str(getattr(sub, "status", "") or "").lower()
+        if live_status in ("cancelled", "expired", "failed"):
+            from app.api.v1.users import downgrade_user_to_free
+            downgrade_user_to_free(current_user, db)
+            db.commit()
+            return {
+                "has_subscription": False,
+                "status": live_status,
+                "scheduled_change": None,
+            }
         sub_customer_id = getattr(getattr(sub, "customer", None), "customer_id", None)
         if sub_customer_id and not current_user.dodo_customer_id:
             current_user.dodo_customer_id = str(sub_customer_id)
@@ -699,6 +713,12 @@ async def dodo_webhook(
             logger.error(f"Dodo webhook signature verification failed: {e}")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid webhook signature")
     else:
+        if settings.ENVIRONMENT == "production":
+            logger.error("Dodo Payments webhook secret not configured in production! Rejecting webhook.")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Webhook secret not configured"
+            )
         logger.warning("Dodo Payments webhook secret not configured. Skipping verification (dev mode only).")
 
     # Idempotency: ignore duplicate webhook retries with the same webhook-id
@@ -815,6 +835,17 @@ async def dodo_webhook(
             user.plan_tier = metadata.get("plan_tier")
             user.billing_cycle = metadata.get("billing_cycle") or "monthly"
         if subscription_id:
+            if (
+                event_type == "subscription.active"
+                and user.dodo_subscription_id
+                and str(subscription_id) != str(user.dodo_subscription_id)
+            ):
+                old_sub_id = str(user.dodo_subscription_id)
+                try:
+                    await cancel_dodo_subscription_direct(old_sub_id)
+                    logger.info(f"Auto-cancelled duplicate/old Dodo subscription {old_sub_id} for user {user.username}")
+                except Exception as exc:
+                    logger.warning(f"Failed to auto-cancel old Dodo subscription {old_sub_id} for user {user.username}: {exc}")
             user.dodo_subscription_id = str(subscription_id)
         if customer_id:
             user.dodo_customer_id = str(customer_id)

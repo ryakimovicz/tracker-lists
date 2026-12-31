@@ -96,24 +96,6 @@ export const PROFILE_THEME_COLORS: ProfileThemeColor[] = [
     },
   },
   {
-    id: 'violet',
-    name: { es: 'Violeta Amatista', en: 'Amethyst Violet' },
-    dark: {
-      accent: '#a855f7',
-      hover: '#9333ea',
-      border: 'rgba(168, 85, 247, 0.28)',
-      glow: 'rgba(168, 85, 247, 0.45)',
-      glassBorder: 'rgba(168, 85, 247, 0.35)',
-    },
-    light: {
-      accent: '#7c3aed',
-      hover: '#6d28d9',
-      border: 'rgba(124, 58, 237, 0.25)',
-      glow: 'rgba(124, 58, 237, 0.35)',
-      glassBorder: 'rgba(124, 58, 237, 0.3)',
-    },
-  },
-  {
     id: 'lavender',
     name: { es: 'Lavanda Pastel', en: 'Pastel Lavender' },
     dark: {
@@ -132,21 +114,21 @@ export const PROFILE_THEME_COLORS: ProfileThemeColor[] = [
     },
   },
   {
-    id: 'blue',
-    name: { es: 'Azul Zafiro', en: 'Sapphire Blue' },
+    id: 'violet',
+    name: { es: 'Violeta Amatista', en: 'Amethyst Violet' },
     dark: {
-      accent: '#3b82f6',
-      hover: '#2563eb',
-      border: 'rgba(59, 130, 246, 0.28)',
-      glow: 'rgba(59, 130, 246, 0.45)',
-      glassBorder: 'rgba(59, 130, 246, 0.35)',
+      accent: '#a855f7',
+      hover: '#9333ea',
+      border: 'rgba(168, 85, 247, 0.28)',
+      glow: 'rgba(168, 85, 247, 0.45)',
+      glassBorder: 'rgba(168, 85, 247, 0.35)',
     },
     light: {
-      accent: '#2563eb',
-      hover: '#1d4ed8',
-      border: 'rgba(37, 99, 235, 0.25)',
-      glow: 'rgba(37, 99, 235, 0.35)',
-      glassBorder: 'rgba(37, 99, 235, 0.3)',
+      accent: '#7c3aed',
+      hover: '#6d28d9',
+      border: 'rgba(124, 58, 237, 0.25)',
+      glow: 'rgba(124, 58, 237, 0.35)',
+      glassBorder: 'rgba(124, 58, 237, 0.3)',
     },
   },
   {
@@ -165,6 +147,24 @@ export const PROFILE_THEME_COLORS: ProfileThemeColor[] = [
       border: 'rgba(79, 70, 229, 0.25)',
       glow: 'rgba(79, 70, 229, 0.35)',
       glassBorder: 'rgba(79, 70, 229, 0.3)',
+    },
+  },
+  {
+    id: 'blue',
+    name: { es: 'Azul Zafiro', en: 'Sapphire Blue' },
+    dark: {
+      accent: '#3b82f6',
+      hover: '#2563eb',
+      border: 'rgba(59, 130, 246, 0.28)',
+      glow: 'rgba(59, 130, 246, 0.45)',
+      glassBorder: 'rgba(59, 130, 246, 0.35)',
+    },
+    light: {
+      accent: '#2563eb',
+      hover: '#1d4ed8',
+      border: 'rgba(37, 99, 235, 0.25)',
+      glow: 'rgba(37, 99, 235, 0.35)',
+      glassBorder: 'rgba(37, 99, 235, 0.3)',
     },
   },
   {

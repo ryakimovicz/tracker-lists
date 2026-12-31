@@ -953,9 +953,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
-                  color: isAuthorHovered
-                    ? getProfileTheme(activity.user_color || null, document.documentElement.getAttribute('data-theme') === 'light').accent
-                    : undefined,
+                  textDecoration: isAuthorHovered ? 'underline' : 'none',
                   transition: 'color 0.2s ease'
                 }}
               />

@@ -91,6 +91,7 @@ export const GuideScrollFab: React.FC<GuideScrollFabProps> = ({
   return createPortal(
     <button
       type="button"
+      className="guide-scroll-fab"
       onPointerDown={handlePointerDown}
       onPointerUp={clearLongPress}
       onPointerLeave={clearLongPress}

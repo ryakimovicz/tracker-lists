@@ -5716,6 +5716,7 @@ export const Profile: React.FC = () => {
       {/* Immersive Ambient Background Wallpaper (Fixed Background Layer - Only for Premium) */}
       {getVisibleBackgroundUrl(profile) && (
         <div
+          className="profile-bg-image-layer"
           style={{
             position: 'fixed',
             inset: 0,

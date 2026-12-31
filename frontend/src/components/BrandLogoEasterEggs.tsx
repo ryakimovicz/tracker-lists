@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
-import { AlertTriangle, Smartphone, Gamepad2, CheckCircle2, Monitor } from 'lucide-react';
+import { AlertTriangle, Smartphone, Gamepad2, CheckCircle2, Monitor, Globe, Hand } from 'lucide-react';
 
 export type EasterEggId =
   | 'pat'
@@ -16,7 +16,30 @@ export type EasterEggId =
   | 'ahh'
   | 'adhd'
   | 'tdah'
-  | 'hd';
+  | 'hd'
+  | 'http'
+  | 'tap';
+
+export function toggleRetro1995Mode(isEs = true): boolean {
+  const enabled = document.documentElement.classList.toggle('easter-retro-1995');
+  const existingBar = document.getElementById('easter-retro-1995-bar');
+  if (enabled) {
+    if (!existingBar) {
+      const bar = document.createElement('div');
+      bar.id = 'easter-retro-1995-bar';
+      bar.innerHTML = isEs
+        ? '<span class="retro-counter">Visitante Nº <b>001995</b></span><button type="button" id="retro-exit-btn">Volver al presente</button>'
+        : '<span class="retro-counter">Visitor #<b>001995</b></span><button type="button" id="retro-exit-btn">Back to the present</button>';
+      document.body.appendChild(bar);
+      bar.querySelector('#retro-exit-btn')?.addEventListener('click', () => {
+        toggleRetro1995Mode(isEs);
+      });
+    }
+  } else if (existingBar) {
+    existingBar.remove();
+  }
+  return enabled;
+}
 
 export function toggleLowResMode(isEs = true): boolean {
   if (!document.getElementById('easter-pixelate-svg')) {
@@ -50,8 +73,8 @@ export function toggleLowResMode(isEs = true): boolean {
       pill.type = 'button';
       pill.className = 'easter-lowres-pill';
       pill.innerHTML = isEs
-        ? '<span class="easter-lowres-badge">144p</span><span>Pasá por <strong>H-D</strong> o tocá acá para volver a HD</span>'
-        : '<span class="easter-lowres-badge">144p</span><span>Hover <strong>H-D</strong> again or click here for HD</span>';
+        ? '<span class="easter-lowres-badge">144p</span><span>Toca <strong>H-D</strong> o aquí para volver a HD</span>'
+        : '<span class="easter-lowres-badge">144p</span><span>Click <strong>H-D</strong> again or click here for HD</span>';
       pill.addEventListener('click', () => {
         toggleLowResMode(isEs);
       });
@@ -406,8 +429,9 @@ export const MatrixOverlay: React.FC<MatrixOverlayProps> = ({ onDone }) => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const w = (canvas.width = window.innerWidth);
-    const h = (canvas.height = window.innerHeight);
+    const rect = canvas.getBoundingClientRect();
+    const w = (canvas.width = Math.max(1, Math.round(rect.width || window.innerWidth)));
+    const h = (canvas.height = Math.max(1, Math.round(rect.height || window.innerHeight)));
     const fontSize = 16;
     const cols = Math.ceil(w / fontSize);
     const maxStartDelay = 14;
@@ -467,9 +491,6 @@ export const MatrixOverlay: React.FC<MatrixOverlayProps> = ({ onDone }) => {
       className="easter-matrix-canvas"
       style={{
         position: 'fixed',
-        inset: 0,
-        width: '100vw',
-        height: '100vh',
         background: '#000000',
         pointerEvents: 'none',
         zIndex: 10000,
@@ -547,7 +568,7 @@ export const TakeOnMeFilter: React.FC<TakeOnMeFilterProps> = ({ onDismiss }) => 
 
 interface EasterToastProps {
   message: string;
-  variant: 'dad' | 'php' | 'app' | 'add' | 'hd';
+  variant: 'dad' | 'php' | 'app' | 'add' | 'hd' | 'http' | 'http-exit' | 'tap';
 }
 
 export const EasterToast: React.FC<EasterToastProps> = ({ message, variant }) => {
@@ -558,6 +579,12 @@ export const EasterToast: React.FC<EasterToastProps> = ({ message, variant }) =>
       ? { bg: '#0f1f38', border: '#38bdf8', color: '#e0f2fe', icon: <Smartphone size={16} color="#38bdf8" /> }
       : variant === 'hd'
       ? { bg: '#0f172a', border: '#38bdf8', color: '#e0f2fe', icon: <Monitor size={16} color="#38bdf8" /> }
+      : variant === 'http'
+      ? { bg: '#c0c0c0', border: '#000000', color: '#000000', icon: <Globe size={16} color="#000080" /> }
+      : variant === 'http-exit'
+      ? { bg: '#0f172a', border: '#38bdf8', color: '#e0f2fe', icon: <Globe size={16} color="#38bdf8" /> }
+      : variant === 'tap'
+      ? { bg: '#1f1b2e', border: '#a855f7', color: '#f3e8ff', icon: <Hand size={16} color="#c084fc" /> }
       : variant === 'add'
       ? { bg: '#0f2922', border: '#10b981', color: '#d1fae5', icon: <CheckCircle2 size={16} color="#34d399" /> }
       : { bg: '#1e1b2e', border: '#f59e0b', color: '#fef3c7', icon: <Gamepad2 size={16} color="#fbbf24" /> };

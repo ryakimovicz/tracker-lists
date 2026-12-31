@@ -177,6 +177,84 @@ const CATEGORY_LABELS_EN: Record<string, string> = {
 
 const ALL_CATS = ['movie', 'series', 'anime', 'book', 'comic', 'manga', 'game'];
 
+interface EasterEggItem {
+  id: string | null;
+  slot_index: number;
+  unlocked: boolean;
+  revealed: boolean;
+  discovered_at: string | null;
+  global_pct: number;
+}
+
+interface EasterEggsResponse {
+  total_count: number;
+  unlocked_count: number;
+  items: EasterEggItem[];
+}
+
+const EASTER_EGG_META: Record<string, { es: { title: string; desc: string }; en: { title: string; desc: string } }> = {
+  pat: {
+    es: { title: 'PAT', desc: 'Una palmadita de cariño.' },
+    en: { title: 'PAT', desc: 'A friendly little pat.' },
+  },
+  dad: {
+    es: { title: 'DAD', desc: 'Are you winning, son?' },
+    en: { title: 'DAD', desc: 'Are you winning, son?' },
+  },
+  hat: {
+    es: { title: 'HAT', desc: 'Un sombrero sorpresa para la ocasión.' },
+    en: { title: 'HAT', desc: 'A surprise hat for the occasion.' },
+  },
+  add: {
+    es: { title: 'ADD', desc: 'Agregaste Pathd a tu propia estantería.' },
+    en: { title: 'ADD', desc: 'You added Pathd to your own shelf.' },
+  },
+  haha: {
+    es: { title: 'HAHA', desc: 'Un ataque de risa en la cabecera.' },
+    en: { title: 'HAHA', desc: 'A burst of laughter in the header.' },
+  },
+  tada: {
+    es: { title: 'TADA', desc: '¡Confeti para celebrar tu curiosidad!' },
+    en: { title: 'TADA', desc: 'Confetti to celebrate your curiosity!' },
+  },
+  aha: {
+    es: { title: 'AHA', desc: 'Un momento Take On Me en blanco y negro.' },
+    en: { title: 'AHA', desc: 'A Take On Me sketch moment.' },
+  },
+  php: {
+    es: { title: 'PHP', desc: '¡Cuidado! Territorio de Python.' },
+    en: { title: 'PHP', desc: 'Caution! Python territory.' },
+  },
+  app: {
+    es: { title: 'APP', desc: 'Pathd instalable en tu teléfono desde el navegador.' },
+    en: { title: 'APP', desc: 'Pathd installable on your phone from the browser.' },
+  },
+  data: {
+    es: { title: 'DATA', desc: 'Lluvia de código estilo Matrix.' },
+    en: { title: 'DATA', desc: 'Matrix-style falling code rain.' },
+  },
+  ahh: {
+    es: { title: 'AHH', desc: 'Un grito de cómic inesperado.' },
+    en: { title: 'AHH', desc: 'An unexpected comic book scream.' },
+  },
+  adhd: {
+    es: { title: 'TDAH', desc: 'Un segundo de distracción y todo se desordenó.' },
+    en: { title: 'ADHD', desc: 'One second of distraction and everything went everywhere.' },
+  },
+  hd: {
+    es: { title: 'HD', desc: 'Modo 144p retro activado.' },
+    en: { title: 'HD', desc: 'Retro 144p mode activated.' },
+  },
+  http: {
+    es: { title: 'HTTP', desc: 'Viajaste a la web cruda de 1995.' },
+    en: { title: 'HTTP', desc: 'You traveled back to the raw 1995 web.' },
+  },
+  tap: {
+    es: { title: 'TAP', desc: 'Toc, toc... ¿alguien ahí?' },
+    en: { title: 'TAP', desc: 'Knock, knock... anyone there?' },
+  },
+};
+
 export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
   userId,
   language,
@@ -224,6 +302,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
   const [stats, setStats] = useState<StatsResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [easterEggs, setEasterEggs] = useState<EasterEggsResponse | null>(null);
 
   // Filter state
   const [rangeKey, setRangeKey] = useState<string>('all');
@@ -232,6 +311,27 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
   const [includeReconsumptions, setIncludeReconsumptions] = useState<boolean>(true);
 
   const enrichmentRetryRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    const fetchEggs = () => {
+      apiClient.get<EasterEggsResponse>(`/users/${userId}/easter-eggs`)
+        .then((res) => {
+          if (!cancelled) setEasterEggs(res.data);
+        })
+        .catch(() => {
+          if (!cancelled) setEasterEggs(null);
+        });
+    };
+    fetchEggs();
+    const onDiscovered = () => fetchEggs();
+    window.addEventListener('easter-egg-discovered', onDiscovered);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('easter-egg-discovered', onDiscovered);
+    };
+  }, [userId]);
 
   const fetchStats = useCallback(async (silent = false) => {
     if (!userId) return;
@@ -336,42 +436,60 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
   const maxRatingBucket = Math.max(1, ...ratings.distribution.map(d => d.count));
   const maxMonthlyTotal = Math.max(1, ...monthly_activity.map(m => m.total));
 
-  const renderLockedTeaser = (title: string, desc: string, badgeLabel: string) => {
+  const renderLockedTeaser = (title: string, desc: string) => {
     if (!isOwnProfile) return null;
+    const isInteractive = Boolean(onOpenProModal);
     return (
       <div
         className="glass-card"
+        role={isInteractive ? 'button' : undefined}
+        tabIndex={isInteractive ? 0 : undefined}
+        onClick={isInteractive ? onOpenProModal : undefined}
+        onKeyDown={isInteractive ? (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onOpenProModal?.();
+          }
+        } : undefined}
         style={{
           padding: '1.25rem',
           borderRadius: '14px',
-          border: '1px dashed var(--border-color)',
+          border: '1px dashed rgba(245, 158, 11, 0.35)',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'flex-start',
           justifyContent: 'space-between',
           gap: '0.85rem',
-          background: 'rgba(255,255,255,0.015)',
+          background: 'rgba(245, 158, 11, 0.03)',
+          cursor: isInteractive ? 'pointer' : 'default',
+          transition: 'border-color 0.15s ease, background 0.15s ease',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', width: '100%', gap: '0.65rem' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.45rem', fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)', minWidth: 0, lineHeight: 1.3 }}>
-            <Lock size={15} style={{ color: 'var(--accent-primary)', flexShrink: 0, marginTop: '2px' }} />
+            <Lock size={15} style={{ color: '#f59e0b', flexShrink: 0, marginTop: '2px' }} />
             <span>{title}</span>
           </div>
           <span
             style={{
-              fontSize: '0.7rem',
-              fontWeight: 700,
+              fontSize: '0.68rem',
+              fontWeight: 800,
+              letterSpacing: '0.04em',
               padding: '0.2rem 0.55rem',
               borderRadius: '999px',
-              background: 'color-mix(in srgb, var(--accent-primary) 15%, transparent)',
-              color: 'var(--accent-primary)',
+              background: 'rgba(245, 158, 11, 0.14)',
+              color: '#f59e0b',
+              border: '1px solid rgba(245, 158, 11, 0.3)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.25rem',
               whiteSpace: 'nowrap',
               flexShrink: 0,
               lineHeight: 1.25,
             }}
           >
-            {badgeLabel}
+            <Crown size={11} />
+            <span>PREMIUM</span>
           </span>
         </div>
         <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
@@ -381,17 +499,22 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
           <button
             type="button"
             className="btn-secondary"
-            onClick={onOpenProModal}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenProModal();
+            }}
             style={{
               fontSize: '0.8rem',
               padding: '0.4rem 0.85rem',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '0.4rem',
+              borderColor: 'rgba(245, 158, 11, 0.35)',
+              color: '#f59e0b',
             }}
           >
-            <Crown size={14} />
-            <span>{isEs ? 'Ver planes' : 'View plans'}</span>
+            <Crown size={14} style={{ color: '#f59e0b' }} />
+            <span>{isEs ? 'Hacerse Premium' : 'Upgrade to Premium'}</span>
           </button>
         )}
       </div>
@@ -855,8 +978,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
           </div>
         ) : renderLockedTeaser(
           isEs ? 'Tiempo visto y episodios' : 'Watch time & episodes',
-          isEs ? 'Calcula tus días y horas reales viendo películas, series y anime.' : 'Track your real days and hours watching movies, series, and anime.',
-          'Streaming / Premium'
+          isEs ? 'Calcula tus días y horas reales viendo películas, series y anime.' : 'Track your real days and hours watching movies, series, and anime.'
         )}
 
         {volume.reading ? (
@@ -875,8 +997,7 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
           </div>
         ) : renderLockedTeaser(
           isEs ? 'Páginas, cómics y manga' : 'Pages, comics & manga',
-          isEs ? 'Lleva el conteo de páginas leídas, números de cómics y capítulos de manga.' : 'Track pages read, comic issues, and manga chapters.',
-          isEs ? 'Lectura / Premium' : 'Reading / Premium'
+          isEs ? 'Lleva el conteo de páginas leídas, números de cómics y capítulos de manga.' : 'Track pages read, comic issues, and manga chapters.'
         )}
 
         {volume.games ? (
@@ -902,11 +1023,10 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
             </div>
           </div>
         ) : renderLockedTeaser(
-          isEs ? 'Estadísticas de videojuegos y Cross-Media' : 'Gaming & Cross-Media insights',
+          isEs ? 'Estadísticas de videojuegos' : 'Gaming insights',
           isEs
-            ? 'Desbloquea estadísticas detalladas en las 7 categorías, comparativa año contra año y filtros por guía con Pathd Premium.'
-            : 'Unlock detailed analytics across all 7 categories, year-over-year comparisons, and guide filters with Pathd Premium.',
-          'Premium'
+            ? 'Desbloquea estadísticas detalladas en las 7 categorías y comparativa año contra año con Pathd Premium.'
+            : 'Unlock detailed analytics across all 7 categories and year-over-year comparisons with Pathd Premium.'
         )}
       </div>
 
@@ -980,9 +1100,8 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
       ) : isFree ? renderLockedTeaser(
         isEs ? 'Actividad mensual, top gustos y rachas' : 'Monthly activity, top genres & streaks',
         isEs
-          ? 'Descubre tus géneros, décadas, estudios y autores favoritos, tu ritmo semanal y gráficos mensuales en los Packs o Premium.'
-          : 'Discover your top genres, decades, studios, authors, weekly pace, and monthly charts with Packs or Premium.',
-        isEs ? 'Packs / Premium' : 'Packs / Premium'
+          ? 'Descubre tus géneros, décadas, estudios y autores favoritos, tu ritmo semanal y gráficos mensuales con Pathd Premium.'
+          : 'Discover your top genres, decades, studios, authors, weekly pace, and monthly charts with Pathd Premium.'
       ) : null}
 
       {/* 5. Pace, Streaks & YoY Comparison */}
@@ -1095,6 +1214,194 @@ export const ProfileStatsTab: React.FC<ProfileStatsTabProps> = ({
           </div>
         );
       })()}
+
+      {/* 7. Secretos / Easter Eggs */}
+      {easterEggs && easterEggs.unlocked_count > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', marginTop: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Sparkles size={17} style={{ color: 'var(--accent-primary)' }} />
+              <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                {isEs ? 'Secretos' : 'Secrets'}
+              </h3>
+            </div>
+            <span
+              style={{
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                padding: '0.25rem 0.65rem',
+                borderRadius: '999px',
+                background: 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
+                color: 'var(--accent-primary)',
+                border: '1px solid color-mix(in srgb, var(--accent-primary) 30%, transparent)',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {easterEggs.unlocked_count} / {easterEggs.total_count} {isEs ? 'encontrados' : 'found'}
+            </span>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+              gap: '0.75rem',
+            }}
+          >
+            {easterEggs.items.map((item) => {
+              const formatPct = (pct: number) => {
+                if (pct < 0.1) return isEs ? '< 0,1%' : '< 0.1%';
+                return `${isEs ? pct.toFixed(1).replace('.', ',') : pct.toFixed(1)}%`;
+              };
+              const formatDate = (iso: string | null) => {
+                if (!iso) return null;
+                try {
+                  return new Date(iso).toLocaleDateString(isEs ? 'es-ES' : 'en-US', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  });
+                } catch {
+                  return null;
+                }
+              };
+
+              const meta = item.revealed && item.id ? EASTER_EGG_META[item.id] : null;
+              const dateLabel = formatDate(item.discovered_at);
+
+              if (item.unlocked && item.revealed && meta) {
+                return (
+                  <div
+                    key={item.slot_index}
+                    className="glass-card"
+                    style={{
+                      padding: '0.9rem 1rem',
+                      borderRadius: '14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      gap: '0.5rem',
+                      border: '1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent)',
+                      background: 'color-mix(in srgb, var(--accent-primary) 6%, var(--card-bg, rgba(17,24,39,0.55)))',
+                    }}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                        <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                          {isEs ? meta.es.title : meta.en.title}
+                        </span>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.2rem',
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            color: 'var(--accent-primary)',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Check size={12} />
+                        </span>
+                      </div>
+                      <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.35 }}>
+                        {isEs ? meta.es.desc : meta.en.desc}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', fontSize: '0.7rem', color: 'var(--text-secondary)', opacity: 0.85 }}>
+                      <span>{dateLabel || ''}</span>
+                      <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+                        {formatPct(item.global_pct)} {isEs ? 'de usuarios' : 'of users'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              }
+
+              if (item.unlocked && !item.revealed) {
+                return (
+                  <div
+                    key={item.slot_index}
+                    className="glass-card"
+                    style={{
+                      padding: '0.9rem 1rem',
+                      borderRadius: '14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      gap: '0.5rem',
+                      border: '1px solid color-mix(in srgb, var(--accent-primary) 28%, transparent)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                        <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                          ???
+                        </span>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.2rem',
+                            fontSize: '0.67rem',
+                            fontWeight: 700,
+                            padding: '0.12rem 0.45rem',
+                            borderRadius: '999px',
+                            background: 'color-mix(in srgb, var(--accent-primary) 12%, transparent)',
+                            color: 'var(--accent-primary)',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Check size={11} />
+                          {isEs ? 'Desbloqueado' : 'Unlocked'}
+                        </span>
+                      </div>
+                      <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', lineHeight: 1.35 }}>
+                        {isEs ? 'Descúbrelo para revelar este secreto.' : 'Find it to reveal this secret.'}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', fontSize: '0.7rem', color: 'var(--text-secondary)', opacity: 0.85 }}>
+                      <span>{dateLabel || ''}</span>
+                      <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+                        {formatPct(item.global_pct)} {isEs ? 'de usuarios' : 'of users'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  key={item.slot_index}
+                  className="glass-card"
+                  style={{
+                    padding: '0.9rem 1rem',
+                    borderRadius: '14px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: '0.5rem',
+                    opacity: 0.52,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <Lock size={14} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                    <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                      ???
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+                    <span>{isEs ? 'Bloqueado' : 'Locked'}</span>
+                    <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+                      {formatPct(item.global_pct)} {isEs ? 'de usuarios' : 'of users'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

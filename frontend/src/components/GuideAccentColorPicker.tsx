@@ -142,6 +142,7 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
             <button
               key={c.id}
               type="button"
+              className="color-swatch-btn"
               title={language === 'es' ? c.name.es : c.name.en}
               onClick={() => handlePickColor(c.id)}
               style={{
@@ -188,6 +189,7 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
         >
           <div
             ref={popoverRef}
+            className="guide-color-picker-popover"
             onClick={(e) => e.stopPropagation()}
             style={{
               width: '100%',
@@ -234,6 +236,7 @@ export const GuideAccentColorPicker: React.FC<GuideAccentColorPickerProps> = ({
     return createPortal(
       <div
         ref={popoverRef}
+        className="guide-color-picker-popover"
         style={{
           position: 'fixed',
           top: `${popoverPos.top}px`,
