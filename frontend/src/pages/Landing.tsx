@@ -66,7 +66,7 @@ export const Landing: React.FC = () => {
   const { resolvedTheme } = useTheme();
   const isLightMode = resolvedTheme === 'light';
   const themeSuffix = isLightMode ? 'light' : 'dark';
-  const landingImg = (name: string) => `/landing/${name}-${themeSuffix}.png`;
+  const landingImg = (name: string) => `/landing/${name}-${themeSuffix}.webp`;
   const previewTheme = getProfileTheme(previewColorId, isLightMode);
   const premiumAccent = previewTheme.accent;
   const premiumAccentText = String((previewTheme.cssVariables as any)['--accent-text'] || '#0f172a');
