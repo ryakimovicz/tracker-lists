@@ -1,5 +1,5 @@
 // Minimal service worker to fulfill PWA installability requirements
-const CACHE_NAME = 'pathd-cache-v4';
+const CACHE_NAME = 'pathd-cache-v5';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -77,20 +77,29 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+  const resolvedUrl = new URL(targetUrl, self.location.origin).href;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if ('focus' in client) {
-          client.focus();
-          if ('navigate' in client && targetUrl) {
-            return client.navigate(targetUrl).catch(() => undefined);
+      const sameOriginClients = clientList.filter((client) =>
+        client.url && client.url.startsWith(self.location.origin)
+      );
+      const preferredClient =
+        sameOriginClients.find((client) => client.focused) ||
+        sameOriginClients.find((client) => client.visibilityState === 'visible') ||
+        sameOriginClients[0];
+
+      if (preferredClient && 'focus' in preferredClient) {
+        return preferredClient.focus().then((focusedClient) => {
+          const clientToNavigate = focusedClient || preferredClient;
+          if ('navigate' in clientToNavigate && clientToNavigate.url !== resolvedUrl) {
+            return clientToNavigate.navigate(resolvedUrl).catch(() => undefined);
           }
-          return client;
-        }
+          return clientToNavigate;
+        });
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
+        return self.clients.openWindow(resolvedUrl);
       }
     })
   );
