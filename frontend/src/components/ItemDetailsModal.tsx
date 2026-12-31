@@ -7569,6 +7569,46 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       }
     }
     
+    const rawEpOpt = String(ep.external_id || ep.id || '');
+    const cleanEpIdOpt = rawEpOpt
+      .replace('cv_issue_metron_issue_', '')
+      .replace('metron_issue_', '')
+      .replace('cv_issue_', '')
+      .replace('cv_', '')
+      .replace('metron_', '');
+    const targetKeyProgOpt = isComic
+      ? (rawEpOpt.startsWith('metron_issue_') || rawEpOpt.startsWith('cv_issue_') ? rawEpOpt : `metron_issue_${cleanEpIdOpt}`)
+      : `tvm-ep-${ep.id}`;
+
+    const prevEpisodesOpt = episodes;
+    const prevGlobalProgressOpt = globalProgress;
+    if (action === 'remove') {
+      setGlobalProgress(prev => ({
+        ...prev,
+        [targetKeyProgOpt]: false,
+        ...(isComic ? {
+          [cleanEpIdOpt]: false,
+          [`metron_issue_${cleanEpIdOpt}`]: false,
+          [`cv_issue_${cleanEpIdOpt}`]: false,
+          [String(ep.id)]: false,
+          ...(ep.external_id ? { [ep.external_id]: false } : {})
+        } : {
+          [String(ep.id)]: false,
+        })
+      }));
+      setEpisodes(prev => prev.map((it: any) => {
+        const itExt = String(it?.external_id || '');
+        const isMatch = isComic
+          ? (itExt === targetKeyProgOpt || itExt === `cv_issue_${cleanEpIdOpt}` || itExt === `metron_issue_${cleanEpIdOpt}` || String(it?.id) === String(ep.id))
+          : (itExt === `tvm-ep-${ep.id}` || String(it?.id) === String(ep.id));
+        if (!isMatch) return it;
+        const curCount = Number(it?.times_completed || it?.watch_count || 1);
+        return curCount > 1
+          ? { ...it, is_completed: true, times_completed: curCount - 1, watch_count: curCount - 1 }
+          : { ...it, is_completed: false, completed_at: null };
+      }));
+    }
+
     try {
       const url = action ? `/lists/${effectiveListId}/toggle-series-episode?action=${action}` : `/lists/${effectiveListId}/toggle-series-episode`;
       
@@ -7669,6 +7709,10 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       window.dispatchEvent(new CustomEvent('activity-created', { detail: { item: selectedItem } }));
       onUpdate && onUpdate();
     } catch (err) {
+      if (action === 'remove') {
+        setEpisodes(prevEpisodesOpt);
+        setGlobalProgress(prevGlobalProgressOpt);
+      }
       console.error("Failed to toggle episode", err);
     }
   };

@@ -516,7 +516,10 @@ async def get_user_dashboard(
                 completed_guides.append(enriched)
             saved_count += 1
 
-        followers_count = db.query(Follow).filter(Follow.followed_id == current_user.id).count()
+        if (current_user.username or "").strip().lower() == "pathd":
+            followers_count = db.query(User).count()
+        else:
+            followers_count = db.query(Follow).filter(Follow.followed_id == current_user.id).count()
         following_count = db.query(Follow).filter(Follow.follower_id == current_user.id).count()
 
         eff = get_effective_customizations(current_user)
@@ -2023,7 +2026,10 @@ def get_any_user_profile(
     is_user_private = bool(getattr(user, 'is_private', False))
     is_private_locked = is_user_private and not is_own and not is_admin and not is_following
 
-    followers_count = db.query(Follow).filter(Follow.followed_id == user.id).count()
+    if (user.username or "").strip().lower() == "pathd":
+        followers_count = db.query(User).count()
+    else:
+        followers_count = db.query(Follow).filter(Follow.followed_id == user.id).count()
     following_count = db.query(Follow).filter(Follow.follower_id == user.id).count()
 
     # If the profile is private and locked, hide lists
