@@ -1,6 +1,19 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
 import { useContinuousScroll } from '../hooks/useContinuousScroll';
+
+type RowMode = 'one-row' | 'two-rows' | 'collapsed';
+
+const getSavedMode = (key?: string): RowMode => {
+  if (!key || typeof window === 'undefined') return 'one-row';
+  try {
+    const saved = localStorage.getItem(`explore_scroll_mode_${key}`);
+    if (saved === 'one-row' || saved === 'two-rows' || saved === 'collapsed') {
+      return saved;
+    }
+  } catch {}
+  return 'one-row';
+};
 
 interface HorizontalScrollProps {
   children: React.ReactNode;
@@ -8,13 +21,35 @@ interface HorizontalScrollProps {
   outlineColor?: string;
   className?: string;
   itemCount?: number;
+  storageKey?: string;
 }
 
-export const HorizontalScroll: React.FC<HorizontalScrollProps> = ({ children, title, outlineColor, className = "", itemCount }) => {
+export const HorizontalScroll: React.FC<HorizontalScrollProps> = ({ children, title, outlineColor, className = "", itemCount, storageKey }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [rowMode, setRowMode] = useState<RowMode>(() => getSavedMode(storageKey));
   const { startScrolling, stopScrolling, handleClick } = useContinuousScroll(scrollRef, 350);
+
+  const actualItemCount = itemCount ?? React.Children.count(children);
+  const canExpandMore = actualItemCount > 1;
+  const effectiveRowMode: RowMode = !canExpandMore && rowMode === 'two-rows' ? 'one-row' : rowMode;
+  const isTwoRows = effectiveRowMode === 'two-rows';
+
+  useEffect(() => {
+    if (!storageKey) return;
+    try {
+      localStorage.setItem(`explore_scroll_mode_${storageKey}`, rowMode);
+    } catch {}
+  }, [storageKey, rowMode]);
+
+  const toggleRowMode = () => {
+    setRowMode(current => {
+      if (current === 'one-row') return canExpandMore ? 'two-rows' : 'collapsed';
+      if (current === 'two-rows') return 'collapsed';
+      return 'one-row';
+    });
+  };
 
   const updateScrollState = useCallback(() => {
     const el = scrollRef.current;
@@ -39,7 +74,7 @@ export const HorizontalScroll: React.FC<HorizontalScrollProps> = ({ children, ti
       el.removeEventListener('scroll', updateScrollState);
       window.removeEventListener('resize', updateScrollState);
     };
-  }, [updateScrollState, children]);
+  }, [updateScrollState, children, effectiveRowMode]);
 
   const getMaskImage = () => {
     const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
@@ -65,10 +100,12 @@ export const HorizontalScroll: React.FC<HorizontalScrollProps> = ({ children, ti
   };
 
   return (
-    <div className={`horizontal-scroll-container ${className}`} style={{ position: "relative", marginBottom: "2rem", width: "100%", maxWidth: "100%", overflow: "hidden" }}>
+    <div className={`horizontal-scroll-container ${className}`} style={{ position: "relative", marginBottom: effectiveRowMode === 'collapsed' ? "0.75rem" : "2rem", width: "100%", maxWidth: "100%", overflow: "hidden" }}>
       {title && (
-        <div className="home-category-header-wrap" style={{ display: "flex", paddingLeft: "45px", marginBottom: "1rem" }}>
-          <h3 
+        <div className="home-category-header-wrap" style={{ display: "flex", paddingLeft: "45px", marginBottom: effectiveRowMode === 'collapsed' ? "0.25rem" : "1rem" }}>
+          <button
+            type="button"
+            onClick={toggleRowMode}
             className="home-category-toggle-btn"
             style={{ 
               fontSize: "1.2rem", 
@@ -81,7 +118,8 @@ export const HorizontalScroll: React.FC<HorizontalScrollProps> = ({ children, ti
               display: "inline-flex",
               alignItems: "center",
               gap: "0.45rem",
-              margin: 0
+              margin: 0,
+              cursor: "pointer"
             }}
           >
             {title}
@@ -101,11 +139,20 @@ export const HorizontalScroll: React.FC<HorizontalScrollProps> = ({ children, ti
                 {itemCount}
               </span>
             )}
-          </h3>
+            <span style={{ display: "inline-flex", alignItems: "center", color: outlineColor || "var(--accent-primary)" }}>
+              {effectiveRowMode === 'collapsed' ? (
+                <ChevronRight size={18} />
+              ) : effectiveRowMode === 'two-rows' ? (
+                <ChevronUp size={18} />
+              ) : (
+                <ChevronDown size={18} />
+              )}
+            </span>
+          </button>
         </div>
       )}
       
-      {(() => {
+      {effectiveRowMode !== 'collapsed' && (() => {
         const catColor = outlineColor || "var(--accent-primary)";
         const buttonBaseStyle: React.CSSProperties = {
           position: "absolute",
@@ -182,9 +229,12 @@ export const HorizontalScroll: React.FC<HorizontalScrollProps> = ({ children, ti
             
             <div 
               ref={scrollRef} 
-              className="home-scroll-carousel"
+              className={`home-scroll-carousel ${isTwoRows ? 'is-expanded' : ''}`}
               style={{ 
-                display: "flex", 
+                display: isTwoRows ? "grid" : "flex", 
+                gridTemplateRows: isTwoRows ? "repeat(2, auto)" : undefined,
+                gridAutoFlow: isTwoRows ? "column" : undefined,
+                gridAutoColumns: isTwoRows ? "max-content" : undefined,
                 gap: "1.25rem", 
                 overflowX: "auto", 
                 scrollbarWidth: "none", 

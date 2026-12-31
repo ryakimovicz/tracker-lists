@@ -511,6 +511,7 @@ const ExploreSection = React.memo<ExploreSectionProps>(({
           ) : (
             <HorizontalScroll 
               key={`${subTab}_${type}`} 
+              storageKey={`explore_${subTab}_${type}`}
               title={
                 <>
                   <span style={{ display: 'inline-flex', alignItems: 'center' }}>
