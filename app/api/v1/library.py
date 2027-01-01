@@ -1484,6 +1484,15 @@ def get_library(
                 else:
                     s_it.last_seen_episode = None
 
+                # Self-heal legacy items stuck in plan_to_watch / plan_to_read despite having completed episodes/issues
+                if len(c_titles) > 0:
+                    if s_it.item_type in ("series", "anime") and s_it.status == UserLibraryStatusEnum.PLAN_TO_WATCH:
+                        s_it.status = UserLibraryStatusEnum.WATCHING
+                        has_repaired = True
+                    elif s_it.item_type == "comic" and s_it.status == UserLibraryStatusEnum.PLAN_TO_READ:
+                        s_it.status = UserLibraryStatusEnum.READING
+                        has_repaired = True
+
                 # Self-heal series/comic completion date from actual episode progress records
                 max_prog_date = max(prog_dates) if prog_dates else None
                 ch_dates = [ep_max_ch_dict[eid] for eid in ep_eids if ep_max_ch_dict.get(eid)]

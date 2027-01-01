@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import type { Theme } from '../context/ThemeContext';
-import { LogOut, Shield, Globe, Sun, Moon, Monitor, Home, Users, PlusCircle, Compass, User, Crown, Settings, Bell } from 'lucide-react';
+import { LogOut, Shield, Globe, Sun, Moon, Monitor, Home, Users, PlusCircle, Compass, User, Crown, Settings, Bell, Share2, Check } from 'lucide-react';
 import { prefetchRoute } from '../utils/prefetch';
 import { GuideIcon } from './CreateGuideIcon';
 
@@ -72,6 +72,7 @@ export const Sidebar: React.FC = () => {
   const location = useLocation();
   const [showNotifFlyout, setShowNotifFlyout] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [shareCopied, setShareCopied] = useState(false);
   const notifBtnRef = useRef<HTMLButtonElement>(null);
   const isUserLoggedIn = Boolean(user && isAuthenticated);
   const showAuthNav = isUserLoggedIn || (isLoading && Boolean(localStorage.getItem('access_token')));
@@ -185,6 +186,61 @@ export const Sidebar: React.FC = () => {
         {/* Settings, Notifications & Admin in Bottom Area */}
         {isUserLoggedIn && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+            <button
+              type="button"
+              onClick={async () => {
+                const shareUrl = 'https://pathd.net';
+                const shareText = language === 'es'
+                  ? 'Pathd — Seguí películas, series, anime, cómics, libros y juegos en un solo lugar'
+                  : 'Pathd — Track movies, TV shows, anime, comics, books and games in one place';
+                if (typeof navigator !== 'undefined' && navigator.share) {
+                  try {
+                    await navigator.share({ title: 'Pathd', text: shareText, url: shareUrl });
+                    return;
+                  } catch (err: any) {
+                    if (err?.name === 'AbortError') return;
+                  }
+                }
+                try {
+                  await navigator.clipboard.writeText(shareUrl);
+                } catch {
+                  const ta = document.createElement('textarea');
+                  ta.value = shareUrl;
+                  ta.style.position = 'fixed';
+                  ta.style.opacity = '0';
+                  document.body.appendChild(ta);
+                  ta.select();
+                  try { document.execCommand('copy'); } catch {}
+                  document.body.removeChild(ta);
+                }
+                setShareCopied(true);
+                window.setTimeout(() => setShareCopied(false), 2000);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '0.75rem 1rem',
+                border: 'none',
+                background: 'transparent',
+                borderRadius: '8px',
+                color: shareCopied ? '#10b981' : 'var(--text-secondary)',
+                fontWeight: shareCopied ? 600 : 500,
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+                width: '100%',
+                textAlign: 'left'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                {shareCopied ? <Check size={20} /> : <Share2 size={20} />}
+                <span style={{ fontSize: '1.05rem' }}>
+                  {shareCopied
+                    ? (language === 'es' ? 'Enlace copiado' : 'Link copied')
+                    : (language === 'es' ? 'Compartir' : 'Share')}
+                </span>
+              </div>
+            </button>
             <button
               ref={notifBtnRef}
               onClick={() => setShowNotifFlyout(prev => !prev)}

@@ -871,18 +871,18 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
             viewBox="0 0 120 44"
             style={{
               position: 'absolute',
-              top: '-0.5em',
-              left: '-0.55em',
-              width: 'calc(100% + 1.1em)',
-              height: 'calc(100% + 0.8em)',
+              top: '-0.95em',
+              left: '-1.05em',
+              width: 'calc(100% + 2.1em)',
+              height: 'calc(100% + 1.25em)',
               overflow: 'visible',
               pointerEvents: 'none',
             }}
           >
             {[
-              { cx: 12, cy: 10, r: 9, color: '#facc15', delay: '0s' },
-              { cx: 60, cy: 2, r: 8.5, color: '#38bdf8', delay: '0.9s' },
-              { cx: 110, cy: 9, r: 9.5, color: '#fb7185', delay: '1.8s' },
+              { cx: 4, cy: 8, r: 8.5, color: '#facc15', delay: '0s' },
+              { cx: 60, cy: -3, r: 8, color: '#38bdf8', delay: '0.9s' },
+              { cx: 116, cy: 7, r: 9, color: '#fb7185', delay: '1.8s' },
             ].map((fw, i) => (
               <g
                 key={i}

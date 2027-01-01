@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
-import { Bell, Settings, Crown, Home, LogIn, Sun, Moon, Monitor } from 'lucide-react';
+import { Bell, Settings, Crown, Home, LogIn, Sun, Moon, Monitor, Share2, Check } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
@@ -18,9 +18,39 @@ export const MobileHeader: React.FC = () => {
   const showNotifFlyout = searchParams.get('notifications') === 'true' || searchParams.has('notifications');
   const isSettingsActive = location.pathname === '/settings';
   const [unreadCount, setUnreadCount] = useState(0);
+  const [shareCopied, setShareCopied] = useState(false);
   const notifBtnRef = useRef<HTMLButtonElement>(null);
   const isUserLoggedIn = Boolean(user && isAuthenticated);
   const showAuthControls = isUserLoggedIn || (isLoading && Boolean(localStorage.getItem('access_token')));
+
+  const handleSharePathd = async () => {
+    const shareUrl = 'https://pathd.net';
+    const shareText = language === 'es'
+      ? 'Pathd — Seguí películas, series, anime, cómics, libros y juegos en un solo lugar'
+      : 'Pathd — Track movies, TV shows, anime, comics, books and games in one place';
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({ title: 'Pathd', text: shareText, url: shareUrl });
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = shareUrl;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch {}
+      document.body.removeChild(ta);
+    }
+    setShareCopied(true);
+    window.setTimeout(() => setShareCopied(false), 2000);
+  };
 
   // Poll unread notifications count
   useEffect(() => {
@@ -153,6 +183,30 @@ export const MobileHeader: React.FC = () => {
             </button>
             );
           })()}
+
+          {isUserLoggedIn && (
+            <button
+              type="button"
+              onClick={handleSharePathd}
+              className="mobile-header-icon-btn"
+              title={
+                shareCopied
+                  ? (language === 'es' ? 'Enlace copiado' : 'Link copied')
+                  : (language === 'es' ? 'Compartir Pathd' : 'Share Pathd')
+              }
+              aria-label={
+                shareCopied
+                  ? (language === 'es' ? 'Enlace copiado' : 'Link copied')
+                  : (language === 'es' ? 'Compartir Pathd' : 'Share Pathd')
+              }
+            >
+              {shareCopied ? (
+                <Check size={20} color="#10b981" />
+              ) : (
+                <Share2 size={20} color="var(--text-secondary)" />
+              )}
+            </button>
+          )}
 
           {isUserLoggedIn && (
             <button

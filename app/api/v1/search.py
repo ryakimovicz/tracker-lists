@@ -581,7 +581,8 @@ class BatchSeriesEpisodesRequest(_PydanticBaseModel):
 
 
 @router.post("/series/batch-episodes")
-def get_batch_series_episodes(req: BatchSeriesEpisodesRequest):
+@limiter.limit("20/minute")
+def get_batch_series_episodes(request: Request, req: BatchSeriesEpisodesRequest):
     """Fetch episodes for multiple series/animes concurrently in one request."""
     unique_ids: List[str] = []
     seen = set()
@@ -622,7 +623,9 @@ def get_batch_series_episodes(req: BatchSeriesEpisodesRequest):
 
 
 @router.get("/series/{series_id}/episodes")
+@limiter.limit("60/minute")
 def get_all_episodes(
+    request: Request,
     series_id: str,
     response: Response
 ):
@@ -654,6 +657,7 @@ def get_all_episodes(
         )
 
 @router.get("/series/{series_id}")
+@limiter.limit("60/minute")
 def get_series_detail(
     series_id: str,
     request: Request,
@@ -693,7 +697,9 @@ def get_series_detail(
         )
 
 @router.get("/movies/{movie_id}")
+@limiter.limit("60/minute")
 def get_movie_detail(
+    request: Request,
     movie_id: str,
     response: Response
 ):
@@ -1377,6 +1383,7 @@ def get_explore_tabs(
     )
 
 @router.get("/game/{game_id}/relations")
+@limiter.limit("40/minute")
 def get_game_relations(
     game_id: str,
     request: Request
@@ -1388,6 +1395,7 @@ def get_game_relations(
         return {"collections": [], "bundle_games": [], "editions": [], "dlcs": [], "parent_game": None}
 
 @router.get("/comic/volume/{vol_id}")
+@limiter.limit("60/minute")
 def get_comic_volume_detail(
     vol_id: str,
     request: Request,
@@ -1412,6 +1420,7 @@ def get_comic_volume_detail(
         raise HTTPException(status_code=400, detail=str(e))
 
 @router.get("/comic/volume/{vol_id}/issues")
+@limiter.limit("60/minute")
 def get_comic_volume_issues(
     vol_id: str,
     request: Request,
@@ -1431,6 +1440,7 @@ def get_comic_volume_issues(
         return []
 
 @router.get("/comic/issue/{issue_id}")
+@limiter.limit("60/minute")
 def get_comic_issue_detail(
     issue_id: str,
     request: Request,
@@ -1455,6 +1465,7 @@ def get_comic_issue_detail(
         raise HTTPException(status_code=400, detail=str(e))
 
 @router.get("/manga/{manga_id}/relations")
+@limiter.limit("40/minute")
 def get_manga_relations(
     manga_id: str,
     request: Request
@@ -1467,7 +1478,9 @@ def get_manga_relations(
 
 
 @router.get("/lookup")
+@limiter.limit("60/minute")
 def lookup_media_item(
+    request: Request,
     item_type: str = Query(..., description="Type of media (movie, series, anime, book, comic, manga, game, episode)"),
     external_id: str = Query(..., description="External ID of the media item"),
     response: Response = None,

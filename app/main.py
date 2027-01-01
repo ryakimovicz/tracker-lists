@@ -2,10 +2,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
+from slowapi.middleware import SlowAPIMiddleware
 
 from app.core.config import settings
 from app.core.database import engine, Base
-from app.core.limiter import limiter
+from app.core.limiter import limiter, get_client_ip
 import app.models  # noqa: F401 - ensure all SQLAlchemy models are registered before create_all
 from app.api.v1 import api_router
 
@@ -866,9 +867,90 @@ app = FastAPI(
 )
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
 
 from fastapi.responses import JSONResponse
 from fastapi import Request
+
+_BLOCKED_BOT_UA_TOKENS = (
+    "scrapy",
+    "curl/",
+    "wget/",
+    "python-requests",
+    "python-urllib",
+    "httpx/",
+    "aiohttp",
+    "go-http-client",
+    "java/",
+    "libwww-perl",
+    "headlesschrome",
+    "puppeteer",
+    "playwright",
+    "selenium",
+)
+
+
+import time
+from collections import defaultdict, deque
+
+_WRITE_SPAM_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+_WRITE_SPAM_EXCLUDED_PATHS = {
+    "/api/v1/search/series/batch-episodes",
+    "/api/v1/lists/batch-items",
+    "/api/v1/translate/",
+    "/api/v1/payments/webhook",
+}
+_WRITE_SPAM_WINDOW_SECONDS = 60.0
+_WRITE_SPAM_MAX_REQUESTS = 90
+_write_spam_hits: dict[str, deque[float]] = defaultdict(deque)
+_write_spam_last_prune = 0.0
+
+
+@app.middleware("http")
+async def limit_write_spam(request: Request, call_next):
+    global _write_spam_last_prune
+    path = request.url.path
+    if (
+        request.method in _WRITE_SPAM_METHODS
+        and path.startswith("/api/v1/")
+        and path not in _WRITE_SPAM_EXCLUDED_PATHS
+    ):
+        now = time.monotonic()
+        client_ip = get_client_ip(request)
+        bucket = _write_spam_hits[client_ip]
+        cutoff = now - _WRITE_SPAM_WINDOW_SECONDS
+        while bucket and bucket[0] < cutoff:
+            bucket.popleft()
+        if len(bucket) >= _WRITE_SPAM_MAX_REQUESTS:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Too many write requests. Please slow down."},
+                headers={"Retry-After": "60"},
+            )
+        bucket.append(now)
+        if now - _write_spam_last_prune > 300.0:
+            _write_spam_last_prune = now
+            stale_ips = [ip for ip, dq in _write_spam_hits.items() if not dq or dq[-1] < cutoff]
+            for ip in stale_ips:
+                del _write_spam_hits[ip]
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def block_automated_scrapers(request: Request, call_next):
+    path = request.url.path
+    if (
+        request.method != "OPTIONS"
+        and (path.startswith("/api/v1/search/") or path.startswith("/api/v1/translate/"))
+        and path != "/api/v1/search/service-status"
+    ):
+        ua = (request.headers.get("user-agent") or "").strip().lower()
+        if not ua or any(token in ua for token in _BLOCKED_BOT_UA_TOKENS):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Automated access to this endpoint is not allowed"},
+            )
+    return await call_next(request)
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):

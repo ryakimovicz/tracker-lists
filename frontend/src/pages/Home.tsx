@@ -4398,11 +4398,25 @@ export const Home: React.FC = () => {
                 return ts > checkNowMs;
               });
 
-              if (futureEps.length > 0) {
+              const airedEps = eps.filter((ep: any) => {
+                if (Number(ep.season_number) === 0) return false;
+                let ts = 0;
+                if (ep.airstamp) {
+                  ts = new Date(ep.airstamp).getTime();
+                } else if (ep.airdate || ep.air_date) {
+                  const ad = ep.airdate || ep.air_date;
+                  const at = ep.airtime || '00:00';
+                  ts = new Date(`${ad}T${at}:00Z`).getTime();
+                }
+                return ts > 0 && ts <= checkNowMs;
+              });
+              const hasNewAiredUnwatched = airedEps.length > Number(item.completed_episodes_count || 0);
+
+              if (hasNewAiredUnwatched || futureEps.length > 0) {
                 setCachedSeries(`${item.external_id}_all_episodes`, eps);
                 try {
                   await apiClient.put(`/library/${item.id}`, { status: 'watching' });
-                  setItemMarkedCaughtUp(item.id, true);
+                  setItemMarkedCaughtUp(item.id, !hasNewAiredUnwatched);
                   newlyActiveIds.add(item.id);
                   const updatedItem = { ...item, status: 'watching' };
                   updateCachedShelfItem(updatedItem);
