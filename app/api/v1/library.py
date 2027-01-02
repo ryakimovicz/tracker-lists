@@ -1641,6 +1641,20 @@ def get_library(
             _LAST_GUIDE_RECONCILE[target_user_id] = now_ts
             background_tasks.add_task(_reconcile_from_guide_items, target_user_id)
 
+    # Self-heal dangling tracking_list_id references whose ReadingList row no longer exists
+    t_list_ids = {it.tracking_list_id for it in items if getattr(it, "tracking_list_id", None)}
+    if t_list_ids:
+        existing_list_ids = {
+            r[0] for r in db.query(ReadingList.id).filter(ReadingList.id.in_(list(t_list_ids))).all()
+        }
+        for idx, it in enumerate(items):
+            tlid = getattr(it, "tracking_list_id", None)
+            if tlid and tlid not in existing_list_ids:
+                it.tracking_list_id = None
+                if idx < len(res):
+                    res[idx]["tracking_list_id"] = None
+                has_repaired = True
+
     if has_repaired:
         try:
             db.commit()
@@ -1809,52 +1823,60 @@ def update_library_item(
             t_str = lib_item.item_type.value if hasattr(lib_item.item_type, 'value') else str(lib_item.item_type)
             stat_str = item_in.status.value if hasattr(item_in.status, "value") else str(item_in.status)
 
-            # If transitioning OUT of completed/read, soft-hide previous completion activity (preserves comments/likes & original date on re-complete)
-            if old_status in (UserLibraryStatusEnum.COMPLETED, UserLibraryStatusEnum.READ) and item_in.status not in (UserLibraryStatusEnum.COMPLETED, UserLibraryStatusEnum.READ):
+            if item_in.is_undo:
                 if lib_item.external_id:
-                    ActivityService.hide_activity(db=db, user_id=current_user.id, activity_types=["item_status_changed", "item_completed"], external_id=lib_item.external_id)
+                    ActivityService.delete_recent_activity(
+                        db=db,
+                        user_id=current_user.id,
+                        activity_types=["item_status_changed", "item_completed"],
+                        external_id=lib_item.external_id,
+                        within_seconds=120,
+                    )
+            else:
+                # If transitioning OUT of completed/read, soft-hide previous completion activity (preserves comments/likes & original date on re-complete)
+                if old_status in (UserLibraryStatusEnum.COMPLETED, UserLibraryStatusEnum.READ) and item_in.status not in (UserLibraryStatusEnum.COMPLETED, UserLibraryStatusEnum.READ):
+                    if lib_item.external_id:
+                        ActivityService.hide_activity(db=db, user_id=current_user.id, activity_types=["item_status_changed", "item_completed"], external_id=lib_item.external_id)
 
-            act_meta = {
-                "status": stat_str,
-                "is_hundred_percent": bool(item_in.is_hundred_percent if item_in.is_hundred_percent is not None else lib_item.is_hundred_percent),
-                "pages_read": lib_item.pages_read or 0,
-                "total_pages": lib_item.total_pages or 0,
-                "last_seen_episode": lib_item.last_seen_episode,
-                "item_type": t_str
-            }
+                act_meta = {
+                    "status": stat_str,
+                    "is_hundred_percent": bool(item_in.is_hundred_percent if item_in.is_hundred_percent is not None else lib_item.is_hundred_percent),
+                    "pages_read": lib_item.pages_read or 0,
+                    "total_pages": lib_item.total_pages or 0,
+                    "last_seen_episode": lib_item.last_seen_episode,
+                    "item_type": t_str
+                }
 
-            ActivityService.record_activity(
-                db=db,
-                user_id=current_user.id,
-                activity_type="item_status_changed",
-                item_title=lib_item.title,
-                item_type=t_str,
-                external_id=lib_item.external_id,
-                image_url=lib_item.image_url,
-                details=stat_str,
-                metadata=act_meta
-            )
+                ActivityService.record_activity(
+                    db=db,
+                    user_id=current_user.id,
+                    activity_type="item_status_changed",
+                    item_title=lib_item.title,
+                    item_type=t_str,
+                    external_id=lib_item.external_id,
+                    image_url=lib_item.image_url,
+                    details=stat_str,
+                    metadata=act_meta
+                )
 
     if item_in.is_hundred_percent is not None:
         lib_item.is_hundred_percent = item_in.is_hundred_percent
-        # If status was NOT just set to completed/read in this request (which already added/updated ch), update latest ch
-        if item_in.status not in (UserLibraryStatusEnum.COMPLETED, UserLibraryStatusEnum.READ):
-            from app.models.consumption import ConsumptionHistory
-            latest_ch = db.query(ConsumptionHistory).filter(
-                ConsumptionHistory.user_id == current_user.id,
-                ConsumptionHistory.external_id == lib_item.external_id
-            ).order_by(ConsumptionHistory.consumed_at.desc()).first()
-            if latest_ch:
-                latest_ch.is_hundred_percent = bool(item_in.is_hundred_percent)
-            elif lib_item.completed_at:
-                ch_init = ConsumptionHistory(
-                    user_id=current_user.id,
-                    item_type=lib_item.item_type.value if hasattr(lib_item.item_type, 'value') else lib_item.item_type,
-                    external_id=lib_item.external_id,
-                    consumed_at=lib_item.completed_at,
-                    is_hundred_percent=bool(item_in.is_hundred_percent)
-                )
-                db.add(ch_init)
+        from app.models.consumption import ConsumptionHistory
+        latest_ch = db.query(ConsumptionHistory).filter(
+            ConsumptionHistory.user_id == current_user.id,
+            ConsumptionHistory.external_id == lib_item.external_id
+        ).order_by(ConsumptionHistory.consumed_at.desc()).first()
+        if latest_ch:
+            latest_ch.is_hundred_percent = bool(item_in.is_hundred_percent)
+        elif lib_item.completed_at:
+            ch_init = ConsumptionHistory(
+                user_id=current_user.id,
+                item_type=lib_item.item_type.value if hasattr(lib_item.item_type, 'value') else lib_item.item_type,
+                external_id=lib_item.external_id,
+                consumed_at=lib_item.completed_at,
+                is_hundred_percent=bool(item_in.is_hundred_percent)
+            )
+            db.add(ch_init)
         
     if item_in.is_favorite is not None:
         if item_in.is_favorite and not lib_item.is_favorite:
@@ -2198,6 +2220,22 @@ def delete_from_library(
             ).delete(synchronize_session=False)
 
     # Only delete the associated tracking list if delete_history is True
+    if delete_history and str(item_type).lower() == "manga" and lib_item.external_id:
+        from app.models.activity import UserActivityLog
+        ch_prefix = f"manga-ch-{lib_item.external_id}-%"
+        db.query(ItemProgress).filter(
+            ItemProgress.user_id == current_user.id,
+            ItemProgress.external_id.like(ch_prefix)
+        ).delete(synchronize_session=False)
+        db.query(ConsumptionHistory).filter(
+            ConsumptionHistory.user_id == current_user.id,
+            ConsumptionHistory.external_id.like(ch_prefix)
+        ).delete(synchronize_session=False)
+        db.query(UserActivityLog).filter(
+            UserActivityLog.user_id == current_user.id,
+            UserActivityLog.external_id.like(ch_prefix)
+        ).delete(synchronize_session=False)
+
     if delete_history and tracking_list_id:
         private_list = db.query(ReadingList).filter(ReadingList.id == tracking_list_id).first()
         if private_list:

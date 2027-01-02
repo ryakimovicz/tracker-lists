@@ -6,7 +6,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { getGuideImportanceStyle, type ImportanceBadgeStyle } from '../utils/guideImportance';
 import { useEffectiveSearchParams } from '../hooks/useEffectiveSearchParams';
-import { getCachedSeries, setCachedSeries, isCachedSeriesStale, clearCachedSeriesMatching, getCachedSeriesMetadata, setCachedSeriesMetadata, isItemMarkedCaughtUp, setItemMarkedCaughtUp } from '../utils/seriesCache';
+import { getCachedSeries, setCachedSeries, removeCachedSeries, isCachedSeriesStale, clearCachedSeriesMatching, getCachedSeriesMetadata, setCachedSeriesMetadata, isItemMarkedCaughtUp, setItemMarkedCaughtUp } from '../utils/seriesCache';
 import { updateCachedShelfItem, getCachedShelfItems } from '../utils/shelfCache';
 import { sortComicIssues } from '../utils/comicOrder';
 import {
@@ -30,6 +30,7 @@ import { prefetchMediaDetails } from '../utils/prefetch';
 import { useContinuousScroll } from '../hooks/useContinuousScroll';
 import { useHideOnScroll } from '../hooks/useHideOnScroll';
 import { SwipeViewPager } from '../components/SwipeViewPager';
+import { showUndoToast, dismissUndoToast } from '../utils/undoToast';
 
 export const getTagClass = (type: string) => {
   switch (type) {
@@ -1939,12 +1940,41 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
         throw err;
       });
 
-    sendMarkRequest().then(async () => {
+    const prevItemStatus = item.status;
+    const markPromise = sendMarkRequest();
+    showUndoToast(
+      language === 'es'
+        ? (isComic ? 'Número marcado' : 'Episodio marcado')
+        : (isComic ? 'Issue marked' : 'Episode marked'),
+      async () => {
+        try {
+          await markPromise.catch(() => {});
+          await apiClient.post(`/lists/${item.tracking_list_id}/toggle-series-episode?action=unmark`, payload);
+          optimisticLockUntilRef.current = 0;
+          removeCachedSeries(`next_candidate_${item.id}`);
+          if (item.tracking_list_id) removeCachedSeries(`list_${item.tracking_list_id}`);
+          setNextEp(currentEpToMark);
+          setIsCaughtUp(false);
+          syncItemCaughtUpFlag(item.id, false);
+          if (prevItemStatus === 'plan_to_watch' || prevItemStatus === 'plan_to_read' || isLastEpisodeOfAll) {
+            const restored = { ...item, status: prevItemStatus };
+            updateCachedShelfItem(restored);
+            await updateLibraryStatusSafe(item.id, prevItemStatus, { is_undo: true });
+            onUpdate();
+            window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: restored } }));
+          } else {
+            window.dispatchEvent(new Event('library-updated'));
+          }
+          window.dispatchEvent(new Event('progress-updated'));
+        } catch {}
+      },
+      language
+    );
+    markPromise.then(async () => {
       // If the series / comic was in plan_to_watch / plan_to_read, move it to in-progress
       if (item.status === 'plan_to_watch' || item.status === 'plan_to_read') {
         const nextSt = isComic ? 'reading' : 'watching';
-        item.status = nextSt;
-        const updated = { ...item, status: nextSt };
+        const updated = { ...item, status: nextSt, updated_at: new Date().toISOString() };
         updateCachedShelfItem(updated);
         window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updated } }));
         updateLibraryStatusSafe(item.id, nextSt).catch(() => {});
@@ -1954,8 +1984,7 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
       // If it is genuinely the last episode/issue of the entire volume/series, mark as completed / read
       if (isLastEpisodeOfAll) {
         const compSt = isComic ? 'read' : 'completed';
-        item.status = compSt;
-        const updated = { ...item, status: compSt };
+        const updated = { ...item, status: compSt, updated_at: new Date().toISOString() };
         updateCachedShelfItem(updated);
         window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updated } }));
         updateLibraryStatusSafe(item.id, compSt).catch(() => {});
@@ -1979,29 +2008,43 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
     setIsJustPlayed(true);
     try { (e.currentTarget as HTMLButtonElement)?.blur(); } catch {}
 
+    const prevStatus = item.status;
     const nextSt = isComic ? 'reading' : 'watching';
-    item.status = nextSt;
-    const updated = { ...item, status: nextSt };
+    const updated = { ...item, status: nextSt, updated_at: new Date().toISOString() };
     updateCachedShelfItem(updated);
     window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updated } }));
     onUpdate();
 
+    showUndoToast(
+      language === 'es' ? 'Estado actualizado' : 'Status updated',
+      async () => {
+        try {
+          const restored = { ...item, status: prevStatus };
+          updateCachedShelfItem(restored);
+          await updateLibraryStatusSafe(item.id, prevStatus, { is_undo: true });
+          onUpdate();
+          window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: restored } }));
+        } catch {}
+      },
+      language
+    );
+
     if (justPlayedTimerRef.current) clearTimeout(justPlayedTimerRef.current);
-    justPlayedTimerRef.current = setTimeout(async () => {
-      setIsLoading(true);
-      try {
-        const res = await updateLibraryStatusSafe(item.id, nextSt);
+    setIsLoading(true);
+    updateLibraryStatusSafe(item.id, nextSt)
+      .then((res) => {
         if (res?.tracking_list_id) {
           item.tracking_list_id = res.tracking_list_id;
         }
         onUpdate();
-      } catch (err) {
+      })
+      .catch((err) => {
         console.error(err);
-      } finally {
+      })
+      .finally(() => {
         setIsLoading(false);
         setIsJustPlayed(false);
-      }
-    }, 60);
+      });
   };
 
   const handleCardClick = () => {
@@ -2721,26 +2764,40 @@ const DroppedSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, 
     setIsJustPlayed(true);
     try { (e.currentTarget as HTMLButtonElement)?.blur(); } catch {}
 
+    const prevStatus = item.status;
     const nextSt = isComic ? 'reading' : 'watching';
-    item.status = nextSt;
-    const updated = { ...item, status: nextSt };
+    const updated = { ...item, status: nextSt, updated_at: new Date().toISOString() };
     updateCachedShelfItem(updated);
     window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updated } }));
     onUpdate();
 
+    showUndoToast(
+      language === 'es' ? 'Estado actualizado' : 'Status updated',
+      async () => {
+        try {
+          const restored = { ...item, status: prevStatus };
+          updateCachedShelfItem(restored);
+          await updateLibraryStatusSafe(item.id, prevStatus, { is_undo: true });
+          onUpdate();
+          window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: restored } }));
+        } catch {}
+      },
+      language
+    );
+
     if (justPlayedTimerRef.current) clearTimeout(justPlayedTimerRef.current);
-    justPlayedTimerRef.current = setTimeout(async () => {
-      setIsLoading(true);
-      try {
-        await updateLibraryStatusSafe(item.id, nextSt);
+    setIsLoading(true);
+    updateLibraryStatusSafe(item.id, nextSt)
+      .then(() => {
         onUpdate();
-      } catch (err) {
+      })
+      .catch((err) => {
         console.error(err);
-      } finally {
+      })
+      .finally(() => {
         setIsLoading(false);
         setIsJustPlayed(false);
-      }
-    }, 60);
+      });
   };
 
   return (
@@ -2945,7 +3002,7 @@ const ActiveMangaCard = ({
     setUsingLegacyFallback(false);
 
     try {
-      const res = await apiClient.post('/lists/progress/bulk-set-episodes', {
+      const reqPromise = apiClient.post('/lists/progress/bulk-set-episodes', {
         external_ids: extIds,
         completed: true,
         item_type: 'manga',
@@ -2955,6 +3012,36 @@ const ActiveMangaCard = ({
         parent_image_url: item.image_url || undefined,
         total_chapters: totalChapters > 0 ? totalChapters : undefined,
       });
+      showUndoToast(
+        language === 'es' ? 'Capítulo marcado' : 'Chapter marked',
+        async () => {
+          try {
+            setCompletedSet(prevSet);
+            await reqPromise.catch(() => {});
+            const undoRes = await apiClient.post('/lists/progress/bulk-set-episodes', {
+              external_ids: extIds,
+              completed: false,
+              item_type: 'manga',
+              parent_external_id: extId,
+              parent_title: item.title,
+              total_chapters: totalChapters > 0 ? totalChapters : undefined,
+            });
+            if (undoRes.data?.parent_item) {
+              const restored = { ...item, ...undoRes.data.parent_item };
+              updateCachedShelfItem(restored);
+              onParentUpdated(restored);
+              window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: restored } }));
+            } else {
+              window.dispatchEvent(new Event('library-updated'));
+            }
+            window.dispatchEvent(
+              new CustomEvent('progress-updated', { detail: { externalIds: extIds, completed: false } })
+            );
+          } catch {}
+        },
+        language
+      );
+      const res = await reqPromise;
       if (res.data?.parent_item) {
         const updated = { ...item, ...res.data.parent_item };
         updateCachedShelfItem(updated);
@@ -2965,6 +3052,7 @@ const ActiveMangaCard = ({
         new CustomEvent('progress-updated', { detail: { externalIds: extIds, completed: true } })
       );
     } catch {
+      dismissUndoToast();
       setCompletedSet(prevSet);
     } finally {
       setIsBusy(false);
@@ -3010,8 +3098,24 @@ const ActiveItemCard = ({ item, onUpdate, language, onOpenItem, themeColor, them
 
     setIsLoading(true);
     try {
-      await updateLibraryStatusSafe(item.id, compStatus);
+      const reqPromise = updateLibraryStatusSafe(item.id, compStatus);
+      showUndoToast(
+        language === 'es' ? 'Marcado como completado' : 'Marked as completed',
+        async () => {
+          const rollback = { ...item, status: prevStatus };
+          updateCachedShelfItem(rollback);
+          window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: rollback } }));
+          onUpdate();
+          try {
+            await reqPromise.catch(() => {});
+            await updateLibraryStatusSafe(item.id, prevStatus, { is_undo: true });
+          } catch {}
+        },
+        language
+      );
+      await reqPromise;
     } catch (err) {
+      dismissUndoToast();
       console.error(err);
       const rollback = { ...item, status: prevStatus };
       updateCachedShelfItem(rollback);
@@ -3526,7 +3630,16 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
     if (isWaitingForUnit) return;
     if (activeEpisode) {
       if (seriesTarget?.kind === 'book_chapters' || seriesTarget?.kind === 'manga_chapters') {
-        onOpenItem(g);
+        onOpenItem({
+          title: g.title,
+          item_type: g.item_type,
+          external_id: g.external_id,
+          image_url: g.image_url,
+          description: g.description,
+          release_date: g.release_date,
+          author_creator: g.author_creator,
+          custom_badge: g.custom_badge,
+        });
         return;
       }
       if (seriesTarget?.kind === 'comic_volume') {
@@ -3583,7 +3696,16 @@ const HomeGuideCard: React.FC<HomeGuideCardProps> = ({
       });
       return;
     }
-    onOpenItem({ ...g, id: g.item_id });
+    onOpenItem({
+      title: g.title,
+      item_type: g.item_type,
+      external_id: g.external_id,
+      image_url: g.image_url,
+      description: g.description,
+      release_date: g.release_date,
+      author_creator: g.author_creator,
+      custom_badge: g.custom_badge,
+    });
   };
 
   return (
@@ -4593,6 +4715,14 @@ export const Home: React.FC = () => {
         ? `/additions/items/additions/${item.addition_item_id}/toggle`
         : `/lists/items/${item.item_id}/toggle`;
       enqueueGuideItemOp(item.list_id, endpoint, nextQueue.length <= 1);
+      showUndoToast(
+        language === 'es' ? 'Marcado en la guía' : 'Marked in guide',
+        () => {
+          enqueueGuideItemOp(item.list_id, endpoint, true);
+          window.setTimeout(() => { window.dispatchEvent(new Event('library-updated')); }, 350);
+        },
+        language
+      );
       return;
     }
 
@@ -4610,8 +4740,24 @@ export const Home: React.FC = () => {
     window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updatedItem } }));
 
     try {
-      await updateLibraryStatusSafe(item.id, targetStatus);
+      const reqPromise = updateLibraryStatusSafe(item.id, targetStatus);
+      showUndoToast(
+        language === 'es' ? 'Estado actualizado' : 'Status updated',
+        async () => {
+          try {
+            const rollbackItem = { ...item, status: prevStatus };
+            setLibraryItems(prev => prev.map(i => i.id === item.id ? { ...i, status: prevStatus } : i));
+            updateCachedShelfItem(rollbackItem);
+            await reqPromise.catch(() => {});
+            await updateLibraryStatusSafe(item.id, prevStatus, { is_undo: true });
+            window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: rollbackItem } }));
+          } catch {}
+        },
+        language
+      );
+      await reqPromise;
     } catch (err) {
+      dismissUndoToast();
       console.error(err);
       const rollbackItem = { ...item, status: prevStatus };
       setLibraryItems(prev => prev.map(i => i.id === item.id ? { ...i, status: prevStatus } : i));
@@ -4668,6 +4814,14 @@ export const Home: React.FC = () => {
         ? `/additions/items/additions/${item.addition_item_id}/toggle`
         : `/lists/items/${item.item_id}/toggle`;
       enqueueGuideItemOp(item.list_id, endpoint, nextQueue.length <= 1);
+      showUndoToast(
+        language === 'es' ? 'Marcado en la guía' : 'Marked in guide',
+        () => {
+          enqueueGuideItemOp(item.list_id, endpoint, true);
+          window.setTimeout(() => { window.dispatchEvent(new Event('library-updated')); }, 350);
+        },
+        language
+      );
       return;
     }
 
@@ -4683,8 +4837,24 @@ export const Home: React.FC = () => {
     window.dispatchEvent(new Event('progress-updated'));
 
     try {
-      await updateLibraryStatusSafe(item.id, compStatus);
+      const reqPromise = updateLibraryStatusSafe(item.id, compStatus);
+      showUndoToast(
+        language === 'es' ? 'Marcado como completado' : 'Marked as completed',
+        async () => {
+          const rollbackItem = { ...item, status: prevStatus, completed_at: prevCompletedAt };
+          setLibraryItems(prev => prev.map(i => i.id === item.id ? { ...i, status: prevStatus, completed_at: prevCompletedAt } : i));
+          updateCachedShelfItem(rollbackItem);
+          window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: rollbackItem } }));
+          try {
+            await reqPromise.catch(() => {});
+            await updateLibraryStatusSafe(item.id, prevStatus, { is_undo: true });
+          } catch {}
+        },
+        language
+      );
+      await reqPromise;
     } catch (err) {
+      dismissUndoToast();
       console.error(err);
       const rollbackItem = { ...item, status: prevStatus, completed_at: prevCompletedAt };
       setLibraryItems(prev => prev.map(i => i.id === item.id ? { ...i, status: prevStatus, completed_at: prevCompletedAt } : i));
@@ -4729,6 +4899,14 @@ export const Home: React.FC = () => {
       ? `/additions/items/additions/${item.addition_item_id}/toggle-skip`
       : `/lists/items/${item.item_id}/toggle-skip`;
     enqueueGuideItemOp(item.list_id, endpoint, nextQueue.length <= 1);
+    showUndoToast(
+      language === 'es' ? 'Obra saltada en la guía' : 'Skipped in guide',
+      () => {
+        enqueueGuideItemOp(item.list_id, endpoint, true);
+        window.setTimeout(() => { window.dispatchEvent(new Event('library-updated')); }, 350);
+      },
+      language
+    );
   };
 
   const getGuideImportanceBadge = (rank?: number | null) => getGuideImportanceStyle(rank, language, isLight);

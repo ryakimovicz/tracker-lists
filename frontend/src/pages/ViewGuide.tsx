@@ -4,6 +4,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiClient } from '../api/client';
+import { showUndoToast } from '../utils/undoToast';
 import { showSpoilerToast } from '../utils/spoilerToast';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { getUserPlanTier, canCustomizeColor, canCreatePrivateGuides, shouldBlurGuideItemCover } from '../utils/planPermissions';
@@ -121,6 +122,21 @@ export const ViewGuide: React.FC = () => {
   const isLight = resolvedTheme === 'light';
 
   const [guide, setGuide] = useState<any | null>(null);
+  const [partialDoneItems, setPartialDoneItems] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem('pathd_guide_partial_done_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return {};
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('pathd_guide_partial_done_v1', JSON.stringify(partialDoneItems));
+    } catch {}
+  }, [partialDoneItems]);
 
   const guideJsonLd = useMemo(() => {
     if (!guide || guide.visibility !== 'public') return null;
@@ -1382,11 +1398,10 @@ export const ViewGuide: React.FC = () => {
     return null;
   };
 
-  const cascadeSeriesOrComicProgress = async (targetItem: any, nextCompleted: boolean) => {
-    // Unmarking an item in a guide only unmarks it locally in the guide — never wipe global episode/issue progress
-    if (!targetItem || !nextCompleted) return;
+  const cascadeSeriesOrComicProgress = async (targetItem: any, nextCompleted: boolean): Promise<string[]> => {
+    if (!targetItem) return [];
     const seriesTarget = parseGuideSeriesTarget(targetItem);
-    if (!seriesTarget) return;
+    if (!seriesTarget) return [];
     try {
       const flowItem = findFlowItemByExternalId(targetItem.external_id);
       const allEps = await fetchGuideSeriesEpisodes(seriesTarget.seriesId, seriesTarget.kind);
@@ -1420,13 +1435,15 @@ export const ViewGuide: React.FC = () => {
             detail: { externalIds: extIds, completed: nextCompleted },
           })
         );
+        return extIds;
       }
     } catch (epErr) {
       console.error('Failed to cascade series/comic progress:', epErr);
     }
+    return [];
   };
 
-  const handleToggleItemProgress = async (itemId: number | string, skipEpisodeCascade: boolean = false) => {
+  const handleToggleItemProgress = async (itemId: number | string, skipEpisodeCascade: boolean = false, skipUndoToast: boolean = false) => {
     if (!guide || !isSaved) return;
 
     if (typeof itemId === 'string' && itemId.startsWith('ext_')) {
@@ -1439,7 +1456,46 @@ export const ViewGuide: React.FC = () => {
       const targetExt = extensions.find((e) => e.id === extId);
       const targetItem = targetExt?.items?.find((it) => it.id === rawItemId);
       if (!targetItem) return;
+      if (!skipEpisodeCascade && !skipUndoToast && targetItem.is_completed && partialDoneItems[String(itemId)]) {
+        let prevSkippedMap: Record<string, boolean> = {};
+        try { prevSkippedMap = JSON.parse(localStorage.getItem('pathd_guide_skipped_eps_v1') || '{}'); } catch {}
+        setPartialDoneItems((prev) => ({ ...prev, [String(itemId)]: false }));
+        try {
+          const affectedIds = await cascadeSeriesOrComicProgress(targetItem, true);
+          showUndoToast(
+            language === 'es' ? 'Marcado como completado' : 'Marked as completed',
+            async () => {
+              setPartialDoneItems((prev) => ({ ...prev, [String(itemId)]: true }));
+              const prevSkippedIds = affectedIds.filter((id) => Boolean(prevSkippedMap[id]));
+              try { localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(prevSkippedMap)); } catch {}
+              if (prevSkippedIds.length > 0) {
+                try {
+                  await apiClient.post('/lists/progress/bulk-set-episodes', {
+                    external_ids: prevSkippedIds,
+                    completed: false,
+                    skipped: true,
+                    item_type: targetItem.item_type || 'series',
+                    title: targetItem.title || '',
+                  });
+                } catch {}
+                window.dispatchEvent(
+                  new CustomEvent('progress-updated', {
+                    detail: { externalIds: prevSkippedIds, completed: false, skipped: true },
+                  })
+                );
+              }
+              window.dispatchEvent(new Event('library-updated'));
+            },
+            language
+          );
+          window.dispatchEvent(new Event('library-updated'));
+        } catch {}
+        return;
+      }
       const nextCompleted = !targetItem.is_completed;
+      if (nextCompleted) {
+        setPartialDoneItems((prev) => (prev[String(itemId)] ? { ...prev, [String(itemId)]: false } : prev));
+      }
       setExtensions((prev) =>
         prev.map((e) =>
           e.id === extId
@@ -1468,7 +1524,50 @@ export const ViewGuide: React.FC = () => {
 
     const prevGuide = guide;
     const targetItem = (guide.items || []).find((it: any) => it.id === itemId);
-    const nextCompleted = targetItem ? !targetItem.is_completed : true;
+    const prevCompleted = Boolean(targetItem?.is_completed);
+    const nextCompleted = !prevCompleted;
+    const prevSkipped = Boolean(targetItem?.is_skipped);
+
+    if (!skipEpisodeCascade && !skipUndoToast && targetItem && prevCompleted && partialDoneItems[String(itemId)]) {
+      let prevSkippedMap: Record<string, boolean> = {};
+      try { prevSkippedMap = JSON.parse(localStorage.getItem('pathd_guide_skipped_eps_v1') || '{}'); } catch {}
+      setPartialDoneItems((prev) => ({ ...prev, [String(itemId)]: false }));
+      try {
+        const affectedIds = await cascadeSeriesOrComicProgress(targetItem, true);
+        showUndoToast(
+          language === 'es' ? 'Marcado como completado' : 'Marked as completed',
+          async () => {
+            setPartialDoneItems((prev) => ({ ...prev, [String(itemId)]: true }));
+            const prevSkippedIds = affectedIds.filter((id) => Boolean(prevSkippedMap[id]));
+            try { localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(prevSkippedMap)); } catch {}
+            if (prevSkippedIds.length > 0) {
+              try {
+                await apiClient.post('/lists/progress/bulk-set-episodes', {
+                  external_ids: prevSkippedIds,
+                  completed: false,
+                  skipped: true,
+                  item_type: targetItem.item_type || 'series',
+                  title: targetItem.title || '',
+                });
+              } catch {}
+              window.dispatchEvent(
+                new CustomEvent('progress-updated', {
+                  detail: { externalIds: prevSkippedIds, completed: false, skipped: true },
+                })
+              );
+            }
+            window.dispatchEvent(new Event('library-updated'));
+          },
+          language
+        );
+        window.dispatchEvent(new Event('library-updated'));
+      } catch {}
+      return;
+    }
+
+    if (nextCompleted) {
+      setPartialDoneItems((prev) => (prev[String(itemId)] ? { ...prev, [String(itemId)]: false } : prev));
+    }
 
     // Optimistic update (0ms UI latency)
     setGuide((prev: any) => {
@@ -1491,7 +1590,40 @@ export const ViewGuide: React.FC = () => {
     });
 
     try {
-      await apiClient.post(`/lists/items/${itemId}/toggle`);
+      const reqPromise = apiClient.post(`/lists/items/${itemId}/toggle`);
+
+      if (!skipEpisodeCascade && !skipUndoToast) {
+        showUndoToast(
+          language === 'es'
+            ? (nextCompleted ? 'Marcado como completado' : 'Desmarcado')
+            : (nextCompleted ? 'Marked as completed' : 'Unmarked'),
+          async () => {
+            await reqPromise.catch(() => {});
+            setGuide((prev: any) => {
+              if (!prev) return null;
+              const updatedItems = (prev.items || []).map((item: any) =>
+                item.id === itemId
+                  ? { ...item, is_completed: prevCompleted, is_skipped: prevSkipped }
+                  : item
+              );
+              return { ...prev, items: updatedItems, ...computeGuideCounts(updatedItems) };
+            });
+            try {
+              await apiClient.post(`/lists/items/${itemId}/toggle`);
+              if (nextCompleted && prevSkipped) {
+                await apiClient.post(`/lists/items/${itemId}/toggle-skip`);
+              }
+              if (!skipEpisodeCascade && targetItem) {
+                await cascadeSeriesOrComicProgress(targetItem, prevCompleted);
+              }
+              window.dispatchEvent(new Event('library-updated'));
+            } catch {}
+          },
+          language
+        );
+      }
+
+      await reqPromise;
 
       // When user explicitly toggles a series/season/comic volume card, cascade completion to all included episodes/issues
       if (!skipEpisodeCascade && targetItem) {
@@ -1505,7 +1637,7 @@ export const ViewGuide: React.FC = () => {
     }
   };
 
-  const handleToggleItemSkip = async (itemId: number | string) => {
+  const handleToggleItemSkip = async (itemId: number | string, skipUndoToast: boolean = false) => {
     if (!guide || !isSaved) return;
 
     if (typeof itemId === 'string' && itemId.startsWith('ext_')) {
@@ -1543,13 +1675,20 @@ export const ViewGuide: React.FC = () => {
     }
 
     const prevGuide = guide;
+    const targetItem = (guide.items || []).find((it: any) => it.id === itemId);
+    const prevCompleted = Boolean(targetItem?.is_completed);
+    const prevSkipped = Boolean(targetItem?.is_skipped);
+    const nextSkipped = !prevSkipped;
+
+    if (nextSkipped) {
+      setPartialDoneItems((prev) => (prev[String(itemId)] ? { ...prev, [String(itemId)]: false } : prev));
+    }
 
     // Optimistic update (0ms UI latency)
     setGuide((prev: any) => {
       if (!prev) return null;
       const updatedItems = (prev.items || []).map((item: any) => {
         if (item.id !== itemId) return item;
-        const nextSkipped = !item.is_skipped;
         return {
           ...item,
           is_skipped: nextSkipped,
@@ -1564,7 +1703,35 @@ export const ViewGuide: React.FC = () => {
     });
 
     try {
-      await apiClient.post(`/lists/items/${itemId}/toggle-skip`);
+      const reqPromise = apiClient.post(`/lists/items/${itemId}/toggle-skip`);
+      if (!skipUndoToast) {
+        showUndoToast(
+          language === 'es'
+            ? (nextSkipped ? 'Obra saltada' : 'Skip quitado')
+            : (nextSkipped ? 'Item skipped' : 'Skip removed'),
+          async () => {
+            await reqPromise.catch(() => {});
+            setGuide((prev: any) => {
+              if (!prev) return null;
+              const updatedItems = (prev.items || []).map((item: any) =>
+                item.id === itemId
+                  ? { ...item, is_skipped: prevSkipped, is_completed: prevCompleted }
+                  : item
+              );
+              return { ...prev, items: updatedItems, ...computeGuideCounts(updatedItems) };
+            });
+            try {
+              await apiClient.post(`/lists/items/${itemId}/toggle-skip`);
+              if (nextSkipped && prevCompleted) {
+                await apiClient.post(`/lists/items/${itemId}/toggle`);
+              }
+              window.dispatchEvent(new Event('library-updated'));
+            } catch {}
+          },
+          language
+        );
+      }
+      await reqPromise;
       window.dispatchEvent(new Event('library-updated'));
     } catch (err: any) {
       setGuide(prevGuide);
@@ -1666,10 +1833,31 @@ export const ViewGuide: React.FC = () => {
     });
 
     try {
-      await apiClient.post(`/lists/${guide.id}/items/bulk-toggle`, {
+      const reqPromise = apiClient.post(`/lists/${guide.id}/items/bulk-toggle`, {
         item_ids: itemIds,
         completed
       });
+      const prevMap = new Map<number, { is_completed: boolean; is_skipped: boolean }>(targetBaseItems.map((it: any) => [it.id, { is_completed: Boolean(it.is_completed), is_skipped: Boolean(it.is_skipped) }]));
+      showUndoToast(
+        language === 'es'
+          ? (completed ? 'Sección marcada' : 'Sección desmarcada')
+          : (completed ? 'Section marked' : 'Section unmarked'),
+        async () => {
+          await reqPromise.catch(() => {});
+          setGuide(prevGuide);
+          const toRevertCompleted = Array.from(prevMap.entries()).filter(([, s]) => s.is_completed).map(([id]) => id);
+          const toRevertUncompleted = Array.from(prevMap.entries()).filter(([, s]) => !s.is_completed).map(([id]) => id);
+          const toRevertSkipped = Array.from(prevMap.entries()).filter(([, s]) => s.is_skipped).map(([id]) => id);
+          try {
+            if (toRevertCompleted.length > 0) await apiClient.post(`/lists/${guide.id}/items/bulk-toggle`, { item_ids: toRevertCompleted, completed: true });
+            if (toRevertUncompleted.length > 0) await apiClient.post(`/lists/${guide.id}/items/bulk-toggle`, { item_ids: toRevertUncompleted, completed: false });
+            if (toRevertSkipped.length > 0) await apiClient.post(`/lists/${guide.id}/items/bulk-skip`, { item_ids: toRevertSkipped, skipped: true });
+            window.dispatchEvent(new Event('library-updated'));
+          } catch {}
+        },
+        language
+      );
+      await reqPromise;
       await Promise.all(
         targetBaseItems.map((it: any) => cascadeSeriesOrComicProgress(it, completed))
       );
@@ -1724,10 +1912,32 @@ export const ViewGuide: React.FC = () => {
     });
 
     try {
-      await apiClient.post(`/lists/${guide.id}/items/bulk-skip`, {
+      const targetSkipItems = (guide.items || []).filter((it: any) => baseNumIds.includes(it.id));
+      const prevMap = new Map<number, { is_completed: boolean; is_skipped: boolean }>(targetSkipItems.map((it: any) => [it.id, { is_completed: Boolean(it.is_completed), is_skipped: Boolean(it.is_skipped) }]));
+      const reqPromise = apiClient.post(`/lists/${guide.id}/items/bulk-skip`, {
         item_ids: itemIds,
         skipped
       });
+      showUndoToast(
+        language === 'es'
+          ? (skipped ? 'Sección saltada' : 'Skip quitado')
+          : (skipped ? 'Section skipped' : 'Skip removed'),
+        async () => {
+          await reqPromise.catch(() => {});
+          setGuide(prevGuide);
+          const toRevertSkipped = Array.from(prevMap.entries()).filter(([, s]) => s.is_skipped).map(([id]) => id);
+          const toRevertUnskipped = Array.from(prevMap.entries()).filter(([, s]) => !s.is_skipped).map(([id]) => id);
+          const toRevertCompleted = Array.from(prevMap.entries()).filter(([, s]) => s.is_completed).map(([id]) => id);
+          try {
+            if (toRevertSkipped.length > 0) await apiClient.post(`/lists/${guide.id}/items/bulk-skip`, { item_ids: toRevertSkipped, skipped: true });
+            if (toRevertUnskipped.length > 0) await apiClient.post(`/lists/${guide.id}/items/bulk-skip`, { item_ids: toRevertUnskipped, skipped: false });
+            if (toRevertCompleted.length > 0) await apiClient.post(`/lists/${guide.id}/items/bulk-toggle`, { item_ids: toRevertCompleted, completed: true });
+            window.dispatchEvent(new Event('library-updated'));
+          } catch {}
+        },
+        language
+      );
+      await reqPromise;
       window.dispatchEvent(new Event('library-updated'));
     } catch (err: any) {
       setGuide(prevGuide);
@@ -1762,13 +1972,14 @@ export const ViewGuide: React.FC = () => {
     isCompleted: boolean,
     onClick: () => void,
     iconSize: number,
-    title: string
+    title: string,
+    isPartialDone = false
   ) => {
     if (extComposer || previewExtension || !isSaved || guide?.visibility === 'draft') return null;
     return (
       <button
         type="button"
-        className={`view-guide-progress-btn is-tick ${isCompleted ? 'is-active' : ''}`}
+        className={`view-guide-progress-btn is-tick ${isPartialDone ? 'is-partial-done' : isCompleted ? 'is-active' : ''}`}
         onClick={(e) => {
           e.stopPropagation();
           onClick();
@@ -1790,6 +2001,7 @@ export const ViewGuide: React.FC = () => {
     toggleTitle,
     iconSize = 15,
     variant = 'header',
+    isPartialDone = false,
   }: {
     isSkipped: boolean;
     onSkip: () => void;
@@ -1799,13 +2011,14 @@ export const ViewGuide: React.FC = () => {
     toggleTitle: string;
     iconSize?: number;
     variant?: 'header' | 'item' | 'item-compact';
+    isPartialDone?: boolean;
   }) => {
     if (extComposer || previewExtension || !isSaved || guide?.visibility === 'draft') return null;
     const variantClass = variant === 'item' ? 'is-item' : variant === 'item-compact' ? 'is-item is-compact' : '';
     return (
       <div className={`view-guide-progress-actions ${variantClass}`.trim()}>
         {renderSkipIconButton(isSkipped, onSkip, iconSize, skipTitle)}
-        {renderTickButton(isCompleted, onToggle, iconSize, toggleTitle)}
+        {renderTickButton(isCompleted, onToggle, iconSize, toggleTitle, isPartialDone && !isSkipped)}
       </div>
     );
   };
@@ -3298,6 +3511,7 @@ export const ViewGuide: React.FC = () => {
                               onSkip: () => handleToggleItemSkip(item.id),
                               skipTitle: item.is_skipped ? (language === 'es' ? 'Dejar de saltear' : 'Unskip') : (language === 'es' ? 'Saltear obra' : 'Skip'),
                               isCompleted: Boolean(item.is_completed),
+                              isPartialDone: Boolean(partialDoneItems[item.id]),
                               onToggle: () => handleToggleItemProgress(item.id),
                               toggleTitle: item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed'),
                               iconSize: 15,
@@ -3310,7 +3524,8 @@ export const ViewGuide: React.FC = () => {
                           mode="viewer"
                           language={language}
                           isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer && guide?.visibility !== 'draft'}
-                          parentCompleted={Boolean(item.is_completed)}
+                          parentCompleted={Boolean(item.is_completed)} parentSkipped={Boolean(item.is_skipped)}
+                          onPartialDoneChange={(val) => setPartialDoneItems((prev) => (prev[item.id] === val ? prev : { ...prev, [item.id]: val }))}
                           onSyncParentCompleted={(shouldBeCompleted) => {
                             if (Boolean(item.is_completed) !== shouldBeCompleted) {
                               handleToggleItemProgress(item.id, true);
@@ -3790,6 +4005,7 @@ export const ViewGuide: React.FC = () => {
                                       onSkip: () => handleToggleItemSkip(item.id),
                                       skipTitle: item.is_skipped ? (language === 'es' ? 'Dejar de saltear' : 'Unskip') : (language === 'es' ? 'Saltear obra' : 'Skip'),
                                       isCompleted: Boolean(item.is_completed),
+                                      isPartialDone: Boolean(partialDoneItems[item.id]),
                                       onToggle: () => handleToggleItemProgress(item.id),
                                       toggleTitle: item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed'),
                                       iconSize: 15,
@@ -3807,7 +4023,8 @@ export const ViewGuide: React.FC = () => {
                                   mode="viewer"
                                   language={language}
                                   isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer && guide?.visibility !== 'draft'}
-                                  parentCompleted={Boolean(item.is_completed)}
+                                  parentCompleted={Boolean(item.is_completed)} parentSkipped={Boolean(item.is_skipped)}
+                                  onPartialDoneChange={(val) => setPartialDoneItems((prev) => (prev[item.id] === val ? prev : { ...prev, [item.id]: val }))}
                                   onSyncParentCompleted={(shouldBeCompleted) => {
                                     if (Boolean(item.is_completed) !== shouldBeCompleted) {
                                       handleToggleItemProgress(item.id, true);
@@ -3972,6 +4189,7 @@ export const ViewGuide: React.FC = () => {
                                               onSkip: () => handleToggleItemSkip(item.id),
                                               skipTitle: item.is_skipped ? (language === 'es' ? 'Dejar de saltear' : 'Unskip') : (language === 'es' ? 'Saltear obra' : 'Skip'),
                                               isCompleted: Boolean(item.is_completed),
+                                              isPartialDone: Boolean(partialDoneItems[item.id]),
                                               onToggle: () => handleToggleItemProgress(item.id),
                                               toggleTitle: item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed'),
                                               iconSize: 14,
@@ -3989,7 +4207,8 @@ export const ViewGuide: React.FC = () => {
                                           mode="viewer"
                                           language={language}
                                           isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer && guide?.visibility !== 'draft'}
-                                          parentCompleted={Boolean(item.is_completed)}
+                                          parentCompleted={Boolean(item.is_completed)} parentSkipped={Boolean(item.is_skipped)}
+                                          onPartialDoneChange={(val) => setPartialDoneItems((prev) => (prev[item.id] === val ? prev : { ...prev, [item.id]: val }))}
                                           onSyncParentCompleted={(shouldBeCompleted) => {
                                             if (Boolean(item.is_completed) !== shouldBeCompleted) {
                                               handleToggleItemProgress(item.id, true);
@@ -4075,6 +4294,7 @@ export const ViewGuide: React.FC = () => {
                                             onSkip: () => handleToggleItemSkip(item.id),
                                             skipTitle: item.is_skipped ? (language === 'es' ? 'Dejar de saltear' : 'Unskip') : (language === 'es' ? 'Saltear obra' : 'Skip'),
                                             isCompleted: Boolean(item.is_completed),
+                                            isPartialDone: Boolean(partialDoneItems[item.id]),
                                             onToggle: () => handleToggleItemProgress(item.id),
                                             toggleTitle: item.is_completed ? (language === 'es' ? 'Desmarcar' : 'Unmark') : (language === 'es' ? 'Marcar como completado' : 'Mark as completed'),
                                             iconSize: 15,
@@ -4092,7 +4312,8 @@ export const ViewGuide: React.FC = () => {
                                         mode="viewer"
                                         language={language}
                                         isAuthenticated={Boolean(currentUser) && isSaved && !previewExtension && !extComposer && guide?.visibility !== 'draft'}
-                                        parentCompleted={Boolean(item.is_completed)}
+                                        parentCompleted={Boolean(item.is_completed)} parentSkipped={Boolean(item.is_skipped)}
+                                        onPartialDoneChange={(val) => setPartialDoneItems((prev) => (prev[item.id] === val ? prev : { ...prev, [item.id]: val }))}
                                         onSyncParentCompleted={(shouldBeCompleted) => {
                                           if (Boolean(item.is_completed) !== shouldBeCompleted) {
                                             handleToggleItemProgress(item.id, true);

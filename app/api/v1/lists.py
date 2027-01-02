@@ -856,6 +856,15 @@ def get_list_details(
                 detail="You do not have access to this list"
             )
 
+    # Auto-heal orphaned client-side Date.now() item IDs in flow/draft_flow
+    if isinstance(reading_list.section_descriptions, dict) and not _is_internal_tracker_list(db, reading_list):
+        if _heal_orphaned_flow_items(db, reading_list):
+            try:
+                db.commit()
+                db.refresh(reading_list)
+            except Exception:
+                db.rollback()
+
     # Auto-heal creator_id if orphaned tracking list
     if current_user and reading_list.creator_id is None:
         tracking_lib_item = db.query(UserLibraryItem).filter(
@@ -1238,6 +1247,96 @@ def get_list_details(
     )
 
 # 4. Update reading list
+def _heal_orphaned_flow_items(db: Session, reading_list: ReadingList) -> bool:
+    """Create real ListItem rows for any flow/draft_flow item whose ID is missing from list_items
+    (e.g. temporary client-side Date.now() IDs left over from editing/pasting)."""
+    import copy
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.models.list_item import ItemTypeEnum
+
+    sd = reading_list.section_descriptions
+    if not isinstance(sd, dict):
+        return False
+
+    existing_rows = db.query(ListItem.id, ListItem.order_index).filter(ListItem.list_id == reading_list.id).all()
+    existing_ids = {r[0] for r in existing_rows}
+    next_order = max((r[1] or 0 for r in existing_rows), default=0) + 1
+
+    valid_types = {e.value for e in ItemTypeEnum}
+    remapped_ids: dict[str, int] = {}
+    healed = False
+    new_sd = copy.deepcopy(sd)
+
+    def _heal_item_dict(fi: dict):
+        nonlocal next_order, healed
+        if not isinstance(fi, dict):
+            return
+        raw_id = fi.get("id")
+        if raw_id is None:
+            return
+        try:
+            int_id = int(raw_id)
+        except Exception:
+            int_id = None
+        if int_id is not None and int_id in existing_ids:
+            return
+        key = str(raw_id)
+        if key in remapped_ids:
+            fi["id"] = remapped_ids[key]
+            healed = True
+            return
+        title = fi.get("title")
+        if not title:
+            return
+        raw_type = str(fi.get("item_type") or "movie").lower()
+        if raw_type not in valid_types:
+            raw_type = "movie"
+        new_item = ListItem(
+            list_id=reading_list.id,
+            order_index=next_order,
+            item_type=raw_type,
+            external_id=str(fi.get("external_id")) if fi.get("external_id") is not None else None,
+            title=str(title),
+            image_url=fi.get("image_url"),
+            custom_notes=fi.get("custom_notes"),
+            importance_rank=fi.get("importance_rank"),
+            metadata_label=fi.get("metadata_label"),
+        )
+        next_order += 1
+        db.add(new_item)
+        db.flush()
+        existing_ids.add(new_item.id)
+        remapped_ids[key] = new_item.id
+        fi["id"] = new_item.id
+        healed = True
+
+    for flow_key in ("flow", "draft_flow"):
+        flow_list = new_sd.get(flow_key)
+        if not isinstance(flow_list, list):
+            continue
+        for el in flow_list:
+            if not isinstance(el, dict):
+                continue
+            el_type = el.get("type")
+            if el_type == "item":
+                _heal_item_dict(el)
+            elif el_type == "block":
+                for bi in (el.get("items") or []):
+                    _heal_item_dict(bi)
+                for sub in (el.get("subblocks") or []):
+                    if not isinstance(sub, dict):
+                        continue
+                    for sbi in (sub.get("items") or []):
+                        _heal_item_dict(sbi)
+                    for sai in (sub.get("after_items") or []):
+                        _heal_item_dict(sai)
+
+    if healed:
+        reading_list.section_descriptions = new_sd
+        flag_modified(reading_list, "section_descriptions")
+    return healed
+
+
 @router.put("/{list_id}", response_model=ReadingListResponse)
 def update_list(
     list_id: int,
@@ -1293,7 +1392,10 @@ def update_list(
     update_data = list_in.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(reading_list, field, value)
-        
+
+    if isinstance(reading_list.section_descriptions, dict) and not _is_internal_tracker_list(db, reading_list):
+        _heal_orphaned_flow_items(db, reading_list)
+
     db.commit()
     db.refresh(reading_list)
 
@@ -1684,7 +1786,7 @@ def _sync_manga_parent_from_chapters(
             last_seen_episode=last_label,
             pages_read=completed_count,
             total_pages=(total_chapters_hint if (total_chapters_hint and total_chapters_hint > 0) else 0),
-            custom_badge=None if is_now_finished else "from_guide",
+            custom_badge=None,
             status=UserLibraryStatusEnum.READ if is_now_finished else UserLibraryStatusEnum.READING,
             completed_at=now_dt if is_now_finished else None,
             updated_at=now_dt,
@@ -2404,8 +2506,16 @@ def toggle_item_progress(
         if latest_ch:
             db.delete(latest_ch)
             db.flush()
-        # Soft-hide the latest completion activity for this item (preserves comments/likes & original date on re-complete)
+        # Hard-delete very recent activity (Undo) or soft-hide older completion activity
         if item.external_id:
+            from app.services.activity_service import ActivityService
+            ActivityService.delete_recent_activity(
+                db=db,
+                user_id=current_user.id,
+                activity_types=["item_completed", "item_status_changed", "guide_progress"],
+                external_id=item.external_id,
+                within_seconds=120,
+            )
             latest_act = db.query(UserActivityLog).filter(
                 UserActivityLog.user_id == current_user.id,
                 UserActivityLog.external_id == item.external_id,
@@ -2716,6 +2826,14 @@ def bulk_set_episodes_progress(
                 ))
             updated += 1
         else:
+            from app.services.activity_service import ActivityService
+            ActivityService.delete_recent_activity(
+                db=db,
+                user_id=current_user.id,
+                activity_types=["item_completed", "item_status_changed"],
+                external_ids=vlist,
+                within_seconds=120,
+            )
             latest_ch = db.query(ConsumptionHistory).filter(
                 ConsumptionHistory.user_id == current_user.id,
                 ConsumptionHistory.external_id.in_(vlist)
@@ -2975,7 +3093,7 @@ def bulk_set_episodes_progress(
                             image_url=req.parent_image_url,
                             last_seen_episode=None,
                             pages_read=(ch_int if (unit_media_type == "manga" and ch_int is not None and ch_int > 0) else 0),
-                            custom_badge=None if is_now_finished else "from_guide",
+                            custom_badge=None,
                             status=UserLibraryStatusEnum.READ if is_now_finished else UserLibraryStatusEnum.READING,
                             completed_at=now_dt if is_now_finished else None,
                             updated_at=now_dt,
@@ -4608,6 +4726,14 @@ def toggle_series_episode(
                 ).order_by(ConsumptionHistory.consumed_at.desc()).first()
                 if latest_ch:
                     db.delete(latest_ch)
+                from app.services.activity_service import ActivityService
+                ActivityService.delete_recent_activity(
+                    db=db,
+                    user_id=current_user.id,
+                    activity_types=["item_completed", "item_status_changed"],
+                    external_id=ext_id,
+                    within_seconds=120,
+                )
     else:
         if action == "remove":
             return {"is_completed": False, "completed_at": None}

@@ -2682,9 +2682,29 @@ button.glass-card:hover,
   color: #94a3b8;
 }
 
-.view-guide-progress-btn.is-tick.is-active {
+.view-guide-progress-btn.is-tick.is-active,
+.view-guide-progress-btn.is-check.is-active {
   background: var(--accent-primary);
   color: var(--accent-text, #ffffff);
+}
+
+.view-guide-progress-btn.is-check.is-partial-done,
+.view-guide-progress-btn.is-tick.is-partial-done {
+  background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+  color: var(--accent-primary);
+  border: 1.5px dashed var(--accent-primary);
+}
+
+.view-guide-progress-btn.is-check.is-partial-done {
+  border-radius: 0 5px 5px 0;
+}
+
+.view-guide-progress-btn.is-tick.is-partial-done {
+  border-radius: 0 7px 7px 0;
+}
+
+[data-guide-item-id]:has(.guide-series-accordion) .view-guide-progress-btn.is-tick.is-partial-done {
+  border-radius: 0 7px 0 0;
 }
 
 .view-guide-block {

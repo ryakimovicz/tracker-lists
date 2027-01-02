@@ -6,6 +6,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
 import { showSpoilerToast } from '../utils/spoilerToast';
+import { showUndoToast, dismissUndoToast } from '../utils/undoToast';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
 import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, ArrowUpDown, Languages, Loader2, Share2, Send, Crown, SkipForward } from 'lucide-react';
 
@@ -3077,6 +3078,76 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       }
 
       window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: updatedSelected } }));
+
+      if (action !== 'remove') {
+        const prevStatusAll = selectedItem?.status;
+        const sourceEps = targetEps.length > 0 ? targetEps : (cachedAll || []);
+        const newlyMarkedIds = sourceEps
+          .map((ep: any) =>
+            isComic
+              ? (ep.external_id || `cv_issue_${String(ep.id || '').replace('cv_issue_', '').replace('cv_', '')}`)
+              : (String(ep.external_id || '').startsWith('tvm-ep-') ? ep.external_id : `tvm-ep-${ep.id}`)
+          )
+          .filter((extId: string) => Boolean(extId) && !episodes.some((old: any) => old?.external_id === extId && Boolean(old?.is_completed)) && !globalProgress[extId]);
+        showUndoToast(
+          language === 'es'
+            ? (isComic ? 'Todo leído' : 'Todo visto')
+            : (isComic ? 'All read' : 'All watched'),
+          async () => {
+            try {
+              const undoIdSet = new Set(newlyMarkedIds);
+              if (newlyMarkedIds.length > 0) {
+                const cleanUndoIds = new Set(newlyMarkedIds.map((id: string) => id.replace(/^cv_issue_metron_issue_|^metron_issue_|^cv_issue_|^cv_|^metron_/, '')));
+                setGlobalProgress(prev => {
+                  const next = { ...prev };
+                  newlyMarkedIds.forEach((id: string) => {
+                    next[id] = false;
+                    if (isComic) {
+                      const cleanId = id.replace(/^cv_issue_metron_issue_|^metron_issue_|^cv_issue_|^cv_|^metron_/, '');
+                      next[cleanId] = false;
+                      next[`cv_issue_${cleanId}`] = false;
+                      next[`metron_issue_${cleanId}`] = false;
+                      removeCachedSeries(`issue_state_cv_issue_${cleanId}`);
+                      removeCachedSeries(`issue_state_metron_issue_${cleanId}`);
+                      removeCachedSeries(`issue_state_${id}`);
+                    }
+                  });
+                  return next;
+                });
+                setEpisodes(prev => prev.map((it: any) => {
+                  const itExt = String(it?.external_id || '');
+                  const itClean = itExt.replace(/^cv_issue_metron_issue_|^metron_issue_|^cv_issue_|^cv_|^metron_/, '');
+                  const matched = undoIdSet.has(itExt) || (isComic && cleanUndoIds.has(itClean));
+                  return matched ? { ...it, is_completed: false, completed_at: null } : it;
+                }));
+                await apiClient.post('/lists/progress/bulk-set-episodes', {
+                  external_ids: newlyMarkedIds,
+                  completed: false,
+                  item_type: isComic ? 'comic' : (selectedItem?.item_type || 'series'),
+                  title: selectedItem?.title || '',
+                });
+              }
+              if (prevStatusAll && targetId) {
+                await updateLibraryStatusSafe(targetId, prevStatusAll, { is_undo: true });
+                setSelectedItem((prev: any) => prev ? { ...prev, status: prevStatusAll } : null);
+                updateCachedShelfItem({ ...updatedSelected, status: prevStatusAll });
+              }
+              if (effectiveListId) {
+                try {
+                  const refreshRes = await apiClient.get(`/lists/${effectiveListId}`);
+                  const refreshedList = refreshRes.data?.items || [];
+                  setEpisodes(refreshedList);
+                  setCachedSeries(`list_${effectiveListId}`, refreshedList);
+                } catch {}
+              }
+              window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: { ...updatedSelected, status: prevStatusAll } } }));
+              window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: newlyMarkedIds, completed: false } }));
+              onUpdate && onUpdate();
+            } catch {}
+          },
+          language
+        );
+      }
     } catch (err: any) {
       if (opSeq !== toggleAllSeqRef.current) return;
       console.error("Bulk toggle all seasons failed:", err?.response?.data || err);
@@ -3159,6 +3230,10 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     const optimisticCompletedAt = ['completed', 'read'].includes(newStatus) ? (selectedItem.completed_at || new Date().toISOString()) : null;
 
     let extraPayload: Record<string, any> = {};
+    let clearedMangaIdsPromise: Promise<string[]> | null = null;
+    let newlyMarkedMangaIdsPromise: Promise<string[]> | null = null;
+    const prevPagesRead = selectedItem.pages_read || 0;
+    const prevLastSeen = selectedItem.last_seen_episode || null;
     if (selectedItem.item_type === 'movie' && (newStatus === 'completed' || newStatus === 'plan_to_watch')) {
       setPagesReadVal(0);
       setHasInteractedWithTime(false);
@@ -3175,13 +3250,19 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         if (selectedItem.external_id) {
           const extId = String(selectedItem.external_id);
           const allIds = Array.from({ length: mChaps }, (_, i) => `manga-ch-${extId}-${i + 1}`);
-          apiClient.post('/lists/progress/bulk-set-episodes', {
-            external_ids: allIds, completed: true, item_type: 'manga', title: selectedItem.title,
-            parent_external_id: extId, parent_title: selectedItem.title,
-            parent_image_url: selectedItem.image_url || undefined, total_chapters: mChaps,
-          }).then(() => {
-            window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: allIds, completed: true } }));
-          }).catch(() => {});
+          newlyMarkedMangaIdsPromise = apiClient.get('/lists/manga-chapters', { params: { parent_external_id: extId } })
+            .then((chRes) => {
+              const prevNums = new Set<number>(Array.isArray(chRes.data?.completed_chapters) ? chRes.data.completed_chapters : []);
+              const newlyAddedIds = allIds.filter((_, idx) => !prevNums.has(idx + 1));
+              return apiClient.post('/lists/progress/bulk-set-episodes', {
+                external_ids: allIds, completed: true, item_type: 'manga', title: selectedItem.title,
+                parent_external_id: extId, parent_title: selectedItem.title,
+                parent_image_url: selectedItem.image_url || undefined, total_chapters: mChaps,
+              }).then(() => {
+                window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: allIds, completed: true } }));
+                return newlyAddedIds;
+              });
+            }).catch(() => []);
         }
       }
     } else if (selectedItem.item_type === 'manga' && newStatus === 'plan_to_read') {
@@ -3189,7 +3270,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       extraPayload = { pages_read: 0, last_seen_episode: null };
       if (selectedItem.external_id) {
         const extId = String(selectedItem.external_id);
-        apiClient.get('/lists/manga-chapters', { params: { parent_external_id: extId } })
+        clearedMangaIdsPromise = apiClient.get('/lists/manga-chapters', { params: { parent_external_id: extId } })
           .then((chRes) => {
             const nums: number[] = Array.isArray(chRes.data?.completed_chapters) ? chRes.data.completed_chapters : [];
             if (nums.length > 0) {
@@ -3198,9 +3279,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                 external_ids: allIds, completed: false, item_type: 'manga', parent_external_id: extId, parent_title: selectedItem.title,
               }).then(() => {
                 window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: allIds, completed: false } }));
+                return allIds;
               });
             }
-          }).catch(() => {});
+            return [];
+          }).catch(() => []);
       }
     }
 
@@ -3218,7 +3301,66 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       onUpdate && onUpdate(optimisticItem);
 
       try {
-        const res = await updateLibraryStatusSafe(selectedItem.id, newStatus, extraPayload);
+        const shouldShowUndo = Boolean(previousStatus) || !['plan_to_watch', 'plan_to_read', 'plan_to_play'].includes(newStatus);
+        const prevHundred = Boolean(selectedItem.is_hundred_percent);
+        const reqPromise = updateLibraryStatusSafe(selectedItem.id, newStatus, extraPayload);
+        if (shouldShowUndo) {
+          showUndoToast(
+            language === 'es' ? 'Estado actualizado' : 'Status updated',
+            async () => {
+              const rollbackItem = {
+                ...selectedItem,
+                status: previousStatus,
+                completed_at: previousCompletedAt,
+                is_hundred_percent: prevHundred,
+                pages_read: prevPagesRead,
+                last_seen_episode: prevLastSeen,
+              };
+              setSelectedItem((prev: any) => prev ? rollbackItem : null);
+              if (selectedItem.item_type === 'manga') setPagesReadVal(prevPagesRead);
+              updateCachedShelfItem(rollbackItem);
+              window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: rollbackItem } }));
+              onUpdate && onUpdate(rollbackItem);
+              try {
+                await reqPromise.catch(() => {});
+                if (clearedMangaIdsPromise) {
+                  const restoredIds = await clearedMangaIdsPromise;
+                  if (restoredIds.length > 0 && selectedItem.external_id) {
+                    await apiClient.post('/lists/progress/bulk-set-episodes', {
+                      external_ids: restoredIds,
+                      completed: true,
+                      item_type: 'manga',
+                      parent_external_id: String(selectedItem.external_id),
+                      parent_title: selectedItem.title,
+                    });
+                    window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: restoredIds, completed: true } }));
+                  }
+                }
+                if (newlyMarkedMangaIdsPromise) {
+                  const toUnmarkIds = await newlyMarkedMangaIdsPromise;
+                  if (toUnmarkIds.length > 0 && selectedItem.external_id) {
+                    await apiClient.post('/lists/progress/bulk-set-episodes', {
+                      external_ids: toUnmarkIds,
+                      completed: false,
+                      item_type: 'manga',
+                      parent_external_id: String(selectedItem.external_id),
+                      parent_title: selectedItem.title,
+                    });
+                    window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: toUnmarkIds, completed: false } }));
+                  }
+                }
+                await updateLibraryStatusSafe(selectedItem.id, previousStatus, {
+                  is_hundred_percent: prevHundred,
+                  pages_read: prevPagesRead,
+                  last_seen_episode: prevLastSeen,
+                  is_undo: true,
+                });
+              } catch {}
+            },
+            language
+          );
+        }
+        const res = await reqPromise;
         const updatedItem = { ...optimisticItem, ...res };
         setSelectedItem((prev: any) => prev ? updatedItem : null);
         updateCachedShelfItem(updatedItem);
@@ -3236,6 +3378,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
             .catch(console.error);
         }
       } catch (e: any) {
+        dismissUndoToast();
         // Rollback on failure
         const rollbackItem = {
           ...selectedItem,
@@ -3368,9 +3511,40 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       onUpdate && onUpdate(optimisticItem);
 
       try {
-        const res = await updateLibraryStatusSafe(selectedItem.id, 'completed', {
+        const prevStatus = selectedItem.status;
+        const prevHundred = Boolean(selectedItem.is_hundred_percent);
+        const reqPromise = updateLibraryStatusSafe(selectedItem.id, 'completed', {
           is_hundred_percent: true
         });
+        showUndoToast(
+          language === 'es' ? 'Marcado al 100%' : 'Marked 100%',
+          async () => {
+            const rollbackItem = { ...selectedItem, status: prevStatus, is_hundred_percent: prevHundred };
+            setSelectedItem((prev: any) => prev ? rollbackItem : null);
+            updateCachedShelfItem(rollbackItem);
+            window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: rollbackItem } }));
+            onUpdate && onUpdate(rollbackItem);
+            try {
+              await reqPromise.catch(() => {});
+              await updateLibraryStatusSafe(selectedItem.id, prevStatus, {
+                is_hundred_percent: prevHundred,
+                is_undo: true,
+              });
+              if (user) {
+                apiClient.get(`/library/${selectedItem.id}/consumption-history`)
+                  .then(hRes => {
+                    if (hRes.data) {
+                      if (hRes.data.history) setConsumptionHistory(hRes.data.history);
+                      if (hRes.data.entries) setConsumptionEntries(hRes.data.entries);
+                    }
+                  })
+                  .catch(() => {});
+              }
+            } catch {}
+          },
+          language
+        );
+        const res = await reqPromise;
         const updatedItem = { ...optimisticItem, ...res };
         setSelectedItem((prev: any) => prev ? updatedItem : null);
         updateCachedShelfItem(updatedItem);
@@ -3411,10 +3585,35 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     if (!selectedItem || !selectedItem.id) return;
     setShowHundredPercentDecisionModal(false);
     try {
+      const prevStatus100 = selectedItem.status;
       const res = await apiClient.put(`/library/${selectedItem.id}`, {
         is_hundred_percent: true
       });
       setSelectedItem((prev: any) => prev ? { ...prev, is_hundred_percent: true, ...res.data } : null);
+      showUndoToast(
+        language === 'es' ? 'Marcado al 100%' : 'Marked 100%',
+        async () => {
+          try {
+            const reverted = { ...selectedItem, status: prevStatus100, is_hundred_percent: false };
+            setSelectedItem((prev: any) => prev ? reverted : null);
+            updateCachedShelfItem(reverted);
+            await updateLibraryStatusSafe(selectedItem.id, prevStatus100, { is_hundred_percent: false, is_undo: true });
+            if (user) {
+              apiClient.get(`/library/${selectedItem.id}/consumption-history`)
+                .then(hRes => {
+                  if (hRes.data) {
+                    if (hRes.data.history) setConsumptionHistory(hRes.data.history);
+                    if (hRes.data.entries) setConsumptionEntries(hRes.data.entries);
+                  }
+                })
+                .catch(() => {});
+            }
+            window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: reverted } }));
+            onUpdate && onUpdate(reverted);
+          } catch {}
+        },
+        language
+      );
       if (user) {
         apiClient.get(`/library/${selectedItem.id}/consumption-history`)
           .then(hRes => {
@@ -3431,9 +3630,35 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
   };
 
+  useEffect(() => {
+    const anyChoiceOpen = showSeriesScopeModal || showStatusChangeModal || showHundredPercentDecisionModal;
+    if (!anyChoiceOpen) return;
+    window.history.pushState({ pathdChoiceSubModal: true }, '');
+    const handleChoicePop = () => {
+      setShowSeriesScopeModal(false);
+      setShowStatusChangeModal(false);
+      setShowHundredPercentDecisionModal(false);
+    };
+    window.addEventListener('popstate', handleChoicePop);
+    return () => {
+      window.removeEventListener('popstate', handleChoicePop);
+    };
+  }, [showSeriesScopeModal, showStatusChangeModal, showHundredPercentDecisionModal]);
+
   const handleLogNewPlaythroughHundred = async () => {
     setShowHundredPercentDecisionModal(false);
     await handleMarkConsumedAgain(true);
+    if (selectedItem?.id) {
+      showUndoToast(
+        language === 'es' ? 'Nueva partida al 100%' : 'New 100% playthrough',
+        async () => {
+          try {
+            await handleRemoveLatestConsumption();
+          } catch {}
+        },
+        language
+      );
+    }
   };
 
   const isAnySubModalOpen = (deleteCommentId !== null) || showCommentsSpoilerModal || showReconsumedModal || showSeriesScopeModal || showHundredPercentDecisionModal || showStatusChangeModal || showRemoveShelfModal || showReportMediaModal || !!episodeActionItem || !!seasonActionItem || !!pendingPreviousPrompt || !!comicIssuePrompt;
@@ -3493,6 +3718,13 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       const removedId = selectedItem.id;
       const url = deleteHistory ? `/library/${selectedItem.id}?delete_history=true` : `/library/${selectedItem.id}`;
       await apiClient.delete(url);
+      if (deleteHistory) {
+        if (selectedItem.item_type === 'manga' && selectedItem.external_id) {
+          window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: [`manga-ch-${selectedItem.external_id}-1`], completed: false } }));
+        } else {
+          window.dispatchEvent(new Event('progress-updated'));
+        }
+      }
       
       try {
         const cachedLibStr = sessionStorage.getItem('pathd_lib_cache');
@@ -4388,6 +4620,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                 if (!prev) return null;
                 const next = { ...prev };
                 delete next.tracking_list_id;
+                updateCachedShelfItem(next);
                 return next;
               });
               setEpisodes([]);
@@ -4910,7 +5143,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       rating: prev.rating ?? item.rating
                     } : null);
 
-                    if (item.id && (validNewPoster || (found.external_id && found.external_id !== item.external_id))) {
+                    if (item.id && item.status && !item.list_id && !item.item_id && (validNewPoster || (found.external_id && found.external_id !== item.external_id))) {
                       apiClient.put(`/library/${item.id}`, {
                         image_url: validNewPoster ? found.image_url : item.image_url,
                         release_date: found.release_date || item.release_date,
@@ -4918,7 +5151,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                         imdb_id: found.imdb_id || item.imdb_id
                       }).then(() => {
                         onUpdate && onUpdate();
-                      }).catch(console.error);
+                      }).catch(() => {});
                     }
                   }
                 }
@@ -7562,6 +7795,71 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       window.dispatchEvent(new CustomEvent('progress-updated', { detail: { item: updatedSelected } }));
       window.dispatchEvent(new CustomEvent('activity-created', { detail: { item: updatedSelected } }));
       onUpdate && onUpdate(updatedSelected);
+
+      const prevStatusBulk = selectedItem?.status;
+      showUndoToast(
+        language === 'es'
+          ? (isComic ? 'Números marcados' : 'Episodios marcados')
+          : (isComic ? 'Issues marked' : 'Episodes marked'),
+        async () => {
+          try {
+            const extIds = episodesToMark.map((ep: any) =>
+              isComic
+                ? (ep.external_id || `cv_issue_${ep.id}`)
+                : (String(ep.external_id || '').startsWith('tvm-ep-') ? ep.external_id : `tvm-ep-${ep.id}`)
+            );
+            if (extIds.length > 0) {
+              const undoIdSet = new Set(extIds);
+              const cleanUndoIds = new Set(extIds.map((id: string) => id.replace(/^cv_issue_metron_issue_|^metron_issue_|^cv_issue_|^cv_|^metron_/, '')));
+              setGlobalProgress(prev => {
+                const next = { ...prev };
+                extIds.forEach((id: string) => {
+                  next[id] = false;
+                  if (isComic) {
+                    const cleanId = id.replace(/^cv_issue_metron_issue_|^metron_issue_|^cv_issue_|^cv_|^metron_/, '');
+                    next[cleanId] = false;
+                    next[`cv_issue_${cleanId}`] = false;
+                    next[`metron_issue_${cleanId}`] = false;
+                    removeCachedSeries(`issue_state_cv_issue_${cleanId}`);
+                    removeCachedSeries(`issue_state_metron_issue_${cleanId}`);
+                    removeCachedSeries(`issue_state_${id}`);
+                  }
+                });
+                return next;
+              });
+              setEpisodes(prev => prev.map((it: any) => {
+                const itExt = String(it?.external_id || '');
+                const itClean = itExt.replace(/^cv_issue_metron_issue_|^metron_issue_|^cv_issue_|^cv_|^metron_/, '');
+                const matched = undoIdSet.has(itExt) || (isComic && cleanUndoIds.has(itClean));
+                return matched ? { ...it, is_completed: false, completed_at: null } : it;
+              }));
+              await apiClient.post('/lists/progress/bulk-set-episodes', {
+                external_ids: extIds,
+                completed: false,
+                item_type: isComic ? 'comic' : (selectedItem?.item_type || 'series'),
+                title: selectedItem?.title || '',
+              });
+            }
+            if (prevStatusBulk && selectedItem?.id) {
+              await updateLibraryStatusSafe(selectedItem.id, prevStatusBulk, { is_undo: true });
+              setSelectedItem((prev: any) => prev ? { ...prev, status: prevStatusBulk } : null);
+              updateCachedShelfItem({ ...selectedItem, status: prevStatusBulk });
+            }
+            if (effectiveListId) {
+              try {
+                const refreshRes = await apiClient.get(`/lists/${effectiveListId}`);
+                const refreshedList = refreshRes.data?.items || [];
+                setEpisodes(refreshedList);
+                setCachedSeries(`list_${effectiveListId}`, refreshedList);
+              } catch {}
+            }
+            window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: { ...selectedItem, status: prevStatusBulk } } }));
+            window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: extIds, completed: false } }));
+            onUpdate && onUpdate();
+          } catch {}
+        },
+        language
+      );
     } catch (err) {
       console.error("Bulk toggle missing episodes failed", err);
     } finally {
@@ -7569,8 +7867,9 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     }
   };
 
-  const handleToggleEpisode = async (listId: number, ep: any, action?: 'mark_again' | 'remove') => {
+  const handleToggleEpisode = async (listId: number, ep: any, action?: 'mark_again' | 'remove', skipUndoToast = false) => {
     let effectiveListId = listId || selectedItem?.tracking_list_id;
+    const prevStatus = selectedItem?.status;
     const isComic = selectedItem?.item_type === 'comic' || String(selectedItem?.external_id || '').startsWith('cv_vol_') || String(selectedItem?.external_id || '').startsWith('metron_series_');
     const epIdToSend = isComic
       ? (ep.external_id || (String(ep.id).startsWith('cv_') || String(ep.id).startsWith('metron_') ? ep.id : `cv_issue_${ep.id}`))
@@ -7669,7 +7968,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         }
       }
 
-      const res = await apiClient.post(url, {
+      const reqPromise = apiClient.post(url, {
         episode_id: epIdToSend,
         title: epTitleToSend,
         image_url: ep.image_url || ep.image?.original || ep.image?.medium || ep.still_path || selectedItem.image_url,
@@ -7678,6 +7977,33 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         episode_number: ep.episode_number ?? ep.issue_number,
         runtime_minutes: typeof ep.runtime === 'number' && ep.runtime > 0 ? Math.round(ep.runtime) : (typeof ep.runtime_minutes === 'number' && ep.runtime_minutes > 0 ? Math.round(ep.runtime_minutes) : undefined)
       });
+
+      if (!skipUndoToast) {
+        const predictedCompleted = action !== 'remove';
+        showUndoToast(
+          language === 'es'
+            ? (predictedCompleted
+                ? (isComic ? 'Número marcado' : 'Episodio marcado')
+                : (isComic ? 'Número desmarcado' : 'Episodio desmarcado'))
+            : (predictedCompleted
+                ? (isComic ? 'Issue marked' : 'Episode marked')
+                : (isComic ? 'Issue unmarked' : 'Episode unmarked')),
+          async () => {
+            try {
+              await reqPromise.catch(() => {});
+              await handleToggleEpisode(effectiveListId, ep, predictedCompleted ? 'remove' : undefined, true);
+              if (predictedCompleted && prevStatus && ['dropped', 'plan_to_watch', 'plan_to_read'].includes(prevStatus) && selectedItem?.id) {
+                await apiClient.put(`/library/${selectedItem.id}`, { status: prevStatus, is_undo: true });
+                setSelectedItem((prev: any) => prev ? { ...prev, status: prevStatus } : null);
+                window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: { ...selectedItem, status: prevStatus } } }));
+              }
+            } catch {}
+          },
+          language
+        );
+      }
+
+      const res = await reqPromise;
       
       const listRes = await apiClient.get(`/lists/${effectiveListId}`);
       const updatedList = listRes.data.items || [];
@@ -7753,6 +8079,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       window.dispatchEvent(new CustomEvent('activity-created', { detail: { item: selectedItem } }));
       onUpdate && onUpdate();
     } catch (err) {
+      if (!skipUndoToast) dismissUndoToast();
       if (action === 'remove') {
         setEpisodes(prevEpisodesOpt);
         setGlobalProgress(prevGlobalProgressOpt);
@@ -13725,7 +14052,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                         <span>
                           {(selectedItem.item_type === 'series' || selectedItem.item_type === 'anime' || (selectedItem.item_type === 'comic' && !isEpisode) || !consumptionHistory || consumptionHistory.length <= 1)
                             ? (language === 'es' ? 'Desmarcar' : 'Unmark')
-                            : (language === 'es' ? 'Desmarcar última visualización' : 'Unmark latest completion')
+                            : (language === 'es' ? (selectedItem?.item_type === 'game' ? 'Desmarcar última partida' : ['book', 'comic', 'manga'].includes(selectedItem?.item_type) ? 'Desmarcar última lectura' : 'Desmarcar última visualización') : (selectedItem?.item_type === 'game' ? 'Unmark latest playthrough' : ['book', 'comic', 'manga'].includes(selectedItem?.item_type) ? 'Unmark latest read' : 'Unmark latest watch'))
                           }
                         </span>
                       </button>
@@ -14218,7 +14545,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       >
                         <Trash2 size={16} style={{ flexShrink: 0 }} />
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-                          <span>{language === 'es' ? 'Reemplazar última visualización' : 'Replace latest completion'}</span>
+                          <span>{language === 'es' ? (selectedItem?.item_type === 'game' ? 'Reemplazar última partida' : ['book', 'comic', 'manga'].includes(selectedItem?.item_type) ? 'Reemplazar última lectura' : 'Reemplazar última visualización') : (selectedItem?.item_type === 'game' ? 'Replace latest playthrough' : ['book', 'comic', 'manga'].includes(selectedItem?.item_type) ? 'Replace latest read' : 'Replace latest watch')}</span>
                           <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 400 }}>
                             {language === 'es' ? 'Borra la última fecha de completado y cambia el estado' : 'Delete latest completion date and change status'}
                           </span>
@@ -14250,7 +14577,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
               )}
 
               {/* Floating Modal 3: Remove from Shelf Confirmation Dialog */}
-              {showRemoveShelfModal && (
+              {showRemoveShelfModal && createPortal(
                 <div
                   className="confirm-modal-overlay"
                   style={{
@@ -14329,8 +14656,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           <span>{language === 'es' ? 'Quitar conservando historial' : 'Remove keeping history'}</span>
                           <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 400 }}>
                             {language === 'es'
-                              ? 'Se quita de tu estantería pero se mantienen tus visualizaciones y estadísticas'
-                              : 'Removes from shelf but preserves your completions and statistics'
+                              ? (selectedItem?.item_type === 'game' ? 'Se quita de tu estantería pero se mantienen tus partidas y estadísticas' : ['book', 'comic', 'manga'].includes(selectedItem?.item_type) ? 'Se quita de tu estantería pero se mantienen tus lecturas y estadísticas' : 'Se quita de tu estantería pero se mantienen tus visualizaciones y estadísticas')
+                              : (selectedItem?.item_type === 'game' ? 'Removes from shelf but preserves your playthroughs and statistics' : ['book', 'comic', 'manga'].includes(selectedItem?.item_type) ? 'Removes from shelf but preserves your reads and statistics' : 'Removes from shelf but preserves your watches and statistics')
                             }
                           </span>
                         </div>
@@ -14362,8 +14689,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                           <span>{language === 'es' ? 'Quitar eliminando todo' : 'Remove deleting everything'}</span>
                           <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 400 }}>
                             {language === 'es'
-                              ? 'Borra todo el progreso, historial de visualizaciones y calificaciones'
-                              : 'Wipes all progress, completion history, and reviews'
+                              ? (selectedItem?.item_type === 'game' ? 'Borra todo el progreso, historial de partidas y calificaciones' : ['book', 'comic', 'manga'].includes(selectedItem?.item_type) ? 'Borra todo el progreso, historial de lecturas y calificaciones' : 'Borra todo el progreso, historial de visualizaciones y calificaciones')
+                              : (selectedItem?.item_type === 'game' ? 'Wipes all progress, playthrough history, and reviews' : ['book', 'comic', 'manga'].includes(selectedItem?.item_type) ? 'Wipes all progress, reading history, and reviews' : 'Wipes all progress, watch history, and reviews')
                             }
                           </span>
                         </div>
@@ -14387,7 +14714,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       {language === 'es' ? 'Cancelar' : 'Cancel'}
                     </button>
                   </div>
-                </div>
+                </div>,
+                document.body
               )}
 
               {/* Floating Modal 4: Report Media Dialog */}

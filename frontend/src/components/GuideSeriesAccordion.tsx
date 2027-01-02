@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, ChevronDown, ChevronRight, Check, EyeOff, RotateCcw, Search, SkipForward, Tv, X } from 'lucide-react';
 import { apiClient } from '../api/client';
+import { showUndoToast } from '../utils/undoToast';
 import {
   fetchGuideSeriesEpisodes,
   filterIncludedGuideEpisodes,
@@ -23,9 +24,11 @@ interface GuideSeriesAccordionProps {
   language: string;
   isAuthenticated?: boolean;
   parentCompleted?: boolean;
+  parentSkipped?: boolean;
   isLastChapterOfParent?: boolean;
   onUpdateConfig?: (nextConfig: GuideEpisodeConfig) => void;
   onSyncParentCompleted?: (completed: boolean) => void;
+  onPartialDoneChange?: (isPartialDone: boolean) => void;
 }
 
 export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
@@ -34,9 +37,11 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
   language,
   isAuthenticated = false,
   parentCompleted = false,
+  parentSkipped = false,
   isLastChapterOfParent = false,
   onUpdateConfig,
   onSyncParentCompleted,
+  onPartialDoneChange,
 }) => {
   const target = useMemo(() => parseGuideSeriesTarget(item), [item?.item_type, item?.external_id]);
   const targetSeriesId = target?.seriesId || '';
@@ -62,6 +67,13 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     }
     return {};
   });
+  const persistSkippedEpisodes = (nextMap: Record<string, boolean>) => {
+    try {
+      localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(nextMap));
+    } catch {
+      // ignore
+    }
+  };
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const EPISODES_PAGE_SIZE = 40;
   const [visibleCountBySeason, setVisibleCountBySeason] = useState<Record<number, number>>({});
@@ -148,6 +160,134 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
   }, [allEpisodes, target?.kind]);
 
   const progressVersionRef = React.useRef(0);
+  const prevParentCompletedRef = React.useRef(parentCompleted);
+  const pendingParentMarkRef = React.useRef(false);
+  const prevParentSkippedRef = React.useRef(parentSkipped);
+  const pendingParentSkipRef = React.useRef(false);
+
+  // When parent card transitions to skipped/unskipped, cascade to all included episodes/issues
+  useEffect(() => {
+    if (mode !== 'viewer') return;
+    const transitionedToSkipped = !prevParentSkippedRef.current && parentSkipped;
+    const transitionedToUnskipped = prevParentSkippedRef.current && !parentSkipped;
+    prevParentSkippedRef.current = parentSkipped;
+
+    const applySkip = (flag: boolean) => {
+      progressVersionRef.current += 1;
+      const extIds = includedEpisodes.map((ep) => ep.external_id);
+      setSkippedEpisodes((prev) => {
+        const next: Record<string, boolean> = { ...prev };
+        for (const id of extIds) {
+          if (flag) next[id] = true;
+          else delete next[id];
+        }
+        persistSkippedEpisodes(next);
+        return next;
+      });
+      if (flag) {
+        setEpisodeProgress((prev) => {
+          const next = { ...prev };
+          for (const id of extIds) {
+            next[id] = false;
+          }
+          return next;
+        });
+      }
+      if (isAuthenticated && extIds.length > 0) {
+        apiClient.post('/lists/progress/bulk-set-episodes', {
+          external_ids: extIds,
+          completed: false,
+          skipped: flag,
+          item_type: target?.kind === 'comic_volume' ? 'comic' : (item?.item_type || 'series'),
+        }).catch(() => {});
+      }
+    };
+
+    if (transitionedToSkipped) {
+      if (includedEpisodes.length === 0) {
+        pendingParentSkipRef.current = true;
+      } else {
+        pendingParentSkipRef.current = false;
+        applySkip(true);
+      }
+    } else if (transitionedToUnskipped) {
+      pendingParentSkipRef.current = false;
+      if (includedEpisodes.length > 0) {
+        applySkip(false);
+      }
+    } else if (parentSkipped && pendingParentSkipRef.current && includedEpisodes.length > 0) {
+      pendingParentSkipRef.current = false;
+      applySkip(true);
+    } else if (!parentSkipped) {
+      pendingParentSkipRef.current = false;
+    }
+  }, [mode, parentSkipped, includedEpisodes, isAuthenticated, target?.kind, item?.item_type]);
+
+  // When parent card transitions to completed, mark all included episodes/issues immediately
+  useEffect(() => {
+    if (mode !== 'viewer') return;
+    const transitionedToCompleted = !prevParentCompletedRef.current && parentCompleted;
+    const transitionedToUncompleted = prevParentCompletedRef.current && !parentCompleted;
+    prevParentCompletedRef.current = parentCompleted;
+
+    if (transitionedToCompleted) {
+      if (includedEpisodes.length === 0) {
+        pendingParentMarkRef.current = true;
+      } else {
+        pendingParentMarkRef.current = false;
+        progressVersionRef.current += 1;
+        setEpisodeProgress((prev) => {
+          const next = { ...prev };
+          for (const ep of includedEpisodes) {
+            next[ep.external_id] = true;
+          }
+          return next;
+        });
+        setSkippedEpisodes((prev) => {
+          const next = { ...prev };
+          let changed = false;
+          for (const ep of includedEpisodes) {
+            if (next[ep.external_id]) {
+              delete next[ep.external_id];
+              changed = true;
+            }
+          }
+          if (changed) persistSkippedEpisodes(next);
+          return changed ? next : prev;
+        });
+      }
+    } else if (transitionedToUncompleted) {
+      pendingParentMarkRef.current = false;
+    } else if (parentCompleted && pendingParentMarkRef.current && includedEpisodes.length > 0) {
+      pendingParentMarkRef.current = false;
+      progressVersionRef.current += 1;
+      setEpisodeProgress((prev) => {
+        const next = { ...prev };
+        for (const ep of includedEpisodes) {
+          next[ep.external_id] = true;
+        }
+        return next;
+      });
+    } else if (!parentCompleted) {
+      pendingParentMarkRef.current = false;
+    }
+  }, [mode, parentCompleted, includedEpisodes]);
+
+  useEffect(() => {
+    if (mode !== 'viewer' || !onPartialDoneChange || includedEpisodes.length === 0) return;
+    if (Object.keys(episodeProgress).length === 0) return;
+    let doneCount = 0;
+    let skippedCount = 0;
+    for (const ep of includedEpisodes) {
+      if (episodeProgress[ep.external_id]) doneCount += 1;
+      else if (skippedEpisodes[ep.external_id]) skippedCount += 1;
+    }
+    const isAllResolvedWithSkips =
+      doneCount > 0 &&
+      skippedCount > 0 &&
+      doneCount + skippedCount === includedEpisodes.length;
+    onPartialDoneChange(isAllResolvedWithSkips);
+  }, [mode, includedEpisodes, episodeProgress, skippedEpisodes, onPartialDoneChange]);
 
   // Fetch user's episode completion state in viewer mode once episodes are loaded
   useEffect(() => {
@@ -195,7 +335,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
   useEffect(() => {
     if (mode !== 'viewer') return;
     const handleProgressUpdated = (evt: Event) => {
-      const detail = (evt as CustomEvent<{ externalIds?: string[]; completed?: boolean }>).detail;
+      const detail = (evt as CustomEvent<{ externalIds?: string[]; completed?: boolean; skipped?: boolean }>).detail;
       if (!detail || !Array.isArray(detail.externalIds) || typeof detail.completed !== 'boolean') return;
       progressVersionRef.current += 1;
       const flag = detail.completed;
@@ -206,6 +346,29 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
         }
         return next;
       });
+      if (detail.skipped === true) {
+        setSkippedEpisodes((prev) => {
+          const next = { ...prev };
+          for (const id of detail.externalIds!) {
+            next[id] = true;
+          }
+          persistSkippedEpisodes(next);
+          return next;
+        });
+      } else if (flag) {
+        setSkippedEpisodes((prev) => {
+          const next = { ...prev };
+          let changed = false;
+          for (const id of detail.externalIds!) {
+            if (next[id]) {
+              delete next[id];
+              changed = true;
+            }
+          }
+          if (changed) persistSkippedEpisodes(next);
+          return changed ? next : prev;
+        });
+      }
     };
     window.addEventListener('progress-updated', handleProgressUpdated);
     return () => window.removeEventListener('progress-updated', handleProgressUpdated);
@@ -684,14 +847,6 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
     });
   };
 
-  const persistSkippedEpisodes = (nextMap: Record<string, boolean>) => {
-    try {
-      localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(nextMap));
-    } catch {
-      // ignore
-    }
-  };
-
   // Viewer handlers
   const handleToggleEpisodesSkip = async (eps: GuideEpisode[], targetSkipped: boolean, key: string) => {
     if (!isAuthenticated || eps.length === 0) return;
@@ -728,6 +883,34 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
         item_type: target.kind === 'manga_chapters' ? 'manga' : (target.kind === 'comic_volume' ? 'comic' : (item.item_type === 'anime' ? 'anime' : 'series')),
       });
       window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: extIds } }));
+      if (eps.length > 0) {
+        const snapshotSkipped = extIds.reduce<Record<string, boolean>>((acc, id) => {
+          acc[id] = Boolean(prevSkipped[id]);
+          return acc;
+        }, {});
+        const msg = language === 'es'
+          ? (targetSkipped ? (eps.length > 1 ? `Saltados ${eps.length} elementos` : 'Elemento saltado') : (eps.length > 1 ? `Skip quitado (${eps.length})` : 'Skip quitado'))
+          : (targetSkipped ? (eps.length > 1 ? `Skipped ${eps.length} items` : 'Item skipped') : (eps.length > 1 ? `Unskipped ${eps.length} items` : 'Item unskipped'));
+        showUndoToast(msg, async () => {
+          const toSkip = extIds.filter((id) => snapshotSkipped[id]);
+          const toUnskip = extIds.filter((id) => !snapshotSkipped[id]);
+          setSkippedEpisodes((prev) => {
+            const next = { ...prev };
+            for (const id of toSkip) next[id] = true;
+            for (const id of toUnskip) delete next[id];
+            persistSkippedEpisodes(next);
+            return next;
+          });
+          const itemType = target.kind === 'manga_chapters' ? 'manga' : (target.kind === 'comic_volume' ? 'comic' : (item.item_type === 'anime' ? 'anime' : 'series'));
+          if (toSkip.length > 0) {
+            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toSkip, completed: false, skipped: true, item_type: itemType }).catch(() => {});
+          }
+          if (toUnskip.length > 0) {
+            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toUnskip, completed: false, skipped: false, item_type: itemType }).catch(() => {});
+          }
+          window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: extIds } }));
+        }, language);
+      }
     } catch (err) {
       console.error('Failed to update skipped episodes', err);
       setSkippedEpisodes(prevSkipped);
@@ -791,6 +974,34 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
       }
 
       window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: extIds } }));
+      if (eps.length > 0) {
+        const snapshotCompleted = extIds.reduce<Record<string, boolean>>((acc, id) => {
+          acc[id] = Boolean(episodeProgress[id]);
+          return acc;
+        }, {});
+        const msg = language === 'es'
+          ? (targetCompleted ? (eps.length > 1 ? `Marcados ${eps.length} elementos` : 'Marcado como visto') : (eps.length > 1 ? `Desmarcados ${eps.length} elementos` : 'Desmarcado'))
+          : (targetCompleted ? (eps.length > 1 ? `Marked ${eps.length} items` : 'Marked as done') : (eps.length > 1 ? `Unmarked ${eps.length} items` : 'Unmarked'));
+        showUndoToast(msg, async () => {
+          const toMark = extIds.filter((id) => snapshotCompleted[id]);
+          const toUnmark = extIds.filter((id) => !snapshotCompleted[id]);
+          progressVersionRef.current += 1;
+          setEpisodeProgress((prev) => {
+            const next = { ...prev };
+            for (const id of toMark) next[id] = true;
+            for (const id of toUnmark) next[id] = false;
+            return next;
+          });
+          const itemType = target.kind === 'manga_chapters' ? 'manga' : (target.kind === 'comic_volume' ? 'comic' : (item.item_type === 'anime' ? 'anime' : 'series'));
+          if (toMark.length > 0) {
+            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toMark, completed: true, item_type: itemType }).catch(() => {});
+          }
+          if (toUnmark.length > 0) {
+            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toUnmark, completed: false, item_type: itemType }).catch(() => {});
+          }
+          window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: extIds } }));
+        }, language);
+      }
     } catch (err) {
       console.error('Failed to update guide episodes progress', err);
       // Rollback
@@ -983,8 +1194,19 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                 mode === 'viewer'
                   ? episodes.filter((ep) => Boolean(episodeProgress[ep.external_id])).length
                   : 0;
+              const seasonSkippedCount =
+                mode === 'viewer'
+                  ? episodes.filter((ep) => Boolean(skippedEpisodes[ep.external_id])).length
+                  : 0;
               const isSeasonAllCompleted =
                 mode === 'viewer' && episodes.length > 0 && seasonCompletedCount === episodes.length;
+              const isSeasonAllResolvedWithSkips =
+                mode === 'viewer' &&
+                episodes.length > 0 &&
+                !isSeasonAllCompleted &&
+                seasonCompletedCount > 0 &&
+                seasonSkippedCount > 0 &&
+                seasonCompletedCount + seasonSkippedCount === episodes.length;
               const isSeasonAllSkipped =
                 mode === 'viewer' &&
                 episodes.length > 0 &&
@@ -1187,7 +1409,7 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
                           </button>
                           <button
                             type="button"
-                            className={`view-guide-progress-btn is-check guide-series-season-check-btn${isSeasonAllCompleted ? ' is-active' : ''}`}
+                            className={`view-guide-progress-btn is-check guide-series-season-check-btn${isSeasonAllCompleted ? ' is-active' : isSeasonAllResolvedWithSkips ? ' is-partial-done' : ''}`}
                             disabled={busyKey === `season-${seasonNumber}`}
                             onClick={() =>
                               handleToggleEpisodesProgress(

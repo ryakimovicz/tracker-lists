@@ -225,3 +225,35 @@ class ActivityService:
         count = query.update({"is_hidden": True}, synchronize_session=False)
         db.commit()
         return count
+
+    @staticmethod
+    def delete_recent_activity(
+        db: Session,
+        user_id: int,
+        activity_types: Optional[list] = None,
+        external_id: Optional[str] = None,
+        external_ids: Optional[list] = None,
+        list_id: Optional[int] = None,
+        within_seconds: int = 120,
+    ) -> int:
+        """
+        Hard-deletes activity logs created within `within_seconds` matching criteria,
+        used when a user clicks Undo right after an action so no Social post lingers.
+        """
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=within_seconds)
+        query = db.query(UserActivityLog).filter(
+            UserActivityLog.user_id == user_id,
+            UserActivityLog.created_at >= cutoff,
+        )
+        if activity_types:
+            query = query.filter(UserActivityLog.activity_type.in_(activity_types))
+        if external_id is not None:
+            query = query.filter(UserActivityLog.external_id == str(external_id))
+        if external_ids:
+            query = query.filter(UserActivityLog.external_id.in_([str(x) for x in external_ids]))
+        if list_id is not None:
+            query = query.filter(UserActivityLog.list_id == list_id)
+
+        count = query.delete(synchronize_session=False)
+        db.commit()
+        return count

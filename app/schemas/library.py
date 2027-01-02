@@ -33,6 +33,7 @@ class LibraryItemUpdate(BaseModel):
     image_url: Optional[str] = None
     external_id: Optional[str] = None
     imdb_id: Optional[str] = None
+    is_undo: Optional[bool] = False
 
 class LibraryItemResponse(BaseModel):
     id: int

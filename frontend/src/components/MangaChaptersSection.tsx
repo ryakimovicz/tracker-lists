@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BookOpen, Check, RotateCcw, X } from 'lucide-react';
 import { apiClient } from '../api/client';
+import { showUndoToast, dismissUndoToast } from '../utils/undoToast';
 
 export interface MangaParentSyncPatch {
   id?: number;
@@ -188,21 +189,21 @@ export const MangaChaptersSection: React.FC<MangaChaptersSectionProps> = ({
     [completedNums]
   );
   const completedCount = completedNums.size;
-  const displayTotal = effectiveTotalChapters > 0 ? effectiveTotalChapters : sortedCompleted.length;
+  const displayTotal = effectiveTotalChapters > 0 ? effectiveTotalChapters : highestCompleted;
   const totalPages = Math.max(1, Math.ceil(displayTotal / PAGE_SIZE));
   const safePageIndex = Math.min(pageIndex, totalPages - 1);
   const pageStartIdx = safePageIndex * PAGE_SIZE;
 
   const visibleNumbers = useMemo(() => {
-    if (effectiveTotalChapters > 0) {
+    if (displayTotal > 0) {
       const start = pageStartIdx + 1;
-      const end = Math.min(effectiveTotalChapters, pageStartIdx + PAGE_SIZE);
+      const end = Math.min(displayTotal, pageStartIdx + PAGE_SIZE);
       const arr: number[] = [];
       for (let n = start; n <= end; n++) arr.push(n);
       return arr;
     }
     return sortedCompleted.slice(pageStartIdx, pageStartIdx + PAGE_SIZE);
-  }, [effectiveTotalChapters, pageStartIdx, sortedCompleted]);
+  }, [displayTotal, pageStartIdx, sortedCompleted]);
 
   const nextUnreadChapter = useMemo(() => {
     const candidate = highestCompleted > 0 ? highestCompleted + 1 : 1;
@@ -275,7 +276,7 @@ export const MangaChaptersSection: React.FC<MangaChaptersSectionProps> = ({
       setUsingLegacyFallback(false);
 
       try {
-        const res = await apiClient.post('/lists/progress/bulk-set-episodes', {
+        const reqPromise = apiClient.post('/lists/progress/bulk-set-episodes', {
           external_ids: extIds,
           completed,
           re_read: Boolean(options?.reRead),
@@ -289,6 +290,42 @@ export const MangaChaptersSection: React.FC<MangaChaptersSectionProps> = ({
           parent_image_url: parentImageUrl,
           total_chapters: effectiveTotalChapters > 0 ? effectiveTotalChapters : undefined,
         });
+        if (!(options as any)?.skipUndoToast) {
+          const msg = language === 'es'
+            ? (completed
+                ? (targetChapters.length > 1 ? `${targetChapters.length} capítulos marcados` : 'Capítulo marcado')
+                : (targetChapters.length > 1 ? `${targetChapters.length} capítulos desmarcados` : 'Capítulo desmarcado'))
+            : (completed
+                ? (targetChapters.length > 1 ? `${targetChapters.length} chapters marked` : 'Chapter marked')
+                : (targetChapters.length > 1 ? `${targetChapters.length} chapters unmarked` : 'Chapter unmarked'));
+          showUndoToast(
+            msg,
+            async () => {
+              await reqPromise.catch(() => {});
+              setCompletedNums(prevNums);
+              setChapterCounts(prevCounts);
+              try {
+                const undoRes = await apiClient.post('/lists/progress/bulk-set-episodes', {
+                  external_ids: extIds,
+                  completed: !completed,
+                  item_type: 'manga',
+                  parent_external_id: parentExtId,
+                  parent_title: parentTitle,
+                  parent_image_url: parentImageUrl,
+                  total_chapters: effectiveTotalChapters > 0 ? effectiveTotalChapters : undefined,
+                });
+                if (undoRes.data?.parent_item && onParentSync) {
+                  onParentSync(undoRes.data.parent_item);
+                }
+                window.dispatchEvent(
+                  new CustomEvent('progress-updated', { detail: { externalIds: extIds, completed: !completed } })
+                );
+              } catch {}
+            },
+            language
+          );
+        }
+        const res = await reqPromise;
         if (res.data?.parent_item && onParentSync) {
           onParentSync(res.data.parent_item);
         }
@@ -296,6 +333,7 @@ export const MangaChaptersSection: React.FC<MangaChaptersSectionProps> = ({
           new CustomEvent('progress-updated', { detail: { externalIds: extIds, completed } })
         );
       } catch {
+        dismissUndoToast();
         setCompletedNums(prevNums);
         setChapterCounts(prevCounts);
       } finally {
