@@ -29,7 +29,7 @@ _PROBES_META: Dict[str, Dict[str, Any]] = {
     "Metron": {"user_facing": True, "category": "comic", "label_es": "Cómics", "label_en": "Comics"},
     "IGDB": {"user_facing": True, "category": "game", "label_es": "Juegos", "label_en": "Games"},
     "Klipy": {"user_facing": True, "category": "gifs", "label_es": "GIFs y Stickers", "label_en": "GIFs & Stickers"},
-    "Google Translate": {"user_facing": True, "category": "translate", "label_es": "Traducciones", "label_en": "Translations"},
+    "Google Translate": {"user_facing": False, "category": "translate", "label_es": "Traducciones", "label_en": "Translations"},
     "Dodo Payments": {"user_facing": False, "category": "payments", "label_es": "Pagos", "label_en": "Payments"},
     "Resend": {"user_facing": False, "category": "email", "label_es": "Correos", "label_en": "Email"},
 }
