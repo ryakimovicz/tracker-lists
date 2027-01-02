@@ -159,6 +159,17 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
     if (width <= 0) return;
 
     const targetLeft = localCurrentIndex * width;
+    let rafId: number | null = null;
+    const snapToTarget = () => {
+      if (!containerRef.current) return;
+      const node = containerRef.current;
+      node.style.scrollSnapType = 'none';
+      node.scrollLeft = targetLeft;
+      node.scrollTo({ left: targetLeft, behavior: 'instant' as any });
+      void node.offsetWidth;
+      node.style.scrollSnapType = '';
+    };
+
     if (Math.abs(el.scrollLeft - targetLeft) > 1) {
       if (scrollTimeoutRef.current) {
         clearTimeout(scrollTimeoutRef.current);
@@ -169,16 +180,18 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
       }
 
       isProgrammaticScrollRef.current = true;
-      // Temporarily disable scroll-snap while shifting the 3-slide window so the
-      // browser cancels any residual snap target from the previous window.
-      el.style.scrollSnapType = 'none';
-      el.scrollLeft = targetLeft;
-      el.scrollTo({ left: targetLeft, behavior: 'instant' as any });
-      // Force layout flush so scrollLeft sticks before re-enabling snap
-      void el.offsetWidth;
-      el.style.scrollSnapType = '';
+      snapToTarget();
+
+      rafId = requestAnimationFrame(() => {
+        if (!isDraggingRef.current && containerRef.current && Math.abs(containerRef.current.scrollLeft - targetLeft) > 1) {
+          snapToTarget();
+        }
+      });
 
       programmaticScrollTimerRef.current = setTimeout(() => {
+        if (!isDraggingRef.current && containerRef.current && Math.abs(containerRef.current.scrollLeft - targetLeft) > 1) {
+          snapToTarget();
+        }
         isProgrammaticScrollRef.current = false;
         hasSettledGestureRef.current = false;
         programmaticScrollTimerRef.current = null;
@@ -188,10 +201,17 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
         clearTimeout(programmaticScrollTimerRef.current);
       }
       programmaticScrollTimerRef.current = setTimeout(() => {
+        if (!isDraggingRef.current && containerRef.current && Math.abs(containerRef.current.scrollLeft - targetLeft) > 1) {
+          snapToTarget();
+        }
         hasSettledGestureRef.current = false;
         programmaticScrollTimerRef.current = null;
       }, 120);
     }
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
   }, [isMobile, currentIndex, localCurrentIndex, directTransition]);
 
   // Handle programmatic tab changes (e.g. clicking a tab in the header)

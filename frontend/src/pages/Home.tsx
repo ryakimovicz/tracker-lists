@@ -4847,8 +4847,12 @@ export const Home: React.FC = () => {
                 if (!isComic && t.season_number != null && t.episode_number != null) {
                   bySeKey.set(`${t.season_number}:${t.episode_number}`, t);
                 } else if (!isComic && t.title) {
-                  const m = String(t.title).match(/S(\d{1,3})E(\d{1,4})/i);
+                  const m = String(t.title).match(/[ST](\d{1,3})\s*[|\-·]?\s*E(\d{1,4})/i);
                   if (m) bySeKey.set(`${parseInt(m[1], 10)}:${parseInt(m[2], 10)}`, t);
+                }
+                if (!isComic && t.external_id) {
+                  const mExt = String(t.external_id).match(/_s(\d+)_ep_(\d+)$/i);
+                  if (mExt) bySeKey.set(`${parseInt(mExt[1], 10)}:${parseInt(mExt[2], 10)}`, t);
                 }
               }
 
@@ -4864,6 +4868,8 @@ export const Home: React.FC = () => {
                 }
                 return (
                   byExtId.get(`tvm-ep-${ep.id}`) ||
+                  byExtId.get(String(ep.id)) ||
+                  (ep.external_id ? byExtId.get(String(ep.external_id)) : undefined) ||
                   byRawId.get(String(ep.id)) ||
                   (ep.season_number != null && ep.episode_number != null ? bySeKey.get(`${ep.season_number}:${ep.episode_number}`) : undefined) ||
                   (ep.episode_number != null ? bySeKey.get(`${Number(ep.season_number)}:${Number(ep.episode_number)}`) : undefined)

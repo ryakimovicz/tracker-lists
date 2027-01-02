@@ -1316,6 +1316,14 @@ export const Search: React.FC = () => {
     setActiveTab(tabValue);
     setShowFiltersOnScroll(true);
     const cleanQuery = query.trim();
+    if (!cleanQuery && (tabValue === 'user' || tabValue === 'guide')) {
+      setTimeout(() => {
+        if (searchInputRef.current) {
+          searchInputRef.current.focus();
+        }
+      }, 0);
+      return;
+    }
     if (cleanQuery && submittedQuery) {
       syncSearchUrlParams(cleanQuery, tabValue);
       const alreadyLoaded =

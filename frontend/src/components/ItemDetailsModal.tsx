@@ -5,6 +5,7 @@ import { canUseAntiSpoiler, canUseComicAntiSpoiler, canUseReconsumptionHistory }
 import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
+import { showSpoilerToast } from '../utils/spoilerToast';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
 import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, ArrowUpDown, Languages, Loader2, Share2, Send, Crown, SkipForward } from 'lucide-react';
 
@@ -1008,7 +1009,7 @@ export const RootReviewEditor: React.FC<{
           />
           <button
             type="button"
-            onClick={() => setIsSpoiler((prev) => !prev)}
+            onClick={() => setIsSpoiler((prev) => { const next = !prev; showSpoilerToast(next, language); return next; })}
             title={
               language === 'es'
                 ? (isSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler')
@@ -1166,7 +1167,7 @@ export const RootReviewEditor: React.FC<{
           />
           <button
             type="button"
-            onClick={() => setIsSpoiler((prev) => !prev)}
+            onClick={() => setIsSpoiler((prev) => { const next = !prev; showSpoilerToast(next, language); return next; })}
             title={
               language === 'es'
                 ? (isSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler')
@@ -1285,7 +1286,7 @@ const RootCommentEditor: React.FC<{
         />
         <button
           type="button"
-          onClick={() => setLocalIsSpoiler(prev => !prev)}
+          onClick={() => setLocalIsSpoiler(prev => { const next = !prev; showSpoilerToast(next, language); return next; })}
           aria-pressed={localIsSpoiler}
           title={language === 'es' ? (localIsSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (localIsSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
           style={{
@@ -2749,6 +2750,35 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     const isAllCompleted = isComic ? (selectedItem.status === 'read' || selectedItem.status === 'completed') : selectedItem.status === 'completed';
     const isMarkAgain = action === 'mark_again';
     const targetCompleted = (action === 'mark_all' || isMarkAgain) ? true : action === 'remove' ? false : !isAllCompleted;
+
+    // When marking only regular seasons as watched, auto-skip unwatched significant specials
+    if (targetCompleted && !isComic && scope === 'seasons_only') {
+      const sourceEps = Array.isArray(passedEpisodes) && passedEpisodes.length > 0
+        ? passedEpisodes
+        : (getCachedSeries(`${selectedItem.external_id}_all_episodes`) || []);
+      const significantSpecialKeys = sourceEps
+        .filter((ep: any) => (ep.is_significant_special || ep.ep_type === 'significant_special') && !ep.is_extra)
+        .map((ep: any) => {
+          const rawId = String(ep.external_id || ep.id || '');
+          if (!rawId) return '';
+          return (rawId.startsWith('tvm-ep-') || rawId.startsWith('anilist')) ? rawId : `tvm-ep-${rawId}`;
+        })
+        .filter((k: string) => k && !skippedSpecials[k]);
+      if (significantSpecialKeys.length > 0) {
+        const nextSkipped: Record<string, boolean> = { ...skippedSpecials };
+        significantSpecialKeys.forEach((k: string) => { nextSkipped[k] = true; });
+        setSkippedSpecials(nextSkipped);
+        try {
+          localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(nextSkipped));
+        } catch {}
+        apiClient.post('/lists/progress/bulk-set-episodes', {
+          external_ids: significantSpecialKeys,
+          completed: false,
+          skipped: true,
+          item_type: selectedItem.item_type === 'anime' ? 'anime' : 'series',
+        }).catch(() => {});
+      }
+    }
 
     // Sequence ID for race condition protection against rapid clicks
     const opSeq = ++toggleAllSeqRef.current;
@@ -7417,9 +7447,23 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
         : `Marking ${episodesToMark.length} ${isComic ? 'issues' : 'episodes'}...`
     );
     try {
-      const toggleRes = await apiClient.post(`/lists/${effectiveListId}/bulk-toggle-episodes`, {
-        episodes: episodesToMark
-      });
+      let toggleRes: any;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          toggleRes = await apiClient.post(`/lists/${effectiveListId}/bulk-toggle-episodes`, {
+            episodes: episodesToMark
+          });
+          break;
+        } catch (err: any) {
+          const status = err?.response?.status;
+          const isRetryable = !err?.response || status === 429 || (status >= 500 && status < 600);
+          if (attempt === 0 && isRetryable) {
+            await new Promise(resolve => setTimeout(resolve, 900));
+            continue;
+          }
+          throw err;
+        }
+      }
       const returnedStatus = toggleRes.data?.status;
       const listRes = await apiClient.get(`/lists/${effectiveListId}`);
       const updatedList = listRes.data.items || [];
@@ -8050,15 +8094,43 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                             ★ {avgRating} / 5 ({ratings.length} {language === 'es' ? 'val.' : 'ratings'})
                           </span>
                         )}
-                        {selectedItem.completed_at && (
-                          <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
-                            ✓ {selectedItem.item_type === 'movie' || selectedItem.item_type === 'series' || selectedItem.item_type === 'anime'
-                              ? (language === 'es' ? 'Visto el: ' : 'Watched on: ')
-                              : (language === 'es' ? 'Terminado el: ' : 'Completed on: ')
-                            }
-                            {formatDate(new Date(selectedItem.completed_at))}
-                          </span>
-                        )}
+                        {selectedItem.completed_at && (() => {
+                          const itType = selectedItem.item_type;
+                          const extIdStr = String(selectedItem.external_id || '');
+                          const isMultiPart =
+                            itType === 'series' ||
+                            itType === 'anime' ||
+                            itType === 'manga' ||
+                            (itType === 'comic' && (Boolean(selectedItem.tracking_list_id) || extIdStr.startsWith('cv_vol_') || extIdStr.startsWith('metron_series_')));
+                          if (isMultiPart) {
+                            const userFinished = selectedItem.status === 'completed' || selectedItem.status === 'read';
+                            const cachedMeta = extIdStr ? (getCachedSeries(`series_${extIdStr}`) || getCachedSeries(`${extIdStr}_metadata`) || getCachedSeries(`comic_vol_${extIdStr}`)) : null;
+                            const rawPubStatus = String(cachedMeta?.status || selectedItem.series_status || selectedItem.status_meta || '').toLowerCase();
+                            const isPubEnded =
+                              rawPubStatus === 'ended' ||
+                              rawPubStatus === 'finished' ||
+                              rawPubStatus === 'canceled' ||
+                              rawPubStatus === 'cancelled' ||
+                              selectedItem.is_ended === true ||
+                              cachedMeta?.is_ended === true;
+                            if (!userFinished || !isPubEnded) return null;
+                            return (
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
+                                ✓ {language === 'es' ? 'Terminado el: ' : 'Completed on: '}
+                                {formatDate(new Date(selectedItem.completed_at))}
+                              </span>
+                            );
+                          }
+                          return (
+                            <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
+                              ✓ {itType === 'movie'
+                                ? (language === 'es' ? 'Visto el: ' : 'Watched on: ')
+                                : (language === 'es' ? 'Terminado el: ' : 'Completed on: ')
+                              }
+                              {formatDate(new Date(selectedItem.completed_at))}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </div>
                   )}
@@ -9714,7 +9786,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                             <button
                               type="button"
                               onClick={async () => {
-                                if (selectedItem?.status === 'completed' || isAllWatched) {
+                                if (isAllWatched) {
                                   openSubModal('reconsume');
                                 } else {
                                   const cacheKeyAll = `${selectedItem?.external_id}_all_episodes`;
@@ -9746,12 +9818,12 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                               }}
                               style={{
                                 width: '100%',
-                                background: (selectedItem?.status === 'completed' || isAllWatched) 
+                                background: isAllWatched
                                   ? `var(--color-${selectedItem?.item_type || 'series'})` 
                                   : areRegularSeasonsWatched 
                                     ? 'transparent' 
                                     : 'var(--bg-tertiary)',
-                                border: (selectedItem?.status === 'completed' || isAllWatched) 
+                                border: isAllWatched
                                   ? 'none' 
                                   : areRegularSeasonsWatched 
                                     ? `2px dashed var(--color-${selectedItem?.item_type || 'series'})` 
@@ -13350,7 +13422,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                         />
                         <button
                           type="button"
-                          onClick={() => setNewCommentIsSpoiler(prev => !prev)}
+                          onClick={() => setNewCommentIsSpoiler(prev => { const next = !prev; showSpoilerToast(next, language); return next; })}
                           title={
                             language === 'es'
                               ? (newCommentIsSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler')

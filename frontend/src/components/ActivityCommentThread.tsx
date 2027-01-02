@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Send, Reply, Trash2, ThumbsUp, Image as ImageIcon, Flag, ChevronDown, ChevronRight, Languages, EyeOff, X } from 'lucide-react';
 import { apiClient } from '../api/client';
+import { showSpoilerToast } from '../utils/spoilerToast';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from '../context/LanguageContext';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
@@ -730,7 +731,7 @@ export const ActivityCommentThread: React.FC<ActivityCommentThreadProps> = ({
             />
             <button
               type="button"
-              onClick={() => setIsSpoiler(prev => !prev)}
+              onClick={() => setIsSpoiler(prev => { const next = !prev; showSpoilerToast(next, isEs ? 'es' : 'en'); return next; })}
               title={isEs ? (isSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (isSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
               aria-pressed={isSpoiler}
               style={{

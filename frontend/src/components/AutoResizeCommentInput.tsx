@@ -286,6 +286,16 @@ export const AutoResizeCommentInput: React.FC<AutoResizeCommentInputProps> = ({
           onChange(next);
           updateMentionState(next, e.target.selectionStart);
         }}
+        onFocus={(e) => {
+          if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+            const el = e.currentTarget;
+            window.setTimeout(() => {
+              try {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              } catch {}
+            }, 300);
+          }
+        }}
         onClick={(e) => {
           updateMentionState(e.currentTarget.value, e.currentTarget.selectionStart);
         }}

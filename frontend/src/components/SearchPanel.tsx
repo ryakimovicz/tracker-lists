@@ -446,7 +446,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
           </form>
 
           {/* Category Tabs */}
-          <div className="search-panel-category-tabs" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', borderBottom: '1px solid var(--border-color)', marginBottom: '0.6rem', paddingBottom: '0.6rem' }}>
+          <div className="search-panel-category-tabs" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.35rem', borderBottom: '1px solid var(--border-color)', marginBottom: '0.6rem', paddingBottom: '0.6rem' }}>
               {sortFilterTabs([
                 { value: 'all', label: language === 'es' ? 'Todo' : 'All' },
                 { value: 'movie', label: language === 'es' ? 'Películas' : 'Movies' },
@@ -485,17 +485,23 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                         }
                       }
                     }}
+                    className={`search-panel-cat-btn${tab.value === 'all' ? ' is-all' : ''}`}
+                    title={tab.label}
+                    aria-label={tab.label}
                     style={{
-                      padding: '0.35rem 0.75rem', borderRadius: '999px', border: '1px solid',
+                      padding: '0.32rem 0.65rem',
+                      height: '32px',
+                      borderRadius: '999px', border: '1px solid',
                       borderColor: isSelected ? tabColor : 'var(--border-color)',
                       background: isSelected ? tabColor : 'transparent',
                       color: isSelected ? tabTextColor : 'var(--text-secondary)',
                       cursor: 'pointer', fontWeight: 600, fontSize: '0.82rem', whiteSpace: 'nowrap',
-                      display: 'inline-flex', alignItems: 'center', gap: '0.4rem'
+                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem',
+                      flexShrink: 0
                     }}
                   >
-                    {getCategoryIcon(tab.value, { size: 14, color: isSelected ? tabTextColor : tabColor })}
-                    <span>{tab.label}</span>
+                    {getCategoryIcon(tab.value, { size: 15, color: isSelected ? tabTextColor : tabColor })}
+                    <span className="search-panel-cat-label">{tab.label}</span>
                   </button>
                 );
               })}
@@ -1617,7 +1623,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
             <label className="form-label">
               {language === 'es' ? 'Tipo de obra' : 'Media Type'} <span style={{ color: 'var(--accent-primary)' }}>*</span>
             </label>
-            <div className="search-panel-manual-types" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+            <div className="search-panel-manual-types" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', width: '100%' }}>
               {(['movie', 'series', 'anime', 'book', 'comic', 'manga', 'game', 'custom'] as const).map((typeKey) => {
                 const isSelected = manualType === typeKey;
                 const catColor = typeKey === 'custom' ? 'var(--color-guide, #2DD4BF)' : getCategoryColor(typeKey);
@@ -1630,10 +1636,13 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
                     type="button"
                     onClick={() => setManualType(typeKey)}
                     style={{
+                      flex: '1 1 auto',
                       display: 'inline-flex',
                       alignItems: 'center',
+                      justifyContent: 'center',
                       gap: '0.35rem',
-                      padding: '0.35rem 0.68rem',
+                      padding: '0.38rem 0.65rem',
+                      whiteSpace: 'nowrap',
                       borderRadius: '999px',
                       fontSize: '0.78rem',
                       fontWeight: 600,

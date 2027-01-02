@@ -2543,7 +2543,7 @@ export const SettingsPage: React.FC = () => {
           marginBottom: '0.5rem'
         }}>
           <img src="/logo-transparent.svg" alt="Pathd" style={{ width: 16, height: 16 }} />
-          Pathd v0.14.6
+          Pathd v0.14.7
         </div>
         <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
           {isEs ? 'Seguimiento multimedia y guías' : 'Media Tracker & Guides'}

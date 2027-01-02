@@ -575,6 +575,8 @@ body {
     align-items: center !important;
   }
 
+  .guide-comment-input-row:focus-within > :first-child,
+  .guide-comment-input-row.is-expanded > :first-child,
   .guide-comment-input-row:focus-within textarea,
   .guide-comment-input-row.is-expanded textarea {
     flex: 1 0 100% !important;
@@ -608,24 +610,43 @@ body {
     margin-left: 0 !important;
   }
 
-  body:has(.guide-comment-input-row:focus-within) .mobile-bottom-nav {
-    display: none !important;
-  }
-
   body:has(.guide-comment-input-row:focus-within) .guide-comments-composer-bar {
-    bottom: var(--mobile-keyboard-offset, 0px) !important;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px) + var(--mobile-keyboard-offset, 0px)) !important;
   }
 
   body:has(.guide-comment-input-row:focus-within) .ext-detail-modal-overlay,
   body:has(.guide-comment-input-row:focus-within) .item-details-modal-overlay,
   body:has(.guide-comment-input-row:focus-within) .activity-modal-overlay {
-    bottom: var(--mobile-keyboard-offset, 0px) !important;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px) + var(--mobile-keyboard-offset, 0px)) !important;
     height: auto !important;
     max-height: none !important;
   }
 }
 
 /* Click-to-reveal rectangular spoiler mask for comments & replies */
+@media (min-width: 769px) {
+  .search-panel-category-tabs {
+    width: 100% !important;
+    flex-wrap: nowrap !important;
+    gap: 0.35rem !important;
+  }
+  .search-panel-category-tabs .search-panel-cat-btn {
+    border-radius: 10px !important;
+  }
+  .search-panel-category-tabs .search-panel-cat-btn.is-all {
+    flex: 0 0 auto !important;
+  }
+  .search-panel-category-tabs .search-panel-cat-btn:not(.is-all) {
+    flex: 1 1 0 !important;
+    width: auto !important;
+    min-width: 32px !important;
+    height: 32px !important;
+    padding: 0 !important;
+  }
+  .search-panel-category-tabs .search-panel-cat-btn:not(.is-all) .search-panel-cat-label {
+    display: none !important;
+  }
+}
 .spoiler-text-hidden {
   display: inline;
   background: rgba(148, 163, 184, 0.26);
@@ -902,9 +923,9 @@ button.glass-card:hover,
   }
 
   .profile-header-card {
-    padding: 1.15rem 1rem 1.15rem !important;
+    padding: 0.95rem 1rem 0.95rem !important;
     gap: 0.7rem !important;
-    min-height: 235px !important;
+    min-height: 185px !important;
     border-radius: 0 0 18px 18px !important;
     border: none !important;
     box-shadow: none !important;
@@ -982,9 +1003,11 @@ button.glass-card:hover,
 
   .profile-follow-mobile-wrap {
     display: flex !important;
-    width: 100% !important;
-    margin-top: 0.2rem !important;
-    margin-bottom: 0.2rem !important;
+    width: auto !important;
+    margin-left: auto !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    flex-shrink: 0 !important;
     box-sizing: border-box !important;
   }
 
@@ -1009,7 +1032,7 @@ button.glass-card:hover,
     align-items: center !important;
     gap: 0.75rem !important;
     font-size: 0.82rem !important;
-    flex-wrap: wrap !important;
+    flex-wrap: nowrap !important;
     margin-top: auto !important;
   }
 
@@ -4883,7 +4906,7 @@ button.glass-card:hover,
     position: relative !important;
     top: auto !important;
     margin-top: 0 !important;
-    padding: 0.85rem 1.5rem 0.4rem 1.5rem !important;
+    padding: 0.85rem 0.5rem 0.4rem 0.5rem !important;
     width: 100% !important;
     background: var(--bg-primary) !important;
     pointer-events: auto !important;
@@ -5776,12 +5799,26 @@ button.glass-card:hover,
     position: static !important;
     grid-column: 3 !important;
     grid-row: 1 !important;
-    width: 30px !important;
-    height: 30px !important;
+    align-self: stretch !important;
+    width: 46px !important;
+    height: auto !important;
+    min-height: 100% !important;
+    margin: -0.55rem -0.6rem -0.55rem 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    border: none !important;
+    border-left: 1px solid var(--border-color) !important;
+    background: transparent !important;
     flex-shrink: 0 !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
+  }
+
+  .search-results-grid .search-item-card .btn-card-add-shelf.on-shelf {
+    background: var(--category-color, var(--accent-primary)) !important;
+    border-left-color: var(--category-color, var(--accent-primary)) !important;
+    color: var(--category-text-color, #ffffff) !important;
   }
 
   /* -------------------------------------------------------------------------
@@ -8476,9 +8513,9 @@ button.glass-card:hover,
 
 /* Exact Mobile Header Preview on Desktop */
 .profile-header-card.mobile-preview-mode {
-  padding: 1.15rem 1rem 1.15rem !important;
+  padding: 0.95rem 1rem 0.95rem !important;
   gap: 0.7rem !important;
-  min-height: 235px !important;
+  min-height: 185px !important;
   border-radius: 0 0 18px 18px !important;
   flex-direction: column !important;
   justify-content: flex-start !important;

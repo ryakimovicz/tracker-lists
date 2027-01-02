@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useLocation, useSearchParams, useParams, Link } from 'react-router-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
@@ -8,6 +9,25 @@ import { useAuth } from '../context/AuthContext';
 import { getProfileTheme } from '../utils/profileThemes';
 
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
+
+function formatExactCount(value: number, lang: string): string {
+  const n = Number.isFinite(value) ? value : 0;
+  return n.toLocaleString(lang === 'es' ? 'es-ES' : 'en-US');
+}
+
+function formatCompactCount(value: number, lang: string): string {
+  const n = Number.isFinite(value) ? value : 0;
+  const locale = lang === 'es' ? 'es-ES' : 'en-US';
+  if (n >= 1_000_000) {
+    const num = (n / 1_000_000).toLocaleString(locale, { maximumFractionDigits: 1 });
+    return `${num}M`;
+  }
+  if (n >= 10_000) {
+    const num = (n / 1_000).toLocaleString(locale, { maximumFractionDigits: 1 });
+    return `${num}K`;
+  }
+  return n.toLocaleString(locale);
+}
 import { getCachedSeries, setCachedSeries, getCachedSeriesMetadata, setCachedSeriesMetadata, isItemMarkedCaughtUp } from '../utils/seriesCache';
 import { updateCachedShelfItem, getCachedShelfItems } from '../utils/shelfCache';
 import { ItemDetailsModal, StarRatingDisplay } from '../components/ItemDetailsModal';
@@ -85,7 +105,8 @@ import {
   Mic,
   Headphones,
   Infinity as InfinityIcon,
-  CalendarDays
+  CalendarDays,
+  MoreVertical,
 } from 'lucide-react';
 
 import { MusicServiceGuideModal } from '../components/MusicServiceGuideModal';
@@ -699,6 +720,83 @@ export const Profile: React.FC = () => {
   const [showProModal, setShowProModal] = useState(false);
   const [showShareCardModal, setShowShareCardModal] = useState(false);
   const [showReportUserModal, setShowReportUserModal] = useState(false);
+  const [showProfileMoreMenu, setShowProfileMoreMenu] = useState(false);
+  const [profileMenuDragY, setProfileMenuDragY] = useState(0);
+  const profileMenuDragStartRef = useRef<number | null>(null);
+  const profileMoreMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showReportUserModal) return;
+    let pushedHistory = false;
+    let closedByPopState = false;
+    try {
+      window.history.pushState({ reportUserModal: true }, '');
+      pushedHistory = true;
+    } catch {}
+    const handlePopState = () => {
+      closedByPopState = true;
+      setShowReportUserModal(false);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (pushedHistory && !closedByPopState && window.history.state?.reportUserModal) {
+        try {
+          window.history.back();
+        } catch {}
+      }
+    };
+  }, [showReportUserModal]);
+
+  useEffect(() => {
+    if (!showProfileMoreMenu) {
+      setProfileMenuDragY(0);
+      return;
+    }
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+    const prevOverflow = document.body.style.overflow;
+    let pushedHistory = false;
+    let closedByPopState = false;
+
+    if (isMobile) {
+      document.body.style.overflow = 'hidden';
+      try {
+        window.history.pushState({ profileMoreMenu: true }, '');
+        pushedHistory = true;
+      } catch {}
+    }
+
+    const handlePopState = () => {
+      closedByPopState = true;
+      setShowProfileMoreMenu(false);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowProfileMoreMenu(false);
+    };
+    const handleClickOutside = (e: MouseEvent) => {
+      if (!isMobile && profileMoreMenuRef.current && !profileMoreMenuRef.current.contains(e.target as Node)) {
+        setShowProfileMoreMenu(false);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleClickOutside);
+
+    return () => {
+      if (isMobile) {
+        document.body.style.overflow = prevOverflow;
+      }
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleClickOutside);
+      if (pushedHistory && !closedByPopState && window.history.state?.profileMoreMenu) {
+        try {
+          window.history.back();
+        } catch {}
+      }
+    };
+  }, [showProfileMoreMenu]);
   const [reportUserReason, setReportUserReason] = useState('offensive_username');
   const [reportUserDetails, setReportUserDetails] = useState('');
   const [isSubmittingUserReport, setIsSubmittingUserReport] = useState(false);
@@ -3063,9 +3161,9 @@ export const Profile: React.FC = () => {
                 setCachedSeriesMetadata(extId, { ...existingCached, ...sData, status: sData.status });
                 return { extId, isEnded };
               }
-              return { extId, isEnded: false };
+              return null;
             } catch (e) {
-              return { extId, isEnded: false };
+              return null;
             }
           })
         ).then(results => {
@@ -3075,41 +3173,34 @@ export const Profile: React.FC = () => {
               newMap[r.value.extId] = r.value.isEnded;
             }
           });
-          setSeriesEndedMap(prev => {
-            const next = { ...prev, ...newMap };
-            try {
-              localStorage.setItem('pathd_series_ended_map_v1', JSON.stringify(next));
-            } catch {}
-            return next;
-          });
+          if (Object.keys(newMap).length > 0) {
+            setSeriesEndedMap(prev => {
+              const next = { ...prev, ...newMap };
+              try {
+                localStorage.setItem('pathd_series_ended_map_v1', JSON.stringify(next));
+              } catch {}
+              return next;
+            });
+          }
         });
       }
 
       if (missingEpisodeSeriesIds.length > 0) {
-        Promise.allSettled(
-          missingEpisodeSeriesIds.map(async (extId) => {
-            try {
-              const res = await apiClient.get(`/search/series/${extId}/episodes`);
-              if (Array.isArray(res.data) && res.data.length > 0) {
-                setCachedSeries(`${extId}_all_episodes`, res.data);
-                return { extId, episodes: res.data };
+        apiClient.post('/search/series/batch-episodes', { external_ids: missingEpisodeSeriesIds })
+          .then(res => {
+            const batchMap = (res.data && typeof res.data === 'object') ? res.data : {};
+            const newEpMap: Record<string, any[]> = {};
+            Object.entries(batchMap).forEach(([extId, eps]) => {
+              if (Array.isArray(eps) && eps.length > 0) {
+                setCachedSeries(`${extId}_all_episodes`, eps);
+                newEpMap[extId] = eps;
               }
-              return { extId, episodes: [] };
-            } catch (e) {
-              return { extId, episodes: [] };
+            });
+            if (Object.keys(newEpMap).length > 0) {
+              setSeriesEpisodesMap(prev => ({ ...prev, ...newEpMap }));
             }
           })
-        ).then(results => {
-          const newEpMap: Record<string, any[]> = {};
-          results.forEach(r => {
-            if (r.status === 'fulfilled' && r.value && r.value.episodes.length > 0) {
-              newEpMap[r.value.extId] = r.value.episodes;
-            }
-          });
-          if (Object.keys(newEpMap).length > 0) {
-            setSeriesEpisodesMap(prev => ({ ...prev, ...newEpMap }));
-          }
-        });
+          .catch(() => {});
       }
 
       // 4. Fetch Last.fm banner data (Now Playing) immediately in background, and full music stats asynchronously
@@ -3818,8 +3909,15 @@ export const Profile: React.FC = () => {
       const sStatus = cached?.status || anyItem.series_status;
       const isEnded = sStatus === 'Ended' || sStatus === 'Finished' || sStatus === 'Canceled' || anyItem.is_ended === true || cached?.is_ended === true || (item.external_id ? seriesEndedMap[item.external_id] === true : false);
 
+      const hasKnownSeriesStatus = Boolean(
+        sStatus ||
+        typeof anyItem.is_ended === 'boolean' ||
+        typeof cached?.is_ended === 'boolean' ||
+        (item.external_id ? typeof seriesEndedMap[item.external_id] === 'boolean' : false)
+      );
+
       if ((hasEverCompleted || item.status === 'completed') && item.status !== 'watching') {
-        return isEnded ? 'completed' : 'up_to_date';
+        return hasKnownSeriesStatus && !isEnded ? 'up_to_date' : 'completed';
       }
 
       if (item.status === 'watching') {
@@ -3881,9 +3979,15 @@ export const Profile: React.FC = () => {
         const startYr = parseInt(item.release_date || volMeta?.start_year || volMeta?.first_air_date || (titleYearMatch ? titleYearMatch[1] : '0'));
         const isEnded = sStatus === 'Ended' || anyItem.is_ended === true || volMeta?.is_ended === true || (startYr > 0 && startYr < currentYear - 1);
 
+        const hasKnownComicStatus = Boolean(
+          sStatus ||
+          typeof anyItem.is_ended === 'boolean' ||
+          typeof volMeta?.is_ended === 'boolean' ||
+          (startYr > 0 && startYr < currentYear - 1)
+        );
+
         if ((hasEverCompleted || item.status === 'completed' || item.status === 'read') && item.status !== 'reading') {
-          if (isEnded) return 'completed';
-          return 'up_to_date';
+          return hasKnownComicStatus && !isEnded ? 'up_to_date' : 'completed';
         }
 
         if (item.status === 'reading') {
@@ -5802,47 +5906,13 @@ export const Profile: React.FC = () => {
                 zIndex: 3,
               }}
             >
-              <button
-                type="button"
-                className="btn-secondary profile-action-circle-btn"
-                onClick={() => {
-                  setShareCardInitialTab(activeProfileTab === 'favorites' ? 'favorites' : 'profile');
-                  setShowShareCardModal(true);
-                }}
-                style={{
-                  width: '38px',
-                  height: '38px',
-                  minWidth: '38px',
-                  minHeight: '38px',
-                  aspectRatio: '1 / 1',
-                  padding: 0,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: '50%',
-                  background: isLight ? 'rgba(255, 255, 255, 0.82)' : 'rgba(0, 0, 0, 0.58)',
-                  backdropFilter: 'blur(10px)',
-                  border: isLight ? '1px solid rgba(0, 0, 0, 0.12)' : '1px solid rgba(255, 255, 255, 0.2)',
-                  color: isLight ? 'var(--text-primary)' : 'white',
-                  cursor: 'pointer',
-                  boxShadow: isLight ? '0 4px 12px rgba(0,0,0,0.08)' : '0 4px 14px rgba(0,0,0,0.3)',
-                  transition: 'all 0.2s ease',
-                  flexShrink: 0
-                }}
-                title={language === 'es' ? 'Compartir tarjeta de perfil' : 'Share profile card'}
-                aria-label={language === 'es' ? 'Compartir tarjeta de perfil' : 'Share profile card'}
-              >
-                <Share2 size={18} />
-              </button>
-
-              {!isOwnProfile && currentUser && (
+              {isOwnProfile && (
                 <button
                   type="button"
                   className="btn-secondary profile-action-circle-btn"
                   onClick={() => {
-                    setReportUserReason('offensive_username');
-                    setReportUserDetails('');
-                    setShowReportUserModal(true);
+                    setShareCardInitialTab(activeProfileTab === 'favorites' ? 'favorites' : 'profile');
+                    setShowShareCardModal(true);
                   }}
                   style={{
                     width: '38px',
@@ -5864,11 +5934,180 @@ export const Profile: React.FC = () => {
                     transition: 'all 0.2s ease',
                     flexShrink: 0
                   }}
-                  title={language === 'es' ? 'Reportar perfil' : 'Report profile'}
-                  aria-label={language === 'es' ? 'Reportar perfil' : 'Report profile'}
+                  title={language === 'es' ? 'Compartir tarjeta de perfil' : 'Share profile card'}
+                  aria-label={language === 'es' ? 'Compartir tarjeta de perfil' : 'Share profile card'}
                 >
-                  <Flag size={16} />
+                  <Share2 size={18} />
                 </button>
+              )}
+
+              {!isOwnProfile && currentUser && (
+                <button
+                  type="button"
+                  onClick={handleToggleFollowProfileUser}
+                  className="profile-action-circle-btn"
+                  style={{
+                    width: '38px',
+                    height: '38px',
+                    minWidth: '38px',
+                    minHeight: '38px',
+                    aspectRatio: '1 / 1',
+                    padding: 0,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: '50%',
+                    background: profile.is_following
+                      ? (isLight ? 'rgba(16, 185, 129, 0.16)' : 'rgba(16, 185, 129, 0.22)')
+                      : (profile as any).follow_request_pending
+                        ? (isLight ? 'rgba(255, 255, 255, 0.82)' : 'rgba(0, 0, 0, 0.58)')
+                        : 'var(--accent-primary)',
+                    backdropFilter: 'blur(10px)',
+                    border: profile.is_following
+                      ? '1px solid rgba(16, 185, 129, 0.6)'
+                      : (profile as any).follow_request_pending
+                        ? '1px solid var(--accent-primary)'
+                        : '1px solid transparent',
+                    color: profile.is_following
+                      ? '#10b981'
+                      : (profile as any).follow_request_pending
+                        ? 'var(--accent-primary)'
+                        : 'var(--accent-text, #0f172a)',
+                    cursor: 'pointer',
+                    boxShadow: isLight ? '0 4px 12px rgba(0,0,0,0.08)' : '0 4px 14px rgba(0,0,0,0.3)',
+                    transition: 'all 0.2s ease',
+                    flexShrink: 0
+                  }}
+                  title={
+                    profile.is_following
+                      ? (language === 'es' ? 'Siguiendo' : 'Following')
+                      : (profile as any).follow_request_pending
+                        ? (language === 'es' ? 'Solicitud enviada' : 'Requested')
+                        : (profile as any).is_private
+                          ? (language === 'es' ? 'Solicitar seguir' : 'Request to follow')
+                          : (language === 'es' ? 'Seguir' : 'Follow')
+                  }
+                  aria-label={
+                    profile.is_following
+                      ? (language === 'es' ? 'Siguiendo' : 'Following')
+                      : (profile as any).follow_request_pending
+                        ? (language === 'es' ? 'Solicitud enviada' : 'Requested')
+                        : (profile as any).is_private
+                          ? (language === 'es' ? 'Solicitar seguir' : 'Request to follow')
+                          : (language === 'es' ? 'Seguir' : 'Follow')
+                  }
+                >
+                  {profile.is_following || (profile as any).follow_request_pending ? (
+                    <UserCheck size={17} />
+                  ) : (
+                    <UserPlus size={17} />
+                  )}
+                </button>
+              )}
+
+              {!isOwnProfile && (
+                <div ref={profileMoreMenuRef} style={{ position: 'relative', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowProfileMoreMenu(prev => !prev)}
+                    style={{
+                      width: '32px',
+                      height: '36px',
+                      padding: 0,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: '8px',
+                      background: 'transparent',
+                      border: 'none',
+                      color: isLight ? 'var(--text-primary)' : '#ffffff',
+                      cursor: 'pointer',
+                      filter: isLight ? 'none' : 'drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5))',
+                      transition: 'opacity 0.2s ease',
+                      flexShrink: 0
+                    }}
+                    title={language === 'es' ? 'Más opciones' : 'More options'}
+                    aria-label={language === 'es' ? 'Más opciones' : 'More options'}
+                  >
+                    <MoreVertical size={20} />
+                  </button>
+
+                  {showProfileMoreMenu && typeof window !== 'undefined' && window.innerWidth > 768 && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: 'calc(100% + 0.5rem)',
+                        right: 0,
+                        minWidth: '190px',
+                        background: isLight ? '#ffffff' : '#0f172a',
+                        border: '1px solid var(--border-color)',
+                        borderRadius: '12px',
+                        padding: '0.35rem',
+                        boxShadow: '0 14px 36px rgba(0, 0, 0, 0.5)',
+                        zIndex: 50,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.2rem'
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowProfileMoreMenu(false);
+                          setShareCardInitialTab(activeProfileTab === 'favorites' ? 'favorites' : 'profile');
+                          setShowShareCardModal(true);
+                        }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.6rem',
+                          width: '100%',
+                          padding: '0.6rem 0.75rem',
+                          border: 'none',
+                          borderRadius: '8px',
+                          background: 'transparent',
+                          color: 'var(--text-primary)',
+                          fontSize: '0.88rem',
+                          fontWeight: 500,
+                          cursor: 'pointer',
+                          textAlign: 'left'
+                        }}
+                      >
+                        <Share2 size={16} />
+                        {language === 'es' ? 'Compartir perfil' : 'Share profile'}
+                      </button>
+                      {currentUser && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowProfileMoreMenu(false);
+                            setReportUserReason('offensive_username');
+                            setReportUserDetails('');
+                            setShowReportUserModal(true);
+                          }}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.6rem',
+                            width: '100%',
+                            padding: '0.6rem 0.75rem',
+                            border: 'none',
+                            borderRadius: '8px',
+                            background: 'transparent',
+                            color: '#ef4444',
+                            fontSize: '0.88rem',
+                            fontWeight: 500,
+                            cursor: 'pointer',
+                            textAlign: 'left'
+                          }}
+                        >
+                          <Flag size={16} />
+                          {language === 'es' ? 'Reportar perfil' : 'Report profile'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
 
               {isOwnProfile && (
@@ -6036,46 +6275,6 @@ export const Profile: React.FC = () => {
                     PREMIUM
                   </span>
                 )}
-
-                {/* Follow / Unfollow / Request button on other users' profiles (Desktop) */}
-                {!isOwnProfile && currentUser && (
-                  <button
-                    type="button"
-                    onClick={handleToggleFollowProfileUser}
-                    className={`profile-follow-btn-desktop ${profile.is_following || (profile as any).follow_request_pending ? 'btn-secondary' : 'btn-primary'}`}
-                    style={{
-                      padding: '0.32rem 0.85rem',
-                      fontSize: '0.82rem',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.35rem',
-                      borderRadius: '8px',
-                      marginLeft: '0.35rem'
-                    }}
-                  >
-                    {profile.is_following ? (
-                      <>
-                        <UserCheck size={16} />
-                        {language === 'es' ? 'Siguiendo' : 'Following'}
-                      </>
-                    ) : (profile as any).follow_request_pending ? (
-                      <>
-                        <UserCheck size={16} color="var(--accent-primary)" />
-                        {language === 'es' ? 'Solicitud enviada' : 'Requested'}
-                      </>
-                    ) : (profile as any).is_private ? (
-                      <>
-                        <UserPlus size={16} />
-                        {language === 'es' ? 'Solicitar seguir' : 'Request to follow'}
-                      </>
-                    ) : (
-                      <>
-                        <UserPlus size={16} />
-                        {language === 'es' ? 'Seguir' : 'Follow'}
-                      </>
-                    )}
-                  </button>
-                )}
               </div>
             </div>
           </div>
@@ -6086,51 +6285,7 @@ export const Profile: React.FC = () => {
               <Calendar size={15} /> {language === 'es' ? 'Miembro desde' : 'Joined'} {formatDate(new Date(profile.created_at))}
             </p>
 
-            {/* Follow button on mobile (Full width row, below join date and above stats) */}
-            {!isOwnProfile && currentUser && (
-              <div className="profile-follow-mobile-wrap" style={{ position: 'relative', zIndex: 2 }}>
-                <button
-                  type="button"
-                  onClick={handleToggleFollowProfileUser}
-                  className={`profile-follow-btn-mobile ${profile.is_following || (profile as any).follow_request_pending ? 'btn-secondary' : 'btn-primary'}`}
-                  style={{
-                    width: '100%',
-                    padding: '0.5rem 1rem',
-                    fontSize: '0.9rem',
-                    fontWeight: 600,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '0.45rem',
-                    borderRadius: '10px'
-                  }}
-                >
-                  {profile.is_following ? (
-                    <>
-                      <UserCheck size={17} />
-                      {language === 'es' ? 'Siguiendo' : 'Following'}
-                    </>
-                  ) : (profile as any).follow_request_pending ? (
-                    <>
-                      <UserCheck size={17} color="var(--accent-primary)" />
-                      {language === 'es' ? 'Solicitud enviada' : 'Requested'}
-                    </>
-                  ) : (profile as any).is_private ? (
-                    <>
-                      <UserPlus size={17} />
-                      {language === 'es' ? 'Solicitar seguir' : 'Request to follow'}
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus size={17} />
-                      {language === 'es' ? 'Seguir' : 'Follow'}
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
-
-            <div className="profile-stats-row" style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="profile-stats-row" style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap', alignItems: 'center', width: '100%' }}>
               {isOwnProfile ? (
                 <>
                   <button
@@ -6154,9 +6309,9 @@ export const Profile: React.FC = () => {
                     }}
                     onMouseEnter={e => { e.currentTarget.style.color = 'var(--accent-primary)'; e.currentTarget.style.background = 'rgba(129, 140, 248, 0.1)'; }}
                     onMouseLeave={e => { e.currentTarget.style.color = 'inherit'; e.currentTarget.style.background = 'none'; }}
-                    title={language === 'es' ? 'Ver seguidores' : 'View followers'}
+                    title={`${language === 'es' ? 'Ver seguidores' : 'View followers'} (${formatExactCount(profile.followers_count ?? 0, language)})`}
                   >
-                    <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{profile.followers_count ?? 0}</strong>
+                    <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{formatCompactCount(profile.followers_count ?? 0, language)}</strong>
                     <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Seguidores' : 'Followers'}</span>
                   </button>
                   <button
@@ -6180,26 +6335,26 @@ export const Profile: React.FC = () => {
                     }}
                     onMouseEnter={e => { e.currentTarget.style.color = 'var(--accent-primary)'; e.currentTarget.style.background = 'rgba(129, 140, 248, 0.1)'; }}
                     onMouseLeave={e => { e.currentTarget.style.color = 'inherit'; e.currentTarget.style.background = 'none'; }}
-                    title={language === 'es' ? 'Ver seguidos' : 'View following'}
+                    title={`${language === 'es' ? 'Ver seguidos' : 'View following'} (${formatExactCount(profile.following_count ?? 0, language)})`}
                   >
-                    <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{profile.following_count ?? 0}</strong>
+                    <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{formatCompactCount(profile.following_count ?? 0, language)}</strong>
                     <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Seguidos' : 'Following'}</span>
                   </button>
                 </>
               ) : (
                 <>
-                  <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.1rem', lineHeight: 1.2 }}>
-                    <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{profile.followers_count ?? 0}</strong>
+                  <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.1rem', lineHeight: 1.2 }} title={formatExactCount(profile.followers_count ?? 0, language)}>
+                    <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{formatCompactCount(profile.followers_count ?? 0, language)}</strong>
                     <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Seguidores' : 'Followers'}</span>
                   </span>
-                  <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.1rem', lineHeight: 1.2 }}>
-                    <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{profile.following_count ?? 0}</strong>
+                  <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.1rem', lineHeight: 1.2 }} title={formatExactCount(profile.following_count ?? 0, language)}>
+                    <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{formatCompactCount(profile.following_count ?? 0, language)}</strong>
                     <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'Seguidos' : 'Following'}</span>
                   </span>
                 </>
               )}
-              <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.1rem', lineHeight: 1.2 }}>
-                <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{visualLibraryItems.length}</strong>
+              <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.1rem', lineHeight: 1.2 }} title={formatExactCount(visualLibraryItems.length, language)}>
+                <strong style={{ color: 'var(--text-primary)', fontSize: '1.05rem', fontWeight: 700 }}>{formatCompactCount(visualLibraryItems.length, language)}</strong>
                 <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{language === 'es' ? 'En estantería' : 'On Shelf'}</span>
               </span>
             </div>
@@ -6458,7 +6613,7 @@ export const Profile: React.FC = () => {
                   onClick={() => goToProfileStep(tab.step)}
                   onMouseEnter={() => moveDesktopProfileIndicator(idx)}
                   className={`profile-tab-btn ${isActive ? 'active' : ''}`}
-                  title={tabCount !== undefined ? `${tab.label} (${tabCount})` : tab.label}
+                  title={tabCount !== undefined ? `${tab.label} (${formatExactCount(tabCount, language)})` : tab.label}
                   style={{
                     '--tab-color': tab.color,
                     '--tab-act': isActive ? '1' : '0'
@@ -6516,7 +6671,7 @@ export const Profile: React.FC = () => {
                   <span className="profile-tab-label">
                     <span>{tab.label}</span>
                     {tabCount !== undefined && (
-                      <span className="profile-tab-count">{tabCount}</span>
+                      <span className="profile-tab-count">{formatCompactCount(tabCount, language)}</span>
                     )}
                   </span>
                 </button>
@@ -6789,7 +6944,7 @@ export const Profile: React.FC = () => {
                             lineHeight: 'inherit'
                           }}
                         >
-                          ({sub.count})
+                          ({formatCompactCount(sub.count, language)})
                         </span>
                       </button>
                     );
@@ -7079,6 +7234,8 @@ export const Profile: React.FC = () => {
                         badges.push({ text: language === 'es' ? 'Terminada' : 'Completed', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' });
                       } else if (isEndedKnown) {
                         badges.push({ text: language === 'es' ? 'Al día' : 'Up to date', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
+                      } else {
+                        badges.push({ text: '...', color: 'var(--text-muted)', bg: 'rgba(255, 255, 255, 0.06)' });
                       }
                     } else if (item.status === 'watching') {
                       const cacheKeyAll = `${item.external_id}_all_episodes`;
@@ -7526,6 +7683,8 @@ export const Profile: React.FC = () => {
                     badges.push({ text: language === 'es' ? 'Terminada' : 'Completed', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' });
                   } else if (isEndedKnown) {
                     badges.push({ text: language === 'es' ? 'Al día' : 'Up to date', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' });
+                  } else {
+                    badges.push({ text: '...', color: 'var(--text-muted)', bg: 'rgba(255, 255, 255, 0.06)' });
                   }
                 } else if (item.status === 'watching') {
                   const allEps = item.external_id ? (seriesEpisodesMap[item.external_id] || getCachedSeries(`${item.external_id}_all_episodes`)) : null;
@@ -8713,6 +8872,120 @@ export const Profile: React.FC = () => {
       )}
 
       {/* Report User Profile Modal */}
+      {showProfileMoreMenu && profile && !isOwnProfile && typeof window !== 'undefined' && window.innerWidth <= 768 && createPortal(
+        <div
+          onClick={() => setShowProfileMoreMenu(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 100000,
+            background: 'rgba(0, 0, 0, 0.55)',
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'center'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onTouchStart={(e) => {
+              profileMenuDragStartRef.current = e.touches[0].clientY;
+            }}
+            onTouchMove={(e) => {
+              if (profileMenuDragStartRef.current === null) return;
+              const delta = e.touches[0].clientY - profileMenuDragStartRef.current;
+              setProfileMenuDragY(delta > 0 ? delta : 0);
+            }}
+            onTouchEnd={() => {
+              if (profileMenuDragY > 70) {
+                setShowProfileMoreMenu(false);
+              }
+              setProfileMenuDragY(0);
+              profileMenuDragStartRef.current = null;
+            }}
+            style={{
+              width: '100%',
+              background: isLight ? '#ffffff' : '#0f172a',
+              borderTopLeftRadius: '20px',
+              borderTopRightRadius: '20px',
+              borderTop: '1px solid var(--border-color)',
+              boxShadow: '0 -12px 36px rgba(0, 0, 0, 0.45)',
+              padding: '0.75rem 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px))',
+              transform: `translateY(${profileMenuDragY}px)`,
+              transition: profileMenuDragStartRef.current === null ? 'transform 0.2s ease' : 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.35rem'
+            }}
+          >
+            <div
+              style={{
+                width: '40px',
+                height: '4px',
+                borderRadius: '999px',
+                background: 'var(--border-color)',
+                margin: '0 auto 0.6rem auto'
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setShowProfileMoreMenu(false);
+                setShareCardInitialTab(activeProfileTab === 'favorites' ? 'favorites' : 'profile');
+                setShowShareCardModal(true);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.85rem',
+                width: '100%',
+                padding: '0.9rem 0.75rem',
+                border: 'none',
+                borderRadius: '12px',
+                background: 'transparent',
+                color: 'var(--text-primary)',
+                fontSize: '1rem',
+                fontWeight: 500,
+                cursor: 'pointer',
+                textAlign: 'left'
+              }}
+            >
+              <Share2 size={20} />
+              {language === 'es' ? 'Compartir perfil' : 'Share profile'}
+            </button>
+            {currentUser && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowProfileMoreMenu(false);
+                  setReportUserReason('offensive_username');
+                  setReportUserDetails('');
+                  setShowReportUserModal(true);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.85rem',
+                  width: '100%',
+                  padding: '0.9rem 0.75rem',
+                  border: 'none',
+                  borderRadius: '12px',
+                  background: 'transparent',
+                  color: '#ef4444',
+                  fontSize: '1rem',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                <Flag size={20} />
+                {language === 'es' ? 'Reportar perfil' : 'Report profile'}
+              </button>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
+
       {showReportUserModal && profile && !isOwnProfile && (
         <div
           className="report-modal-overlay"

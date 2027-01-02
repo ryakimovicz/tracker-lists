@@ -4,6 +4,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiClient } from '../api/client';
+import { showSpoilerToast } from '../utils/spoilerToast';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { getUserPlanTier, canCustomizeColor, canCreatePrivateGuides, shouldBlurGuideItemCover } from '../utils/planPermissions';
 import { getProfileTheme } from '../utils/profileThemes';
@@ -4788,7 +4789,7 @@ export const ViewGuide: React.FC = () => {
                       />
                       <button
                         type="button"
-                        onClick={() => setReplyIsSpoiler(prev => !prev)}
+                        onClick={() => setReplyIsSpoiler(prev => { const next = !prev; showSpoilerToast(next, language); return next; })}
                         title={language === 'es' ? (replyIsSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (replyIsSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
                         aria-pressed={replyIsSpoiler}
                         style={{
@@ -5617,7 +5618,7 @@ export const ViewGuide: React.FC = () => {
                     />
                     <button
                       type="button"
-                      onClick={() => setCommentIsSpoiler(prev => !prev)}
+                      onClick={() => setCommentIsSpoiler(prev => { const next = !prev; showSpoilerToast(next, language); return next; })}
                       title={language === 'es' ? (commentIsSpoiler ? 'Quitar marca de spoiler' : 'Marcar como spoiler') : (commentIsSpoiler ? 'Remove spoiler tag' : 'Mark as spoiler')}
                       aria-pressed={commentIsSpoiler}
                       style={{
