@@ -4728,7 +4728,6 @@ def toggle_series_episode(
                     db.delete(latest_ch)
                 from app.services.activity_service import ActivityService
                 import json as _json_undo
-                from app.models.activity import UserActivityLog
                 _reverted_range = False
                 _cutoff_u = datetime.now(timezone.utc) - timedelta(seconds=120)
                 _unit_lbl_u = None
