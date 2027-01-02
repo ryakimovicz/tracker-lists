@@ -1948,14 +1948,14 @@ const ActiveSeriesCard = React.memo(({ item, onUpdate, language, onOpenSeries, t
         : (isComic ? 'Issue marked' : 'Episode marked'),
       async () => {
         try {
-          await markPromise.catch(() => {});
-          await apiClient.post(`/lists/${item.tracking_list_id}/toggle-series-episode?action=unmark`, payload);
           optimisticLockUntilRef.current = 0;
           removeCachedSeries(`next_candidate_${item.id}`);
           if (item.tracking_list_id) removeCachedSeries(`list_${item.tracking_list_id}`);
           setNextEp(currentEpToMark);
           setIsCaughtUp(false);
           syncItemCaughtUpFlag(item.id, false);
+          await markPromise.catch(() => {});
+          await apiClient.post(`/lists/${item.tracking_list_id}/toggle-series-episode?action=unmark`, payload);
           if (prevItemStatus === 'plan_to_watch' || prevItemStatus === 'plan_to_read' || isLastEpisodeOfAll) {
             const restored = { ...item, status: prevItemStatus };
             updateCachedShelfItem(restored);

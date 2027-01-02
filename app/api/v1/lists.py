@@ -4727,13 +4727,46 @@ def toggle_series_episode(
                 if latest_ch:
                     db.delete(latest_ch)
                 from app.services.activity_service import ActivityService
-                ActivityService.delete_recent_activity(
-                    db=db,
-                    user_id=current_user.id,
-                    activity_types=["item_completed", "item_status_changed"],
-                    external_id=ext_id,
-                    within_seconds=120,
-                )
+                import json as _json_undo
+                from app.models.activity import UserActivityLog
+                _reverted_range = False
+                _cutoff_u = datetime.now(timezone.utc) - timedelta(seconds=120)
+                _unit_lbl_u = None
+                if is_comic and ep_req.episode_number is not None:
+                    _unit_lbl_u = f"#{ep_req.episode_number}"
+                elif ep_req.season_number is not None and ep_req.episode_number is not None:
+                    _unit_lbl_u = f"S{int(ep_req.season_number):02d}E{int(ep_req.episode_number):02d}"
+                if _unit_lbl_u:
+                    _recent_range = db.query(UserActivityLog).filter(
+                        UserActivityLog.user_id == current_user.id,
+                        UserActivityLog.activity_type == "item_status_changed",
+                        UserActivityLog.created_at >= _cutoff_u,
+                    ).order_by(UserActivityLog.created_at.desc()).all()
+                    for _ra in _recent_range:
+                        if not _ra.metadata_json:
+                            continue
+                        try:
+                            _rm = _json_undo.loads(_ra.metadata_json)
+                        except Exception:
+                            continue
+                        if _rm.get("is_range") and _rm.get("end_unit") == _unit_lbl_u and isinstance(_rm.get("prev_snapshot"), dict):
+                            _snap = _rm["prev_snapshot"]
+                            _ra.activity_type = _snap.get("activity_type", "item_completed")
+                            _ra.item_title = _snap.get("item_title", _ra.item_title)
+                            _ra.external_id = _snap.get("external_id", _ra.external_id)
+                            _ra.image_url = _snap.get("image_url", _ra.image_url)
+                            _ra.metadata_json = _snap.get("metadata_json")
+                            _ra.details = _snap.get("details", _ra.details)
+                            _reverted_range = True
+                            break
+                if not _reverted_range:
+                    ActivityService.delete_recent_activity(
+                        db=db,
+                        user_id=current_user.id,
+                        activity_types=["item_completed", "item_status_changed"],
+                        external_id=ext_id,
+                        within_seconds=120,
+                    )
     else:
         if action == "remove":
             return {"is_completed": False, "completed_at": None}
@@ -4883,6 +4916,15 @@ def toggle_series_episode(
                         start_unit = unit_label
 
             if start_unit != unit_label:
+                _prev_meta_clean = {k: v for k, v in c_meta.items() if k != "prev_snapshot"}
+                _prev_snapshot = {
+                    "activity_type": cand.activity_type,
+                    "item_title": cand.item_title,
+                    "external_id": cand.external_id,
+                    "image_url": cand.image_url,
+                    "details": cand.details,
+                    "metadata_json": json.dumps(_prev_meta_clean),
+                }
                 c_meta.update({
                     "series_external_id": parent_ext_id,
                     "series_title": parent_title,
@@ -4897,6 +4939,7 @@ def toggle_series_episode(
                     "finished_work": False,
                     "status": "completed",
                     "item_type": parent_type,
+                    "prev_snapshot": _prev_snapshot,
                 })
                 cand.activity_type = "item_status_changed"
                 cand.item_title = f"{parent_title} ({start_unit} - {unit_label})" if parent_title else final_item_title
