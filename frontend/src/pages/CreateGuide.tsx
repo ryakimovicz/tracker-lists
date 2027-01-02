@@ -387,7 +387,7 @@ const PasteZone = ({
       onMouseLeave={() => setIsHovered(false)}
       onClick={() => handlePaste(actionTargetType, targetId, index)}
       style={{
-        height: isHovered ? '32px' : '12px',
+        height: '30px',
         width: indent ? 'calc(100% - 2.5rem)' : '100%',
         marginLeft: indent ? '2.5rem' : '0',
         boxSizing: 'border-box',
@@ -396,10 +396,10 @@ const PasteZone = ({
         alignItems: 'center',
         transition: 'all 0.2s ease',
         cursor: 'pointer',
-        background: isHovered ? 'rgba(124, 58, 237, 0.1)' : 'transparent',
+        background: isHovered ? 'rgba(124, 58, 237, 0.16)' : 'rgba(124, 58, 237, 0.06)',
         borderRadius: '6px',
         margin: indent ? '0.2rem 0 0.2rem 2.5rem' : '0.2rem 0',
-        border: isHovered ? '1px dashed var(--accent-primary)' : '1px solid transparent'
+        border: '1px dashed var(--accent-primary)'
       }}
     >
       <span
@@ -408,7 +408,8 @@ const PasteZone = ({
           fontSize: '0.8rem',
           fontWeight: 600,
           color: 'var(--accent-primary)',
-          display: isHovered ? 'flex' : 'none',
+          display: 'flex',
+          opacity: isHovered ? 1 : 0.85,
           alignItems: 'center',
           gap: '0.4rem'
         }}
@@ -4710,7 +4711,7 @@ export const CreateGuide: React.FC = () => {
                                   cutTitle={language === 'es' ? 'Cortar bloque' : 'Cut block'}
                                   deleteTitle={language === 'es' ? 'Eliminar bloque' : 'Delete block'}
                                 />
-                                {clipboard && (clipboard.type === 'subblock' || clipboard.type === 'item') && (
+                                {clipboard && clipboard.type === 'item' && (
                                   <button onClick={() => handlePaste('block', element.id)} className="btn-primary" style={{ padding: '0.2rem 0.55rem', display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.8rem', height: '30px', borderRadius: '8px' }}>
                                     <ClipboardPaste size={13} /> {language === 'es' ? 'Pegar' : 'Paste'}
                                   </button>

@@ -121,6 +121,7 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
     hasSettledGestureRef.current = true;
     lastSwipedIndexRef.current = clampedIndex;
     activeSlideIndexRef.current = clampedIndex;
+    setTargetIndex(clampedIndex);
 
     const hadScroll = swipeScrollYRef.current > 0;
     swipeScrollYRef.current = 0;
@@ -164,6 +165,10 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
       if (!containerRef.current) return;
       const node = containerRef.current;
       node.style.scrollSnapType = 'none';
+      node.style.overflowX = 'hidden';
+      node.scrollLeft = targetLeft;
+      void node.offsetWidth;
+      node.style.overflowX = 'auto';
       node.scrollLeft = targetLeft;
       node.scrollTo({ left: targetLeft, behavior: 'instant' as any });
       void node.offsetWidth;
@@ -362,6 +367,8 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
   }, [isMobile, totalSlides, onScrollProgress, finalizeScrollSettle]);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    lastSwipedIndexRef.current = null;
+    hasSettledGestureRef.current = false;
     if (directTransitionRef.current) {
       if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current);
       setDirectTransition(null);
@@ -527,18 +534,18 @@ export const SwipeViewPager: React.FC<SwipeViewPagerProps> = ({
         const isCurrent = idx === currentIndex;
         const isTarget = idx === targetIndex;
         const isActivelyMoving = isHorizontalSwiping || isScrolling || isAnimating || swipeScrollY > 0;
-        const shouldBeFullHeight = isCurrent || (isActivelyMoving && (isTarget || isInWindow));
+        const shouldBeFullHeight = isCurrent || isTarget || (isActivelyMoving && isInWindow);
 
         return (
           <div
             key={idx}
             className="swipe-pager-slide"
             style={{
-              height: shouldBeFullHeight ? 'auto' : 0,
-              maxHeight: shouldBeFullHeight ? undefined : 0,
+              height: 'auto',
+              maxHeight: shouldBeFullHeight ? undefined : '100vh',
               minHeight: 0,
               overflow: shouldBeFullHeight ? 'visible' : 'hidden',
-              visibility: shouldBeFullHeight ? 'visible' : 'hidden',
+              visibility: 'visible',
               transform: idx !== currentIndex && swipeScrollY > 0 ? `translateY(${swipeScrollY}px)` : undefined
             }}
           >

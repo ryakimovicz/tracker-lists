@@ -2117,6 +2117,12 @@ export const ViewGuide: React.FC = () => {
   ]);
   const itemsList = [...(guide.items || []), ...Array.from(extLookup.values())];
   const itemsById = new Map<number | string, any>(itemsList.map((i: any) => [i.id, i]));
+  const resolveFlowItem = (fi: any) => {
+    if (!fi) return null;
+    const direct = itemsById.get(fi.id) ?? itemsById.get(Number(fi.id)) ?? itemsById.get(String(fi.id));
+    if (direct) return direct;
+    return fi.title ? fi : null;
+  };
 
   const getSectionItemIds = (sectionEl: any) => {
     const ids: number[] = [];
@@ -3628,9 +3634,8 @@ export const ViewGuide: React.FC = () => {
               if (el.type === 'block') {
                 if (currentSectionCollapsed) return null;
 
-                const blockItemsIds = (el.items || []).map((i: any) => i.id);
-                const blockItems = blockItemsIds
-                  .map((id: number) => itemsById.get(id))
+                const blockItems = (el.items || [])
+                  .map((fi: any) => resolveFlowItem(fi))
                   .filter(Boolean)
                   .filter((item: any) => {
                     if (minImportanceFilter === null) return true;
@@ -3638,7 +3643,16 @@ export const ViewGuide: React.FC = () => {
                     const rank = fi?.importance_rank ?? item.importance_rank ?? item.inherited_importance_rank ?? el.importance_rank ?? 0;
                     return rank >= minImportanceFilter;
                   });
-                if (minImportanceFilter !== null && blockItems.length === 0 && (el.importance_rank ?? 0) < minImportanceFilter) {
+                const hasMatchingSubblock = minImportanceFilter === null ? true : (el.subblocks || []).some((sub: any) => {
+                  const subRank = sub.importance_rank ?? el.importance_rank ?? 0;
+                  if (subRank >= minImportanceFilter) return true;
+                  return [...(sub.items || []), ...(sub.after_items || [])].some((fi: any) => {
+                    const it = resolveFlowItem(fi);
+                    const r = fi?.importance_rank ?? it?.importance_rank ?? it?.inherited_importance_rank ?? subRank;
+                    return r >= minImportanceFilter;
+                  });
+                });
+                if (minImportanceFilter !== null && blockItems.length === 0 && !hasMatchingSubblock && (el.importance_rank ?? 0) < minImportanceFilter) {
                   return null;
                 }
                 const allBlockIds = getBlockItemIds(el);
@@ -3808,9 +3822,8 @@ export const ViewGuide: React.FC = () => {
                         </div>
 
                         {(el.subblocks || []).map((sub: any) => {
-                          const subItemsIds = (sub.items || []).map((i: any) => i.id);
-                          const subItems = subItemsIds
-                            .map((id: number) => itemsById.get(id))
+                          const subItems = (sub.items || [])
+                            .map((fi: any) => resolveFlowItem(fi))
                             .filter(Boolean)
                             .filter((item: any) => {
                               if (minImportanceFilter === null) return true;
@@ -3818,8 +3831,8 @@ export const ViewGuide: React.FC = () => {
                               const rank = fi?.importance_rank ?? item.importance_rank ?? item.inherited_importance_rank ?? sub.importance_rank ?? el.importance_rank ?? 0;
                               return rank >= minImportanceFilter;
                             });
-                          const afterItems = ((sub.after_items || []).map((i: any) => i.id))
-                            .map((id: number) => itemsById.get(id))
+                          const afterItems = (sub.after_items || [])
+                            .map((fi: any) => resolveFlowItem(fi))
                             .filter(Boolean)
                             .filter((item: any) => {
                               if (minImportanceFilter === null) return true;
