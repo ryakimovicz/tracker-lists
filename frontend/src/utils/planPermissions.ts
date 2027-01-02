@@ -47,6 +47,10 @@ export function canUseReconsumptionHistory(user: any, itemType?: string | null):
   return isCategoryInPlan(user, itemType);
 }
 
+export function canUsePrivateNotes(user: any): boolean {
+  return getUserPlanTier(user) === 'premium';
+}
+
 export function canCustomizeColor(user: any): boolean {
   return getUserPlanTier(user) === 'premium';
 }

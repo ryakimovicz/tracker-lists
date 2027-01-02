@@ -5,7 +5,7 @@ from app.models.list import ReadingList, VisibilityEnum
 from app.models.list_item import ListItem, ItemTypeEnum
 from app.models.saved_list import SavedList
 from app.models.item_progress import ItemProgress
-from app.models.library import UserLibraryItem, UserLibraryStatusEnum
+from app.models.library import UserLibraryItem, UserLibraryStatusEnum, UserItemNote
 from app.models.social import (
     ListVote, ListReport, Comment, CommentVote, CommentReport, Follow, MediaItemReport, BlockedMediaItem,
     Notification, ActivityLike, ActivityComment, ActivityCommentVote, ActivityCommentReport, FollowRequest

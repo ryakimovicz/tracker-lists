@@ -1,5 +1,5 @@
 import enum
-from sqlalchemy import Column, Integer, String, ForeignKey, Enum, UniqueConstraint, Boolean, DateTime
+from sqlalchemy import Column, Integer, String, Text, ForeignKey, Enum, UniqueConstraint, Boolean, DateTime
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 from datetime import datetime, timezone
@@ -47,4 +47,22 @@ class UserLibraryItem(Base):
 
     __table_args__ = (
         UniqueConstraint("user_id", "item_type", "external_id", name="uq_user_media_item"),
+    )
+
+
+class UserItemNote(Base):
+    __tablename__ = "user_item_notes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    item_type = Column(String(50), nullable=False)
+    external_id = Column(String(100), nullable=False)
+    content = Column(Text, nullable=False, default="")
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=True)
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+
+    user = relationship("User", backref="item_notes")
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "item_type", "external_id", name="uq_user_item_note"),
     )

@@ -74,7 +74,8 @@ Users can import existing watch, read, and play histories from:
 
 ### Free Plan ($0 forever)
 - **Unlimited Tracking:** Track Movies, TV Shows, Anime, Books, Comics, Manga, and Video Games (all 7, just 1, or any custom combination) with granular episode, issue, chapter, and page progress.
-- **Favorites:** Up to **3 favorite works per category** on the user's profile.
+- **Favorites:** Up to **21 favorite works total (3 per category)** on the user's profile.
+- **Undo & Guide Controls:** Global instant **Undo** toast (with `Ctrl+Z`, hover pause, horizontal swipe-to-dismiss on mobile, and automatic Social activity rollback) across status changes, episodes/issues/chapters, and guide progress/skips, plus guide episode/issue **skip** and partial-completion indicators.
 - **Guides & Community Extensions:** Create, follow, rate, and comment on **unlimited public guides/lists**, and publish or adopt **community extensions** to add missing works to any existing guide.
 - **Social & Interaction:** Full Social activity feed (multiple sort modes, likes, comments), user following, viewing other users' public shelves, 0.5–5.0 star ratings, reviews, and comments with **GIFs, stickers, memes, and clips**.
 - **Privacy & Utilities:** Switch between **public or private profile** anytime, **import libraries** (Letterboxd, Goodreads, MyAnimeList, Trakt, CSV), **light & dark themes**, **English & Spanish** UI, and built-in **translation** for guides, extensions, reviews, and comments.
@@ -82,7 +83,8 @@ Users can import existing watch, read, and play histories from:
 
 ### Pathd Premium ($3.99/mo or $29.99/yr — 7-day free trial)
 - **Everything in Free**, plus:
-- **Expanded Favorites:** Up to **10 favorite works per category** on the profile.
+- **Expanded Favorites:** Up to **70 favorite works total (10 per category)** on the profile.
+- **Private Notes per Work:** Save a personal private note (up to 2,000 characters, auto-saved) on any movie, TV show, anime, book, comic, manga, or video game — visible only to you.
 - **Advanced & Cross-Media Statistics:** Real watch time (days/hours), episodes watched, reading volume (pages, comic issues, manga chapters), games completed & 100%, monthly cross-media activity charts, top genres/decades/studios/authors/platforms, weekly streaks, date ranges, specific year selector, re-consumption toggles, year-over-year comparisons, and per-guide filtering.
 - **Detailed Re-Consumption History:** Full timestamped history of re-watches, re-reads, and replays.
 - **Anti-Spoiler Blur:** Automatic visual blur for unwatched episodes and unread comic issues.

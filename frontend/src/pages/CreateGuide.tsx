@@ -19,6 +19,7 @@ import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { canCustomizeColor, shouldBlurGuideItemCover } from '../utils/planPermissions';
 import { getGuideImportanceStyle } from '../utils/guideImportance';
+import { showUndoToast as showGlobalUndoToast } from '../utils/undoToast';
 import {
   ArrowRight,
   PlusCircle,
@@ -805,11 +806,6 @@ export const CreateGuide: React.FC = () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [Boolean(pendingDelete)]);
-  const [undoToast, setUndoToast] = useState<{
-    message: string;
-    previousFlow: DocElement[];
-  } | null>(null);
-  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [visibilityMenuOpen, setVisibilityMenuOpen] = useState(false);
   const visibilityMenuRef = useRef<HTMLDivElement | null>(null);
@@ -867,22 +863,7 @@ export const CreateGuide: React.FC = () => {
   }, [visibilityMenuOpen]);
 
   const showUndoToast = (message: string, previousFlow: DocElement[]) => {
-    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-    setUndoToast({ message, previousFlow });
-    undoTimerRef.current = setTimeout(() => {
-      setUndoToast(null);
-      undoTimerRef.current = null;
-    }, 6000);
-  };
-
-  const handleUndoDelete = () => {
-    if (!undoToast) return;
-    if (undoTimerRef.current) {
-      clearTimeout(undoTimerRef.current);
-      undoTimerRef.current = null;
-    }
-    setDocFlow(undoToast.previousFlow);
-    setUndoToast(null);
+    showGlobalUndoToast(message, () => setDocFlow(previousFlow), language);
   };
 
   // Mobile Importance bottom-sheet state (synced with ?imp=1 so Back button closes it)
@@ -6849,60 +6830,6 @@ export const CreateGuide: React.FC = () => {
         >
           <Lock size={14} color="#f59e0b" style={{ flexShrink: 0 }} />
           <span>{visibilityToast}</span>
-        </div>,
-        document.body
-      )}
-
-      {/* Undo Delete Toast */}
-      {undoToast && createPortal(
-        <div
-          className="create-guide-toast"
-          style={{
-            ...activeGuideAccentVars,
-            position: 'fixed',
-            bottom: '1.5rem',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 2600,
-            background: 'rgba(15, 23, 42, 0.96)',
-            border: '1px solid var(--border-color)',
-            color: '#f8fafc',
-            padding: '0.5rem 0.65rem 0.5rem 1.05rem',
-            borderRadius: '999px',
-            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.75rem',
-            fontSize: '0.86rem',
-            fontWeight: 500,
-            width: 'max-content',
-            maxWidth: 'calc(100vw - 2rem)',
-            boxSizing: 'border-box',
-          }}
-        >
-          <span>{undoToast.message}</span>
-          <button
-            type="button"
-            onClick={handleUndoDelete}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.35rem',
-              padding: '0.32rem 0.75rem',
-              borderRadius: '999px',
-              border: 'none',
-              background: 'var(--accent-primary)',
-              color: 'var(--accent-text, #0f172a)',
-              fontSize: '0.8rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            <Undo2 size={14} />
-            <span>{language === 'es' ? 'Deshacer' : 'Undo'}</span>
-          </button>
         </div>,
         document.body
       )}

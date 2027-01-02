@@ -7786,7 +7786,7 @@ export const Profile: React.FC = () => {
                       color: 'var(--color-user, #F472B6)',
                       border: '1px solid rgba(244, 114, 182, 0.3)'
                     }}>
-                      {displayedFavorites.length} / {profile?.is_pro ? '70' : '7'} {language === 'es' ? 'favoritos' : 'favorites'}
+                      {displayedFavorites.length} / {favoritesMediaFilter === 'all' ? (profile?.is_pro ? '70' : '21') : (profile?.is_pro ? '10' : '3')} {language === 'es' ? 'favoritos' : 'favorites'}
                     </span>
 
                     {isOwnProfile && favoritesMediaFilter === 'all' && displayedFavorites.length > 1 && (

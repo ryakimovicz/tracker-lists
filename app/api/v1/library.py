@@ -11,7 +11,7 @@ from app.api.deps import get_current_user
 from app.models.user import User
 from app.models.list import ReadingList, VisibilityEnum
 from app.models.list_item import ListItem, ItemTypeEnum
-from app.models.library import UserLibraryItem, UserLibraryStatusEnum
+from app.models.library import UserLibraryItem, UserLibraryStatusEnum, UserItemNote
 from app.models.item_progress import ItemProgress
 from app.schemas.library import LibraryItemCreate, LibraryItemUpdate, LibraryItemResponse, ReorderFavoritesRequest
 from app.services.tvmaze import TVMazeService
@@ -1674,6 +1674,98 @@ def reorder_favorites_after_delete(db: Session, user_id: int, deleted_order: int
         {UserLibraryItem.favorite_order: UserLibraryItem.favorite_order - 1},
         synchronize_session=False
     )
+
+class UserItemNoteUpdate(BaseModel):
+    item_type: str
+    external_id: str
+    content: str = ""
+
+
+@router.get("/note")
+def get_user_item_note(
+    item_type: str = Query(...),
+    external_id: str = Query(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    note = (
+        db.query(UserItemNote)
+        .filter(
+            UserItemNote.user_id == current_user.id,
+            UserItemNote.item_type == item_type.strip().lower(),
+            UserItemNote.external_id == external_id.strip(),
+        )
+        .first()
+    )
+    return {
+        "content": note.content if note else "",
+        "updated_at": note.updated_at.isoformat() if note and note.updated_at else None,
+    }
+
+
+@router.put("/note")
+def upsert_user_item_note(
+    body: UserItemNoteUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    is_premium = bool(
+        current_user.is_admin
+        or current_user.is_vip
+        or current_user.is_pro
+        or getattr(current_user, "has_active_subscription", False)
+    )
+    if not is_premium:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Pathd Premium is required to save private notes",
+        )
+
+    content = (body.content or "")
+    if len(content) > 2000:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Note content cannot exceed 2000 characters",
+        )
+
+    norm_type = body.item_type.strip().lower()
+    norm_ext_id = body.external_id.strip()
+
+    note = (
+        db.query(UserItemNote)
+        .filter(
+            UserItemNote.user_id == current_user.id,
+            UserItemNote.item_type == norm_type,
+            UserItemNote.external_id == norm_ext_id,
+        )
+        .first()
+    )
+
+    if content.strip() == "":
+        if note:
+            db.delete(note)
+            db.commit()
+        return {"content": "", "updated_at": None}
+
+    if note:
+        note.content = content
+        note.updated_at = datetime.now(timezone.utc)
+    else:
+        note = UserItemNote(
+            user_id=current_user.id,
+            item_type=norm_type,
+            external_id=norm_ext_id,
+            content=content,
+        )
+        db.add(note)
+
+    db.commit()
+    db.refresh(note)
+    return {
+        "content": note.content,
+        "updated_at": note.updated_at.isoformat() if note.updated_at else None,
+    }
+
 
 @router.put("/favorites/reorder")
 def reorder_favorites(

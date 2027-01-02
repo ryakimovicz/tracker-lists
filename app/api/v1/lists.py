@@ -2827,11 +2827,14 @@ def bulk_set_episodes_progress(
             updated += 1
         else:
             from app.services.activity_service import ActivityService
+            del_ext_ids = list(vlist)
+            if req.parent_external_id and req.parent_external_id not in del_ext_ids:
+                del_ext_ids.append(req.parent_external_id)
             ActivityService.delete_recent_activity(
                 db=db,
                 user_id=current_user.id,
                 activity_types=["item_completed", "item_status_changed"],
-                external_ids=vlist,
+                external_ids=del_ext_ids,
                 within_seconds=120,
             )
             latest_ch = db.query(ConsumptionHistory).filter(

@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '../context/LanguageContext';
-import { canUseAntiSpoiler, canUseComicAntiSpoiler, canUseReconsumptionHistory } from '../utils/planPermissions';
+import { canUseAntiSpoiler, canUseComicAntiSpoiler, canUseReconsumptionHistory, canUsePrivateNotes } from '../utils/planPermissions';
 import { useTheme } from '../context/ThemeContext';
 import { getProfileTheme } from '../utils/profileThemes';
 import { apiClient, updateLibraryStatusSafe } from '../api/client';
 import { showSpoilerToast } from '../utils/spoilerToast';
 import { showUndoToast, dismissUndoToast } from '../utils/undoToast';
 import { shouldShowTranslateButton } from '../utils/languageDetect';
-import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, ArrowUpDown, Languages, Loader2, Share2, Send, Crown, SkipForward } from 'lucide-react';
+import { Star, Heart, X, Flag, CheckCircle, Check, CheckCheck, Plus, Bookmark, BookmarkPlus, MoreVertical, Trash2, Clock, ChevronUp, ChevronDown, RotateCcw, BookOpen, Gamepad2, Package, Sparkles, Puzzle, Layers, ChevronLeft, ChevronRight, Calendar, RefreshCw, AlertCircle, Globe, Repeat, Trophy, ShieldAlert, Infinity as InfinityIcon, Reply, ThumbsUp, Edit2, Image as ImageIcon, Volume2, VolumeX, Play, Pause, MessageSquare, Eye, EyeOff, ArrowLeft, ArrowUpDown, Languages, Loader2, Share2, Send, Crown, SkipForward, Lock, FileText } from 'lucide-react';
 
 
 
@@ -291,6 +291,20 @@ const ModalScrollRow: React.FC<{ children: React.ReactNode }> = ({ children }) =
     </div>
   );
 };
+
+function formatCompactCount(value: number, lang: string): string {
+  const n = Number.isFinite(value) ? value : 0;
+  const locale = lang === 'es' ? 'es-ES' : 'en-US';
+  if (n >= 1_000_000) {
+    const num = (n / 1_000_000).toLocaleString(locale, { maximumFractionDigits: 1 });
+    return `${num}M`;
+  }
+  if (n >= 10_000) {
+    const num = (n / 1_000).toLocaleString(locale, { maximumFractionDigits: 1 });
+    return `${num}K`;
+  }
+  return n.toLocaleString(locale);
+}
 
 export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = (props) => {
   if (!props.item) return null;
@@ -1863,7 +1877,15 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   const [editingReplyId, setEditingReplyId] = useState<number | null>(null);
   const [editingReplyText, setEditingReplyText] = useState<string>('');
   const [editingReplyMedia, setEditingReplyMedia] = useState<SelectedKlipyMedia | null>(null);
-  const [activeBottomTab, setActiveBottomTab] = useState<'reviews' | 'comments'>('reviews');
+  const [activeBottomTab, setActiveBottomTab] = useState<'reviews' | 'notes' | 'comments'>('reviews');
+  const [privateNoteText, setPrivateNoteText] = useState<string>('');
+  const [savedPrivateNoteText, setSavedPrivateNoteText] = useState<string>('');
+  const [privateNoteUpdatedAt, setPrivateNoteUpdatedAt] = useState<string | null>(null);
+  const [privateNoteLoading, setPrivateNoteLoading] = useState<boolean>(false);
+  const [privateNoteSaving, setPrivateNoteSaving] = useState<boolean>(false);
+  const [privateNoteFeedback, setPrivateNoteFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const privateNoteDebounceRef = useRef<number | null>(null);
+  const privateNoteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [newCommentIsSpoiler, setNewCommentIsSpoiler] = useState<boolean>(false);
   const [showCommentsSpoilerModal, setShowCommentsSpoilerModal] = useState<boolean>(false);
   const [deleteCommentId, setDeleteCommentId] = useState<number | null>(() => {
@@ -3107,7 +3129,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
             ? (isComic ? 'Todo leído' : 'Todo visto')
             : (isComic ? 'All read' : 'All watched'),
           async () => {
-            try {
               const undoIdSet = new Set(newlyMarkedIds);
               if (newlyMarkedIds.length > 0) {
                 const cleanUndoIds = new Set(newlyMarkedIds.map((id: string) => id.replace(/^cv_issue_metron_issue_|^metron_issue_|^cv_issue_|^cv_|^metron_/, '')));
@@ -3146,17 +3167,16 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                 updateCachedShelfItem({ ...updatedSelected, status: prevStatusAll });
               }
               if (effectiveListId) {
-                try {
                   const refreshRes = await apiClient.get(`/lists/${effectiveListId}`);
                   const refreshedList = refreshRes.data?.items || [];
                   setEpisodes(refreshedList);
                   setCachedSeries(`list_${effectiveListId}`, refreshedList);
-                } catch {}
+                
               }
               window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: { ...updatedSelected, status: prevStatusAll } } }));
               window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: newlyMarkedIds, completed: false } }));
               onUpdate && onUpdate();
-            } catch {}
+            
           },
           language
         );
@@ -3334,7 +3354,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
               updateCachedShelfItem(rollbackItem);
               window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: rollbackItem } }));
               onUpdate && onUpdate(rollbackItem);
-              try {
                 await reqPromise.catch(() => {});
                 if (clearedMangaIdsPromise) {
                   const restoredIds = await clearedMangaIdsPromise;
@@ -3368,7 +3387,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   last_seen_episode: prevLastSeen,
                   is_undo: true,
                 });
-              } catch {}
+              
             },
             language
           );
@@ -3537,7 +3556,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
             updateCachedShelfItem(rollbackItem);
             window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: rollbackItem } }));
             onUpdate && onUpdate(rollbackItem);
-            try {
               await reqPromise.catch(() => {});
               await updateLibraryStatusSafe(selectedItem.id, prevStatus, {
                 is_hundred_percent: prevHundred,
@@ -3551,9 +3569,9 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       if (hRes.data.entries) setConsumptionEntries(hRes.data.entries);
                     }
                   })
-                  .catch(() => {});
+                  ;
               }
-            } catch {}
+            
           },
           language
         );
@@ -3606,7 +3624,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       showUndoToast(
         language === 'es' ? 'Marcado al 100%' : 'Marked 100%',
         async () => {
-          try {
             const reverted = { ...selectedItem, status: prevStatus100, is_hundred_percent: false };
             setSelectedItem((prev: any) => prev ? reverted : null);
             updateCachedShelfItem(reverted);
@@ -3619,11 +3636,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                     if (hRes.data.entries) setConsumptionEntries(hRes.data.entries);
                   }
                 })
-                .catch(() => {});
+                ;
             }
             window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: reverted } }));
             onUpdate && onUpdate(reverted);
-          } catch {}
+          
         },
         language
       );
@@ -3669,9 +3686,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       showUndoToast(
         language === 'es' ? 'Nueva partida al 100%' : 'New 100% playthrough',
         async () => {
-          try {
             await handleRemoveLatestConsumption();
-          } catch {}
+          
         },
         language
       );
@@ -5860,11 +5876,122 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     };
   }, []);
 
-  const handleSelectBottomTab = (tab: 'reviews' | 'comments') => {
+  useEffect(() => {
+    const extId = selectedItem?.external_id ? String(selectedItem.external_id).trim() : '';
+    const itemType = selectedItem?.item_type ? String(selectedItem.item_type).trim().toLowerCase() : '';
+    if (!user || !extId || !itemType) {
+      setPrivateNoteText('');
+      setSavedPrivateNoteText('');
+      setPrivateNoteUpdatedAt(null);
+      setPrivateNoteFeedback(null);
+      return;
+    }
+    let cancelled = false;
+    setPrivateNoteLoading(true);
+    setPrivateNoteFeedback(null);
+    apiClient
+      .get('/library/note', { params: { item_type: itemType, external_id: extId } })
+      .then((res) => {
+        if (cancelled) return;
+        const c = String(res.data?.content || '');
+        setPrivateNoteText(c);
+        setSavedPrivateNoteText(c);
+        setPrivateNoteUpdatedAt(res.data?.updated_at || null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPrivateNoteText('');
+        setSavedPrivateNoteText('');
+        setPrivateNoteUpdatedAt(null);
+      })
+      .finally(() => {
+        if (!cancelled) setPrivateNoteLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, selectedItem?.external_id, selectedItem?.item_type]);
+
+  const handleSavePrivateNote = async (overrideContent?: string) => {
+    const extId = selectedItem?.external_id ? String(selectedItem.external_id).trim() : '';
+    const itemType = selectedItem?.item_type ? String(selectedItem.item_type).trim().toLowerCase() : '';
+    if (!user || !extId || !itemType || !canUsePrivateNotes(user)) return;
+    const contentToSave = overrideContent !== undefined ? overrideContent : privateNoteText;
+    setPrivateNoteSaving(true);
+    setPrivateNoteFeedback(null);
+    try {
+      const res = await apiClient.put('/library/note', {
+        item_type: itemType,
+        external_id: extId,
+        content: contentToSave,
+      });
+      const saved = String(res.data?.content || '');
+      if (overrideContent === '') {
+        setPrivateNoteText('');
+      }
+      setSavedPrivateNoteText(saved);
+      setPrivateNoteUpdatedAt(res.data?.updated_at || null);
+      setPrivateNoteFeedback({
+        type: 'ok',
+        text: saved.trim() === ''
+          ? (language === 'es' ? 'Nota eliminada' : 'Note deleted')
+          : (language === 'es' ? 'Nota guardada' : 'Note saved'),
+      });
+      window.setTimeout(() => setPrivateNoteFeedback(null), 2500);
+    } catch (err: any) {
+      const rawDetail = err?.response?.data?.detail;
+      const errText = typeof rawDetail === 'string'
+        ? rawDetail
+        : (language === 'es' ? 'No se pudo guardar la nota' : 'Could not save note');
+      setPrivateNoteFeedback({
+        type: 'err',
+        text: errText,
+      });
+    } finally {
+      setPrivateNoteSaving(false);
+    }
+  };
+
+  useEffect(() => {
+    if (privateNoteDebounceRef.current !== null) {
+      window.clearTimeout(privateNoteDebounceRef.current);
+      privateNoteDebounceRef.current = null;
+    }
+    if (!user || !canUsePrivateNotes(user) || privateNoteLoading || privateNoteText === savedPrivateNoteText) {
+      return;
+    }
+    privateNoteDebounceRef.current = window.setTimeout(() => {
+      privateNoteDebounceRef.current = null;
+      void handleSavePrivateNote(privateNoteText);
+    }, 1200);
+    return () => {
+      if (privateNoteDebounceRef.current !== null) {
+        window.clearTimeout(privateNoteDebounceRef.current);
+        privateNoteDebounceRef.current = null;
+      }
+    };
+  }, [privateNoteText, savedPrivateNoteText, privateNoteLoading]);
+
+  useEffect(() => {
+    const el = privateNoteTextareaRef.current;
+    if (!el || activeBottomTab !== 'notes') return;
+    el.style.height = 'auto';
+    const maxH = isMobileViewport ? 320 : 420;
+    const nextH = Math.min(el.scrollHeight, maxH);
+    el.style.height = `${nextH}px`;
+    el.style.overflowY = el.scrollHeight > maxH ? 'auto' : 'hidden';
+  }, [privateNoteText, activeBottomTab, isMobileViewport]);
+
+  const handleSelectBottomTab = (tab: 'reviews' | 'notes' | 'comments') => {
     if (tab === 'reviews') {
       setActiveBottomTab('reviews');
       setShowCommentsSpoilerModal(false);
       updateModalUrlParams('reviews', false);
+      return;
+    }
+    if (tab === 'notes') {
+      setActiveBottomTab('notes');
+      setShowCommentsSpoilerModal(false);
       return;
     }
     if (tab === 'comments') {
@@ -7838,7 +7965,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
           ? (isComic ? 'Números marcados' : 'Episodios marcados')
           : (isComic ? 'Issues marked' : 'Episodes marked'),
         async () => {
-          try {
             const extIds = episodesToMark.map((ep: any) =>
               isComic
                 ? (ep.external_id || `cv_issue_${ep.id}`)
@@ -7882,17 +8008,16 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
               updateCachedShelfItem({ ...selectedItem, status: prevStatusBulk });
             }
             if (effectiveListId) {
-              try {
                 const refreshRes = await apiClient.get(`/lists/${effectiveListId}`);
                 const refreshedList = refreshRes.data?.items || [];
                 setEpisodes(refreshedList);
                 setCachedSeries(`list_${effectiveListId}`, refreshedList);
-              } catch {}
+              
             }
             window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: { ...selectedItem, status: prevStatusBulk } } }));
             window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: extIds, completed: false } }));
             onUpdate && onUpdate();
-          } catch {}
+          
         },
         language
       );
@@ -8025,7 +8150,6 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                 ? (isComic ? 'Issue marked' : 'Episode marked')
                 : (isComic ? 'Issue unmarked' : 'Episode unmarked')),
           async () => {
-            try {
               await reqPromise.catch(() => {});
               await handleToggleEpisode(effectiveListId, ep, predictedCompleted ? 'remove' : undefined, true);
               if (predictedCompleted && prevStatus && ['dropped', 'plan_to_watch', 'plan_to_read'].includes(prevStatus) && selectedItem?.id) {
@@ -8033,7 +8157,7 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                 setSelectedItem((prev: any) => prev ? { ...prev, status: prevStatus } : null);
                 window.dispatchEvent(new CustomEvent('library-updated', { detail: { item: { ...selectedItem, status: prevStatus } } }));
               }
-            } catch {}
+            
           },
           language
         );
@@ -12646,35 +12770,84 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                   const commentsList = (itemReviews || []).filter((r: any) => !r.parent_id && (r.rating === null || r.rating === undefined));
 
                   return (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
+                    <div style={isMobileViewport
+                      ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1.15fr) minmax(0, 0.85fr) minmax(0, 1.15fr)', gap: '0.3rem', width: '100%', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }
+                      : { display: 'flex', alignItems: 'center', gap: '0.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }
+                    }>
                       <button
                         type="button"
                         onClick={() => handleSelectBottomTab('reviews')}
                         style={{
                           background: activeBottomTab === 'reviews' ? 'var(--accent-primary)' : 'transparent',
-                          color: activeBottomTab === 'reviews' ? '#fff' : 'var(--text-secondary)',
+                          color: activeBottomTab === 'reviews' ? 'var(--accent-text, #fff)' : 'var(--text-secondary)',
                           border: 'none',
                           borderRadius: '6px',
-                          padding: '0.35rem 0.75rem',
-                          fontSize: '0.9rem',
+                          padding: isMobileViewport ? '0.4rem 0.25rem' : '0.35rem 0.75rem',
+                          fontSize: isMobileViewport ? '0.76rem' : '0.9rem',
                           fontWeight: 600,
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: '0.4rem',
+                          justifyContent: 'center',
+                          gap: isMobileViewport ? '0.22rem' : '0.4rem',
+                          minWidth: 0,
+                          width: isMobileViewport ? '100%' : 'auto',
+                          whiteSpace: 'nowrap',
                           transition: 'all 0.15s ease'
                         }}
                       >
-                        <Star size={15} fill={activeBottomTab === 'reviews' ? '#fff' : 'none'} />
+                        <Star size={isMobileViewport ? 12 : 15} style={{ flexShrink: 0 }} fill={activeBottomTab === 'reviews' ? 'var(--accent-text, #fff)' : 'none'} />
                         <span>{language === 'es' ? 'Reseñas' : 'Reviews'}</span>
-                        <span style={{
-                          fontSize: '0.75rem',
-                          background: activeBottomTab === 'reviews' ? 'rgba(255,255,255,0.25)' : 'var(--bg-tertiary)',
-                          padding: '0.1rem 0.4rem',
-                          borderRadius: '10px'
-                        }}>
-                          {reviewsList.length}
-                        </span>
+                        {!isMobileViewport && (
+                          <span style={{
+                            fontSize: '0.75rem',
+                            background: activeBottomTab === 'reviews' ? 'rgba(255,255,255,0.25)' : 'var(--bg-tertiary)',
+                            padding: '0.1rem 0.4rem',
+                            borderRadius: '10px',
+                            flexShrink: 0
+                          }}>
+                            {formatCompactCount(reviewsList.length, language)}
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSelectBottomTab('notes')}
+                        style={{
+                          background: activeBottomTab === 'notes' ? 'var(--accent-primary)' : 'transparent',
+                          color: activeBottomTab === 'notes' ? 'var(--accent-text, #fff)' : 'var(--text-secondary)',
+                          border: 'none',
+                          borderRadius: '6px',
+                          padding: isMobileViewport ? '0.4rem 0.25rem' : '0.35rem 0.75rem',
+                          fontSize: isMobileViewport ? '0.76rem' : '0.9rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: isMobileViewport ? '0.22rem' : '0.4rem',
+                          minWidth: 0,
+                          width: isMobileViewport ? '100%' : 'auto',
+                          whiteSpace: 'nowrap',
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        <FileText size={isMobileViewport ? 12 : 15} style={{ flexShrink: 0 }} />
+                        <span>{language === 'es' ? 'Notas' : 'Notes'}</span>
+                        <Crown size={isMobileViewport ? 11 : 13} style={{ color: activeBottomTab === 'notes' ? 'var(--accent-text, #0f172a)' : '#f59e0b', flexShrink: 0 }} />
+                        {savedPrivateNoteText.trim().length > 0 && (
+                          <span
+                            title={language === 'es' ? 'Tenés una nota guardada' : 'You have a saved note'}
+                            style={{
+                              width: '7px',
+                              height: '7px',
+                              borderRadius: '999px',
+                              background: activeBottomTab === 'notes' ? 'var(--accent-text, #fff)' : 'var(--accent-primary)',
+                              display: 'inline-block'
+                            }}
+                          />
+                        )}
                       </button>
 
                       <button
@@ -12682,37 +12855,267 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                         onClick={() => handleSelectBottomTab('comments')}
                         style={{
                           background: activeBottomTab === 'comments' ? 'var(--accent-primary)' : 'transparent',
-                          color: activeBottomTab === 'comments' ? '#fff' : 'var(--text-secondary)',
+                          color: activeBottomTab === 'comments' ? 'var(--accent-text, #fff)' : 'var(--text-secondary)',
                           border: 'none',
                           borderRadius: '6px',
-                          padding: '0.35rem 0.75rem',
-                          fontSize: '0.9rem',
+                          padding: isMobileViewport ? '0.4rem 0.25rem' : '0.35rem 0.75rem',
+                          fontSize: isMobileViewport ? '0.76rem' : '0.9rem',
                           fontWeight: 600,
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: '0.4rem',
+                          justifyContent: 'center',
+                          gap: isMobileViewport ? '0.22rem' : '0.4rem',
+                          minWidth: 0,
+                          width: isMobileViewport ? '100%' : 'auto',
+                          whiteSpace: 'nowrap',
                           transition: 'all 0.15s ease'
                         }}
                       >
-                        <MessageSquare size={15} />
+                        <MessageSquare size={isMobileViewport ? 12 : 15} style={{ flexShrink: 0 }} />
                         <span>{language === 'es' ? 'Comentarios' : 'Comments'}</span>
-                        <span style={{
-                          fontSize: '0.75rem',
-                          background: activeBottomTab === 'comments' ? 'rgba(255,255,255,0.25)' : 'var(--bg-tertiary)',
-                          padding: '0.1rem 0.4rem',
-                          borderRadius: '10px'
-                        }}>
-                          {commentsList.length}
-                        </span>
+                        {!isMobileViewport && (
+                          <span style={{
+                            fontSize: '0.75rem',
+                            background: activeBottomTab === 'comments' ? 'rgba(255,255,255,0.25)' : 'var(--bg-tertiary)',
+                            padding: '0.1rem 0.4rem',
+                            borderRadius: '10px',
+                            flexShrink: 0
+                          }}>
+                            {formatCompactCount(commentsList.length, language)}
+                          </span>
+                        )}
                       </button>
                     </div>
                   );
                 })()}
 
+                {/* Private Notes Tab (Premium — 1 private note per work) */}
+                {activeBottomTab === 'notes' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', padding: '0.25rem 0 0.75rem' }}>
+                    {!user ? (
+                      <div style={{
+                        padding: '1.25rem',
+                        borderRadius: '12px',
+                        border: '1px solid var(--border-color)',
+                        background: 'var(--bg-secondary)',
+                        color: 'var(--text-secondary)',
+                        fontSize: '0.9rem',
+                        textAlign: 'center'
+                      }}>
+                        {language === 'es'
+                          ? 'Iniciá sesión para usar las notas privadas en tus obras.'
+                          : 'Sign in to use private notes on your works.'}
+                      </div>
+                    ) : !canUsePrivateNotes(user) ? (
+                      <>
+                        {savedPrivateNoteText.trim().length > 0 && (
+                          <div style={{
+                            padding: '0.9rem 1rem',
+                            borderRadius: '12px',
+                            border: '1px solid var(--border-color)',
+                            background: 'var(--bg-secondary)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.45rem'
+                          }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                              <Lock size={13} />
+                              <span>{language === 'es' ? 'Tu nota guardada (solo lectura)' : 'Your saved note (read-only)'}</span>
+                            </div>
+                            <div style={{ whiteSpace: 'pre-wrap', fontSize: '0.9rem', color: 'var(--text-primary)', lineHeight: 1.5 }}>
+                              {savedPrivateNoteText}
+                            </div>
+                          </div>
+                        )}
+                        <div style={{
+                          padding: isMobileViewport ? '1rem' : '1.35rem 1.25rem',
+                          borderRadius: '14px',
+                          border: '1px solid rgba(245, 158, 11, 0.35)',
+                          background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.10), rgba(15, 23, 42, 0.04))',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'flex-start',
+                          gap: '0.65rem'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, fontSize: '0.98rem', color: 'var(--text-primary)' }}>
+                              <Lock size={16} style={{ color: '#f59e0b' }} />
+                              <span>
+                                {savedPrivateNoteText.trim().length > 0
+                                  ? (language === 'es' ? 'Vuelve a editar tus notas' : 'Edit your notes again')
+                                  : (language === 'es' ? 'Notas privadas' : 'Private Notes')}
+                              </span>
+                            </div>
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              letterSpacing: '0.04em',
+                              padding: '0.2rem 0.55rem',
+                              borderRadius: '999px',
+                              background: 'rgba(245, 158, 11, 0.18)',
+                              color: '#f59e0b',
+                              border: '1px solid rgba(245, 158, 11, 0.35)'
+                            }}>
+                              <Crown size={12} />
+                              <span>PREMIUM</span>
+                            </span>
+                          </div>
+                          <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.5, color: 'var(--text-secondary)' }}>
+                            {savedPrivateNoteText.trim().length > 0
+                              ? (language === 'es'
+                                  ? 'Tu nota guardada sigue segura y podés leerla cuando quieras. Volvé a activar Pathd Premium para editarla, actualizarla y guardar notas nuevas en cualquier obra.'
+                                  : 'Your saved note stays safe and readable anytime. Renew Pathd Premium to edit, update, and save new notes on any work.')
+                              : (language === 'es'
+                                  ? 'Esta sección te permite guardar una nota privada por obra (teorías, recordatorios, dónde te quedaste o cualquier apunte personal). Nadie más puede verla. Activa Pathd Premium para desbloquearla.'
+                                  : 'This section lets you save a private note for each work (theories, reminders, where you left off, or any personal thought). Only you can see it. Upgrade to Pathd Premium to unlock it.')}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => { window.location.href = '/premium'; }}
+                            style={{
+                              marginTop: '0.15rem',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.4rem',
+                              padding: '0.5rem 0.95rem',
+                              borderRadius: '8px',
+                              border: 'none',
+                              background: '#f59e0b',
+                              color: '#0f172a',
+                              fontSize: '0.85rem',
+                              fontWeight: 700,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <Crown size={14} />
+                            <span>
+                              {savedPrivateNoteText.trim().length > 0
+                                ? (language === 'es' ? 'Volver a Premium' : 'Renew Premium')
+                                : (language === 'es' ? 'Hacerse Premium' : 'Upgrade to Premium')}
+                            </span>
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                            <Lock size={13} />
+                            <span>{language === 'es' ? 'Solo visible para vos' : 'Only visible to you'}</span>
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: privateNoteText.length >= 2000 ? '#ef4444' : 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                            {privateNoteText.length} / 2000
+                          </span>
+                        </div>
+                        <textarea
+                          ref={privateNoteTextareaRef}
+                          value={privateNoteText}
+                          onChange={(e) => setPrivateNoteText(e.target.value.slice(0, 2000))}
+                          onBlur={() => {
+                            if (privateNoteText !== savedPrivateNoteText && !privateNoteSaving) {
+                              if (privateNoteDebounceRef.current !== null) {
+                                window.clearTimeout(privateNoteDebounceRef.current);
+                                privateNoteDebounceRef.current = null;
+                              }
+                              void handleSavePrivateNote(privateNoteText);
+                            }
+                          }}
+                          maxLength={2000}
+                          rows={isMobileViewport ? 4 : 5}
+                          disabled={privateNoteLoading}
+                          placeholder={language === 'es'
+                            ? 'Escribí tu nota privada sobre esta obra...'
+                            : 'Write your private note about this work...'}
+                          style={{
+                            width: '100%',
+                            boxSizing: 'border-box',
+                            padding: '0.75rem 0.85rem',
+                            borderRadius: '10px',
+                            border: '1px solid var(--border-color)',
+                            background: 'var(--bg-secondary)',
+                            color: 'var(--text-primary)',
+                            fontSize: isMobileViewport ? '16px' : '0.9rem',
+                            lineHeight: 1.5,
+                            resize: 'none',
+                            minHeight: isMobileViewport ? '110px' : '125px',
+                            maxHeight: isMobileViewport ? '320px' : '420px',
+                            outline: 'none',
+                            fontFamily: 'inherit'
+                          }}
+                        />
+                        <div style={{
+                          display: 'flex',
+                          flexDirection: isMobileViewport ? 'column' : 'row',
+                          alignItems: isMobileViewport ? 'stretch' : 'center',
+                          justifyContent: 'space-between',
+                          gap: isMobileViewport ? '0.5rem' : '0.75rem',
+                          flexWrap: 'wrap'
+                        }}>
+                          <div style={{ fontSize: '0.8rem', minHeight: '1.1rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                            {privateNoteSaving ? (
+                              <>
+                                <Loader2 size={13} className="spin" style={{ color: 'var(--text-muted)' }} />
+                                <span style={{ color: 'var(--text-muted)' }}>
+                                  {language === 'es' ? 'Guardando...' : 'Saving...'}
+                                </span>
+                              </>
+                            ) : privateNoteFeedback ? (
+                              <span style={{ color: privateNoteFeedback.type === 'ok' ? '#22c55e' : '#ef4444', fontWeight: 600 }}>
+                                {privateNoteFeedback.text}
+                              </span>
+                            ) : privateNoteUpdatedAt ? (
+                              <span style={{ color: 'var(--text-muted)' }}>
+                                {language === 'es' ? 'Última edición: ' : 'Last edited: '}
+                                {new Date(privateNoteUpdatedAt).toLocaleDateString(language === 'es' ? 'es-ES' : 'en-US')}
+                              </span>
+                            ) : null}
+                          </div>
+                          {(savedPrivateNoteText.trim().length > 0 || privateNoteText.trim().length > 0) && (
+                            <div style={{ display: 'flex', alignItems: 'center', width: isMobileViewport ? '100%' : 'auto' }}>
+                              <button
+                                type="button"
+                                disabled={privateNoteSaving}
+                                onClick={() => {
+                                  if (privateNoteDebounceRef.current !== null) {
+                                    window.clearTimeout(privateNoteDebounceRef.current);
+                                    privateNoteDebounceRef.current = null;
+                                  }
+                                  void handleSavePrivateNote('');
+                                }}
+                                style={{
+                                  width: isMobileViewport ? '100%' : 'auto',
+                                  padding: isMobileViewport ? '0.72rem 1rem' : '0.45rem 0.85rem',
+                                  borderRadius: '8px',
+                                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                                  background: 'rgba(239, 68, 68, 0.1)',
+                                  color: '#ef4444',
+                                  fontSize: isMobileViewport ? '0.92rem' : '0.84rem',
+                                  fontWeight: 600,
+                                  cursor: privateNoteSaving ? 'wait' : 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: '0.4rem'
+                                }}
+                              >
+                                <Trash2 size={14} />
+                                <span>{language === 'es' ? 'Eliminar nota' : 'Delete note'}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Unified Comment/Reply composer lives at the bottom of the Comments tab */}
 
-                {(() => {
+                {activeBottomTab !== 'notes' && (() => {
                   const isReviewsTab = activeBottomTab === 'reviews';
                   const displayedList = (itemReviews || []).filter((r: any) => {
                     if (r.parent_id) return false;

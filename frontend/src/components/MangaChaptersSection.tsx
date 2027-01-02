@@ -304,23 +304,21 @@ export const MangaChaptersSection: React.FC<MangaChaptersSectionProps> = ({
               await reqPromise.catch(() => {});
               setCompletedNums(prevNums);
               setChapterCounts(prevCounts);
-              try {
-                const undoRes = await apiClient.post('/lists/progress/bulk-set-episodes', {
-                  external_ids: extIds,
-                  completed: !completed,
-                  item_type: 'manga',
-                  parent_external_id: parentExtId,
-                  parent_title: parentTitle,
-                  parent_image_url: parentImageUrl,
-                  total_chapters: effectiveTotalChapters > 0 ? effectiveTotalChapters : undefined,
-                });
-                if (undoRes.data?.parent_item && onParentSync) {
-                  onParentSync(undoRes.data.parent_item);
-                }
-                window.dispatchEvent(
-                  new CustomEvent('progress-updated', { detail: { externalIds: extIds, completed: !completed } })
-                );
-              } catch {}
+              const undoRes = await apiClient.post('/lists/progress/bulk-set-episodes', {
+                external_ids: extIds,
+                completed: !completed,
+                item_type: 'manga',
+                parent_external_id: parentExtId,
+                parent_title: parentTitle,
+                parent_image_url: parentImageUrl,
+                total_chapters: effectiveTotalChapters > 0 ? effectiveTotalChapters : undefined,
+              });
+              if (undoRes.data?.parent_item && onParentSync) {
+                onParentSync(undoRes.data.parent_item);
+              }
+              window.dispatchEvent(
+                new CustomEvent('progress-updated', { detail: { externalIds: extIds, completed: !completed } })
+              );
             },
             language
           );

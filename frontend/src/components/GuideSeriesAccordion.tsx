@@ -888,25 +888,41 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
           acc[id] = Boolean(prevSkipped[id]);
           return acc;
         }, {});
+        const snapshotCompleted = extIds.reduce<Record<string, boolean>>((acc, id) => {
+          acc[id] = Boolean(episodeProgress[id]);
+          return acc;
+        }, {});
         const msg = language === 'es'
           ? (targetSkipped ? (eps.length > 1 ? `Saltados ${eps.length} elementos` : 'Elemento saltado') : (eps.length > 1 ? `Skip quitado (${eps.length})` : 'Skip quitado'))
           : (targetSkipped ? (eps.length > 1 ? `Skipped ${eps.length} items` : 'Item skipped') : (eps.length > 1 ? `Unskipped ${eps.length} items` : 'Item unskipped'));
         showUndoToast(msg, async () => {
           const toSkip = extIds.filter((id) => snapshotSkipped[id]);
-          const toUnskip = extIds.filter((id) => !snapshotSkipped[id]);
+          const toMark = extIds.filter((id) => !snapshotSkipped[id] && snapshotCompleted[id]);
+          const toClear = extIds.filter((id) => !snapshotSkipped[id] && !snapshotCompleted[id]);
+          progressVersionRef.current += 1;
           setSkippedEpisodes((prev) => {
             const next = { ...prev };
-            for (const id of toSkip) next[id] = true;
-            for (const id of toUnskip) delete next[id];
+            for (const id of extIds) {
+              if (snapshotSkipped[id]) next[id] = true;
+              else delete next[id];
+            }
             persistSkippedEpisodes(next);
+            return next;
+          });
+          setEpisodeProgress((prev) => {
+            const next = { ...prev };
+            for (const id of extIds) next[id] = Boolean(snapshotCompleted[id]);
             return next;
           });
           const itemType = target.kind === 'manga_chapters' ? 'manga' : (target.kind === 'comic_volume' ? 'comic' : (item.item_type === 'anime' ? 'anime' : 'series'));
           if (toSkip.length > 0) {
-            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toSkip, completed: false, skipped: true, item_type: itemType }).catch(() => {});
+            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toSkip, completed: false, skipped: true, item_type: itemType });
           }
-          if (toUnskip.length > 0) {
-            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toUnskip, completed: false, skipped: false, item_type: itemType }).catch(() => {});
+          if (toMark.length > 0) {
+            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toMark, completed: true, skipped: false, item_type: itemType });
+          }
+          if (toClear.length > 0) {
+            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toClear, completed: false, skipped: false, item_type: itemType });
           }
           window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: extIds } }));
         }, language);
@@ -979,25 +995,41 @@ export const GuideSeriesAccordion: React.FC<GuideSeriesAccordionProps> = ({
           acc[id] = Boolean(episodeProgress[id]);
           return acc;
         }, {});
+        const snapshotSkipped = extIds.reduce<Record<string, boolean>>((acc, id) => {
+          acc[id] = Boolean(skippedEpisodes[id]);
+          return acc;
+        }, {});
         const msg = language === 'es'
           ? (targetCompleted ? (eps.length > 1 ? `Marcados ${eps.length} elementos` : 'Marcado como visto') : (eps.length > 1 ? `Desmarcados ${eps.length} elementos` : 'Desmarcado'))
           : (targetCompleted ? (eps.length > 1 ? `Marked ${eps.length} items` : 'Marked as done') : (eps.length > 1 ? `Unmarked ${eps.length} items` : 'Unmarked'));
         showUndoToast(msg, async () => {
           const toMark = extIds.filter((id) => snapshotCompleted[id]);
-          const toUnmark = extIds.filter((id) => !snapshotCompleted[id]);
+          const toSkip = extIds.filter((id) => !snapshotCompleted[id] && snapshotSkipped[id]);
+          const toClear = extIds.filter((id) => !snapshotCompleted[id] && !snapshotSkipped[id]);
           progressVersionRef.current += 1;
           setEpisodeProgress((prev) => {
             const next = { ...prev };
-            for (const id of toMark) next[id] = true;
-            for (const id of toUnmark) next[id] = false;
+            for (const id of extIds) next[id] = Boolean(snapshotCompleted[id]);
+            return next;
+          });
+          setSkippedEpisodes((prev) => {
+            const next = { ...prev };
+            for (const id of extIds) {
+              if (snapshotSkipped[id]) next[id] = true;
+              else delete next[id];
+            }
+            persistSkippedEpisodes(next);
             return next;
           });
           const itemType = target.kind === 'manga_chapters' ? 'manga' : (target.kind === 'comic_volume' ? 'comic' : (item.item_type === 'anime' ? 'anime' : 'series'));
           if (toMark.length > 0) {
-            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toMark, completed: true, item_type: itemType }).catch(() => {});
+            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toMark, completed: true, skipped: false, item_type: itemType });
           }
-          if (toUnmark.length > 0) {
-            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toUnmark, completed: false, item_type: itemType }).catch(() => {});
+          if (toSkip.length > 0) {
+            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toSkip, completed: false, skipped: true, item_type: itemType });
+          }
+          if (toClear.length > 0) {
+            await apiClient.post('/lists/progress/bulk-set-episodes', { external_ids: toClear, completed: false, skipped: false, item_type: itemType });
           }
           window.dispatchEvent(new CustomEvent('progress-updated', { detail: { externalIds: extIds } }));
         }, language);

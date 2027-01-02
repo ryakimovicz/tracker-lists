@@ -26,7 +26,8 @@ import {
   Upload,
   Bell,
   Calendar,
-  Share2
+  Share2,
+  FileText
 } from 'lucide-react';
 import { getCategoryIcon, getCategoryColor } from '../utils/categoryOrder';
 import { PROFILE_THEME_COLORS, getProfileTheme } from '../utils/profileThemes';
@@ -1143,6 +1144,7 @@ export const Landing: React.FC = () => {
                     { icon: Palette, text: 'Color de tema personalizado en toda la app' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con cualquier obra del catálogo' },
                     { icon: EyeOff, text: 'Desenfoque anti-spoilers, reconsumos ilimitados e historial completo' },
+                    { icon: FileText, text: 'Notas privadas personales en cada obra (solo visibles para vos)' },
                     { icon: BarChart3, text: 'Estadísticas avanzadas de todo tu catálogo (comparativa anual, ritmo y rachas)' },
                     { icon: Crown, text: 'Insignia Premium destacada en tu perfil y comentarios' }
                   ]
@@ -1153,6 +1155,7 @@ export const Landing: React.FC = () => {
                     { icon: Palette, text: 'Custom theme color across the entire app' },
                     { icon: ImageIcon, text: 'Profile banners & backgrounds from any title in the catalog' },
                     { icon: EyeOff, text: 'Anti-spoiler episode blur, unlimited reconsumptions & full history' },
+                    { icon: FileText, text: 'Personal private notes on every work (only visible to you)' },
                     { icon: BarChart3, text: 'Advanced statistics across your entire catalog (year-over-year comparison, pace & streaks)' },
                     { icon: Crown, text: 'Premium badge featured on your profile and comments' }
                   ]

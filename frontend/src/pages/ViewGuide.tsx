@@ -1469,7 +1469,6 @@ export const ViewGuide: React.FC = () => {
               const prevSkippedIds = affectedIds.filter((id) => Boolean(prevSkippedMap[id]));
               try { localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(prevSkippedMap)); } catch {}
               if (prevSkippedIds.length > 0) {
-                try {
                   await apiClient.post('/lists/progress/bulk-set-episodes', {
                     external_ids: prevSkippedIds,
                     completed: false,
@@ -1477,7 +1476,7 @@ export const ViewGuide: React.FC = () => {
                     item_type: targetItem.item_type || 'series',
                     title: targetItem.title || '',
                   });
-                } catch {}
+                
                 window.dispatchEvent(
                   new CustomEvent('progress-updated', {
                     detail: { externalIds: prevSkippedIds, completed: false, skipped: true },
@@ -1541,7 +1540,6 @@ export const ViewGuide: React.FC = () => {
             const prevSkippedIds = affectedIds.filter((id) => Boolean(prevSkippedMap[id]));
             try { localStorage.setItem('pathd_guide_skipped_eps_v1', JSON.stringify(prevSkippedMap)); } catch {}
             if (prevSkippedIds.length > 0) {
-              try {
                 await apiClient.post('/lists/progress/bulk-set-episodes', {
                   external_ids: prevSkippedIds,
                   completed: false,
@@ -1549,7 +1547,7 @@ export const ViewGuide: React.FC = () => {
                   item_type: targetItem.item_type || 'series',
                   title: targetItem.title || '',
                 });
-              } catch {}
+              
               window.dispatchEvent(
                 new CustomEvent('progress-updated', {
                   detail: { externalIds: prevSkippedIds, completed: false, skipped: true },
@@ -1608,7 +1606,6 @@ export const ViewGuide: React.FC = () => {
               );
               return { ...prev, items: updatedItems, ...computeGuideCounts(updatedItems) };
             });
-            try {
               await apiClient.post(`/lists/items/${itemId}/toggle`);
               if (nextCompleted && prevSkipped) {
                 await apiClient.post(`/lists/items/${itemId}/toggle-skip`);
@@ -1617,7 +1614,7 @@ export const ViewGuide: React.FC = () => {
                 await cascadeSeriesOrComicProgress(targetItem, prevCompleted);
               }
               window.dispatchEvent(new Event('library-updated'));
-            } catch {}
+            
           },
           language
         );
@@ -1720,13 +1717,12 @@ export const ViewGuide: React.FC = () => {
               );
               return { ...prev, items: updatedItems, ...computeGuideCounts(updatedItems) };
             });
-            try {
               await apiClient.post(`/lists/items/${itemId}/toggle-skip`);
               if (nextSkipped && prevCompleted) {
                 await apiClient.post(`/lists/items/${itemId}/toggle`);
               }
               window.dispatchEvent(new Event('library-updated'));
-            } catch {}
+            
           },
           language
         );
@@ -1848,12 +1844,11 @@ export const ViewGuide: React.FC = () => {
           const toRevertCompleted = Array.from(prevMap.entries()).filter(([, s]) => s.is_completed).map(([id]) => id);
           const toRevertUncompleted = Array.from(prevMap.entries()).filter(([, s]) => !s.is_completed).map(([id]) => id);
           const toRevertSkipped = Array.from(prevMap.entries()).filter(([, s]) => s.is_skipped).map(([id]) => id);
-          try {
             if (toRevertCompleted.length > 0) await apiClient.post(`/lists/${guide.id}/items/bulk-toggle`, { item_ids: toRevertCompleted, completed: true });
             if (toRevertUncompleted.length > 0) await apiClient.post(`/lists/${guide.id}/items/bulk-toggle`, { item_ids: toRevertUncompleted, completed: false });
             if (toRevertSkipped.length > 0) await apiClient.post(`/lists/${guide.id}/items/bulk-skip`, { item_ids: toRevertSkipped, skipped: true });
             window.dispatchEvent(new Event('library-updated'));
-          } catch {}
+          
         },
         language
       );
@@ -1928,12 +1923,11 @@ export const ViewGuide: React.FC = () => {
           const toRevertSkipped = Array.from(prevMap.entries()).filter(([, s]) => s.is_skipped).map(([id]) => id);
           const toRevertUnskipped = Array.from(prevMap.entries()).filter(([, s]) => !s.is_skipped).map(([id]) => id);
           const toRevertCompleted = Array.from(prevMap.entries()).filter(([, s]) => s.is_completed).map(([id]) => id);
-          try {
             if (toRevertSkipped.length > 0) await apiClient.post(`/lists/${guide.id}/items/bulk-skip`, { item_ids: toRevertSkipped, skipped: true });
             if (toRevertUnskipped.length > 0) await apiClient.post(`/lists/${guide.id}/items/bulk-skip`, { item_ids: toRevertUnskipped, skipped: false });
             if (toRevertCompleted.length > 0) await apiClient.post(`/lists/${guide.id}/items/bulk-toggle`, { item_ids: toRevertCompleted, completed: true });
             window.dispatchEvent(new Event('library-updated'));
-          } catch {}
+          
         },
         language
       );

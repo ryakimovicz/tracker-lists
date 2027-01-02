@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { useTranslation } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { Check, X, Palette, Lock, Crown, Image as ImageIcon, RotateCcw, EyeOff, Heart, ArrowUpDown, Infinity as InfinityIcon, Sparkles, BarChart3 } from 'lucide-react';
+import { Check, X, Palette, Lock, Crown, Image as ImageIcon, RotateCcw, EyeOff, Heart, ArrowUpDown, Infinity as InfinityIcon, Sparkles, BarChart3, FileText } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { PROFILE_THEME_COLORS, getProfileTheme } from '../utils/profileThemes';
 
@@ -367,6 +367,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                     { icon: Palette, text: 'Color de tema personalizado en toda la app' },
                     { icon: ImageIcon, text: 'Portadas y fondos de perfil con cualquier obra del catálogo' },
                     { icon: EyeOff, text: 'Desenfoque anti-spoilers, reconsumos ilimitados e historial completo' },
+                    { icon: FileText, text: 'Notas privadas personales en cada obra (solo visibles para vos)' },
                     { icon: BarChart3, text: 'Estadísticas avanzadas de todo tu catálogo (comparativa anual, ritmo y rachas)' },
                     { icon: Crown, text: 'Insignia Premium destacada en tu perfil y comentarios' }
                   ]
@@ -377,6 +378,7 @@ export const ProModal: React.FC<ProModalProps> = ({ onClose }) => {
                     { icon: Palette, text: 'Custom theme color across the entire app' },
                     { icon: ImageIcon, text: 'Profile banners & backgrounds from any title in the catalog' },
                     { icon: EyeOff, text: 'Anti-spoiler episode blur, unlimited reconsumptions & full history' },
+                    { icon: FileText, text: 'Personal private notes on every work (only visible to you)' },
                     { icon: BarChart3, text: 'Advanced statistics across your entire catalog (year-over-year comparison, pace & streaks)' },
                     { icon: Crown, text: 'Premium badge featured on your profile and comments' }
                   ]
