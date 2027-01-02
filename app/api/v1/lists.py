@@ -707,10 +707,17 @@ def get_batch_tracking_list_items(
         for eid, cnt in rows:
             cons_counts[eid] = int(cnt or 0)
 
+    tracker_list_ids = {
+        r[0] for r in db.query(UserLibraryItem.tracking_list_id).filter(
+            UserLibraryItem.user_id == current_user.id,
+            UserLibraryItem.tracking_list_id.in_(allowed_ids)
+        ).all() if r[0] is not None
+    }
+
     lists_map = {str(lid): [] for lid in allowed_ids}
     for it in all_items:
         p = prog_by_item_id.get(it.id)
-        if p is None and it.external_id:
+        if p is None and it.list_id in tracker_list_ids and it.external_id:
             p = prog_by_ext_id.get(it.external_id)
             if p is None:
                 clean_eid = it.external_id.replace('cv_issue_', '').replace('tvm-ep-', '')
@@ -1264,30 +1271,15 @@ def _heal_orphaned_flow_items(db: Session, reading_list: ReadingList) -> bool:
 
     valid_types = {e.value for e in ItemTypeEnum}
     remapped_ids: dict[str, int] = {}
+    dup_remapped: dict[tuple[int, int], int] = {}
     healed = False
     new_sd = copy.deepcopy(sd)
 
-    def _heal_item_dict(fi: dict):
-        nonlocal next_order, healed
-        if not isinstance(fi, dict):
-            return
-        raw_id = fi.get("id")
-        if raw_id is None:
-            return
-        try:
-            int_id = int(raw_id)
-        except Exception:
-            int_id = None
-        if int_id is not None and int_id in existing_ids:
-            return
-        key = str(raw_id)
-        if key in remapped_ids:
-            fi["id"] = remapped_ids[key]
-            healed = True
-            return
+    def _create_cloned_list_item(fi: dict) -> Optional[ListItem]:
+        nonlocal next_order
         title = fi.get("title")
         if not title:
-            return
+            return None
         raw_type = str(fi.get("item_type") or "movie").lower()
         if raw_type not in valid_types:
             raw_type = "movie"
@@ -1306,6 +1298,44 @@ def _heal_orphaned_flow_items(db: Session, reading_list: ReadingList) -> bool:
         db.add(new_item)
         db.flush()
         existing_ids.add(new_item.id)
+        return new_item
+
+    def _heal_item_dict(fi: dict, seen_counts: dict[int, int]):
+        nonlocal healed
+        if not isinstance(fi, dict):
+            return
+        raw_id = fi.get("id")
+        if raw_id is None:
+            return
+        try:
+            int_id = int(raw_id)
+        except Exception:
+            int_id = None
+        if int_id is not None and int_id in existing_ids:
+            occ = seen_counts.get(int_id, 0) + 1
+            seen_counts[int_id] = occ
+            if occ == 1:
+                return
+            dup_key = (int_id, occ)
+            if dup_key in dup_remapped:
+                fi["id"] = dup_remapped[dup_key]
+                healed = True
+                return
+            new_item = _create_cloned_list_item(fi)
+            if new_item is None:
+                return
+            dup_remapped[dup_key] = new_item.id
+            fi["id"] = new_item.id
+            healed = True
+            return
+        key = str(raw_id)
+        if key in remapped_ids:
+            fi["id"] = remapped_ids[key]
+            healed = True
+            return
+        new_item = _create_cloned_list_item(fi)
+        if new_item is None:
+            return
         remapped_ids[key] = new_item.id
         fi["id"] = new_item.id
         healed = True
@@ -1314,22 +1344,23 @@ def _heal_orphaned_flow_items(db: Session, reading_list: ReadingList) -> bool:
         flow_list = new_sd.get(flow_key)
         if not isinstance(flow_list, list):
             continue
+        seen_counts: dict[int, int] = {}
         for el in flow_list:
             if not isinstance(el, dict):
                 continue
             el_type = el.get("type")
             if el_type == "item":
-                _heal_item_dict(el)
+                _heal_item_dict(el, seen_counts)
             elif el_type == "block":
                 for bi in (el.get("items") or []):
-                    _heal_item_dict(bi)
+                    _heal_item_dict(bi, seen_counts)
                 for sub in (el.get("subblocks") or []):
                     if not isinstance(sub, dict):
                         continue
                     for sbi in (sub.get("items") or []):
-                        _heal_item_dict(sbi)
+                        _heal_item_dict(sbi, seen_counts)
                     for sai in (sub.get("after_items") or []):
-                        _heal_item_dict(sai)
+                        _heal_item_dict(sai, seen_counts)
 
     if healed:
         reading_list.section_descriptions = new_sd
@@ -4673,15 +4704,28 @@ def toggle_series_episode(
                 progress.completed_at = now_dt
                 just_marked = True
         elif action == "mark_again":
-            # If marked again within the last 30 minutes, ignore duplicate click to protect history
+            # Guard against accidental double-clicks within 3 seconds
             recent_ch = db.query(ConsumptionHistory).filter(
                 ConsumptionHistory.user_id == current_user.id,
-                ConsumptionHistory.external_id == ext_id,
-                ConsumptionHistory.consumed_at >= now_dt - timedelta(minutes=30)
+                ConsumptionHistory.external_id.in_(ext_variants),
+                ConsumptionHistory.consumed_at >= now_dt - timedelta(seconds=3)
             ).first()
             if recent_ch:
                 just_marked = False
             else:
+                if progress.is_completed:
+                    existing_ch_count = db.query(ConsumptionHistory).filter(
+                        ConsumptionHistory.user_id == current_user.id,
+                        ConsumptionHistory.external_id.in_(ext_variants)
+                    ).count()
+                    if existing_ch_count == 0:
+                        db.add(ConsumptionHistory(
+                            user_id=current_user.id,
+                            item_type=item.item_type.value if hasattr(item.item_type, 'value') else item.item_type,
+                            external_id=item.external_id,
+                            list_item_id=item.id,
+                            consumed_at=progress.completed_at or (now_dt - timedelta(seconds=1))
+                        ))
                 progress.is_completed = True
                 progress.list_item_id = item.id
                 progress.completed_at = now_dt

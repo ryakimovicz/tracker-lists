@@ -424,10 +424,12 @@ const PasteZone = ({
 const InsertZone = ({
   onAddSection,
   onAddBlock,
+  sectionLabel,
   language
 }: {
-  onAddSection: () => void;
-  onAddBlock: () => void;
+  onAddSection?: () => void;
+  onAddBlock?: () => void;
+  sectionLabel?: string;
   language: string;
 }) => {
   const [isHovered, setIsHovered] = useState(false);
@@ -493,51 +495,55 @@ const InsertZone = ({
             gap: '0.5rem'
           }}
         >
-          <button
-            type="button"
-            onClick={onAddSection}
-            onMouseEnter={() => setHoveredBtn('section')}
-            onMouseLeave={() => setHoveredBtn(null)}
-            style={{
-              fontSize: '0.86rem',
-              fontWeight: 600,
-              padding: '0.45rem 1.05rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.38rem',
-              borderRadius: '999px',
-              border: '1.5px solid var(--accent-primary)',
-              boxShadow: hoveredBtn === 'section' ? '0 0 0 1px var(--accent-primary)' : 'none',
-              background: 'color-mix(in srgb, var(--accent-primary) 10%, transparent)',
-              color: 'var(--accent-primary)',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <Plus size={15} /> {language === 'es' ? 'Sección' : 'Section'}
-          </button>
-          <button
-            type="button"
-            onClick={onAddBlock}
-            onMouseEnter={() => setHoveredBtn('block')}
-            onMouseLeave={() => setHoveredBtn(null)}
-            style={{
-              fontSize: '0.86rem',
-              fontWeight: 600,
-              padding: '0.45rem 1.05rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.38rem',
-              borderRadius: '999px',
-              border: `1.5px solid ${hoveredBtn === 'block' ? 'var(--text-primary)' : 'var(--border-color)'}`,
-              background: 'var(--bg-tertiary)',
-              color: hoveredBtn === 'block' ? 'var(--text-primary)' : 'var(--text-secondary)',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <Plus size={15} /> {language === 'es' ? 'Bloque' : 'Block'}
-          </button>
+          {onAddSection && (
+            <button
+              type="button"
+              onClick={onAddSection}
+              onMouseEnter={() => setHoveredBtn('section')}
+              onMouseLeave={() => setHoveredBtn(null)}
+              style={{
+                fontSize: '0.86rem',
+                fontWeight: 600,
+                padding: '0.45rem 1.05rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.38rem',
+                borderRadius: '999px',
+                border: '1.5px solid var(--accent-primary)',
+                boxShadow: hoveredBtn === 'section' ? '0 0 0 1px var(--accent-primary)' : 'none',
+                background: 'color-mix(in srgb, var(--accent-primary) 10%, transparent)',
+                color: 'var(--accent-primary)',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <Plus size={15} /> {sectionLabel || (language === 'es' ? 'Sección' : 'Section')}
+            </button>
+          )}
+          {onAddBlock && (
+            <button
+              type="button"
+              onClick={onAddBlock}
+              onMouseEnter={() => setHoveredBtn('block')}
+              onMouseLeave={() => setHoveredBtn(null)}
+              style={{
+                fontSize: '0.86rem',
+                fontWeight: 600,
+                padding: '0.45rem 1.05rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.38rem',
+                borderRadius: '999px',
+                border: `1.5px solid ${hoveredBtn === 'block' ? 'var(--text-primary)' : 'var(--border-color)'}`,
+                background: 'var(--bg-tertiary)',
+                color: hoveredBtn === 'block' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <Plus size={15} /> {language === 'es' ? 'Bloque' : 'Block'}
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -1571,7 +1577,8 @@ export const CreateGuide: React.FC = () => {
   };
 
   // Document actions
-  const addSection = (insertIndex?: number) => {
+  const addSection = (insertIndex?: number, isSplit = false) => {
+    const snapshot = docFlow;
     const newSec: DocElement = {
       id: `sec-${Date.now()}`,
       type: 'section',
@@ -1586,9 +1593,16 @@ export const CreateGuide: React.FC = () => {
       }
       return [...prev, newSec];
     });
+    showUndoToast(
+      isSplit
+        ? (language === 'es' ? 'Sección dividida' : 'Section split')
+        : (language === 'es' ? 'Sección agregada' : 'Section added'),
+      snapshot
+    );
   };
 
   const addBlock = (insertIndex?: number) => {
+    const snapshot = docFlow;
     const newBlk: DocElement = {
       id: `blk-${Date.now()}`,
       type: 'block',
@@ -1606,6 +1620,7 @@ export const CreateGuide: React.FC = () => {
       }
       return [...prev, newBlk];
     });
+    showUndoToast(language === 'es' ? 'Bloque agregado' : 'Block added', snapshot);
   };
 
   const [editingManualItem, setEditingManualItem] = useState<{
@@ -1833,6 +1848,7 @@ export const CreateGuide: React.FC = () => {
     itemIndex: number,
     position: 'above' | 'below'
   ) => {
+    const snapshot = docFlow;
     const splitIndex = position === 'above' ? itemIndex : itemIndex + 1;
     setDocFlow(prev => prev.map(el => {
       if (el.id !== blockId || el.type !== 'block') return el;
@@ -1877,9 +1893,11 @@ export const CreateGuide: React.FC = () => {
       }
     }));
     setItemContextMenu(null);
+    showUndoToast(language === 'es' ? 'Segmento agregado' : 'Segment added', snapshot);
   };
 
   const addSubblock = (blockId: string) => {
+    const snapshot = docFlow;
     setDocFlow(prev => prev.map(el => {
       if (el.id === blockId && el.type === 'block') {
         const newSub: DocElement = {
@@ -1897,6 +1915,7 @@ export const CreateGuide: React.FC = () => {
       }
       return el;
     }));
+    showUndoToast(language === 'es' ? 'Segmento agregado' : 'Segment added', snapshot);
   };
 
   const updateMediaItemConfig = (
@@ -2131,9 +2150,21 @@ export const CreateGuide: React.FC = () => {
     executeRemoveDocElement(id);
   };
 
+  const regenIdCounterRef = useRef(0);
   const regenerateIds = (element: DocElement): DocElement => {
-    const newId = `${element.type}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    const newElement = { ...element, id: newId };
+    const seq = ++regenIdCounterRef.current % 1000;
+    const newId = `${element.type}-${Date.now()}-${seq}-${Math.floor(Math.random() * 1000)}`;
+    const newElement: DocElement = { ...element, id: newId };
+    const regenItem = (item: any) => ({
+      ...item,
+      id: Date.now() * 1000 + (++regenIdCounterRef.current % 1000) + Math.floor(Math.random() * 1000),
+    });
+    if (Array.isArray(newElement.items)) {
+      newElement.items = newElement.items.map(regenItem);
+    }
+    if (Array.isArray((newElement as any).after_items)) {
+      (newElement as any).after_items = (newElement as any).after_items.map(regenItem);
+    }
     if (newElement.subblocks) {
       newElement.subblocks = newElement.subblocks.map(regenerateIds);
     }
@@ -2924,10 +2955,13 @@ export const CreateGuide: React.FC = () => {
       }
 
       // 2. Prepare data to paste
-      const pasteDatas = clipboard.items.map(clipboardItem => {
+      const pasteDatas = clipboard.items.map((clipboardItem, idx) => {
         if (clipboard.type === 'item') {
           if (clipboard.action === 'copy') {
-            return { ...clipboardItem.data, id: Date.now() + Math.floor(Math.random() * 10000) };
+            return {
+              ...clipboardItem.data,
+              id: Date.now() * 1000 + ((++regenIdCounterRef.current + idx) % 1000) + Math.floor(Math.random() * 1000),
+            };
           }
           return { ...clipboardItem.data };
         } else {
@@ -4165,7 +4199,7 @@ export const CreateGuide: React.FC = () => {
               <div style={{ textAlign: 'center', padding: '5rem 0', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.25rem' }}>
                 <BookOpen size={48} style={{ strokeWidth: 1, color: 'var(--text-muted)' }} />
                 <p style={{ margin: 0, fontSize: '1.05rem' }}>
-                  {language === 'es' ? 'Tu documento está vacío. Agrega una sección o un bloque para empezar.' : 'Your document is empty. Add a Section or a Block to get started.'}
+                  {language === 'es' ? 'Tu documento está vacío. Agrega una sección para empezar.' : 'Your document is empty. Add a section to get started.'}
                 </p>
                 <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', justifyContent: 'center' }}>
                   <button
@@ -4189,33 +4223,6 @@ export const CreateGuide: React.FC = () => {
                   >
                     <Plus size={14} /> {language === 'es' ? 'Sección' : 'Section'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => addBlock(0)}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.borderColor = 'var(--text-primary)';
-                      e.currentTarget.style.color = 'var(--text-primary)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.borderColor = 'var(--border-color)';
-                      e.currentTarget.style.color = 'var(--text-secondary)';
-                    }}
-                    style={{
-                      fontSize: '0.85rem',
-                      padding: '0.4rem 0.95rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.35rem',
-                      borderRadius: '999px',
-                      border: '1px solid var(--border-color)',
-                      background: 'transparent',
-                      color: 'var(--text-secondary)',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    <Plus size={14} /> {language === 'es' ? 'Bloque' : 'Block'}
-                  </button>
                 </div>
               </div>
             ) : (
@@ -4223,7 +4230,6 @@ export const CreateGuide: React.FC = () => {
                 {!pointerDrag && !clipboard && (
                   <InsertZone
                     onAddSection={() => addSection(0)}
-                    onAddBlock={() => addBlock(0)}
                     language={language}
                   />
                 )}
@@ -6002,7 +6008,8 @@ export const CreateGuide: React.FC = () => {
                     })()}
                     {renderTrailingInsertZone && !pointerDrag && !clipboard && (
                       <InsertZone
-                        onAddSection={() => addSection(index + 1)}
+                        onAddSection={() => addSection(index + 1, true)}
+                        sectionLabel={language === 'es' ? 'Dividir sección' : 'Split section'}
                         onAddBlock={() => addBlock(index + 1)}
                         language={language}
                       />
@@ -6059,17 +6066,21 @@ export const CreateGuide: React.FC = () => {
                           {renderFlowItem(secEl, secIdx, false)}
                           {!hideBody && !pointerDrag && !clipboard && (
                             <InsertZone
-                              onAddSection={() => addSection(secIdx + 1)}
                               onAddBlock={() => addBlock(secIdx + 1)}
                               language={language}
                             />
                           )}
                           {!hideBody && bucket.blocks.map((b, bIdx) => renderFlowItem(b.element, b.index, bIdx < bucket.blocks.length - 1))}
+                          {!hideBody && bucket.blocks.length > 0 && !pointerDrag && !clipboard && (
+                            <InsertZone
+                              onAddBlock={() => addBlock(lastItemIndex + 1)}
+                              language={language}
+                            />
+                          )}
                         </section>
                         {!pointerDrag && !clipboard && (
                           <InsertZone
                             onAddSection={() => addSection(lastItemIndex + 1)}
-                            onAddBlock={() => addBlock(lastItemIndex + 1)}
                             language={language}
                           />
                         )}
