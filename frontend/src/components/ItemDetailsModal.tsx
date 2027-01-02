@@ -2120,6 +2120,19 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
     return 'time';
   });
   const [reportReason, setReportReason] = useState('Contenido para adultos / explícito');
+  const [showReportReasonSheet, setShowReportReasonSheet] = useState(false);
+  const [reportReasonSheetDragY, setReportReasonSheetDragY] = useState(0);
+  const reportReasonSheetStartYRef = useRef<number | null>(null);
+  const hasPushedReportReasonSheetRef = useRef(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => setIsMobileViewport(window.innerWidth <= 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
   const [reportFeedback, setReportFeedback] = useState<string | null>(null);
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
   const toggleAllSeqRef = useRef<number>(0);
@@ -3631,19 +3644,23 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
   };
 
   useEffect(() => {
-    const anyChoiceOpen = showSeriesScopeModal || showStatusChangeModal || showHundredPercentDecisionModal;
+    const anyChoiceOpen = showSeriesScopeModal || showStatusChangeModal || showHundredPercentDecisionModal || !!episodeActionItem || !!seasonActionItem || !!pendingPreviousPrompt || !!comicIssuePrompt;
     if (!anyChoiceOpen) return;
     window.history.pushState({ pathdChoiceSubModal: true }, '');
     const handleChoicePop = () => {
       setShowSeriesScopeModal(false);
       setShowStatusChangeModal(false);
       setShowHundredPercentDecisionModal(false);
+      setEpisodeActionItem(null);
+      setSeasonActionItem(null);
+      setPendingPreviousPrompt(null);
+      setComicIssuePrompt(null);
     };
     window.addEventListener('popstate', handleChoicePop);
     return () => {
       window.removeEventListener('popstate', handleChoicePop);
     };
-  }, [showSeriesScopeModal, showStatusChangeModal, showHundredPercentDecisionModal]);
+  }, [showSeriesScopeModal, showStatusChangeModal, showHundredPercentDecisionModal, episodeActionItem, seasonActionItem, pendingPreviousPrompt, comicIssuePrompt]);
 
   const handleLogNewPlaythroughHundred = async () => {
     setShowHundredPercentDecisionModal(false);
@@ -5690,6 +5707,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
   const closeSubModal = (useBack: boolean = true) => {
     setShowReconsumedModal(false);
+    setShowReportReasonSheet(false);
+    setReportReasonSheetDragY(0);
     setShowReportMediaModal(false);
     setShowRemoveShelfModal(false);
     setShowProgressPickerModal(false);
@@ -5707,6 +5726,18 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       }
     }
   };
+
+  // History push/pop support for mobile report reason bottom sheet (keeps report modal open on Back)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (showReportReasonSheet && !hasPushedReportReasonSheetRef.current) {
+      window.history.pushState({ ...(window.history.state || {}), reportReasonSheet: true }, '', window.location.href);
+      hasPushedReportReasonSheetRef.current = true;
+    } else if (!showReportReasonSheet && hasPushedReportReasonSheetRef.current) {
+      hasPushedReportReasonSheetRef.current = false;
+      if (window.history.state?.reportReasonSheet) window.history.back();
+    }
+  }, [showReportReasonSheet]);
 
   // History push/pop support for previous-episode/issue confirmation modal (without changing URL)
   useEffect(() => {
@@ -5749,6 +5780,11 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
       // Sync submodals from history.state
       setShowReconsumedModal(subModalState === 'reconsume');
       setShowReportMediaModal(subModalState === 'report');
+      if (!window.history.state?.reportReasonSheet) {
+        hasPushedReportReasonSheetRef.current = false;
+        setShowReportReasonSheet(false);
+        setReportReasonSheetDragY(0);
+      }
       setShowRemoveShelfModal(subModalState === 'remove_shelf');
       setShowProgressPickerModal(subModalState === 'progress_picker');
       if (subModalState !== 'previous_prompt') { hasPushedPrevPromptRef.current = false; setPendingPreviousPrompt(null); }
@@ -13819,8 +13855,9 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
 
             </div>
               {/* Floating Modal 1: Re-consumption Options Dialog */}
-              {showReconsumedModal && (
+              {showReconsumedModal && createPortal(
                 <div
+                  className="confirm-modal-overlay"
                   style={{
                     position: 'fixed',
                     inset: 0,
@@ -14075,7 +14112,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       {language === 'es' ? 'Cancelar' : 'Cancel'}
                     </button>
                   </div>
-                </div>
+                </div>,
+                document.body
               )}
 
               {/* Floating Modal 1.2: Series Scope Selection Dialog (Seasons / Specials / Extras) */}
@@ -14116,8 +14154,9 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                 const showAllOption = !isRemove ? hasExtras : (hasExtras && watchedExtrasCount > 0);
                 const showExtrasOnlyOption = isRemove && hasExtras && watchedExtrasCount > 0 && watchedSeasonsCount === 0 && watchedSpecialsCount === 0 && !hasWatchedRegularDb;
 
-                return (
+                return createPortal(
                   <div
+                    className="confirm-modal-overlay"
                     style={{
                       position: 'fixed',
                       inset: 0,
@@ -14318,13 +14357,15 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                         {language === 'es' ? 'Cancelar' : 'Cancel'}
                       </button>
                     </div>
-                  </div>
+                  </div>,
+                  document.body
                 );
               })()}
 
               {/* Floating Modal 1.5: 100% Completion Decision Dialog */}
-              {showHundredPercentDecisionModal && (
+              {showHundredPercentDecisionModal && createPortal(
                 <div
+                  className="confirm-modal-overlay"
                   style={{
                     position: 'fixed',
                     inset: 0,
@@ -14445,12 +14486,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       {language === 'es' ? 'Cancelar' : 'Cancel'}
                     </button>
                   </div>
-                </div>
+                </div>,
+                document.body
               )}
 
               {/* Floating Modal 2: Status Change Decision Dialog */}
-              {showStatusChangeModal && pendingStatusChange && (
+              {showStatusChangeModal && pendingStatusChange && createPortal(
                 <div
+                  className="confirm-modal-overlay"
                   style={{
                     position: 'fixed',
                     inset: 0,
@@ -14573,7 +14616,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       {language === 'es' ? 'Cancelar' : 'Cancel'}
                     </button>
                   </div>
-                </div>
+                </div>,
+                document.body
               )}
 
               {/* Floating Modal 3: Remove from Shelf Confirmation Dialog */}
@@ -14719,8 +14763,9 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
               )}
 
               {/* Floating Modal 4: Report Media Dialog */}
-              {showReportMediaModal && (
+              {showReportMediaModal && createPortal(
                 <div
+                  className="confirm-modal-overlay"
                   style={{
                     position: 'fixed',
                     inset: 0,
@@ -14779,26 +14824,65 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                         {language === 'es' ? 'Motivo del reporte:' : 'Report reason:'}
                       </label>
-                      <select
-                        value={reportReason}
-                        onChange={(e) => setReportReason(e.target.value)}
-                        style={{
-                          width: '100%',
-                          padding: '0.65rem',
-                          borderRadius: '8px',
-                          background: 'var(--bg-tertiary)',
-                          border: '1px solid var(--border-color)',
-                          color: 'var(--text-primary)',
-                          fontSize: '0.88rem',
-                          outline: 'none'
-                        }}
-                      >
-                        <option value="Contenido para adultos / explícito">{language === 'es' ? 'Contenido para adultos / explícito (NSFW)' : 'Adult / Explicit Content (NSFW)'}</option>
-                        <option value="Portada inapropiada u ofensiva">{language === 'es' ? 'Portada inapropiada u ofensiva' : 'Inappropriate or offensive cover'}</option>
-                        <option value="Información o título erróneo">{language === 'es' ? 'Información o título erróneo' : 'Wrong title or metadata'}</option>
-                        <option value="Spam / Duplicado">{language === 'es' ? 'Spam o duplicado' : 'Spam or duplicate'}</option>
-                        <option value="Otro">{language === 'es' ? 'Otro motivo' : 'Other reason'}</option>
-                      </select>
+                      {(() => {
+                        const reportOptions = [
+                          { value: 'Contenido para adultos / explícito', label: language === 'es' ? 'Contenido para adultos / explícito (NSFW)' : 'Adult / Explicit Content (NSFW)' },
+                          { value: 'Portada inapropiada u ofensiva', label: language === 'es' ? 'Portada inapropiada u ofensiva' : 'Inappropriate or offensive cover' },
+                          { value: 'Información o título erróneo', label: language === 'es' ? 'Información o título erróneo' : 'Wrong title or metadata' },
+                          { value: 'Spam / Duplicado', label: language === 'es' ? 'Spam o duplicado' : 'Spam or duplicate' },
+                          { value: 'Otro', label: language === 'es' ? 'Otro motivo' : 'Other reason' },
+                        ];
+                        const currentLabel = reportOptions.find((o) => o.value === reportReason)?.label || reportReason;
+                        if (isMobileViewport) {
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setShowReportReasonSheet(true)}
+                              style={{
+                                width: '100%',
+                                padding: '0.65rem 0.75rem',
+                                borderRadius: '8px',
+                                background: 'var(--bg-tertiary)',
+                                border: '1px solid var(--border-color)',
+                                color: 'var(--text-primary)',
+                                fontSize: '0.88rem',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '0.5rem',
+                                textAlign: 'left',
+                                cursor: 'pointer',
+                                outline: 'none'
+                              }}
+                            >
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {currentLabel}
+                              </span>
+                              <ChevronDown size={16} style={{ flexShrink: 0, color: 'var(--text-secondary)' }} />
+                            </button>
+                          );
+                        }
+                        return (
+                          <select
+                            value={reportReason}
+                            onChange={(e) => setReportReason(e.target.value)}
+                            style={{
+                              width: '100%',
+                              padding: '0.65rem',
+                              borderRadius: '8px',
+                              background: 'var(--bg-tertiary)',
+                              border: '1px solid var(--border-color)',
+                              color: 'var(--text-primary)',
+                              fontSize: '0.88rem',
+                              outline: 'none'
+                            }}
+                          >
+                            {reportOptions.map((opt) => (
+                              <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                          </select>
+                        );
+                      })()}
                     </div>
 
                     {reportFeedback && (
@@ -14857,12 +14941,120 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       </button>
                     </div>
                   </div>
-                </div>
+                </div>,
+                document.body
+              )}
+
+              {/* Mobile Swipe-Down Bottom Sheet: Report Reason */}
+              {showReportMediaModal && showReportReasonSheet && createPortal(
+                <div
+                  onClick={() => {
+                    setShowReportReasonSheet(false);
+                    setReportReasonSheetDragY(0);
+                  }}
+                  style={{
+                    position: 'fixed',
+                    inset: 0,
+                    zIndex: 10020,
+                    background: 'rgba(0, 0, 0, 0.55)',
+                    backdropFilter: 'blur(3px)',
+                    display: 'flex',
+                    alignItems: 'flex-end',
+                    justifyContent: 'center'
+                  }}
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => {
+                      reportReasonSheetStartYRef.current = e.touches[0].clientY;
+                    }}
+                    onTouchMove={(e) => {
+                      if (reportReasonSheetStartYRef.current === null) return;
+                      const dy = Math.max(0, e.touches[0].clientY - reportReasonSheetStartYRef.current);
+                      if (dy > 0) setReportReasonSheetDragY(dy);
+                    }}
+                    onTouchEnd={() => {
+                      if (reportReasonSheetDragY > 65) {
+                        setShowReportReasonSheet(false);
+                      }
+                      reportReasonSheetStartYRef.current = null;
+                      setReportReasonSheetDragY(0);
+                    }}
+                    style={{
+                      width: '100%',
+                      maxWidth: '480px',
+                      background: isCurrentLightMode ? '#f8fafc' : '#111522',
+                      borderTopLeftRadius: '18px',
+                      borderTopRightRadius: '18px',
+                      padding: '0.65rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px))',
+                      borderTop: '1px solid var(--border-color)',
+                      boxShadow: '0 -12px 32px rgba(0, 0, 0, 0.45)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.45rem',
+                      transform: reportReasonSheetDragY > 0 ? `translateY(${reportReasonSheetDragY}px)` : 'translateY(0)',
+                      transition: reportReasonSheetDragY > 0 ? 'none' : 'transform 0.2s ease'
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '40px',
+                        height: '4px',
+                        borderRadius: '999px',
+                        background: 'var(--border-color)',
+                        margin: '0 auto 0.35rem auto'
+                      }}
+                    />
+                    <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.2rem', textAlign: 'center' }}>
+                      {language === 'es' ? 'Motivo del reporte' : 'Report reason'}
+                    </div>
+                    {[
+                      { value: 'Contenido para adultos / explícito', label: language === 'es' ? 'Contenido para adultos / explícito (NSFW)' : 'Adult / Explicit Content (NSFW)' },
+                      { value: 'Portada inapropiada u ofensiva', label: language === 'es' ? 'Portada inapropiada u ofensiva' : 'Inappropriate or offensive cover' },
+                      { value: 'Información o título erróneo', label: language === 'es' ? 'Información o título erróneo' : 'Wrong title or metadata' },
+                      { value: 'Spam / Duplicado', label: language === 'es' ? 'Spam o duplicado' : 'Spam or duplicate' },
+                      { value: 'Otro', label: language === 'es' ? 'Otro motivo' : 'Other reason' },
+                    ].map((opt) => {
+                      const active = reportReason === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            setReportReason(opt.value);
+                            setShowReportReasonSheet(false);
+                            setReportReasonSheetDragY(0);
+                          }}
+                          style={{
+                            width: '100%',
+                            textAlign: 'left',
+                            padding: '0.78rem 0.95rem',
+                            borderRadius: '10px',
+                            border: active ? '1px solid #ef4444' : '1px solid var(--border-color)',
+                            background: active ? 'rgba(239, 68, 68, 0.14)' : 'transparent',
+                            color: active ? '#ef4444' : 'var(--text-primary)',
+                            fontWeight: active ? 700 : 600,
+                            fontSize: '0.92rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <span>{opt.label}</span>
+                          {active && <Check size={16} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>,
+                document.body
               )}
 
               {/* Floating Modal 5: Episode Options Dialog */}
-              {episodeActionItem && (
+              {episodeActionItem && createPortal(
                 <div
+                  className="confirm-modal-overlay"
                   style={{
                     position: 'fixed',
                     inset: 0,
@@ -15007,12 +15199,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       {language === 'es' ? 'Cancelar' : 'Cancel'}
                     </button>
                   </div>
-                </div>
+                </div>,
+                document.body
               )}
 
               {/* Floating Modal 6: Season Options Dialog */}
-              {seasonActionItem && (
+              {seasonActionItem && createPortal(
                 <div
+                  className="confirm-modal-overlay"
                   style={{
                     position: 'fixed',
                     inset: 0,
@@ -15267,12 +15461,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       {language === 'es' ? 'Cancelar' : 'Cancel'}
                     </button>
                   </div>
-                </div>
+                </div>,
+                document.body
               )}
 
               {/* Floating Modal 6: Prompt to mark previous missing episodes */}
-              {pendingPreviousPrompt && (
+              {pendingPreviousPrompt && createPortal(
                 <div
+                  className="confirm-modal-overlay"
                   style={{
                     position: 'fixed',
                     inset: 0,
@@ -15486,12 +15682,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       {language === 'es' ? 'Cancelar' : 'Cancel'}
                     </button>
                   </div>
-                </div>
+                </div>,
+                document.body
               )}
 
               {/* Floating Modal 7: Comic Issue Options / Decision Dialog */}
-              {comicIssuePrompt && (
+              {comicIssuePrompt && createPortal(
                 <div
+                  className="confirm-modal-overlay"
                   style={{
                     position: 'fixed',
                     inset: 0,
@@ -15708,12 +15906,14 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       {language === 'es' ? 'Cancelar' : 'Cancel'}
                     </button>
                   </div>
-                </div>
+                </div>,
+                document.body
               )}
 
               {/* Floating Modal 8: Series / Anime Episode Options / Decision Dialog */}
-              {seriesEpisodePrompt && (
+              {seriesEpisodePrompt && createPortal(
                 <div
+                  className="confirm-modal-overlay"
                   style={{
                     position: 'fixed',
                     inset: 0,
@@ -15930,7 +16130,8 @@ const ItemDetailsModalInner: React.FC<ItemDetailsModalProps> = ({
                       {language === 'es' ? 'Cancelar' : 'Cancel'}
                     </button>
                   </div>
-                </div>
+                </div>,
+                document.body
               )}
 
               <KlipyPicker

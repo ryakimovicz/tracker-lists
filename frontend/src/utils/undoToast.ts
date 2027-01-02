@@ -54,7 +54,7 @@ export function showUndoToast(
     width: 'auto',
     height: 'auto',
     right: 'auto',
-    left: isMobile ? '50%' : 'calc(50% + 125px)',
+    left: isMobile ? '50%' : 'calc(50% + 125px - var(--main-content-margin-right, 0px) / 2)',
     top: 'auto',
     bottom: isMobile ? 'calc(4.75rem + env(safe-area-inset-bottom, 0px))' : '1.5rem',
     transform: 'translateX(-50%) translateY(0)',
